@@ -1,0 +1,15 @@
+# Use Direct Paid-Tier Gemini API and Pure Scoped CSS Overrides for the AI Design Canvas
+
+ThyWedding's AI Design Canvas generates wedding invitation styles by calling the **Google Gemini API (Paid Tier)** directly via Vercel AI SDK (`@ai-sdk/google`) with Structured Outputs, passing generated CSS through a fail-closed server-side `css-tree` AST sanitizer, and layering it onto fixed, unstyled semantic React components (`.tw-invitation-root`). We chose this over Google Stitch, Tailwind CSS Play CDN, and arbitrary AI-generated HTML/JSX because it guarantees scalable multi-tenant Paid-Tier quotas and zero-training data privacy, preserves strict CSP without `'unsafe-inline'` or `'unsafe-eval'`, eliminates XSS and CSS data-exfiltration vectors, and ensures every published **Wedding** and **Shared Gallery** preview renders identical interactive widgets reliably.
+
+## Considered Options
+
+- **Google Stitch (`@google/stitch-sdk` / MCP):** Rejected for production runtime. Stitch is an experimental Google Labs preview tied to personal Google accounts with a free-only ~350–400 daily credit cap (no paid scaling or SLA), lacks Paid-Tier zero-training guarantees for uploaded reference images, requires undocumented private endpoints for image uploads, and outputs standalone Tailwind HTML documents rather than scoped CSS overrides for fixed React hooks. (SaaS Admins may still prototype **Studio Designs** offline in Stitch and convert them to seed CSS.)
+- **Tailwind CSS Play CDN runtime:** Rejected. Loading the ~300 KB client-side Tailwind JIT compiler weakens CSP (`'unsafe-eval'`/`'unsafe-inline'`) and mismatches our fixed semantic `className`/`id` DOM contract, whereas our prototype confirmed pure scoped CSS + `@container tw-page` + allowlisted Google Fonts delivers the full editorial aesthetic range.
+- **Arbitrary AI-generated HTML/JSX:** Rejected. Opens severe XSS vectors, breaks interactive widgets (**Smart RSVP**, **Countdown**, **Photo Gallery** lightbox, **Wedding Wishes**), and makes anonymized **Shared Gallery** previews (Jane & John Doe) brittle.
+
+## Consequences
+
+- **Three-layer styling contract:** Every invitation renders (1) ThyWedding-owned Base Structural CSS from the app bundle (fixing `.tw-invitation-root` container queries, Opening Cover/Lightbox fixed overlays, and `.tw-portal-root`), (2) immutable server-sanitized **Design Version** CSS + `--tw-*` design tokens served from `/api/designs/[versionId]/style.css`, and (3) allowlisted Google Fonts CSS2 `<link>` stylesheets.
+- **Zero `url()` in AI CSS:** All `url()`, `image-set()`, `@import`, and `@font-face` rules are stripped fail-closed; couple-uploaded media (such as hero background photos) is exposed exclusively via trusted server-rendered CSS custom properties (e.g., `var(--tw-hero-photo)`) on `.tw-invitation-root`.
+- **Bring-your-own AI compatibility:** Because the styling surface is a documented pure-CSS Semantic Hook Manifest, couples can also copy a self-contained prompt from the Advanced CSS editor to external AI chats (ChatGPT, Claude, Gemini web) and paste the resulting CSS back through the exact same `css-tree` sanitizer for `0` **AI Credits**.
