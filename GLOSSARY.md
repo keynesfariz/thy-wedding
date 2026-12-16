@@ -1,0 +1,61 @@
+# ThyWedding
+
+A platform where couples, planners, and vendors build, style, and publish customized digital wedding invitations, share or license visual designs, and manage guest attendance and wishes.
+
+## Language
+
+### Core Workspace
+
+**Wedding**:
+A couple's workspace holding event details, **Occasions**, enabled **Features**, media, **Guests**, billing records, and **Designs**.
+_Avoid_: Project, site, workspace
+
+**Collaborator**:
+A person granted access to manage a **Wedding** alongside or on behalf of the couple, such as a partner, bridesmaid, or wedding vendor.
+_Avoid_: Team member, editor, user
+
+**Occasion**:
+A distinct ceremony or gathering within a **Wedding** (such as Sangjit, Holy Matrimony, Akad Nikah, Reception, or After Party) with its own schedule, venue, and invited **Guests**.
+_Avoid_: Sub-event, schedule item, session
+
+**Feature**:
+A modular capability on a **Wedding** — either included in the base offering or enabled as a paid add-on (such as Smart RSVP, Photo Gallery, Cash Fund, or Wedding Wishes).
+_Avoid_: Module, plugin, add-on (for base features)
+
+**Guest**:
+A person or party invited to one or more **Occasions** of a **Wedding**, who visits the published invitation via a personalized link and optional **RSVP Token**.
+_Avoid_: Visitor, attendee, invitee
+
+**RSVP Token**:
+A unique credential issued to a **Guest** that identifies their invitation scope — including which **Occasions** they are invited to — when responding to a **Wedding**.
+_Avoid_: Invite code, guest key, pass
+
+### Design & Shared Gallery
+
+**Design**:
+A named visual theme belonging to a **Wedding** (or authored by a SaaS Admin), optionally created as a **Remix** of another **Design**.
+_Avoid_: Template (except for **Studio Design**), theme, skin
+
+**Design Version**:
+An immutable styling snapshot generated under a **Design**; one **Design Version** can be published live for a **Wedding**.
+_Avoid_: Draft, revision, variant
+
+**Shared Gallery**:
+The public showcase of **Community Designs** and **Studio Designs**, always previewed with anonymized demo wedding content and placeholder media while crediting each **Design**'s creator.
+_Avoid_: Marketplace, template store, showcase
+
+**Community Design**:
+A **Design** created by a couple or **Collaborator** and published to the **Shared Gallery**, listed as either **Open** (free for others to **Remix**) or **Exclusive** (paid upgrade; previewable via anonymized link for inspiration only and locked from remixing).
+_Avoid_: User template, public design, private design
+
+**Studio Design**:
+An official **Design** authored by a SaaS Admin and offered in the **Shared Gallery** as a free or paid starting point for couples to **Remix**.
+_Avoid_: Official template, premium template, admin theme
+
+**Remix**:
+A new **Design** derived from an **Open** **Community Design** or a **Studio Design**, linked back to its source **Design** for attribution and **AI Credit** rewards.
+_Avoid_: Fork, clone, copy
+
+**AI Credit**:
+A consumable unit spent to generate or revise a **Design Version** through the AI Design Canvas, granted as starter credits or earned when another **Wedding** creates a **Remix** of an **Open** **Community Design**.
+_Avoid_: Token, generation point, quota
