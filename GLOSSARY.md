@@ -30,6 +30,10 @@ _Avoid_: Visitor, attendee, invitee
 A unique credential issued to a **Guest** that identifies their invitation scope — including which **Occasions** they are invited to — when responding to a **Wedding**.
 _Avoid_: Invite code, guest key, pass
 
+**Wish**:
+A congratulatory message posted to a **Wedding**'s **Wedding Wishes** guestbook, optionally linked to a **Guest**'s attendance and carrying a couple reply.
+_Avoid_: Comment, guestbook entry, note
+
 ### Design & Shared Gallery
 
 **Design**:
