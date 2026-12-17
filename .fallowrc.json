@@ -4,11 +4,8 @@
   // root proxy.ts, test configs, and test entrypoints without manual entry globs.
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
   "ignoreDependencies": [
-    // Pre-installed in Slice 1.1 (#27) foundation; remove entries as Slices 1.2–2 import them.
-    "@supabase/ssr",
+    // Pre-installed in Slice 1.1 (#27) foundation; remove entries as Slices 1.3–2 import them.
     "@supabase/supabase-js",
-    "@upstash/ratelimit",
-    "@upstash/redis",
     "zod"
   ],
   "duplicates": {
