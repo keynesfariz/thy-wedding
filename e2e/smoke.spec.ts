@@ -1,0 +1,180 @@
+import { expect, test, type Page } from '@playwright/test';
+
+interface StyleInspection {
+  stylesheetCount: number;
+  hasSaasTokens: boolean;
+  hasSaasRules: boolean;
+  primaryToken: string;
+  sidebarToken: string;
+}
+
+function attachRuntimeErrorCollectors(page: Page) {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      consoleErrors.push(message.text());
+    }
+  });
+
+  page.on('pageerror', (error) => {
+    pageErrors.push(error.message);
+  });
+
+  return { consoleErrors, pageErrors };
+}
+
+async function inspectStyles(page: Page): Promise<StyleInspection> {
+  return page.evaluate(() => {
+    const rootStyle = window.getComputedStyle(document.documentElement);
+    const primaryToken = rootStyle.getPropertyValue('--primary').trim();
+    const sidebarToken = rootStyle.getPropertyValue('--sidebar').trim();
+    const backgroundToken = rootStyle.getPropertyValue('--background').trim();
+
+    const saasRulePattern = /--sidebar|--tw-border-style|ui-sdk/;
+    const hasSaasRules = Array.from(document.styleSheets).some((sheet) => {
+      try {
+        return Array.from(sheet.cssRules).some((rule) =>
+          saasRulePattern.test(rule.cssText),
+        );
+      } catch {
+        return false;
+      }
+    });
+
+    return {
+      stylesheetCount: document.styleSheets.length,
+      hasSaasTokens: Boolean(primaryToken || sidebarToken || backgroundToken),
+      hasSaasRules,
+      primaryToken,
+      sidebarToken,
+    };
+  });
+}
+
+test.describe('App shell and CSS isolation smoke tests', () => {
+  test('SaaS marketing root renders ThyWedding shell with SaaS Tailwind CSS and zero runtime errors', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors } = attachRuntimeErrorCollectors(page);
+
+    const response = await page.goto('/');
+    expect(response?.status()).toBe(200);
+
+    await expect(page.getByText('Project ready!')).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: /ThyWedding/i }),
+    ).toBeVisible();
+
+    const styles = await inspectStyles(page);
+    expect(styles.stylesheetCount).toBeGreaterThan(0);
+    expect(styles.hasSaasTokens).toBe(true);
+    expect(styles.primaryToken).not.toBe('');
+    expect(styles.sidebarToken).not.toBe('');
+    expect(styles.hasSaasRules).toBe(true);
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('SaaS route groups render cleanly with SaaS styling and zero runtime errors', async ({
+    page,
+  }) => {
+    const saasRoutes = [
+      '/gallery',
+      '/gallery/demo-design',
+      '/login',
+      '/invites/demo-token',
+      '/onboarding',
+      '/dashboard',
+      '/dashboard/new',
+      '/dashboard/account',
+      '/dashboard/weddings/demo-wedding',
+      '/dashboard/weddings/demo-wedding/designs',
+      '/dashboard/weddings/demo-wedding/designs/demo-design',
+      '/admin',
+    ];
+
+    for (const route of saasRoutes) {
+      const { consoleErrors, pageErrors } = attachRuntimeErrorCollectors(page);
+
+      const response = await page.goto(route);
+      expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
+
+      const styles = await inspectStyles(page);
+      expect(styles.hasSaasTokens, `Expected SaaS tokens on ${route}`).toBe(
+        true,
+      );
+
+      expect(consoleErrors, `Console errors on ${route}`).toEqual([]);
+      expect(pageErrors, `Page errors on ${route}`).toEqual([]);
+    }
+  });
+
+  test('Published Wedding routes render with zero SaaS stylesheet bleed and zero runtime errors', async ({
+    page,
+  }) => {
+    const publicWeddingRoutes = [
+      '/wedding/demo',
+      '/wedding/demo/events',
+      '/wedding/demo/rsvp',
+      '/wedding/demo/gifts',
+      '/wedding/demo/faq',
+    ];
+
+    for (const route of publicWeddingRoutes) {
+      const { consoleErrors, pageErrors } = attachRuntimeErrorCollectors(page);
+
+      const response = await page.goto(route);
+      expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
+
+      const styles = await inspectStyles(page);
+      expect(
+        styles.hasSaasTokens,
+        `SaaS CSS custom properties leaked onto ${route}`,
+      ).toBe(false);
+      expect(
+        styles.hasSaasRules,
+        `SaaS Tailwind stylesheet rules leaked onto ${route}`,
+      ).toBe(false);
+      expect(
+        styles.stylesheetCount,
+        `Unexpected stylesheet loaded on bare ${route}`,
+      ).toBe(0);
+
+      expect(consoleErrors, `Console errors on ${route}`).toEqual([]);
+      expect(pageErrors, `Page errors on ${route}`).toEqual([]);
+    }
+  });
+
+  test('Preview routes render with zero SaaS stylesheet bleed and zero runtime errors', async ({
+    page,
+  }) => {
+    const previewRoutes = ['/preview/canvas', '/preview/gallery/demo-design'];
+
+    for (const route of previewRoutes) {
+      const { consoleErrors, pageErrors } = attachRuntimeErrorCollectors(page);
+
+      const response = await page.goto(route);
+      expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
+
+      const styles = await inspectStyles(page);
+      expect(
+        styles.hasSaasTokens,
+        `SaaS CSS custom properties leaked onto ${route}`,
+      ).toBe(false);
+      expect(
+        styles.hasSaasRules,
+        `SaaS Tailwind stylesheet rules leaked onto ${route}`,
+      ).toBe(false);
+      expect(
+        styles.stylesheetCount,
+        `Unexpected stylesheet loaded on bare ${route}`,
+      ).toBe(0);
+
+      expect(consoleErrors, `Console errors on ${route}`).toEqual([]);
+      expect(pageErrors, `Page errors on ${route}`).toEqual([]);
+    }
+  });
+});

@@ -1,6 +1,7 @@
+import type { Metadata } from 'next';
 import { Geist, Geist_Mono, Outfit } from 'next/font/google';
 
-import './globals.css';
+import '../globals.css';
 import { ThemeProvider } from '@/components/theme-provider';
 import { cn } from '@/lib/utils';
 
@@ -9,14 +10,23 @@ const outfitHeading = Outfit({
   variable: '--font-heading',
 });
 
-const geist = Geist({ subsets: ['latin'], variable: '--font-sans' });
+const geist = Geist({
+  subsets: ['latin'],
+  variable: '--font-sans',
+});
 
 const fontMono = Geist_Mono({
   subsets: ['latin'],
   variable: '--font-mono',
 });
 
-export default function RootLayout({
+export const metadata: Metadata = {
+  title: 'ThyWedding',
+  description:
+    'Design, customize, and publish editorial digital wedding invitations.',
+};
+
+export default function SaasRootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -33,7 +43,10 @@ export default function RootLayout({
         outfitHeading.variable,
       )}>
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          {children}
+          <div data-slot="toaster" aria-live="polite" />
+        </ThemeProvider>
       </body>
     </html>
   );
