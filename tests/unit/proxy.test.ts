@@ -1,0 +1,212 @@
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
+import { NextRequest } from 'next/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { mockCreateServerClient, mockGetClaims } = vi.hoisted(() => ({
+  mockCreateServerClient: vi.fn(),
+  mockGetClaims: vi.fn(),
+}));
+
+vi.mock('@supabase/ssr', () => ({
+  createServerClient: mockCreateServerClient,
+}));
+
+import { config, proxy } from '@/proxy';
+
+const ORIGINAL_ENV = {
+  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+};
+
+function clearSupabaseEnv() {
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+}
+
+describe('root proxy security headers on published Wedding routes', () => {
+  beforeEach(() => {
+    clearSupabaseEnv();
+    mockCreateServerClient.mockReset();
+    mockGetClaims.mockReset();
+  });
+
+  afterEach(() => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL =
+      ORIGINAL_ENV.NEXT_PUBLIC_SUPABASE_URL;
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY =
+      ORIGINAL_ENV.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY =
+      ORIGINAL_ENV.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  });
+
+  it('emits Referrer-Policy: no-referrer and omits X-Robots-Tag when neither ?invite= nor ?to= is present', async () => {
+    const urls = [
+      'http://localhost:3000/wedding/demo',
+      'http://localhost:3000/wedding/demo/events',
+      'http://localhost:3000/wedding/demo/rsvp?utm_source=whatsapp',
+    ];
+
+    for (const url of urls) {
+      const response = await proxy(new NextRequest(url));
+      expect(response.headers.get('Referrer-Policy'), url).toBe('no-referrer');
+      expect(response.headers.get('X-Robots-Tag'), url).toBeNull();
+    }
+  });
+
+  it('emits Referrer-Policy: no-referrer and X-Robots-Tag: noindex, nofollow when ?invite= or ?to= is present', async () => {
+    const urls = [
+      'http://localhost:3000/wedding/demo?invite=AbCdEf123456',
+      'http://localhost:3000/wedding/demo/events?invite=AbCdEf123456',
+      'http://localhost:3000/wedding/demo?to=Budi%20Santoso',
+      'http://localhost:3000/wedding/demo/rsvp?invite=AbCdEf123456&to=Budi',
+      'http://localhost:3000/wedding/demo?invite=',
+      'http://localhost:3000/wedding/demo?to=',
+    ];
+
+    for (const url of urls) {
+      const response = await proxy(new NextRequest(url));
+      expect(response.headers.get('Referrer-Policy'), url).toBe('no-referrer');
+      expect(response.headers.get('X-Robots-Tag'), url).toBe(
+        'noindex, nofollow',
+      );
+    }
+  });
+
+  it('omits wedding privacy headers on SaaS routes and passes through without Supabase when env vars are unset', async () => {
+    const response = await proxy(new NextRequest('http://localhost:3000/'));
+    expect(response.headers.get('Referrer-Policy')).toBeNull();
+    expect(response.headers.get('X-Robots-Tag')).toBeNull();
+    expect(mockCreateServerClient).not.toHaveBeenCalled();
+  });
+
+  it('refreshes Supabase SSR auth cookies on SaaS routes when Supabase env vars are configured', async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54321';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-test-key';
+
+    mockCreateServerClient.mockImplementation((_url, _key, options) => ({
+      auth: {
+        getClaims: mockGetClaims.mockImplementation(async () => {
+          expect(options.cookies.getAll()).toEqual([
+            { name: 'sb-access-token', value: 'old-token' },
+          ]);
+          options.cookies.setAll([
+            {
+              name: 'sb-access-token',
+              value: 'refreshed-token',
+              options: { path: '/', httpOnly: true },
+            },
+          ]);
+          return { data: { claims: { sub: 'user-1' } }, error: null };
+        }),
+      },
+    }));
+
+    const request = new NextRequest('http://localhost:3000/dashboard', {
+      headers: { cookie: 'sb-access-token=old-token' },
+    });
+
+    const response = await proxy(request);
+
+    expect(mockCreateServerClient).toHaveBeenCalledTimes(1);
+    expect(mockCreateServerClient).toHaveBeenCalledWith(
+      'http://127.0.0.1:54321',
+      'anon-test-key',
+      expect.objectContaining({
+        cookies: expect.objectContaining({
+          getAll: expect.any(Function),
+          setAll: expect.any(Function),
+        }),
+      }),
+    );
+    expect(mockGetClaims).toHaveBeenCalledTimes(1);
+    expect(response.cookies.get('sb-access-token')?.value).toBe(
+      'refreshed-token',
+    );
+    expect(response.headers.get('Referrer-Policy')).toBeNull();
+    expect(response.headers.get('X-Robots-Tag')).toBeNull();
+  });
+
+  it('skips Supabase SSR cookie refresh on published Wedding and anonymized gallery preview routes even when env vars are configured', async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54321';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-test-key';
+
+    const weddingResponse = await proxy(
+      new NextRequest('http://localhost:3000/wedding/demo?invite=abc123456789'),
+    );
+    expect(weddingResponse.headers.get('Referrer-Policy')).toBe('no-referrer');
+    expect(weddingResponse.headers.get('X-Robots-Tag')).toBe(
+      'noindex, nofollow',
+    );
+
+    const previewResponse = await proxy(
+      new NextRequest('http://localhost:3000/preview/gallery/design-1'),
+    );
+    expect(previewResponse.headers.get('Referrer-Policy')).toBeNull();
+    expect(previewResponse.headers.get('X-Robots-Tag')).toBeNull();
+
+    expect(mockCreateServerClient).not.toHaveBeenCalled();
+  });
+
+  it('passes through gracefully on SaaS routes if Supabase auth refresh throws', async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54321';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-test-key';
+
+    mockCreateServerClient.mockImplementation(() => ({
+      auth: {
+        getClaims: mockGetClaims.mockRejectedValue(
+          new Error('auth service unreachable'),
+        ),
+      },
+    }));
+
+    const response = await proxy(
+      new NextRequest('http://localhost:3000/login'),
+    );
+    expect(response.status).toBe(200);
+    expect(mockGetClaims).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches app and wedding routes while excluding static assets and metadata files', () => {
+    expect(unstable_doesMiddlewareMatch({ config, url: '/' })).toBe(true);
+    expect(unstable_doesMiddlewareMatch({ config, url: '/dashboard' })).toBe(
+      true,
+    );
+    expect(
+      unstable_doesMiddlewareMatch({ config, url: '/wedding/demo' }),
+    ).toBe(true);
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: '/wedding/demo/events?invite=abc123456789',
+      }),
+    ).toBe(true);
+
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: '/_next/static/chunks/app.js',
+      }),
+    ).toBe(false);
+    expect(
+      unstable_doesMiddlewareMatch({
+        config,
+        url: '/_next/image?url=%2Fhero.png&w=640&q=75',
+      }),
+    ).toBe(false);
+    expect(unstable_doesMiddlewareMatch({ config, url: '/favicon.ico' })).toBe(
+      false,
+    );
+    expect(unstable_doesMiddlewareMatch({ config, url: '/robots.txt' })).toBe(
+      false,
+    );
+    expect(unstable_doesMiddlewareMatch({ config, url: '/sitemap.xml' })).toBe(
+      false,
+    );
+    expect(unstable_doesMiddlewareMatch({ config, url: '/logo.svg' })).toBe(
+      false,
+    );
+  });
+});

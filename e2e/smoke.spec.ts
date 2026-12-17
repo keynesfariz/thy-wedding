@@ -177,4 +177,34 @@ test.describe('App shell and CSS isolation smoke tests', () => {
       expect(pageErrors, `Page errors on ${route}`).toEqual([]);
     }
   });
+
+  test('Root Proxy emits Referrer-Policy and query-gated X-Robots-Tag headers on live HTTP responses', async ({
+    request,
+  }) => {
+    const publicWedding = await request.get('/wedding/demo');
+    expect(publicWedding.status()).toBe(200);
+    expect(publicWedding.headers()['referrer-policy']).toBe('no-referrer');
+    expect(publicWedding.headers()['x-robots-tag']).toBeUndefined();
+
+    const inviteWedding = await request.get(
+      '/wedding/demo/events?invite=abc123456789',
+    );
+    expect(inviteWedding.status()).toBe(200);
+    expect(inviteWedding.headers()['referrer-policy']).toBe('no-referrer');
+    expect(inviteWedding.headers()['x-robots-tag']).toBe('noindex, nofollow');
+
+    const personalizedWedding = await request.get('/wedding/demo?to=Budi');
+    expect(personalizedWedding.status()).toBe(200);
+    expect(personalizedWedding.headers()['referrer-policy']).toBe(
+      'no-referrer',
+    );
+    expect(personalizedWedding.headers()['x-robots-tag']).toBe(
+      'noindex, nofollow',
+    );
+
+    const saasRoot = await request.get('/');
+    expect(saasRoot.status()).toBe(200);
+    expect(saasRoot.headers()['referrer-policy']).not.toBe('no-referrer');
+    expect(saasRoot.headers()['x-robots-tag']).toBeUndefined();
+  });
 });
