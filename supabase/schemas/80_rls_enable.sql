@@ -1,5 +1,5 @@
 -- Default-deny Row Level Security enabled on all 22 tables in public.
--- Full RLS policy matrix and storage.objects policies are authored in Ticket #30.
+-- RLS policies and storage.objects lockdown are declared in 90_rls_policies.sql.
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.weddings ENABLE ROW LEVEL SECURITY;

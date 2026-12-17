@@ -59,7 +59,7 @@ const EXPECTED_SEEDED_CODES = [
   'feature_wishes',
 ] as const;
 
-describe('Supabase Slice 1.3 foundation integration', () => {
+describe('Supabase foundation & zero-PII RLS integration', () => {
   beforeAll(() => {
     hydrateLocalSupabaseEnv();
   });
@@ -137,21 +137,195 @@ describe('Supabase Slice 1.3 foundation integration', () => {
     expect(Array.isArray(data)).toBe(true);
   });
 
-  it('constructs typed browser and server SSR clients with default-deny RLS on sensitive tables', async () => {
+  it('allows typed anon client to read active pricing_catalog rows while hiding inactive rows', async () => {
+    const admin = createSupabaseAdminClient();
+    const anonClient = createSupabaseBrowserClient();
+    const inactiveCode = `test_inactive_${Date.now()}`;
+
+    const { error: seedError } = await admin.from('pricing_catalog').insert({
+      code: inactiveCode,
+      item_type: 'feature',
+      label: 'Inactive Test Item',
+      price_idr: 15000,
+      is_active: false,
+    });
+    expect(seedError).toBeNull();
+
+    try {
+      const [anonActiveRes, anonInactiveRes, adminInactiveRes] =
+        await Promise.all([
+          anonClient
+            .from('pricing_catalog')
+            .select('code, price_idr, is_active')
+            .order('code', { ascending: true }),
+          anonClient
+            .from('pricing_catalog')
+            .select('code')
+            .eq('code', inactiveCode),
+          admin
+            .from('pricing_catalog')
+            .select('code, is_active')
+            .eq('code', inactiveCode)
+            .single(),
+        ]);
+
+      expect(anonActiveRes.error).toBeNull();
+      expect(anonActiveRes.data?.map((row) => row.code)).toEqual([
+        ...EXPECTED_SEEDED_CODES,
+      ]);
+      expect(anonActiveRes.data?.every((row) => row.is_active === true)).toBe(
+        true,
+      );
+
+      expect(anonInactiveRes.error).toBeNull();
+      expect(anonInactiveRes.data).toEqual([]);
+
+      expect(adminInactiveRes.error).toBeNull();
+      expect(adminInactiveRes.data?.code).toBe(inactiveCode);
+      expect(adminInactiveRes.data?.is_active).toBe(false);
+    } finally {
+      await admin.from('pricing_catalog').delete().eq('code', inactiveCode);
+    }
+  });
+
+  it('enforces zero-PII anon isolation on sensitive tables and storage writes while service-role reads cleanly', async () => {
+    const admin = createSupabaseAdminClient();
     const browserClient = createSupabaseBrowserClient();
     const serverClient = await createSupabaseServerClient({
       getAll: () => [],
       setAll: () => {},
     });
 
-    const [browserRes, serverRes] = await Promise.all([
-      browserClient.from('weddings').select('id'),
-      serverClient.from('weddings').select('id'),
-    ]);
+    const uniqueSuffix = Date.now().toString(36).slice(-6);
+    const slug = `rls-int-${uniqueSuffix}`;
+    const rsvpToken = `Tok${uniqueSuffix.padStart(9, '0')}`.slice(0, 12);
 
-    expect(browserRes.error).toBeNull();
-    expect(browserRes.data).toEqual([]);
-    expect(serverRes.error).toBeNull();
-    expect(serverRes.data).toEqual([]);
+    const { data: wedding, error: weddingErr } = await admin
+      .from('weddings')
+      .insert({ slug, status: 'published', is_paid: true })
+      .select('id, slug')
+      .single();
+    expect(weddingErr).toBeNull();
+    expect(wedding).not.toBeNull();
+
+    const weddingId = wedding!.id;
+
+    try {
+      const { data: guest, error: guestErr } = await admin
+        .from('guests')
+        .insert({
+          wedding_id: weddingId,
+          display_name: 'Siti Rahma',
+          phone: '+628111222333',
+          rsvp_token: rsvpToken,
+        })
+        .select('id, display_name, phone, rsvp_token')
+        .single();
+      expect(guestErr).toBeNull();
+      expect(guest?.phone).toBe('+628111222333');
+
+      const { error: wishErr } = await admin.from('wishes').insert({
+        wedding_id: weddingId,
+        guest_id: guest!.id,
+        author_name: 'Siti Rahma',
+        message: 'Wishing you lifelong joy!',
+      });
+      expect(wishErr).toBeNull();
+
+      // service_role reads seeded PII cleanly
+      const { data: adminGuests, error: adminGuestsErr } = await admin
+        .from('guests')
+        .select('id, display_name, phone, rsvp_token')
+        .eq('wedding_id', weddingId);
+      expect(adminGuestsErr).toBeNull();
+      expect(adminGuests).toHaveLength(1);
+      expect(adminGuests?.[0]?.rsvp_token).toBe(rsvpToken);
+
+      // Typed anon clients receive zero rows across sensitive PII & tenant tables
+      const sensitiveTables = [
+        'profiles',
+        'weddings',
+        'wedding_collaborators',
+        'wedding_invites',
+        'wedding_features',
+        'occasions',
+        'occasion_meal_options',
+        'faqs',
+        'guests',
+        'guest_occasion_rsvps',
+        'rsvp_meal_selections',
+        'wishes',
+        'media_assets',
+        'designs',
+        'design_versions',
+        'generation_runs',
+        'billing_orders',
+        'billing_order_items',
+        'payment_histories',
+        'wedding_design_entitlements',
+        'ai_credit_transactions',
+      ] as const;
+
+      const anonReads = await Promise.all(
+        sensitiveTables.map((table) => browserClient.from(table).select('id')),
+      );
+
+      for (const [idx, result] of anonReads.entries()) {
+        expect(result.error, `anon SELECT ${sensitiveTables[idx]}`).toBeNull();
+        expect(result.data, `anon SELECT ${sensitiveTables[idx]}`).toEqual([]);
+      }
+
+      // Server SSR client without session cookies also sees zero rows on PII tables
+      const [serverWeddings, serverGuests, anonGalleryView] = await Promise.all(
+        [
+          serverClient.from('weddings').select('id'),
+          serverClient.from('guests').select('id, phone, rsvp_token'),
+          browserClient.from('public_gallery_designs').select('design_id'),
+        ],
+      );
+
+      expect(serverWeddings.error).toBeNull();
+      expect(serverWeddings.data).toEqual([]);
+      expect(serverGuests.error).toBeNull();
+      expect(serverGuests.data).toEqual([]);
+      expect(anonGalleryView.error).not.toBeNull();
+
+      // Anon direct INSERTs and Storage uploads are rejected by RLS
+      const [anonGuestInsert, anonCatalogInsert, anonUploadPublic, anonUploadPrivate] =
+        await Promise.all([
+          browserClient.from('guests').insert({
+            wedding_id: weddingId,
+            display_name: 'Injected',
+            rsvp_token: 'Injected0001',
+          }),
+          browserClient.from('pricing_catalog').insert({
+            code: 'anon_injected',
+            item_type: 'feature',
+            label: 'Injected',
+            price_idr: 0,
+          }),
+          browserClient.storage
+            .from('wedding-media')
+            .upload(
+              `test/anon-blocked-${uniqueSuffix}.png`,
+              new Uint8Array([137, 80, 78, 71]),
+              { contentType: 'image/png' },
+            ),
+          browserClient.storage
+            .from('design-references')
+            .upload(
+              `test/anon-blocked-${uniqueSuffix}.png`,
+              new Uint8Array([137, 80, 78, 71]),
+              { contentType: 'image/png' },
+            ),
+        ]);
+
+      expect(anonGuestInsert.error).not.toBeNull();
+      expect(anonCatalogInsert.error).not.toBeNull();
+      expect(anonUploadPublic.error).not.toBeNull();
+      expect(anonUploadPrivate.error).not.toBeNull();
+    } finally {
+      await admin.from('weddings').delete().eq('id', weddingId);
+    }
   });
 });
