@@ -15,11 +15,15 @@ A person granted access to manage a **Wedding** alongside or on behalf of the co
 _Avoid_: Team member, editor, user
 
 **Occasion**:
-A distinct ceremony or gathering within a **Wedding** (such as Sangjit, Holy Matrimony, Akad Nikah, Reception, or After Party) with its own schedule, venue, and invited **Guests**.
+A distinct ceremony or gathering within a **Wedding** (such as Sangjit, Holy Matrimony, Akad Nikah, Reception, or After Party) with its own **Rundown**, venue, dress code, guest information, travel guidance, and invited **Guests**.
 _Avoid_: Sub-event, schedule item, session
 
+**Rundown**:
+The ordered event-day schedule inside an **Occasion**, distinct from the couple's Love Story milestones.
+_Avoid_: Timeline, itinerary, agenda
+
 **Feature**:
-A modular capability on a **Wedding** — either included in the base offering or enabled as a paid add-on (such as Smart RSVP, Photo Gallery, Cash Fund, or Wedding Wishes).
+A modular capability on a **Wedding** — either included in the base offering (such as **Occasions** or FAQ) or enabled as a paid add-on (such as Smart RSVP, Photo Gallery, Cash Fund, or Wedding Wishes) — with customizable display titles.
 _Avoid_: Module, plugin, add-on (for base features)
 
 **Guest**:

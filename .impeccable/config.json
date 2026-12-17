@@ -1,0 +1,20 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "plus jakarta sans",
+        "createdAt": "2026-12-16T21:29:54.067Z",
+        "reason": "Pinned by user Stitch reference screens 1 and 2 (Moudy & Trevin)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "lato",
+        "createdAt": "2026-12-16T21:29:54.104Z",
+        "reason": "Pinned by user Stitch reference screen 3 (Midnight Navy)"
+      }
+    ]
+  }
+}
