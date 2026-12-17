@@ -1,21 +1,10 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { getOptionalSupabasePublicEnv } from '@/lib/supabase/env';
 
 const PUBLISHED_WEDDING_PATH = /^\/wedding\/[^/]+(?:\/.*)?$/;
 const PUBLIC_PREVIEW_GALLERY_PATH = /^\/preview\/gallery(?:\/.*)?$/;
-
-function getSupabaseEnv(): { url: string; key: string } | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
-  if (!url || !key) {
-    return null;
-  }
-
-  return { url, key };
-}
+const API_ROUTE_PATH = /^\/api(?:\/.*)?$/;
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, searchParams } = request.nextUrl;
@@ -31,11 +20,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return response;
   }
 
-  if (PUBLIC_PREVIEW_GALLERY_PATH.test(pathname)) {
+  if (
+    PUBLIC_PREVIEW_GALLERY_PATH.test(pathname) ||
+    API_ROUTE_PATH.test(pathname)
+  ) {
     return NextResponse.next();
   }
 
-  const supabaseEnv = getSupabaseEnv();
+  const supabaseEnv = getOptionalSupabasePublicEnv();
   if (!supabaseEnv) {
     return NextResponse.next();
   }

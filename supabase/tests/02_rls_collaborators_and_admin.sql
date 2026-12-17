@@ -14,13 +14,13 @@ BEGIN;
 --      design_versions (+ parent cascade delete)
 -- =============================================================================
 
-SELECT plan(95);
+SELECT plan(101);
 
 CREATE TEMP TABLE _s2_ids (
   k text PRIMARY KEY,
   v uuid NOT NULL
 );
-GRANT SELECT ON TABLE _s2_ids TO authenticated;
+GRANT SELECT ON TABLE _s2_ids TO authenticated, service_role;
 
 -- Helper to switch JWT claims cleanly inside this transaction
 CREATE OR REPLACE FUNCTION pg_temp.set_actor(
@@ -421,6 +421,12 @@ SELECT throws_ok(
   '42501', NULL, 'Editor A cannot directly INSERT into wishes (guest BFF only)'
 );
 
+SELECT throws_ok(
+  $$INSERT INTO public.design_versions (design_id, version_number, source, tokens_json, sanitized_css, sanitizer_version)
+    VALUES ((SELECT v FROM _s2_ids WHERE k = 'design_a'), 2, 'ai', '{}'::jsonb, 'body { background: url(https://evil.example/x); }', '1.0.0')$$,
+  '42501', NULL, 'Editor A cannot directly INSERT into design_versions (server-mediated CSS sanitizer only)'
+);
+
 -- Blocked Owner-only boundaries for Editor A
 SELECT is(
   (SELECT count(*)::integer FROM public.wedding_invites WHERE wedding_id = (SELECT v FROM _s2_ids WHERE k = 'wedding_a')),
@@ -600,6 +606,13 @@ SELECT throws_ok(
 );
 
 SELECT throws_ok(
+  $$UPDATE public.billing_orders
+    SET order_kind = 'credit_topup'
+    WHERE id = (SELECT v FROM _s2_ids WHERE k = 'order_a_draft')$$,
+  '42501', NULL, 'Owner A cannot mutate wedding billing_orders.order_kind to credit_topup'
+);
+
+SELECT throws_ok(
   $$INSERT INTO public.wedding_design_entitlements (wedding_id, studio_design_id, billing_status)
     VALUES ((SELECT v FROM _s2_ids WHERE k = 'wedding_a'), (SELECT v FROM _s2_ids WHERE k = 'studio_design'), 'paid')$$,
   '42501', NULL, 'Owner A cannot INSERT wedding_design_entitlements directly as paid'
@@ -632,6 +645,21 @@ WITH d AS (
   RETURNING id
 )
 SELECT is((SELECT count(*)::integer FROM d), 0, 'Owner A cannot delete own owner row in wedding_collaborators');
+
+SELECT throws_ok(
+  $$UPDATE public.designs
+    SET wedding_id = (SELECT v FROM _s2_ids WHERE k = 'disposable_wedding')
+    WHERE id = (SELECT v FROM _s2_ids WHERE k = 'design_a')$$,
+  '42501',
+  'Cannot move a design to a different wedding',
+  'Owner A cannot reparent a design to another owned wedding (prevents 10-design cap bypass)'
+);
+
+SELECT throws_ok(
+  $$INSERT INTO public.design_versions (design_id, version_number, source, tokens_json, sanitized_css, sanitizer_version)
+    VALUES ((SELECT v FROM _s2_ids WHERE k = 'design_a'), 2, 'ai', '{}'::jsonb, 'body { background: url(https://evil.example/x); }', '1.0.0')$$,
+  '42501', NULL, 'Owner A cannot directly INSERT into design_versions (server-mediated CSS sanitizer only)'
+);
 
 WITH d AS (
   DELETE FROM public.weddings
@@ -739,11 +767,39 @@ SELECT lives_ok(
   'Owner A can rename slug while wedding is unpublished (published_at IS NULL)'
 );
 
+SELECT throws_ok(
+  $$UPDATE public.weddings
+    SET status = 'published', published_at = now()
+    WHERE id = (SELECT v FROM _s2_ids WHERE k = 'wedding_a')$$,
+  '42501',
+  'Cannot publish an unpaid wedding',
+  'Owner A cannot publish Wedding A while is_paid is false'
+);
+
+-- Privileged server billing workflow marks Wedding A paid
+RESET ROLE;
+SET LOCAL ROLE service_role;
+UPDATE public.weddings
+  SET is_paid = true
+  WHERE id = (SELECT v FROM _s2_ids WHERE k = 'wedding_a');
+
+RESET ROLE;
+SELECT pg_temp.set_actor((SELECT v FROM _s2_ids WHERE k = 'owner_a'));
+
 SELECT lives_ok(
   $$UPDATE public.weddings
     SET status = 'published', published_at = now()
     WHERE id = (SELECT v FROM _s2_ids WHERE k = 'wedding_a')$$,
-  'Owner A can publish Wedding A'
+  'Owner A can publish Wedding A once is_paid is true'
+);
+
+SELECT throws_ok(
+  $$UPDATE public.weddings
+    SET published_at = NULL
+    WHERE id = (SELECT v FROM _s2_ids WHERE k = 'wedding_a')$$,
+  '42501',
+  'Cannot change wedding published_at after publication',
+  'Owner A cannot clear published_at after publication to bypass slug lock'
 );
 
 SELECT throws_ok(
@@ -915,7 +971,9 @@ SELECT ok(
   'Studio designs are exempt from the max-10-per-wedding trigger'
 );
 
--- Design Versions: monotonic enforcement, max 50 cap, immutability, cascade delete
+-- Design Versions: service_role inserts still enforce monotonic, max 50 cap, immutability, cascade delete
+SET LOCAL ROLE service_role;
+
 SELECT throws_ok(
   $$INSERT INTO public.design_versions (design_id, version_number, source, tokens_json, sanitized_css, sanitizer_version)
     VALUES ((SELECT v FROM _s2_ids WHERE k = 'design_a'), 3, 'ai', '{}'::jsonb, '', '1.0.0')$$,

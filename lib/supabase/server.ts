@@ -2,31 +2,22 @@ import { createServerClient, type CookieMethodsServer } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import type { Database } from './database.types';
+import { getSupabasePublicEnv } from './env';
 
 export async function createSupabaseServerClient(
   cookieAdapter?: CookieMethodsServer,
 ): Promise<SupabaseClient<Database>> {
-  const supabaseUrl =
-    process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL;
-  const supabaseKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!supabaseUrl || !supabaseKey) {
-    throw new Error(
-      'Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY / NEXT_PUBLIC_SUPABASE_ANON_KEY',
-    );
-  }
+  const { url, key } = getSupabasePublicEnv();
 
   if (cookieAdapter) {
-    return createServerClient<Database>(supabaseUrl, supabaseKey, {
+    return createServerClient<Database>(url, key, {
       cookies: cookieAdapter,
     });
   }
 
   const cookieStore = await cookies();
 
-  return createServerClient<Database>(supabaseUrl, supabaseKey, {
+  return createServerClient<Database>(url, key, {
     cookies: {
       getAll() {
         return cookieStore.getAll();

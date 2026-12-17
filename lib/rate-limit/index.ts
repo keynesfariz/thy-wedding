@@ -113,6 +113,19 @@ function failOpen(
   };
 }
 
+async function runWithFailOpen(
+  policy: RateLimitPolicyName,
+  nowMs: number,
+  execute: () => Promise<RawRateLimitDecision>,
+): Promise<RateLimitResult> {
+  try {
+    const decision = await execute();
+    return toResult(decision, nowMs);
+  } catch (error) {
+    return failOpen(policy, nowMs, error);
+  }
+}
+
 export async function checkRateLimit(
   policy: RateLimitPolicyName,
   key: string,
@@ -120,23 +133,14 @@ export async function checkRateLimit(
 ): Promise<RateLimitResult> {
   const nowMs = options?.now ? options.now() : Date.now();
 
-  if (options?.backend) {
-    try {
-      const decision = await options.backend.limit(policy, key);
-      return toResult(decision, nowMs);
-    } catch (error) {
-      return failOpen(policy, nowMs, error);
-    }
+  const backend = options?.backend;
+  if (backend) {
+    return runWithFailOpen(policy, nowMs, () => backend.limit(policy, key));
   }
 
   const upstashLimiter = getUpstashLimiter(policy);
   if (upstashLimiter) {
-    try {
-      const decision = await upstashLimiter.limit(key);
-      return toResult(decision, nowMs);
-    } catch (error) {
-      return failOpen(policy, nowMs, error);
-    }
+    return runWithFailOpen(policy, nowMs, () => upstashLimiter.limit(key));
   }
 
   const decision = checkInMemorySlidingWindow(policy, key, nowMs);

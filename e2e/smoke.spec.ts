@@ -22,7 +22,12 @@ function attachRuntimeErrorCollectors(page: Page) {
     pageErrors.push(error.message);
   });
 
-  return { consoleErrors, pageErrors };
+  const reset = () => {
+    consoleErrors.length = 0;
+    pageErrors.length = 0;
+  };
+
+  return { consoleErrors, pageErrors, reset };
 }
 
 async function inspectStyles(page: Page): Promise<StyleInspection> {
@@ -51,6 +56,38 @@ async function inspectStyles(page: Page): Promise<StyleInspection> {
       sidebarToken,
     };
   });
+}
+
+async function assertBareRoutesWithoutSaasBleed(
+  page: Page,
+  routes: readonly string[],
+) {
+  const { consoleErrors, pageErrors, reset } =
+    attachRuntimeErrorCollectors(page);
+
+  for (const route of routes) {
+    reset();
+
+    const response = await page.goto(route);
+    expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
+
+    const styles = await inspectStyles(page);
+    expect(
+      styles.hasSaasTokens,
+      `SaaS CSS custom properties leaked onto ${route}`,
+    ).toBe(false);
+    expect(
+      styles.hasSaasRules,
+      `SaaS Tailwind stylesheet rules leaked onto ${route}`,
+    ).toBe(false);
+    expect(
+      styles.stylesheetCount,
+      `Unexpected stylesheet loaded on bare ${route}`,
+    ).toBe(0);
+
+    expect(consoleErrors, `Console errors on ${route}`).toEqual([]);
+    expect(pageErrors, `Page errors on ${route}`).toEqual([]);
+  }
 }
 
 test.describe('App shell and CSS isolation smoke tests', () => {
@@ -96,8 +133,11 @@ test.describe('App shell and CSS isolation smoke tests', () => {
       '/admin',
     ];
 
+    const { consoleErrors, pageErrors, reset } =
+      attachRuntimeErrorCollectors(page);
+
     for (const route of saasRoutes) {
-      const { consoleErrors, pageErrors } = attachRuntimeErrorCollectors(page);
+      reset();
 
       const response = await page.goto(route);
       expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
@@ -115,67 +155,22 @@ test.describe('App shell and CSS isolation smoke tests', () => {
   test('Published Wedding routes render with zero SaaS stylesheet bleed and zero runtime errors', async ({
     page,
   }) => {
-    const publicWeddingRoutes = [
+    await assertBareRoutesWithoutSaasBleed(page, [
       '/wedding/demo',
       '/wedding/demo/events',
       '/wedding/demo/rsvp',
       '/wedding/demo/gifts',
       '/wedding/demo/faq',
-    ];
-
-    for (const route of publicWeddingRoutes) {
-      const { consoleErrors, pageErrors } = attachRuntimeErrorCollectors(page);
-
-      const response = await page.goto(route);
-      expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
-
-      const styles = await inspectStyles(page);
-      expect(
-        styles.hasSaasTokens,
-        `SaaS CSS custom properties leaked onto ${route}`,
-      ).toBe(false);
-      expect(
-        styles.hasSaasRules,
-        `SaaS Tailwind stylesheet rules leaked onto ${route}`,
-      ).toBe(false);
-      expect(
-        styles.stylesheetCount,
-        `Unexpected stylesheet loaded on bare ${route}`,
-      ).toBe(0);
-
-      expect(consoleErrors, `Console errors on ${route}`).toEqual([]);
-      expect(pageErrors, `Page errors on ${route}`).toEqual([]);
-    }
+    ]);
   });
 
   test('Preview routes render with zero SaaS stylesheet bleed and zero runtime errors', async ({
     page,
   }) => {
-    const previewRoutes = ['/preview/canvas', '/preview/gallery/demo-design'];
-
-    for (const route of previewRoutes) {
-      const { consoleErrors, pageErrors } = attachRuntimeErrorCollectors(page);
-
-      const response = await page.goto(route);
-      expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
-
-      const styles = await inspectStyles(page);
-      expect(
-        styles.hasSaasTokens,
-        `SaaS CSS custom properties leaked onto ${route}`,
-      ).toBe(false);
-      expect(
-        styles.hasSaasRules,
-        `SaaS Tailwind stylesheet rules leaked onto ${route}`,
-      ).toBe(false);
-      expect(
-        styles.stylesheetCount,
-        `Unexpected stylesheet loaded on bare ${route}`,
-      ).toBe(0);
-
-      expect(consoleErrors, `Console errors on ${route}`).toEqual([]);
-      expect(pageErrors, `Page errors on ${route}`).toEqual([]);
-    }
+    await assertBareRoutesWithoutSaasBleed(page, [
+      '/preview/canvas',
+      '/preview/gallery/demo-design',
+    ]);
   });
 
   test('Root Proxy emits Referrer-Policy and query-gated X-Robots-Tag headers on live HTTP responses', async ({

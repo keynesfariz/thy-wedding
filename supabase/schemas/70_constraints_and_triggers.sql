@@ -84,8 +84,7 @@ LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 BEGIN
-  IF current_user NOT IN ('postgres', 'supabase_admin', 'service_role')
-     AND NOT private.is_saas_admin() THEN
+  IF NOT private.is_privileged_actor() THEN
     IF NEW.wallet_credits_balance IS DISTINCT FROM OLD.wallet_credits_balance THEN
       RAISE EXCEPTION 'Cannot directly modify profiles.wallet_credits_balance'
         USING ERRCODE = '42501';
@@ -112,10 +111,14 @@ LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 BEGIN
-  IF current_user NOT IN ('postgres', 'supabase_admin', 'service_role')
-     AND NOT private.is_saas_admin() THEN
+  IF NOT private.is_privileged_actor() THEN
     IF OLD.published_at IS NOT NULL AND NEW.slug IS DISTINCT FROM OLD.slug THEN
       RAISE EXCEPTION 'Cannot change wedding slug after publication'
+        USING ERRCODE = '42501';
+    END IF;
+
+    IF OLD.published_at IS NOT NULL AND NEW.published_at IS DISTINCT FROM OLD.published_at THEN
+      RAISE EXCEPTION 'Cannot change wedding published_at after publication'
         USING ERRCODE = '42501';
     END IF;
 
@@ -132,6 +135,11 @@ BEGIN
     IF (NEW.status IS DISTINCT FROM OLD.status OR NEW.published_at IS DISTINCT FROM OLD.published_at)
        AND NOT private.is_wedding_owner(OLD.id) THEN
       RAISE EXCEPTION 'Only wedding owners can change publication status'
+        USING ERRCODE = '42501';
+    END IF;
+
+    IF NEW.status = 'published' AND NOT OLD.is_paid THEN
+      RAISE EXCEPTION 'Cannot publish an unpaid wedding'
         USING ERRCODE = '42501';
     END IF;
   END IF;
@@ -156,8 +164,7 @@ LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 BEGIN
-  IF current_user NOT IN ('postgres', 'supabase_admin', 'service_role')
-     AND NOT private.is_saas_admin() THEN
+  IF NOT private.is_privileged_actor() THEN
     IF NEW.billing_status IS DISTINCT FROM OLD.billing_status THEN
       RAISE EXCEPTION 'Cannot directly modify wedding_features.billing_status'
         USING ERRCODE = '42501';
@@ -196,8 +203,12 @@ LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 BEGIN
-  IF current_user NOT IN ('postgres', 'supabase_admin', 'service_role')
-     AND NOT private.is_saas_admin() THEN
+  IF NOT private.is_privileged_actor() THEN
+    IF NEW.wedding_id IS DISTINCT FROM OLD.wedding_id THEN
+      RAISE EXCEPTION 'Cannot move a design to a different wedding'
+        USING ERRCODE = '42501';
+    END IF;
+
     IF NEW.exclusive_billing_status IS DISTINCT FROM OLD.exclusive_billing_status THEN
       RAISE EXCEPTION 'Cannot directly modify designs.exclusive_billing_status'
         USING ERRCODE = '42501';

@@ -568,27 +568,13 @@ CREATE POLICY "designs_delete_authenticated"
   );
 
 -- -----------------------------------------------------------------------------
--- 15. public.design_versions (append-only immutable snapshots)
+-- 15. public.design_versions (append-only immutable snapshots; writes strictly
+--     server-mediated via service_role through the CSS AST sanitizer per ADR 0001)
 -- -----------------------------------------------------------------------------
 CREATE POLICY "design_versions_select_authenticated"
   ON public.design_versions FOR SELECT
   TO authenticated
   USING (
-    EXISTS (
-      SELECT 1
-      FROM public.designs d
-      WHERE d.id = design_id
-        AND d.kind = 'community'
-        AND d.wedding_id IS NOT NULL
-        AND (SELECT private.is_wedding_member(d.wedding_id))
-    )
-    OR (SELECT private.is_saas_admin())
-  );
-
-CREATE POLICY "design_versions_insert_authenticated"
-  ON public.design_versions FOR INSERT
-  TO authenticated
-  WITH CHECK (
     EXISTS (
       SELECT 1
       FROM public.designs d
@@ -725,6 +711,7 @@ CREATE POLICY "billing_orders_update_authenticated"
       AND (
         (
           wedding_id IS NOT NULL
+          AND order_kind IN ('initial_publish', 'delta_upgrade')
           AND (SELECT private.is_wedding_owner(wedding_id))
         )
         OR (
@@ -742,6 +729,7 @@ CREATE POLICY "billing_orders_update_authenticated"
       AND (
         (
           wedding_id IS NOT NULL
+          AND order_kind IN ('initial_publish', 'delta_upgrade')
           AND (SELECT private.is_wedding_owner(wedding_id))
         )
         OR (

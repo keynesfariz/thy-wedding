@@ -1,4 +1,8 @@
-import { RATE_LIMIT_POLICIES, type RateLimitPolicyName } from './policies';
+import {
+  MAX_POLICY_WINDOW_MS,
+  RATE_LIMIT_POLICIES,
+  type RateLimitPolicyName,
+} from './policies';
 
 const MAX_BUCKETS_BEFORE_PRUNE = 10_000;
 
@@ -31,7 +35,7 @@ export function checkInMemorySlidingWindow(
   const cutoff = nowMs - config.windowMs;
 
   if (buckets.size > MAX_BUCKETS_BEFORE_PRUNE) {
-    pruneExpiredBuckets(nowMs, 60 * 60_000);
+    pruneExpiredBuckets(nowMs, MAX_POLICY_WINDOW_MS);
   }
 
   const existing = buckets.get(bucketKey) ?? [];

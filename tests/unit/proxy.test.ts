@@ -15,6 +15,7 @@ import { config, proxy } from '@/proxy';
 
 const ORIGINAL_ENV = {
   NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  SUPABASE_URL: process.env.SUPABASE_URL,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
@@ -22,6 +23,7 @@ const ORIGINAL_ENV = {
 
 function clearSupabaseEnv() {
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.SUPABASE_URL;
   delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 }
@@ -34,12 +36,13 @@ describe('root proxy security headers on published Wedding routes', () => {
   });
 
   afterEach(() => {
-    process.env.NEXT_PUBLIC_SUPABASE_URL =
-      ORIGINAL_ENV.NEXT_PUBLIC_SUPABASE_URL;
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY =
-      ORIGINAL_ENV.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY =
-      ORIGINAL_ENV.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    for (const [key, value] of Object.entries(ORIGINAL_ENV)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
   });
 
   it('emits Referrer-Policy: no-referrer and omits X-Robots-Tag when neither ?invite= nor ?to= is present', async () => {
@@ -148,6 +151,48 @@ describe('root proxy security headers on published Wedding routes', () => {
     expect(previewResponse.headers.get('X-Robots-Tag')).toBeNull();
 
     expect(mockCreateServerClient).not.toHaveBeenCalled();
+  });
+
+  it('skips Supabase SSR cookie refresh on /api/* routes (e.g. cacheable CSS and guest BFF routes) even when env vars are configured', async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54321';
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'publishable-test-key';
+
+    const apiUrls = [
+      'http://localhost:3000/api/designs/v1/style.css',
+      'http://localhost:3000/api/guest/rsvp',
+      'http://localhost:3000/api/guest/wishes',
+    ];
+
+    for (const url of apiUrls) {
+      const response = await proxy(new NextRequest(url));
+      expect(response.status, url).toBe(200);
+      expect(response.headers.get('Set-Cookie'), url).toBeNull();
+    }
+
+    expect(mockCreateServerClient).not.toHaveBeenCalled();
+  });
+
+  it('prefers NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY over NEXT_PUBLIC_SUPABASE_ANON_KEY and falls back to SUPABASE_URL', async () => {
+    process.env.SUPABASE_URL = 'http://127.0.0.1:54321';
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'publishable-preferred';
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-fallback';
+
+    mockCreateServerClient.mockImplementation(() => ({
+      auth: {
+        getClaims: mockGetClaims.mockResolvedValue({
+          data: { claims: null },
+          error: null,
+        }),
+      },
+    }));
+
+    await proxy(new NextRequest('http://localhost:3000/dashboard'));
+
+    expect(mockCreateServerClient).toHaveBeenCalledWith(
+      'http://127.0.0.1:54321',
+      'publishable-preferred',
+      expect.any(Object),
+    );
   });
 
   it('passes through gracefully on SaaS routes if Supabase auth refresh throws', async () => {

@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 
 const DEFAULT_CLIENT_IP = '127.0.0.1';
 const DEV_HMAC_FALLBACK_SECRET = 'thy-wedding-dev-rate-limit-hmac-secret';
@@ -7,7 +7,7 @@ const IPV4_REGEX = /^(\d{1,3}\.){3}\d{1,3}$/;
 type HeaderRecord = Record<string, string | null | undefined>;
 type HeadersInput = Headers | HeaderRecord;
 
-let warnedMissingProdSecret = false;
+let ephemeralProdSecret: string | null = null;
 
 function readHeader(headers: HeadersInput, name: string): string | null {
   if (headers instanceof Headers) {
@@ -120,7 +120,10 @@ function expandIpv6Groups(ip: string): string[] | null {
 export function extractClientIp(headers: HeadersInput): string {
   const realIp = readHeader(headers, 'x-real-ip')?.trim();
   const forwardedFor = readHeader(headers, 'x-forwarded-for');
-  const leftmostForwarded = forwardedFor?.split(',')[0]?.trim();
+  const leftmostForwarded = forwardedFor
+    ?.split(',')
+    .map((entry) => entry.trim())
+    .find((entry) => entry.length > 0);
 
   const candidate = realIp || leftmostForwarded;
   if (!candidate) {
@@ -168,13 +171,17 @@ function resolveHmacSecret(): string {
     return configured;
   }
 
-  if (process.env.NODE_ENV === 'production' && !warnedMissingProdSecret) {
-    warnedMissingProdSecret = true;
-    console.warn(
-      JSON.stringify({
-        event: 'rate_limit_hmac_secret_missing',
-      }),
-    );
+  if (process.env.NODE_ENV === 'production') {
+    if (!ephemeralProdSecret) {
+      ephemeralProdSecret = randomBytes(32).toString('hex');
+      console.warn(
+        JSON.stringify({
+          event: 'rate_limit_hmac_secret_missing',
+        }),
+      );
+    }
+
+    return ephemeralProdSecret;
   }
 
   return DEV_HMAC_FALLBACK_SECRET;

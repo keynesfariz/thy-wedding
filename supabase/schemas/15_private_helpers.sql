@@ -73,3 +73,18 @@ $$;
 
 REVOKE ALL ON FUNCTION private.wedding_role(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION private.wedding_role(uuid) TO authenticated, service_role;
+
+-- SECURITY INVOKER so current_user reflects the calling role inside BEFORE UPDATE triggers.
+CREATE OR REPLACE FUNCTION private.is_privileged_actor()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+  SELECT current_user IN ('postgres', 'supabase_admin', 'service_role')
+    OR private.is_saas_admin();
+$$;
+
+REVOKE ALL ON FUNCTION private.is_privileged_actor() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.is_privileged_actor() TO authenticated, service_role;

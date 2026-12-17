@@ -67,6 +67,18 @@ describe('rate-limit IP extraction, IPv6 /64 normalization, and HMAC-SHA256 keyi
       }),
     ).toBe('203.0.113.8');
 
+    expect(
+      extractClientIp({
+        'x-forwarded-for': ', , 198.51.100.77, 10.0.0.1',
+      }),
+    ).toBe('198.51.100.77');
+
+    expect(
+      extractClientIp({
+        'x-forwarded-for': ' , , ',
+      }),
+    ).toBe('127.0.0.1');
+
     expect(extractClientIp(new Headers())).toBe('127.0.0.1');
   });
 
@@ -109,6 +121,30 @@ describe('rate-limit IP extraction, IPv6 /64 normalization, and HMAC-SHA256 keyi
     process.env.RATE_LIMIT_HMAC_SECRET = 'different-hmac-secret-value';
     const directWithSecretB = hashRateLimitIdentifier('user@example.com');
     expect(directWithSecretA).not.toBe(directWithSecretB);
+  });
+
+  it('warns once and uses a stable per-process ephemeral secret instead of the dev fallback when NODE_ENV=production and RATE_LIMIT_HMAC_SECRET is unset', () => {
+    delete process.env.RATE_LIMIT_HMAC_SECRET;
+    const devFallbackDigest = hashRateLimitIdentifier('203.0.113.42');
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubEnv('NODE_ENV', 'production');
+
+    try {
+      const prodDigest1 = hashRateLimitIdentifier('203.0.113.42');
+      const prodDigest2 = hashRateLimitIdentifier('203.0.113.42');
+
+      expect(prodDigest1).toMatch(/^[0-9a-f]{64}$/);
+      expect(prodDigest1).toBe(prodDigest2);
+      expect(prodDigest1).not.toBe(devFallbackDigest);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(warnSpy.mock.calls[0]?.[0]))).toEqual({
+        event: 'rate_limit_hmac_secret_missing',
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      warnSpy.mockRestore();
+    }
   });
 });
 
