@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 120" fill="none">
+  <!-- Outer refined double crest -->
+  <ellipse cx="90" cy="60" rx="82" ry="52" stroke="#000000" stroke-width="2" />
+  <ellipse cx="90" cy="60" rx="75" ry="45" stroke="#000000" stroke-width="1" stroke-dasharray="3 3" />
+  <!-- Left botanical sprig -->
+  <path d="M22 60 C26 44, 38 33, 52 28" stroke="#000000" stroke-width="1.6" stroke-linecap="round" />
+  <path d="M31 44 C24 39, 24 31, 32 30 C35 36, 35 41, 31 44 Z" fill="#000000" />
+  <path d="M40 35 C37 27, 42 21, 49 23 C49 29, 45 34, 40 35 Z" fill="#000000" />
+  <path d="M26 54 C18 52, 16 44, 23 41 C28 45, 29 50, 26 54 Z" fill="#000000" />
+  <!-- Right botanical sprig -->
+  <path d="M158 60 C154 44, 142 33, 128 28" stroke="#000000" stroke-width="1.6" stroke-linecap="round" />
+  <path d="M149 44 C156 39, 156 31, 148 30 C145 36, 145 41, 149 44 Z" fill="#000000" />
+  <path d="M140 35 C143 27, 138 21, 131 23 C131 29, 135 34, 140 35 Z" fill="#000000" />
+  <path d="M154 54 C162 52, 164 44, 157 41 C152 45, 151 50, 154 54 Z" fill="#000000" />
+  <!-- Top diamond ornament -->
+  <path d="M90 14 L94 20 L90 26 L86 20 Z" fill="#000000" />
+  <!-- Serif Monogram M & T drawn as pure vector paths so mask-image works identically across fonts -->
+  <!-- M -->
+  <path d="M42 78 L42 44 L47 44 L58 67 L69 44 L74 44 L74 78 L69.5 78 L69.5 52 L59.5 73 L56.5 73 L46.5 52 L46.5 78 Z" fill="#000000" />
+  <rect x="39" y="43" width="9" height="2" fill="#000000" />
+  <rect x="68" y="43" width="9" height="2" fill="#000000" />
+  <rect x="39" y="77" width="10" height="2" fill="#000000" />
+  <rect x="67" y="77" width="10" height="2" fill="#000000" />
+  <!-- Center hairline divider + & diamond -->
+  <path d="M90 42 L90 79" stroke="#000000" stroke-width="1.2" />
+  <circle cx="90" cy="60.5" r="4.5" fill="#000000" />
+  <!-- T -->
+  <path d="M104 44 L138 44 L138 49 L135 49 L135 46.5 L123.5 46.5 L123.5 77 L128 77 L128 79 L114 79 L114 77 L118.5 77 L118.5 46.5 L107 46.5 L107 49 L104 49 Z" fill="#000000" />
+  <!-- Bottom date accent rule -->
+  <path d="M64 91 L82 91 M98 91 L116 91" stroke="#000000" stroke-width="1.2" stroke-linecap="round" />
+  <circle cx="90" cy="91" r="2.2" fill="#000000" />
+</svg>

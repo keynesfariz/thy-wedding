@@ -1,3 +1,11 @@
+import {
+  EXTENDED_BASE_CSS,
+  EXTENDED_THEME_A,
+  EXTENDED_THEME_B,
+  EXTENDED_THEME_C,
+  EXTENDED_THEME_D,
+} from "./extended-themes";
+
 export interface ThemeVariant {
   key: string;
   label: string;
@@ -388,12 +396,17 @@ export const THEME_VARIANTS: ThemeVariant[] = [
       .tw-invitation-root .tw-couple-names {
         margin: 0;
         font-family: 'Cormorant Garamond', serif;
-        font-size: clamp(2.45rem, 8.5cqi, 4.75rem);
+        font-size: clamp(2.45rem, 7.5cqi, 4.2rem);
         font-weight: 400;
         line-height: 1.05;
         letter-spacing: -0.02em;
         color: #243026;
         overflow-wrap: break-word;
+      }
+      @container tw-page (min-width: 820px) {
+        .tw-invitation-root .tw-couple-names {
+          font-size: clamp(2.6rem, 4.3cqi, 4.15rem);
+        }
       }
       .tw-invitation-root .tw-ampersand {
         font-style: italic;
@@ -1154,6 +1167,8 @@ export const THEME_VARIANTS: ThemeVariant[] = [
       }
       .tw-invitation-root .tw-footer-sub,
       .tw-invitation-root .tw-footer-date { color: #455447; }
+      ${EXTENDED_BASE_CSS}
+      ${EXTENDED_THEME_A}
     `,
   },
 
@@ -1909,6 +1924,8 @@ export const THEME_VARIANTS: ThemeVariant[] = [
 
       .tw-invitation-root .tw-footer-names { font-family: 'Playfair Display', serif; font-size: 1.7rem; font-weight: 400; }
       .tw-invitation-root .tw-footer-sub, .tw-invitation-root .tw-footer-date { color: #4f453d; }
+      ${EXTENDED_BASE_CSS}
+      ${EXTENDED_THEME_B}
     `,
   },
 
@@ -2636,6 +2653,8 @@ export const THEME_VARIANTS: ThemeVariant[] = [
       .tw-invitation-root .tw-footer-names { font-family: 'Libre Baskerville', serif; font-size: 1.5rem; font-weight: 400; color: #FAF8F5; }
       .tw-invitation-root .tw-footer-sub { color: #CBD5E1; }
       .tw-invitation-root .tw-footer-date { color: #B8924A; }
+      ${EXTENDED_BASE_CSS}
+      ${EXTENDED_THEME_C}
     `,
   },
 
@@ -3541,6 +3560,8 @@ export const THEME_VARIANTS: ThemeVariant[] = [
       .tw-invitation-root .tw-footer-names { font-family: 'Pinyon Script', cursive; font-size: 2.35rem; font-weight: 400; color: #faf5ec; }
       .tw-invitation-root .tw-footer-sub { color: #d6cbbd; }
       .tw-invitation-root .tw-footer-date { color: #c7b8a3; }
+      ${EXTENDED_BASE_CSS}
+      ${EXTENDED_THEME_D}
     `,
   },
 ];

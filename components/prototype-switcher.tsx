@@ -39,7 +39,8 @@ export function PrototypeSwitcher({ variants, current }: PrototypeSwitcherProps)
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
-          target.isContentEditable)
+          target.isContentEditable ||
+          target.closest('[role="tablist"]'))
       ) {
         return;
       }
@@ -73,7 +74,7 @@ export function PrototypeSwitcher({ variants, current }: PrototypeSwitcherProps)
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
-      <span className="min-w-[180px] text-center tracking-wide">
+      <span className="min-w-[190px] text-center tracking-wide">
         <strong className="text-amber-400">{active.key}</strong> ({active.label})
       </span>
       <button
