@@ -6,6 +6,20 @@ const PUBLISHED_WEDDING_PATH = /^\/wedding\/[^/]+(?:\/.*)?$/;
 const PUBLIC_PREVIEW_GALLERY_PATH = /^\/preview\/gallery(?:\/.*)?$/;
 const API_ROUTE_PATH = /^\/api(?:\/.*)?$/;
 
+function copyCookies(from: NextResponse, to: NextResponse) {
+  for (const cookie of from.cookies.getAll()) to.cookies.set(cookie);
+  return to;
+}
+
+function signedOut(request: NextRequest, response = NextResponse.next()) {
+  const { pathname, search } = request.nextUrl;
+  if (!/^\/(dashboard|onboarding|admin)(?:\/|$)/.test(pathname))
+    return response;
+  const login = new URL('/login', request.url);
+  login.searchParams.set('next', pathname + search);
+  return copyCookies(response, NextResponse.redirect(login));
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, searchParams } = request.nextUrl;
 
@@ -29,7 +43,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const supabaseEnv = getOptionalSupabasePublicEnv();
   if (!supabaseEnv) {
-    return NextResponse.next();
+    return signedOut(request);
   }
 
   let response = NextResponse.next({ request });
@@ -52,9 +66,18 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   });
 
   try {
-    await supabase.auth.getClaims();
+    const { data } = await supabase.auth.getClaims();
+    if (!data?.claims?.sub) return signedOut(request, response);
+    if (
+      /^\/admin(?:\/|$)/.test(pathname) &&
+      data.claims.app_metadata?.is_saas_admin !== true
+    )
+      return copyCookies(
+        response,
+        new NextResponse('Forbidden', { status: 403 }),
+      );
   } catch {
-    // Allow public/SaaS pages to render cleanly if auth refresh cannot reach Supabase.
+    return signedOut(request);
   }
 
   return response;

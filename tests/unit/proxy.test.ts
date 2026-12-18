@@ -219,9 +219,9 @@ describe('root proxy security headers on published Wedding routes', () => {
     expect(unstable_doesMiddlewareMatch({ config, url: '/dashboard' })).toBe(
       true,
     );
-    expect(
-      unstable_doesMiddlewareMatch({ config, url: '/wedding/demo' }),
-    ).toBe(true);
+    expect(unstable_doesMiddlewareMatch({ config, url: '/wedding/demo' })).toBe(
+      true,
+    );
     expect(
       unstable_doesMiddlewareMatch({
         config,
@@ -255,3 +255,47 @@ describe('root proxy security headers on published Wedding routes', () => {
     );
   });
 });
+
+it.each(['/dashboard', '/onboarding?features=music', '/admin/users'])(
+  'requires login on %s',
+  async (path) => {
+    const url = new URL(path, 'https://example.org');
+    const response = await proxy(new NextRequest(url));
+    expect(response.headers.get('location')).toBe(
+      'https://example.org/login?' + new URLSearchParams({ next: path }),
+    );
+  },
+);
+
+it.each([
+  [false, 403],
+  ['true', 403],
+  [true, 200],
+])(
+  'checks SaaS Admin app metadata %s even with spoofed user metadata',
+  async (flag, status) => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://localhost');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test');
+    try {
+      mockCreateServerClient.mockReturnValue({
+        auth: {
+          getClaims: async () => ({
+            data: {
+              claims: {
+                sub: 'account',
+                user_metadata: { is_saas_admin: true },
+                app_metadata: { is_saas_admin: flag },
+              },
+            },
+          }),
+        },
+      });
+      expect(
+        (await proxy(new NextRequest('https://example.org/admin/users')))
+          .status,
+      ).toBe(status);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);

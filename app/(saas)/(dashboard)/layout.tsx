@@ -1,10 +1,13 @@
+import { signOut } from '@/lib/auth/actions';
+import { requireUser } from '@/lib/auth/session';
 export const instant = false;
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  await requireUser();
   return (
     <div className="flex min-h-svh">
       <aside className="
@@ -14,7 +17,14 @@ export default function DashboardLayout({
       ">
         <div className="font-heading text-sm font-semibold">ThyWedding</div>
       </aside>
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        {children}
+        <form action={signOut}>
+          <button className="p-3 text-sm underline" type="submit">
+            Sign out
+          </button>
+        </form>
+      </main>
     </div>
   );
 }

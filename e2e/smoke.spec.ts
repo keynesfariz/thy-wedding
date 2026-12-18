@@ -140,6 +140,11 @@ test.describe('App shell and CSS isolation smoke tests', () => {
       reset();
 
       const response = await page.goto(route);
+      if (/^\/(dashboard|admin|onboarding)/.test(route)) {
+        const url = new URL(page.url());
+        expect(url.pathname).toBe('/login');
+        expect(url.searchParams.get('next')).toBe(route);
+      }
       expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
 
       const styles = await inspectStyles(page);

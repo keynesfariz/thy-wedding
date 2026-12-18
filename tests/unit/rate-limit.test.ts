@@ -1,3 +1,4 @@
+import { limitMagicLink } from '@/lib/auth/limit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   RATE_LIMIT_POLICIES,
@@ -316,7 +317,8 @@ describe('rate-limit policy presets and in-memory sliding-window fallback', () =
         degraded: true,
         limit: RATE_LIMIT_POLICIES.invalidInvitePerSlug.limit,
         remaining: RATE_LIMIT_POLICIES.invalidInvitePerSlug.limit,
-        reset: 1_700_000_000_000 + RATE_LIMIT_POLICIES.invalidInvitePerSlug.windowMs,
+        reset:
+          1_700_000_000_000 + RATE_LIMIT_POLICIES.invalidInvitePerSlug.windowMs,
         retryAfterSec: 0,
       });
 
@@ -375,4 +377,17 @@ describe('createRateLimitResponse', () => {
     expect(minBody.error.retryAfterSec).toBe(1);
     expect(minBody.error.message).toMatch(/too many requests/i);
   });
+});
+
+it('limits Magic Links per normalized email and across addresses on one IP', async () => {
+  resetInMemoryRateLimitStore();
+  const attempt = (email: string) => limitMagicLink(email, new Headers());
+  for (let i = 0; i < 3; i++)
+    expect(await attempt('User@site.com')).toBeUndefined();
+  expect((await attempt(' user@site.com '))?.status).toBe(429);
+  for (let i = 4; i < 10; i++)
+    expect(await attempt(i + '@site.com')).toBeUndefined();
+  const blocked = await attempt('other@site.com');
+  expect(blocked?.status).toBe(429);
+  expect(Number(blocked?.headers.get('Retry-After'))).toBeGreaterThan(890);
 });
