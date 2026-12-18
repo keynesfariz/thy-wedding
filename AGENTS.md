@@ -47,6 +47,10 @@ Uses the five default triage labels (`needs-triage`, `needs-info`, `ready-for-ag
 
 Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
 
+- For public Guest routes or Design Version CSS, read [ADR 0002](docs/adr/0002-zero-pii-anon-rls-and-server-mediated-uploads.md) before choosing how to access the database.
+- For invitation rendering, personalization, Guest mutations or cache invalidation, read [ADR 0003](docs/adr/0003-nextjs-cache-components-ppr-and-tag-revalidation.md).
+- For parallel worktrees or database migrations, read [README verification](README.md#verification). `verify:isolated` shares Supabase and Storage.
+
 ## Implementation and regression checks
 
 - For SaaS UI, read the `shadcn` and `ui-sdk` skills. Reuse existing components and tokens. Prettier owns Tailwind class order.
@@ -54,6 +58,12 @@ Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `doc
 - Reproduce bugs with a failing regression test and confirm the fix passes. Before refactoring for Fallow, run tests covering the affected behavior, adding coverage for missing branches. Simplify decisions or remove duplication. Avoid moving branches into single-use helpers just to lower a score. Rerun the same tests after refactoring.
 - Run `bun run audit:health` before committing and again after the commit, before pushing. Resolve every refactoring target, keep cyclomatic and cognitive complexity at most 10 per unit and functions at most 400 lines. Fallow uses Git history for coupling, so recheck after merging. Preserve independent behavioral tests and fix the underlying design without suppressions.
 - For UI and routing changes, run `bun run test:e2e:dev` with local Supabase, then `bun run build`, `bun run test:e2e` and `bun run test:e2e:mobile`. Check the changed flow at desktop and mobile widths, including overflow and control accessibility.
+
+### Multi-agent verification
+
+- Assign one integration agent to coordinate shared Supabase, migrations and test ports. Schedule runs that compete for the same database, port or Next.js build directory separately.
+- Each implementer runs ticket-specific tests and all mandatory pre-commit and Fallow checks in their worktree. Hand off the commit SHA, test results and any outstanding checks.
+- The integration agent runs the full cross-ticket checks on the merged branch, including the UI and routing sequence above when applicable. Reuse those results for the same revision. Rerun affected checks after fixes or further merges.
 
 ## Mandatory pre-commit checks
 
