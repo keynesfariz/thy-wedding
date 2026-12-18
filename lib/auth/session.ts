@@ -1,6 +1,6 @@
 import { io } from 'next/cache';
 import { cache } from 'react';
-import { redirect } from 'next/navigation';
+import { redirect, notFound } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 const client = cache(async () => {
@@ -34,8 +34,27 @@ export const getMemberships = cache(async () => {
   const supabase = await client();
   const { data } = await supabase
     .from('wedding_collaborators')
-    .select('*')
+    .select('*, weddings(slug)')
     .eq('user_id', user.id)
     .throwOnError();
   return data;
+});
+
+export const getWedding = cache(async (weddingId: string) => {
+  const membership = (await getMemberships()).find(
+    (m) => m.wedding_id === weddingId,
+  );
+  if (!membership) notFound();
+  const { data: wedding } = await (
+    await client()
+  )
+    .from('weddings')
+    .select(
+      'id,slug,status,is_paid,partners,primary_countdown_occasion_id,starter_credits_remaining',
+    )
+    .eq('id', weddingId)
+    .maybeSingle()
+    .throwOnError();
+  if (!wedding) notFound();
+  return { wedding, role: membership.role };
 });

@@ -1,9 +1,8 @@
-import { SaasPagePlaceholder } from '@/components/saas-page-placeholder';
-
-export default function WeddingSettingsPage() {
+import { Placeholder } from '../placeholder';
+export default function Page() {
   return (
-    <SaasPagePlaceholder
-      title="Wedding Settings"
+    <Placeholder
+      title="Settings & Team"
       description="Manage publishing status, Collaborators, and Wedding preferences."
     />
   );
