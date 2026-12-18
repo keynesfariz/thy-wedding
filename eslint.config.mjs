@@ -39,6 +39,13 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    files: ['components/invitation/**/*.{jsx,tsx}'],
+    rules: {
+      // The invitation renderer owns these semantic classes outside Tailwind.
+      'better-tailwindcss/no-unknown-classes': ['error', { ignore: ['^tw-'] }],
+    },
+  },
   eslintConfigPrettier,
   // Override default ignores of eslint-config-next.
   globalIgnores([

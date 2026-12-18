@@ -1,3 +1,4 @@
+import { publishedPage } from '@/lib/invitation/availability';
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getOptionalSupabasePublicEnv } from '@/lib/supabase/env';
@@ -19,8 +20,16 @@ function signedOut(request: NextRequest, response = NextResponse.next()) {
   return copyCookies(response, NextResponse.redirect(login));
 }
 
-function publishedWedding(searchParams: URLSearchParams) {
-  const response = NextResponse.next();
+async function publishedWedding(
+  pathname: string,
+  searchParams: URLSearchParams,
+) {
+  const response = (await publishedPage(pathname))
+    ? NextResponse.next()
+    : new NextResponse('Not Found', {
+        status: 404,
+        headers: { 'Cache-Control': 'no-store' },
+      });
   response.headers.set('Referrer-Policy', 'no-referrer');
   if (searchParams.has('invite') || searchParams.has('to')) {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
@@ -31,7 +40,7 @@ function publishedWedding(searchParams: URLSearchParams) {
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, searchParams } = request.nextUrl;
   if (PUBLISHED_WEDDING_PATH.test(pathname))
-    return publishedWedding(searchParams);
+    return publishedWedding(pathname, searchParams);
   if (SESSIONLESS_PATH.test(pathname)) return NextResponse.next();
 
   const supabaseEnv = getOptionalSupabasePublicEnv();

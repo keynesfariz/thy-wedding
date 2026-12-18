@@ -1,0 +1,182 @@
+'use client';
+import { Button } from '@ui-sdk/react/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+  DialogClose,
+} from '@ui-sdk/react/dialog';
+import Link from 'next/link';
+import {
+  type ReactNode,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  useId,
+} from 'react';
+import type { Page, WeddingInvitationViewModel } from '@/lib/invitation/model';
+import { copy } from './copy';
+
+type Locale = WeddingInvitationViewModel['locale'];
+function useTransientOpen() {
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => () => setOpen(false), []);
+  return [open, setOpen] as const;
+}
+
+export function Navigation({
+  locale,
+  links,
+  children,
+}: {
+  locale: Locale;
+  links: { page: Page; active: boolean; label: string; href: string }[];
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useTransientOpen();
+  const close = () => setOpen(false);
+  const id = useId();
+  const text = copy[locale];
+  return (
+    <header
+      id="tw-nav"
+      className="tw-nav"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') close();
+      }}>
+      <div className="tw-container tw-nav-inner">
+        <Link href={links[0].href} className="tw-nav-brand" onNavigate={close}>
+          {children}
+        </Link>
+        <nav className="tw-nav-landmark" aria-label={text.pages}>
+          <Button
+            className="tw-nav-toggle"
+            aria-controls={id}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}>
+            {open ? text.close : text.menu}
+          </Button>
+          <ul className="tw-nav-list" id={id} data-open={open}>
+            {links.map((link) => (
+              <li className="tw-nav-item" key={link.page}>
+                <Link
+                  href={link.href}
+                  aria-current={link.active ? 'page' : undefined}
+                  onNavigate={close}
+                  className={
+                    link.page === 'rsvp'
+                      ? 'tw-nav-link tw-nav-link--cta'
+                      : 'tw-nav-link'
+                  }>
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
+    </header>
+  );
+}
+function subscribe() {
+  return () => {};
+}
+function dismissed(key: string) {
+  try {
+    return sessionStorage.getItem(key) === 'yes';
+  } catch {
+    return false;
+  }
+}
+export function Cover({
+  weddingId,
+  children,
+  title,
+}: {
+  weddingId: string;
+  children: ReactNode;
+  title: string;
+}) {
+  const key = 'tw-cover:' + weddingId;
+  const [closed, setClosed] = useState(false);
+  const seen = useSyncExternalStore(
+    subscribe,
+    () => dismissed(key),
+    () => false,
+  );
+  function dismiss() {
+    setClosed(true);
+    try {
+      sessionStorage.setItem(key, 'yes');
+    } catch {
+      /* Dismissal still works with storage blocked. */
+    }
+  }
+  if (seen || closed) return null;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) dismiss();
+      }}>
+      <DialogContent id="tw-cover" className="tw-cover">
+        <DialogTitle className="tw-visually-hidden">{title}</DialogTitle>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function OpenInvitation({ locale }: { locale: Locale }) {
+  const hydrated = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+  return (
+    <DialogClose disabled={!hydrated} className="tw-btn-primary tw-cover-cta">
+      {copy[locale].open}
+    </DialogClose>
+  );
+}
+
+export function GalleryPhoto({
+  locale,
+  src,
+  caption,
+  number,
+}: {
+  locale: Locale;
+  src: string;
+  caption?: string | null;
+  number: number;
+}) {
+  const [open, setOpen] = useTransientOpen();
+  const text = copy[locale];
+  const title = caption || text.photo + ' ' + number;
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger className="tw-gallery-card" aria-label={title}>
+        <picture>
+          <img
+            className="tw-gallery-img"
+            src={src}
+            alt=""
+            decoding="async"
+            loading="lazy"
+          />
+        </picture>
+        <span className="tw-gallery-scrim" aria-hidden />
+        {caption && <span className="tw-gallery-caption">{caption}</span>}
+      </DialogTrigger>
+      <DialogContent className="tw-lightbox">
+        <DialogClose className="tw-lightbox-close">{text.close}</DialogClose>
+        <picture>
+          <img src={src} alt={title} decoding="async" />
+        </picture>
+        <DialogTitle>{title}</DialogTitle>
+      </DialogContent>
+    </Dialog>
+  );
+}
