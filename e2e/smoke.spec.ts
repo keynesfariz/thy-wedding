@@ -208,3 +208,23 @@ test.describe('App shell and CSS isolation smoke tests', () => {
     expect(saasRoot.headers()['x-robots-tag']).toBeUndefined();
   });
 });
+
+test('theme shortcut ignores keyless events and typing', async ({ page }) => {
+  const { pageErrors } = attachRuntimeErrorCollectors(page);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/login');
+  const root = page.locator('html');
+  await expect(async () => {
+    await page.keyboard.press('d');
+    await expect(root).toHaveClass(/\bdark\b/, { timeout: 500 });
+  }).toPass({ timeout: 5000 });
+
+  await page.evaluate(() => window.dispatchEvent(new Event('keydown')));
+  await page.locator('input[type=email]').press('d');
+  await expect(root).toHaveClass(/\bdark\b/);
+  expect(pageErrors).toEqual([]);
+
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+D');
+  await expect(root).toHaveClass(/\blight\b/);
+});
