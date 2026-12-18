@@ -49,9 +49,11 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   request,
 }) => {
   await login({ page, request });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   const weddings = [];
   for (let i = 0; i < 2; i++) {
-    await createWedding(page, i);
+    await createWedding(page, i, i === 0);
     weddings.push(page.url());
   }
   expect(weddings[0]).not.toBe(weddings[1]);
@@ -131,9 +133,12 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await expect(switcher).toHaveCount(0);
 });
 
-async function createWedding(page: import('@playwright/test').Page, i: number) {
-  if (i === 0) await page.getByLabel('Display name').fill('Sam');
-  else {
+async function createWedding(
+  page: import('@playwright/test').Page,
+  i: number,
+  withRsvp = false,
+) {
+  if (i !== 0) {
     await page.getByRole('button', { name: 'Wedding Switcher' }).click();
     await page.getByRole('link', { name: '+ New Wedding' }).click();
     await expect(page).toHaveURL(/dashboard\/new$/);
@@ -144,13 +149,19 @@ async function createWedding(page: import('@playwright/test').Page, i: number) {
       .getByRole('textbox', { name: 'Full name' })
       .nth(index)
       .fill(name);
-    await page.getByRole('textbox', { name: 'Nickname' }).nth(index).fill(name);
   }
-  await page
-    .getByRole('textbox', { name: 'Wedding URL' })
-    .fill('couple-' + crypto.randomUUID());
-  await expect(page.getByText('Available', { exact: true })).toBeVisible();
+  if (i !== 0) {
+    await page
+      .getByText('Customize names and URL')
+      .filter({ visible: true })
+      .click();
+    await page
+      .getByRole('textbox', { name: 'Wedding URL' })
+      .fill('couple-' + crypto.randomUUID());
+    await expect(page.getByText('Available', { exact: true })).toBeVisible();
+  }
   const next = page.getByRole('button', { name: 'Continue' });
+  await expect(next).toBeEnabled();
   await next.click();
   await page
     .getByLabel('Date and time')
@@ -159,7 +170,7 @@ async function createWedding(page: import('@playwright/test').Page, i: number) {
   await page.getByRole('textbox', { name: 'Venue name' }).fill('Garden');
   await next.click();
   const rsvp = page.getByLabel(/Smart RSVP/).filter({ visible: true });
-  if (i === 0) {
+  if (withRsvp) {
     await expect(rsvp).toBeChecked();
     await expect(rsvp.locator('..')).toContainText(/Rp\u00a079\.000$/);
     await expect(page.locator('strong[aria-live="polite"]')).toHaveText(
@@ -183,7 +194,29 @@ test('Journey 6: Owner invites an Editor and transfers ownership', async ({
   request,
   browser,
 }) => {
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+    'href',
+    '/login',
+  );
+  await expect(
+    page.getByRole('link', { name: 'Start your Wedding' }),
+  ).toHaveAttribute('href', '/login');
   await login({ page, request });
+  await page.goto('/');
+  await expect(page.locator('a[href="/dashboard"]')).toHaveCount(2);
+  await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Open dashboard' }).click();
+  await expect(page).toHaveURL(/\/onboarding$/);
+  await page
+    .getByText('Customize names and URL')
+    .filter({ visible: true })
+    .click();
+  await page.route('**/onboarding', (route) => route.abort(), { times: 1 });
+  const slugInput = page.getByRole('textbox', { name: 'Wedding URL' });
+  await slugInput.fill('custom-wedding');
+  await expect(page.getByText('Check failed. Try again.')).toBeVisible();
+  await slugInput.clear();
   await createWedding(page, 0);
   const wedding = page.url();
   await page.goto(wedding + '/settings');

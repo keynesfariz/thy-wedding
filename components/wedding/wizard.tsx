@@ -52,19 +52,15 @@ function Entry({
   );
 }
 
-function Address({ available }: { available: (value: boolean) => void }) {
+function Address() {
   const [slug, setSlug] = useState('');
   const [status, setStatus] = useState('');
   useEffect(() => {
     if (!slug) return;
     let active = true;
-    function report({
-      message,
-      available: free,
-    }: Awaited<ReturnType<typeof checkSlug>>) {
+    function report({ message }: Awaited<ReturnType<typeof checkSlug>>) {
       if (active) {
         setStatus(message);
-        available(free);
       }
     }
     const timer = setTimeout(
@@ -78,24 +74,31 @@ function Address({ available }: { available: (value: boolean) => void }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [slug, available]);
+  }, [slug]);
   return (
     <div>
       <Entry
         label="Wedding URL"
         name="slug"
+        required={false}
+        pattern="[a-z0-9]+(-[a-z0-9]+)*"
+        minLength={3}
         value={slug}
         maxLength={80}
         placeholder="sam-and-alex"
         onChange={(event) => {
           const next = event.target.value.toLowerCase().replace(/\s+/g, '-');
           if (next === slug) return;
-          available(false);
+
           setStatus(next ? 'Checking…' : '');
           setSlug(next);
         }}
       />
-      <p className="mt-1 break-all text-muted-foreground">/wedding/{slug}</p>
+      <p className="mt-1 break-all text-muted-foreground">
+        {slug
+          ? '/wedding/' + slug
+          : 'Leave blank to generate a URL from your names.'}
+      </p>
       <p role="status">{status}</p>
     </div>
   );
@@ -106,12 +109,6 @@ function Partner({ number }: { number: number }) {
     <fieldset className="grid gap-3 rounded-xl border p-4">
       <legend className="px-1 font-semibold">Partner {number}</legend>
       <Entry label="Full name" name={'name' + number} />
-      <Entry label="Nickname" name={'nickname' + number} />
-      <Entry
-        label="Role"
-        name={'role' + number}
-        defaultValue={number === 1 ? 'Bride' : 'Groom'}
-      />
     </fieldset>
   );
 }
@@ -222,15 +219,15 @@ function Designs({ designs }: Pick<SetupProps, 'designs'>) {
 
 export function Wizard({ askName, catalog, designs, timeZones }: SetupProps) {
   const [step, setStep] = useState(0);
-  const [ready, setReady] = useState(false);
+
   const [locale, setLocale] = useState('id');
   const [pending, start] = useTransition();
   const [toast] = useState(() => createToaster());
   const last = step === titles.length - 1;
-  const blocked = !ready || pending;
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (blocked) return;
+    if (pending) return;
     if (!last) {
       setStep(step + 1);
       return;
@@ -254,9 +251,6 @@ export function Wizard({ askName, catalog, designs, timeZones }: SetupProps) {
         </h1>
       </header>
       <fieldset hidden={step !== 0} className="grid gap-4">
-        {askName && (
-          <Entry label="Display name" name="display" maxLength={80} />
-        )}
         <label>
           Invitation language
           <select
@@ -275,7 +269,40 @@ export function Wizard({ askName, catalog, designs, timeZones }: SetupProps) {
           <Partner number={1} />
           <Partner number={2} />
         </div>
-        <Address available={setReady} />
+        <details>
+          <summary className="cursor-pointer font-medium">
+            Customize names and URL
+          </summary>
+          <div className="mt-4 grid gap-4">
+            {askName && (
+              <Entry
+                label="Display name"
+                name="display"
+                required={false}
+                maxLength={80}
+              />
+            )}
+            {[1, 2].map((number) => (
+              <div className="
+                grid gap-3
+                sm:grid-cols-2
+              " key={number}>
+                <Entry
+                  label={`Partner ${number} nickname`}
+                  required={false}
+                  name={'nickname' + number}
+                />
+                <Entry
+                  label={`Partner ${number} role`}
+                  required={false}
+                  name={'role' + number}
+                  defaultValue={number === 1 ? 'Bride' : 'Groom'}
+                />
+              </div>
+            ))}
+            <Address />
+          </div>
+        </details>
       </fieldset>
       <fieldset hidden={step !== 1} disabled={step < 1} className="grid gap-4">
         <Occasion timeZones={timeZones} locale={locale} />
@@ -296,7 +323,7 @@ export function Wizard({ askName, catalog, designs, timeZones }: SetupProps) {
             Back
           </Button>
         )}
-        <Button type="submit" disabled={blocked}>
+        <Button type="submit" disabled={pending}>
           {submitLabel(pending, last)}
         </Button>
       </div>

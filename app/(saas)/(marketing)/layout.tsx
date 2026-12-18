@@ -1,3 +1,4 @@
+import { AccountLink } from './account-link';
 import Link from 'next/link';
 
 export default function MarketingLayout({
@@ -16,7 +17,7 @@ export default function MarketingLayout({
           </Link>
           <nav className="flex items-center gap-4 text-sm text-muted-foreground">
             <Link href="/gallery">Shared Gallery</Link>
-            <Link href="/login">Sign in</Link>
+            <AccountLink />
           </nav>
         </div>
       </header>

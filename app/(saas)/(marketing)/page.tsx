@@ -1,3 +1,4 @@
+import { AccountLink } from './account-link';
 import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,7 @@ export default function MarketingHomePage() {
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button render={<Link href="/login" />}>Start your Wedding</Button>
+        <AccountLink primary />
         <Button variant="outline" render={<Link href="/gallery" />}>
           Browse Shared Gallery
         </Button>
