@@ -6,7 +6,12 @@ type Props = {
   id: string;
   owner: boolean;
   members: { id: string; name: string; editor: boolean }[];
-  invites: { id: string; email: string; expires_at: string }[];
+  invites: {
+    id: string;
+    email: string;
+    created_at: string;
+    expires_at: string;
+  }[];
 };
 export function Team({ id, owner, members, invites }: Props) {
   const [state, submit, busy] = useActionState(changeTeam.bind(null, id), {});
@@ -55,13 +60,19 @@ export function Team({ id, owner, members, invites }: Props) {
       <h2 className="font-semibold">Pending invites</h2>
       {invites.map((i) => (
         <form action={submit} key={i.id}>
-          {i.email} · Expires {new Date(i.expires_at).toUTCString()}
+          {i.email} · Invited {new Date(i.created_at).toUTCString()} · Expires{' '}
+          {new Date(i.expires_at).toUTCString()}
           <input type="hidden" name="target" value={i.id} />
           <button disabled={disabled} name="action" value="revoke">
             Revoke
           </button>
         </form>
       ))}
+      {!owner && (
+        <button disabled title="Owner only">
+          Delete Wedding
+        </button>
+      )}
       <RoleChange
         owner={owner}
         members={members}

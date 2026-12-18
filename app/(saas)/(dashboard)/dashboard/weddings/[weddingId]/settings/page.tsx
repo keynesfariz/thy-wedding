@@ -17,7 +17,7 @@ export default async function Settings({
     .throwOnError();
   const { data: invites } = await db
     .from('wedding_invites')
-    .select('id,email,expires_at')
+    .select('id,email,created_at,expires_at')
     .eq('wedding_id', weddingId)
     .is('accepted_at', null)
     .is('revoked_at', null)

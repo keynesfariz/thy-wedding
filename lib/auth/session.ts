@@ -32,12 +32,19 @@ export const getProfile = cache(async () => {
 export const getMemberships = cache(async () => {
   const user = await requireUser();
   const supabase = await client();
-  const { data } = await supabase
-    .from('wedding_collaborators')
-    .select('*, weddings(slug)')
-    .eq('user_id', user.id)
-    .throwOnError();
-  return data;
+  const pageSize = 1000;
+  const memberships = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data } = await supabase
+      .from('wedding_collaborators')
+      .select('*, weddings(slug)')
+      .eq('user_id', user.id)
+      .order('id')
+      .range(offset, offset + pageSize - 1)
+      .throwOnError();
+    memberships.push(...data);
+    if (data.length < pageSize) return memberships;
+  }
 });
 
 export const getWedding = cache(async (weddingId: string) => {

@@ -56,15 +56,20 @@ function Address({ available }: { available: (value: boolean) => void }) {
   useEffect(() => {
     if (!slug) return;
     let active = true;
-    function report(message: string) {
+    function report({
+      message,
+      available: free,
+    }: Awaited<ReturnType<typeof checkSlug>>) {
       if (active) {
         setStatus(message);
-        available(message === 'Available');
+        available(free);
       }
     }
     const timer = setTimeout(
       () =>
-        checkSlug(slug).then(report, () => report('Check failed. Try again.')),
+        checkSlug(slug).then(report, () =>
+          report({ message: 'Check failed. Try again.', available: false }),
+        ),
       400,
     );
     return () => {
@@ -188,7 +193,7 @@ function Features({ catalog }: Pick<SetupProps, 'catalog'>) {
 }
 
 function Designs({ designs }: Pick<SetupProps, 'designs'>) {
-  const remix = useSearchParams().get('remix');
+  const remix = useSearchParams().get('remix')?.toLowerCase();
   const choice = designs.some((d) => d.id === remix) ? remix : 'blank';
   return [
     { id: 'blank', label: 'Blank starter' },

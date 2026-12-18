@@ -1,3 +1,4 @@
+import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { existsSync } from 'node:fs';
 import { createServerClient } from '@supabase/ssr';
 import { getSupabasePublicEnv } from '../lib/supabase/env';
@@ -91,6 +92,14 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await expect(
     page.getByRole('heading', { name: 'Publish readiness' }),
   ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  await menu.click();
+  await page.getByRole('link', { name: 'Account & AI Wallet' }).click();
+  await expect(page).toHaveURL(/dashboard\/account$/);
+  await page.goBack();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/dashboard');
   await expect(page).toHaveURL(weddings[0]);
   await switcher.click();
@@ -180,6 +189,9 @@ test('Journey 6: Owner invites an Editor and transfers ownership', async ({
     await page.getByLabel('Editor email').fill(email, { timeout: 4000 });
     await page.getByRole('button', { name: 'Invite Collaborator' }).click();
     await expect(page.getByRole('button', { name: 'Revoke' })).toBeVisible();
+    await expect(
+      page.getByText(/Invited .* GMT · Expires .* GMT/),
+    ).toBeVisible();
     return page.getByLabel('Invite link').inputValue();
   }
   const editor = await browser.newPage();
@@ -209,6 +221,7 @@ test('Journey 6: Owner invites an Editor and transfers ownership', async ({
     'Invite Collaborator',
     'Transfer Ownership',
     'Remove Editor',
+    'Delete Wedding',
   ]) {
     await expect(editor.getByRole('button', { name })).toBeDisabled();
   }
@@ -266,3 +279,101 @@ async function verifyEditorPermissions(
   ]);
   for (const result of results) expect(result.error?.code).toBe('42501');
 }
+
+test('members can open a Wedding beyond the first 1000 memberships', async ({
+  page,
+  request,
+}) => {
+  await login({ page, request });
+  if (existsSync('.env.local')) process.loadEnvFile('.env.local');
+  const { url, key } = getSupabasePublicEnv();
+  const client = createServerClient<Database>(url, key, {
+    cookies: { getAll: () => page.context().cookies(), setAll: () => {} },
+  });
+  const {
+    data: { user },
+  } = await client.auth.getUser();
+  if (!user) throw Error('Expected signed-in user');
+  const db = createSupabaseAdminClient();
+  const prefix = crypto.randomUUID();
+  const rows = Array.from({ length: 1001 }, (_, index) => ({
+    slug: prefix + '-' + index,
+    id: crypto.randomUUID(),
+  }));
+  try {
+    await db.from('weddings').insert(rows).throwOnError();
+    await db
+      .from('wedding_collaborators')
+      .insert(
+        rows.map((row) => ({
+          user_id: user.id,
+          wedding_id: row.id,
+          role: 'owner',
+        })),
+      )
+      .throwOnError();
+    await page.goto('/dashboard/weddings/' + rows[1000].id);
+    const switcher = page.getByRole('button', { name: 'Wedding Switcher' });
+    await expect(switcher).toContainText(rows[1000].slug);
+    await switcher.click();
+    await expect(
+      page.locator('aside details a[href^="/dashboard/weddings/"]'),
+    ).toHaveCount(1001);
+  } finally {
+    await db
+      .from('weddings')
+      .delete()
+      .like('slug', prefix + '-%')
+      .throwOnError();
+  }
+});
+
+test('setup preselects a public remix beyond the most popular designs', async ({
+  page,
+  request,
+}) => {
+  await login({ page, request });
+  if (existsSync('.env.local')) process.loadEnvFile('.env.local');
+  const db = createSupabaseAdminClient();
+  const prefix = crypto.randomUUID();
+  const designs = Array.from({ length: 1001 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    name: prefix + '-' + i,
+    kind: 'studio',
+    remix_count: 1000 - i,
+  }));
+  const versions = designs.map((d) => ({
+    id: crypto.randomUUID(),
+    design_id: d.id,
+    source: 'studio_seed',
+    version_number: 1,
+    tokens_json: {},
+    sanitized_css: '',
+    sanitizer_version: 'test',
+  }));
+  try {
+    await db.from('designs').insert(designs).throwOnError();
+    await db.from('design_versions').insert(versions).throwOnError();
+    await db
+      .from('designs')
+      .upsert(
+        designs.map((d, i) => ({
+          ...d,
+          studio_published: true,
+          current_version_id: versions[i].id,
+        })),
+      )
+      .throwOnError();
+    const target = designs[1000].id;
+    await page.goto('/onboarding?remix=' + target);
+    await expect(page.locator('input[name="design"]:checked')).toHaveValue(
+      target,
+    );
+  } finally {
+    await db
+      .from('designs')
+      .delete()
+      .like('name', prefix + '-%')
+      .throwOnError();
+  }
+});

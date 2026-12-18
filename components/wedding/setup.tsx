@@ -1,11 +1,14 @@
-import { cacheTag } from 'next/cache';
+import { z } from 'zod';
+import { cacheTags } from '@/lib/cache/tags';
+import { cacheLife, cacheTag } from 'next/cache';
 import { getProfile } from '@/lib/auth/session';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { Wizard } from './wizard';
 
 async function prices() {
   'use cache';
-  cacheTag('pricing-catalog');
+  cacheLife('minutes');
+  cacheTag(cacheTags.pricingCatalog());
   const { data } = await createSupabaseAdminClient()
     .from('pricing_catalog')
     .select('code,label,price_idr')
@@ -16,18 +19,37 @@ async function prices() {
   return data;
 }
 
-export default async function Setup() {
+async function gallery(id?: string) {
+  'use cache';
+  cacheLife('minutes');
+  cacheTag(cacheTags.gallery());
+  const query = createSupabaseAdminClient()
+    .from('public_gallery_designs')
+    .select('design_id,name,kind')
+    .or('kind.eq.studio,tier.eq.open');
+  const { data } = await (
+    id
+      ? query.eq('design_id', id)
+      : query.order('remix_count', { ascending: false }).order('design_id')
+  ).throwOnError();
+  return data;
+}
+
+export default async function Setup({
+  searchParams,
+}: PageProps<'/onboarding'>) {
   const profile = await getProfile();
-  const [catalog, { data }] = await Promise.all([
+  const [catalog, popular, params] = await Promise.all([
     prices(),
-    createSupabaseAdminClient()
-      .from('public_gallery_designs')
-      .select('design_id,name,kind')
-      .or('kind.eq.studio,tier.eq.open')
-      .order('remix_count', { ascending: false })
-      .throwOnError(),
+    gallery(),
+    searchParams,
   ]);
-  const designs = data.flatMap((d) =>
+  const remix = z.guid().safeParse(params.remix).data?.toLowerCase();
+  const extra =
+    remix && !popular.some((d) => d.design_id === remix)
+      ? await gallery(remix)
+      : [];
+  const designs = [...extra, ...popular].flatMap((d) =>
     d.design_id ? [{ id: d.design_id, label: d.kind + ' · ' + d.name }] : [],
   );
   return (

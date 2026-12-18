@@ -16,9 +16,16 @@ function validSlug(slug: string) {
 export async function checkSlug(slug: string) {
   const user = await requireUser();
   if (!(await allowSlugCheck(user.id)))
-    return 'Too many checks. Try again in a minute.';
+    return {
+      available: false,
+      message: 'Too many checks. Try again in a minute.',
+    };
   if (!validSlug(slug))
-    return 'Use 3–80 lowercase letters or numbers separated by single hyphens.';
+    return {
+      available: false,
+      message:
+        'Use 3–80 lowercase letters or numbers separated by single hyphens.',
+    };
   return availability(slug);
 }
 
@@ -28,8 +35,14 @@ async function availability(slug: string) {
     .select('id', { count: 'exact', head: true })
     .eq('slug', slug);
   if (error || count === null)
-    return 'Unable to check availability. Please retry.';
-  return count === 0 ? 'Available' : 'Already taken';
+    return {
+      available: false,
+      message: 'Unable to check availability. Please retry.',
+    };
+  return {
+    available: count === 0,
+    message: count === 0 ? 'Available' : 'Already taken',
+  };
 }
 
 export async function createWedding(form: FormData) {

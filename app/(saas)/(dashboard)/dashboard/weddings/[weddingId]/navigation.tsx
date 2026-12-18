@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSelectedLayoutSegment } from 'next/navigation';
 const titles: Record<string, string> = {
@@ -15,6 +15,7 @@ const titles: Record<string, string> = {
 export function Navigation({ base }: { base: string }) {
   const current = useSelectedLayoutSegment() ?? '';
   const [open, setOpen] = useState(false);
+  useLayoutEffect(() => () => setOpen(false), []);
   return (
     <>
       <button
