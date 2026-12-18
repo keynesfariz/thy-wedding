@@ -182,6 +182,16 @@ describe('rate-limit policy presets and in-memory sliding-window fallback', () =
     resetInMemoryRateLimitStore();
   });
 
+  it('allows thirty media requests per user in ten minutes', async () => {
+    const attempt = (key: string, ms = 0) =>
+      checkRateLimit('mediaUploadPerUser', key, { now: () => ms });
+    for (let i = 0; i < 30; i++)
+      expect((await attempt('sam')).success).toBe(true);
+    expect((await attempt('sam', 599999)).success).toBe(false);
+    expect((await attempt('alex')).success).toBe(true);
+    expect((await attempt('sam', 600001)).success).toBe(true);
+  });
+
   it('limits slug checks to 30 per user per minute', async () => {
     for (let n = 0; n < 30; n++)
       expect(await allowSlugCheck('sam', () => 0)).toBe(true);

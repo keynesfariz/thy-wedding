@@ -9,9 +9,9 @@ async function checkLayout(page: Page) {
   await expect.soft
     .poll(() =>
       page
-        // The SDK pairs each visible checkbox and radio button with a hidden 1px input.
+        // The SDK pairs checkbox, radio and file-picker controls with hidden 1px inputs.
         .locator(
-          'html,[data-slot=card]:visible, button:visible, a:visible, input:visible:not([data-slot=checkbox-input],[data-slot=radio-input]), select:visible, textarea:visible, [role=dialog]:visible',
+          'html,[data-slot=card]:visible, button:visible, a:visible, input:visible:not([data-slot=checkbox-input],[data-slot=radio-input],[data-slot=file-input-input]), select:visible, textarea:visible, [role=dialog]:visible',
         )
         .evaluateAll((nodes) => {
           function hasOverflow(node: Element) {
@@ -111,4 +111,12 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
   } finally {
     await db.auth.admin.deleteUser(user.id);
   }
+});
+
+test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.getByRole('link', { name: 'Manage media' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Upload logo' })).toBeEnabled();
+  await checkLayout(page);
 });

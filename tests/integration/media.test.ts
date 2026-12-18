@@ -1,0 +1,249 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { afterAll, beforeAll, it, expect, vi } from 'vitest';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+
+const local = JSON.parse(
+  execFileSync('supabase', ['status', '-o', 'json'], { encoding: 'utf8' }),
+);
+Object.assign(process.env, {
+  NEXT_PUBLIC_SUPABASE_URL: local.API_URL,
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: local.PUBLISHABLE_KEY,
+  SUPABASE_SERVICE_ROLE_KEY: local.SERVICE_ROLE_KEY,
+});
+const admin = createSupabaseAdminClient();
+const weddingId = crypto.randomUUID();
+const base = 'http://127.0.0.1:3827/api/media/';
+let cookie = '';
+const users: string[] = [];
+async function session() {
+  const { data, error } = await admin.auth.admin.generateLink({
+    type: 'magiclink',
+    email: crypto.randomUUID() + '@example.com',
+  });
+  if (error) throw error;
+  users.push(data.user.id);
+  let header = '';
+  const client = await createSupabaseServerClient({
+    getAll: () => [],
+    setAll: (items) => {
+      header = items.map((i) => i.name + '=' + i.value).join('; ');
+    },
+  });
+  const result = await client.auth.verifyOtp({
+    token_hash: data.properties.hashed_token,
+    type: 'email',
+  });
+  if (result.error) throw result.error;
+  return header;
+}
+beforeAll(async () => {
+  await admin
+    .from('weddings')
+    .insert({ id: weddingId, slug: 'test-' + weddingId })
+    .throwOnError();
+  cookie = await session();
+  await admin
+    .from('wedding_collaborators')
+    .insert({ wedding_id: weddingId, user_id: users[0], role: 'owner' })
+    .throwOnError();
+  const server = spawn(
+    'node',
+    ['node_modules/next/dist/bin/next', 'dev', '-H', '127.0.0.1', '-p', '3827'],
+    {
+      stdio: ['ignore', 'pipe', 'inherit'],
+      env: { ...process.env, NODE_ENV: 'development' },
+    },
+  );
+  try {
+    await once(server.stdout, 'data');
+    await vi.waitFor(
+      async () => {
+        await fetch(base + 'logo');
+      },
+      { timeout: 30000 },
+    );
+  } catch (error) {
+    server.kill();
+    throw error;
+  }
+  return () => {
+    server.kill();
+  };
+}, 45000);
+afterAll(async () => {
+  await admin.from('weddings').delete().eq('id', weddingId);
+  for (const id of users) await admin.auth.admin.deleteUser(id);
+});
+it('serializes concurrent reservations across both buckets and lazily frees stale pending bytes', async () => {
+  const reserve = (i: number) =>
+    admin.rpc('reserve_media_upload', {
+      p_wedding_id: weddingId,
+      p_bucket_id: i % 2 ? 'wedding-media' : 'design-references',
+      p_category: i % 2 ? 'hero' : 'ai_reference',
+      p_size_bytes: 5242880,
+      p_mime_type: 'image/png',
+      p_storage_path: weddingId + '/' + i,
+    });
+  const results = await Promise.all(
+    Array.from({ length: 12 }, (_, i) => reserve(i)),
+  );
+  expect(results.filter((r) => !r.error)).toHaveLength(10);
+  expect(
+    results.filter((r) => r.error?.message === 'Storage full'),
+  ).toHaveLength(2);
+  await admin
+    .from('media_assets')
+    .update({ created_at: new Date(Date.now() - 960000).toISOString() })
+    .eq('wedding_id', weddingId)
+    .throwOnError();
+  expect((await reserve(12)).data?.[0].used_bytes).toBe(5242880);
+  await admin
+    .from('media_assets')
+    .delete()
+    .eq('wedding_id', weddingId)
+    .throwOnError();
+});
+function post(route: string, body: FormData | object, auth = cookie) {
+  return fetch(base + route, {
+    method: 'POST',
+    headers: { cookie: auth },
+    body:
+      body instanceof FormData ? body : JSON.stringify({ weddingId, ...body }),
+  });
+}
+it('protects, sanitizes, persists and deletes wedding logos', async () => {
+  const form = new FormData();
+  form.set('weddingId', weddingId);
+  function svg(xml: string) {
+    form.set('file', new Blob([xml], { type: 'image/svg+xml' }), 'logo.svg');
+  }
+  svg('<svg><script/></svg>');
+  expect((await post('logo', form, '')).status).toBe(401);
+  expect((await post('logo', form, await session())).status).toBe(403);
+  expect((await post('logo', form)).status).toBe(400);
+  svg(' '.repeat(512001));
+  expect((await post('logo', form)).status).toBe(413);
+  svg('<svg><path d="M0 0h9v9Z"/></svg>');
+  const response = await post('logo', form);
+  expect(response.status).toBe(200);
+  const { id, url } = await response.json();
+  const file = await fetch(url);
+  expect(file.headers.get('cache-control')).toContain('31536000');
+  expect(await file.text()).toContain('M0 0h9v9Z');
+  expect(await (await post('delete', { assetId: id })).json()).toMatchObject({
+    used_bytes: 0,
+  });
+  expect((await fetch(url)).ok).toBe(false);
+});
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+  'base64',
+);
+async function stage(category: string, mimeType = 'image/png') {
+  const response = await post('reserve', { category, mimeType, sizeBytes: 1 });
+  expect(response.status).toBe(200);
+  const { asset_id, signedUrl } = await response.json();
+  const upload = await fetch(signedUrl, {
+    method: 'PUT',
+    headers: { 'content-type': 'image/png' },
+    body: png,
+  });
+  expect(upload.ok).toBe(true);
+  return { assetId: asset_id };
+}
+it.each(['gallery', 'ai_reference'])(
+  'verifies %s uploads and restricts private reads',
+  async (category) => {
+    const payload = await stage(category);
+    expect((await post('confirm', payload, await session())).status).toBe(403);
+    const response = await post('confirm', payload);
+    expect(response.status).toBe(200);
+    const asset = await response.json();
+    expect(asset.size_bytes).toBe(png.length);
+    expect(asset.url).toContain(
+      category === 'gallery'
+        ? '/public/wedding-media/'
+        : '/sign/design-references/',
+    );
+    expect((await fetch(asset.url)).ok).toBe(true);
+    expect((await post('confirm', payload)).ok).toBe(false);
+    expect((await post('delete', payload)).ok).toBe(true);
+  },
+);
+it('rejects unexpected object types and reclaims the reservation', async () => {
+  const payload = await stage('hero', 'image/jpeg');
+  expect((await post('confirm', payload)).status).toBe(400);
+  expect(
+    (
+      await admin
+        .from('media_assets')
+        .select('status')
+        .eq('id', payload.assetId)
+        .single()
+    ).data?.status,
+  ).toBe('expired');
+});
+it('releases missing uploads and rejects private reads by nonmembers', async () => {
+  const response = await post('reserve', {
+    category: 'ai_reference',
+    sizeBytes: 42,
+    mimeType: 'image/png',
+  });
+  const { asset_id } = await response.json();
+  expect((await post('confirm', { assetId: asset_id })).status).toBe(400);
+  expect(
+    (
+      await admin
+        .from('media_assets')
+        .select('status')
+        .eq('id', asset_id)
+        .single()
+    ).data?.status,
+  ).toBe('expired');
+});
+it('limits media mutations with Retry-After', async () => {
+  const outsider = await session();
+  for (let i = 0; i < 30; i++)
+    expect((await post('reserve', {}, outsider)).status).toBe(403);
+  const result = await post('reserve', {}, outsider);
+  expect(result.status).toBe(429);
+  expect(Number(result.headers.get('retry-after'))).toBeGreaterThan(0);
+});
+it('keeps the original if deletion rolls back and scrubs content on retry', async () => {
+  const payload = await stage('gallery');
+  const { url } = await (await post('confirm', payload)).json();
+  const wedding = () => admin.from('weddings');
+  await wedding()
+    .update({
+      gallery_items: [{ media_id: payload.assetId }],
+      gifts_config: { photo_media_ids: 1 },
+    })
+    .eq('id', weddingId)
+    .throwOnError();
+  try {
+    expect((await post('delete', payload)).status).toBe(503);
+    expect((await fetch(url)).ok).toBe(true);
+  } finally {
+    await wedding()
+      .update({ gifts_config: { qris_media_id: payload.assetId } })
+      .eq('id', weddingId)
+      .throwOnError();
+    expect((await post('delete', payload)).status).toBe(200);
+  }
+  const { data } = await wedding()
+    .select('gallery_items,gifts_config')
+    .eq('id', weddingId)
+    .single();
+  expect(data).toEqual({ gallery_items: [], gifts_config: {} });
+});
+it('only one concurrent confirmation can publish the staged file', async () => {
+  const payload = await stage('hero');
+  const results = await Promise.all([
+    post('confirm', payload),
+    post('confirm', payload),
+  ]);
+  expect(results.filter((r) => r.ok)).toHaveLength(1);
+  expect((await post('delete', payload)).status).toBe(200);
+});

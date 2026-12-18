@@ -1448,6 +1448,22 @@ export type Database = {
     };
     Functions: {
       accept_wedding_invite: { Args: { p_raw_token: string }; Returns: string };
+      confirm_media_upload: {
+        Args: {
+          p_actual_mime_type: string;
+          p_actual_size_bytes: number;
+          p_asset_id: string;
+        };
+        Returns: {
+          asset_id: string;
+          bucket_id: string;
+          mime_type: string;
+          remaining_bytes: number;
+          size_bytes: number;
+          storage_path: string;
+          used_bytes: number;
+        }[];
+      };
       create_wedding: {
         Args: {
           p_default_timezone: string;
@@ -1467,6 +1483,34 @@ export type Database = {
           design_id: string;
           slug: string;
           wedding_id: string;
+        }[];
+      };
+      delete_media_asset: {
+        Args: { p_asset_id: string };
+        Returns: {
+          bucket_id: string;
+          remaining_bytes: number;
+          storage_path: string;
+          used_bytes: number;
+        }[];
+      };
+      expire_stale_pending_media: {
+        Args: { p_wedding_id?: string };
+        Returns: undefined;
+      };
+      reserve_media_upload: {
+        Args: {
+          p_bucket_id?: string;
+          p_category: string;
+          p_mime_type: string;
+          p_size_bytes: number;
+          p_storage_path: string;
+          p_wedding_id: string;
+        };
+        Returns: {
+          asset_id: string;
+          remaining_bytes: number;
+          used_bytes: number;
         }[];
       };
       transfer_wedding_ownership: {

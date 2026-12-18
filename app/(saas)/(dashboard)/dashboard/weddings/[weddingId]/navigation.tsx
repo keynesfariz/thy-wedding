@@ -97,7 +97,10 @@ export function Breadcrumb({ base, slug }: { base: string; slug: string }) {
       <Link className="truncate underline" href={base}>
         {slug}
       </Link>{' '}
-      / <span className="shrink-0">{titles[current]}</span>
+      /{' '}
+      <span className="shrink-0">
+        {current === 'media' ? 'Media' : titles[current]}
+      </span>
     </nav>
   );
 }
