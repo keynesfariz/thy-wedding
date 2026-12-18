@@ -386,11 +386,18 @@ it('protects shared files through unconfirmed, unauthorized and stale deletes an
   ).toEqual({ hero_media_id: null, og_image_media_id: null });
 });
 
-it('keeps the original available when the database stays offline during deletion', async () => {
-  const editor = await session('editor');
-  const payload = await stage('gallery', 'image/png', editor);
-  const { url } = await (await post('confirm', payload, editor)).json();
-  const { POST } = await import('@/app/api/media/delete/route');
+async function interruptMutation(
+  route: 'confirm' | 'delete',
+  payload: { assetId: string },
+  editor: string,
+  interruption: 'before commit' | 'after commit',
+) {
+  const rpc =
+    route === 'confirm' ? 'confirm_media_upload' : 'delete_media_asset';
+  const { POST } =
+    route === 'confirm'
+      ? await import('@/app/api/media/confirm/route')
+      : await import('@/app/api/media/delete/route');
   const server = await import('@/lib/supabase/server');
   const realFetch = globalThis.fetch;
   let offline = false;
@@ -399,7 +406,14 @@ it('keeps the original available when the database stays offline during deletion
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(input instanceof Request ? input.url : String(input))
         .pathname;
-      if (path.endsWith('/rpc/delete_media_asset')) offline = true;
+      if (path.endsWith('/rpc/' + rpc)) {
+        if (interruption === 'after commit') {
+          const result = await realFetch(input, init);
+          if (!result.ok) return result;
+          await result.arrayBuffer();
+        }
+        offline = true;
+      }
       if (offline && path.startsWith('/rest/v1/'))
         return Response.json(
           { message: 'database unavailable' },
@@ -419,7 +433,7 @@ it('keeps the original available when the database stays offline during deletion
     });
     vi.spyOn(server, 'createSupabaseServerClient').mockResolvedValue(client);
     const result = await POST(
-      new Request(base + 'delete', {
+      new Request(base + route, {
         method: 'POST',
         body: JSON.stringify({ weddingId, ...payload }),
       }),
@@ -430,6 +444,34 @@ it('keeps the original available when the database stays offline during deletion
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
+}
+
+it('preserves confirmed bytes when the database response is interrupted', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  await interruptMutation('confirm', payload, editor, 'after commit');
+  const { data } = await admin
+    .from('media_assets')
+    .select('status,bucket_id,storage_path')
+    .eq('id', payload.assetId)
+    .single()
+    .throwOnError();
+  expect(data.status).toBe('ready');
+  expect((await sweep()).ok).toBe(true);
+  const { data: file } = await admin.storage
+    .from(data.bucket_id)
+    .throwOnError()
+    .download(data.storage_path);
+  if (!file) throw Error('Missing confirmed file');
+  expect(Buffer.from(await file.arrayBuffer())).toEqual(png);
+  expect((await post('delete', payload, editor)).ok).toBe(true);
+});
+
+it('keeps the original available when the database stays offline during deletion', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  const { url } = await (await post('confirm', payload, editor)).json();
+  await interruptMutation('delete', payload, editor, 'before commit');
   const original = await fetch(url);
   expect(original.status).toBe(200);
   expect(Buffer.from(await original.arrayBuffer())).toEqual(png);
@@ -488,3 +530,71 @@ it.each(['before', 'after'])(
     expect(row.data).toBeNull();
   },
 );
+
+it('sweeps an interrupted upload that never reached the database after its reservation expires', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  await interruptMutation('confirm', payload, editor, 'before commit');
+  const { data } = await admin
+    .from('media_assets')
+    .update({ created_at: new Date(Date.now() - 960000).toISOString() })
+    .eq('id', payload.assetId)
+    .select('status,bucket_id,storage_path')
+    .single()
+    .throwOnError();
+  expect(data.status).toBe('pending');
+  const bucket = admin.storage.from(data.bucket_id);
+  expect((await bucket.info(data.storage_path)).data).toBeTruthy();
+  expect((await sweep()).ok).toBe(true);
+  expect((await bucket.info(data.storage_path)).data).toBeFalsy();
+});
+
+it('sweeps a committed deletion when the database response is interrupted', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  const { url } = await (await post('confirm', payload, editor)).json();
+  await interruptMutation('delete', payload, editor, 'after commit');
+  expect((await fetch(url)).ok).toBe(true);
+  expect((await sweep()).ok).toBe(true);
+  expect((await fetch(url)).ok).toBe(false);
+});
+
+it('reclaims the file when confirmation rolls back at the storage limit', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  // Leave exactly the one reserved byte for a PNG whose verified size is larger.
+  const reservations = Array.from({ length: 10 }, (_, i) => ({
+    wedding_id: weddingId,
+    storage_path: weddingId + '/quota/' + i,
+    bucket_id: 'wedding-media',
+    category: 'gallery',
+    mime_type: 'image/png',
+    size_bytes: i === 0 ? 5242879 : 5242880,
+  }));
+  await admin.from('media_assets').insert(reservations).throwOnError();
+  try {
+    const result = await post('confirm', payload, editor);
+    expect(result.status).toBe(409);
+    const { data } = await admin
+      .from('media_assets')
+      .select('bucket_id,storage_path,status')
+      .eq('id', payload.assetId)
+      .single()
+      .throwOnError();
+    expect(data.status).toBe('expired');
+    expect((await sweep()).ok).toBe(true);
+    expect(
+      (await admin.storage.from(data.bucket_id).info(data.storage_path)).data,
+    ).toBeFalsy();
+  } finally {
+    await admin
+      .from('media_assets')
+      .delete()
+      .eq('wedding_id', weddingId)
+      .in(
+        'storage_path',
+        reservations.map((row) => row.storage_path),
+      )
+      .throwOnError();
+  }
+});

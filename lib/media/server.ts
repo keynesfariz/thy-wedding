@@ -153,10 +153,9 @@ export async function persist(
       p_actual_mime_type: mime,
     })
     .single();
-  if (error) {
-    await storage.remove([path]);
-    throw mediaFailure('confirm_media_upload', error);
-  }
+  // The transaction may have committed before its reply was lost. Only
+  // the sweep may remove unconfirmed bytes once the reservation expires.
+  if (error) throw mediaFailure('confirm_media_upload', error);
   return {
     ...data,
     id: asset_id,
