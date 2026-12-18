@@ -87,7 +87,7 @@ beforeAll(async () => {
           wedding_id,
           occasion_id: id,
           question: title,
-          answer: 'Yes',
+          answer: title + ' answer',
           sort_order,
         }),
       ),
@@ -215,6 +215,10 @@ it('charges only malformed, unknown and cross-wedding lookups, preserving legiti
     'Private',
     'General',
   ]);
+  expect(view?.wedding.faqs.map((item) => item.answer)).toContain(
+    'Private answer',
+  );
+  expect(JSON.stringify(wedding)).not.toContain('Private answer');
   expect(wedding.occasions).toHaveLength(1);
   expect((await checkRateLimit('invalidInvitePerIp', ip)).remaining).toBe(13);
 });

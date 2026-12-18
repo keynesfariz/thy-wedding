@@ -129,11 +129,7 @@ export function Cover({
 }
 
 export function OpenInvitation({ locale }: { locale: Locale }) {
-  const hydrated = useSyncExternalStore(
-    subscribe,
-    () => true,
-    () => false,
-  );
+  const hydrated = useHydrated();
   return (
     <DialogClose disabled={!hydrated} className="tw-btn-primary tw-cover-cta">
       {copy[locale].open}
@@ -178,5 +174,13 @@ export function GalleryPhoto({
         <DialogTitle>{title}</DialogTitle>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function useHydrated() {
+  return useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
   );
 }

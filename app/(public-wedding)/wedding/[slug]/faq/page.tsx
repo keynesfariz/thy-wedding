@@ -1,10 +1,13 @@
-import { BarePageShell } from '@/components/bare-page-shell';
+import { Questions } from '@/components/invitation/questions';
+import { Invitation } from '../invitation';
 
-export default function PublicWeddingFaqPage() {
+export default function PublicWeddingQuestionsPage(
+  props: PageProps<'/wedding/[slug]/faq'>,
+) {
   return (
-    <BarePageShell
-      title="Frequently Asked Questions"
-      description="Helpful guidance for Wedding Guests."
-    />
+    <Invitation {...props} page="faq">
+      {(view) => <Questions {...view} />}
+    </Invitation>
   );
 }
+export { generateMetadata, generateStaticParams } from '../metadata';

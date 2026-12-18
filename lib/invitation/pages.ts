@@ -1,3 +1,4 @@
+import { visibleQuestions } from './questions';
 import type { Page, WeddingInvitationViewModel as Wedding } from './model';
 export const pageFeature = {
   home: 'hero',
@@ -10,6 +11,7 @@ export function visiblePages({
   features,
   gifts_config,
   faqs,
+  occasions,
 }: Wedding): Page[] {
   const pages: Page[] = ['home'];
   if (features.occasions) pages.push('events');
@@ -24,6 +26,7 @@ export function visiblePages({
       wishlist_items.length)
   )
     pages.push('gifts');
-  if (features.faq && faqs.length) pages.push('faq');
+  if (features.faq && visibleQuestions({ faqs, occasions }).length)
+    pages.push('faq');
   return pages;
 }

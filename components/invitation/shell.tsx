@@ -188,7 +188,9 @@ export function InvitationShell({
         </div>
         <PageNavigation wedding={wedding} guest={guest} page={page} />
         <main className="tw-page-main">
-          {guest?.invalid && <p className="tw-invite-notice">{text.invalid}</p>}
+          {page !== 'rsvp' && guest?.invalid && (
+            <p className="tw-invite-notice">{text.invalid}</p>
+          )}
           <Body wedding={wedding} page={page}>
             {children}
           </Body>

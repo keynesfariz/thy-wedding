@@ -1729,3 +1729,15 @@ body:has(.tw-invitation-root) {
   cursor: wait;
   opacity: 0.65;
 }
+
+.tw-invitation-root .tw-wishlist-body:only-child {
+  grid-column: 1 / -1;
+}
+.tw-invitation-root .tw-filter-tab {
+  max-width: 100%;
+  white-space: normal;
+}
+.tw-invitation-root .tw-faq-answer p,
+.tw-invitation-root .tw-delivery-address {
+  white-space: pre-line;
+}
