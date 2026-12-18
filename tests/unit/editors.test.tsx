@@ -1,13 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  renderHook,
+  screen,
+} from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
 import { Attire } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/events/dress';
 import { Preferences } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/settings/preferences';
 import { Stories } from '@/components/content/stories';
 import { Sections } from '@/components/content/sections';
 import { MediaPicker } from '@/components/media-picker';
-import { DeleteMedia } from '@/components/media-upload';
+import { DeleteMedia, useSharingImage } from '@/components/media-upload';
 vi.mock('@/lib/content/actions', () => ({}));
 vi.mock('@/lib/wedding/actions', () => ({}));
 vi.mock(
@@ -165,4 +171,24 @@ it('lets an agent choose an existing image from the media picker', async () => {
   await change('Choose hero photo from library');
   await change('gallery 1 Unused');
   expect(choose).toHaveBeenCalledWith(image);
+});
+
+it('follows saved preview replacements without discarding an explicit image draft', () => {
+  const first = crypto.randomUUID();
+  const second = crypto.randomUUID();
+  const draft = crypto.randomUUID();
+  const { result, rerender } = renderHook(
+    (saved: string) => useSharingImage(saved),
+    { initialProps: first },
+  );
+  rerender(second);
+  expect(result.current).toMatchObject({ id: second });
+  expect(result.current.changes).toEqual({});
+  act(() => result.current.select(draft));
+  rerender(first);
+  expect(result.current.changes).toEqual({ og_image_media_id: draft });
+  rerender(draft);
+  expect(result.current.changes).toEqual({});
+  act(() => result.current.select(null));
+  expect(result.current.changes).toEqual({ og_image_media_id: null });
 });

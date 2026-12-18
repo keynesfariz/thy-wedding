@@ -36,7 +36,7 @@ export function settings(wedding: {
           'Choose a guest limit between 1 and 20.',
         ),
       opening_cover_enabled: z.boolean(),
-      og_image_media_id: z.uuid().nullable(),
+      og_image_media_id: z.uuid().nullish(),
       rsvp_deadline: z.union([
         z.literal(''),
         z.iso

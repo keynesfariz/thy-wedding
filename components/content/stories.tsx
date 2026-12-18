@@ -1,6 +1,7 @@
 'use client';
 import {
   usePhoto,
+  useSharingImage,
   useMediaDraft,
   prunePortraits,
 } from '@/components/media-upload';
@@ -217,14 +218,14 @@ function Cover({
     }
   }
   const [hero, setHero] = usePhoto(data.hero_media_id);
-  const [og, setOg] = usePhoto(data.og_image_media_id);
+  const preview = useSharingImage(data.og_image_media_id);
   const [adapt, setAdapt] = useState(data.logo_adapt_monochrome);
   const [text, setText] = useState(initial?.text ?? '');
   const [attribution, setAttribution] = useState(initial?.attribution);
   function save() {
     return saveContent(media.weddingId, {
       hero_media_id: hero,
-      og_image_media_id: og,
+      ...preview.changes,
       logo_adapt_monochrome: adapt,
       quote: text || attribution ? { text, attribution } : null,
     });
@@ -242,8 +243,8 @@ function Cover({
         media={media}
         category="og_image"
         label="social preview"
-        id={og}
-        onChange={setOg}
+        id={preview.id}
+        onChange={preview.select}
       />
       <Photo
         media={media}

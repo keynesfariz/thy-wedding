@@ -58,7 +58,7 @@ export const patch = z.union([
     quote,
     logo_adapt_monochrome: z.boolean(),
     hero_media_id: z.uuid().nullable(),
-    og_image_media_id: z.uuid().nullable(),
+    og_image_media_id: z.uuid().nullish(),
   }),
 ]);
 

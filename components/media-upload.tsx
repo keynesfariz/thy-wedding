@@ -223,6 +223,21 @@ export function useMediaDraft<T>(
   return [value, set] as const;
 }
 
+// Cover and Settings edit the same column. Undefined follows the saved value,
+// while null is an explicit detach that must be submitted.
+export function useSharingImage(saved: string | null) {
+  const [draft, select] = useMediaDraft<string | null | undefined>(
+    undefined,
+    (id, removed) => (id && removed.has(id) ? undefined : id),
+  );
+  if (draft === saved) select(undefined);
+  return {
+    id: draft === undefined ? saved : draft,
+    select,
+    changes: draft === undefined ? {} : { og_image_media_id: draft },
+  };
+}
+
 export function usePhoto(initial: string | null) {
   return useMediaDraft(initial, (id, removed) =>
     id && removed.has(id) ? null : id,

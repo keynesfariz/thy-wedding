@@ -76,3 +76,101 @@ test('leaving an editor closes its picker when browser history restores it', asy
   await expect(picker).toBeVisible();
   await expect(dialog).toBeHidden();
 });
+
+test('saving a quote keeps the sharing image just saved in Settings', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  const navigate = (name: string) => page.getByRole('link', { name }).click();
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await navigate('Content & Layout');
+  const quote = page.getByLabel('Quote', { exact: true });
+  await quote.fill('Still writing');
+  await navigate('Settings & Team');
+  await uploadPreview(page, 'sharing image');
+  await button('Save settings').click();
+  await expect(page.getByText('settings saved')).toBeVisible();
+  const sharing = page.getByRole('link', { name: 'View sharing image' });
+  await expect(sharing).toBeVisible();
+  const url = await sharing.getAttribute('href');
+  await navigate('Content & Layout');
+  await expect(quote).toBeVisible();
+  await expect(quote).toHaveValue('Still writing');
+  await expect(
+    page.getByRole('link', { name: 'View social preview' }),
+  ).toHaveAttribute('href', url!);
+  await saveBeforeReload(page, 'Save Cover & quote');
+  await expect(page.getByText('Cover & quote saved')).toBeVisible();
+  await page.reload();
+  await expect(quote).toHaveValue('Still writing');
+  await expect(
+    page.getByRole('link', { name: 'View social preview' }),
+  ).toHaveAttribute('href', url!, { timeout: 2000 });
+});
+
+async function uploadPreview(
+  page: import('@playwright/test').Page,
+  label: string,
+) {
+  const picker = page.waitForEvent('filechooser');
+  await page
+    .getByRole('button', { name: 'Upload ' + label, exact: true })
+    .click();
+  const { default: sharp } = await import('sharp');
+  const buffer = await sharp({
+    create: { width: 12, height: 12, channels: 3, background: 'blue' },
+  })
+    .png()
+    .toBuffer();
+  await (
+    await picker
+  ).setFiles({ name: 'preview.png', mimeType: 'image/png', buffer });
+  await expect(
+    page.getByRole('button', { name: 'Detach ' + label, exact: true }),
+  ).toBeVisible();
+}
+test('saving a guest limit keeps the social preview just saved in Content', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  const settings = page.getByRole('link', { name: 'Settings & Team' });
+  await settings.click();
+  const limit = page.getByLabel('Maximum guests per invitation');
+  await limit.fill('9');
+  await page.getByRole('link', { name: 'Content & Layout' }).click();
+  await uploadPreview(page, 'social preview');
+  await page.getByRole('button', { name: 'Save Cover & quote' }).click();
+  await expect(page.getByText('Cover & quote saved')).toBeVisible();
+  await settings.click();
+  await expect(limit).toBeVisible();
+  await expect(limit).toHaveValue('9');
+  await expect(
+    page.getByRole('link', { name: 'View sharing image' }),
+  ).toBeVisible();
+  await saveBeforeReload(page, 'Save settings');
+  await expect(page.getByText('settings saved')).toBeVisible();
+  await page.reload();
+  await expect(limit).toHaveValue('9');
+  await expect(
+    page.getByRole('link', { name: 'View sharing image' }),
+  ).toBeVisible({ timeout: 2000 });
+});
+
+// Reloading before the action stream ends cancels the POST in WebKit.
+async function saveBeforeReload(
+  page: import('@playwright/test').Page,
+  label: string,
+) {
+  const response = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'POST' &&
+      r.request().headers()['next-action'] !== undefined,
+  );
+  await page.getByRole('button', { name: label, exact: true }).click();
+  await (await response).finished();
+}

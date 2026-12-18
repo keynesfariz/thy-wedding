@@ -1,5 +1,5 @@
 'use client';
-import { usePhoto } from '@/components/media-upload';
+import { useSharingImage } from '@/components/media-upload';
 import { useState } from 'react';
 import { Address } from '@/components/wedding/wedding-details';
 import { Photo, Save, Toggle, type Media } from '@/components/content/fields';
@@ -50,7 +50,7 @@ export function Preferences({
   const [pax, setPax] = useState(String(initial.default_max_pax));
   const [deadline, setDeadline] = useState(initial.rsvp_deadline);
   const [cover, setCover] = useState(initial.opening_cover_enabled);
-  const [image, setImage] = usePhoto(initial.og_image_media_id);
+  const preview = useSharingImage(initial.og_image_media_id);
   function save() {
     return saveSettings(media.weddingId, {
       initial: initial.slug,
@@ -60,7 +60,7 @@ export function Preferences({
       default_max_pax: Number(pax),
       rsvp_deadline: deadline,
       opening_cover_enabled: cover,
-      og_image_media_id: image,
+      ...preview.changes,
     });
   }
   return (
@@ -150,10 +150,10 @@ export function Preferences({
             </FieldDescription>
             <Photo
               media={media}
-              id={image}
+              id={preview.id}
               category="og_image"
               label="sharing image"
-              onChange={setImage}
+              onChange={preview.select}
             />
           </Field>
           <Save label="settings" submit={save} />
