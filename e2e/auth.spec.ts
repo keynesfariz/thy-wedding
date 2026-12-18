@@ -44,6 +44,20 @@ async function authenticate(
   );
   await page.goto(link);
 }
+function dashboardIssues(page: import('@playwright/test').Page) {
+  const issues: string[] = [];
+  const record = (message: string) => {
+    if (
+      message.includes('/dashboard') &&
+      message.includes('uncached data during prerendering')
+    )
+      issues.push(message.slice(0, 150));
+  };
+  page.on('pageerror', (error) => record(error.message));
+  page.on('console', (message) => record(message.text()));
+  return issues;
+}
+
 test('Magic Link preserves onboarding choices and allows sign out', async ({
   page,
   request,
@@ -51,6 +65,7 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await login({ page, request });
   await page.reload();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  const issues = dashboardIssues(page);
   const weddings = [];
   for (let i = 0; i < 2; i++) {
     await createWedding(page, i, i === 0);
@@ -113,6 +128,7 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
       .filter({ hasText: 'wedding starter grant' })
       .filter({ hasText: '+5' }),
   ).toHaveCount(2);
+  expect(issues).toEqual([]);
   const display = page.getByRole('textbox', { name: 'Display name' });
   await display.fill('   ');
   const save = page.getByRole('button', { name: 'Save name' });
@@ -217,16 +233,7 @@ test('Journey 6: Owner invites an Editor and transfers ownership', async ({
   await slugInput.fill('custom-wedding');
   await expect(page.getByText('Check failed. Try again.')).toBeVisible();
   await slugInput.clear();
-  const issues: string[] = [];
-  const record = (message: string) => {
-    if (
-      message.includes('/dashboard/weddings/') &&
-      message.includes('uncached data during prerendering')
-    )
-      issues.push(message.slice(0, 150));
-  };
-  page.on('pageerror', (error) => record(error.message));
-  page.on('console', (message) => record(message.text()));
+  const issues = dashboardIssues(page);
   await createWedding(page, 0);
   const wedding = page.url();
   await page.getByRole('link', { name: 'Settings & Team' }).click();
