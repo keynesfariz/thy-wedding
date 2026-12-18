@@ -95,6 +95,12 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
       ).toBeFocused();
     }
     await page.getByRole('link', { name: 'Settings & Team' }).press('Enter');
+    await expect(
+      page.getByRole('textbox', { name: 'Wedding URL' }),
+    ).toBeEditable();
+    await page.getByLabel('Maximum guests per invitation').fill('8');
+    await page.getByRole('button', { name: 'Save settings' }).press('Enter');
+    await expect(page.getByText('settings saved')).toBeVisible();
     const transfer = page.getByRole('button', { name: 'Transfer Ownership' });
     await expect(transfer).toBeEnabled();
     await checkLayout(page);

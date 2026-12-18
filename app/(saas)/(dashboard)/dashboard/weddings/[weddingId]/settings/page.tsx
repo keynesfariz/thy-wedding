@@ -1,3 +1,7 @@
+import { storage } from '../storage';
+import { Temporal } from '@js-temporal/polyfill';
+import { zones } from '@/lib/wedding/settings';
+import { Preferences } from './preferences';
 import { getWedding, requireUser } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { Team } from './team';
@@ -24,14 +28,49 @@ export default async function Settings({
     .gt('expires_at', new Date().toISOString())
     .order('expires_at')
     .throwOnError();
+  const { data } = await db
+    .from('weddings')
+    .select(
+      'default_max_pax,rsvp_deadline,opening_cover_enabled,og_image_media_id',
+    )
+    .eq('id', weddingId)
+    .single()
+    .throwOnError();
+  const { assets } = await storage(weddingId);
+  const image = assets.find(
+    (asset) =>
+      asset.id === data.og_image_media_id &&
+      asset.bucket_id === 'wedding-media' &&
+      asset.category === 'og_image',
+  );
+  const urls = image
+    ? {
+        [image.id]: db.storage
+          .from('wedding-media')
+          .getPublicUrl(image.storage_path).data.publicUrl,
+      }
+    : {};
+  const deadline = data.rsvp_deadline
+    ? Temporal.Instant.from(data.rsvp_deadline)
+        .toZonedDateTimeISO(wedding.default_timezone)
+        .toPlainDateTime()
+        .toString({ smallestUnit: 'minute' })
+    : '';
   return (
     <section className="flex flex-col gap-6">
       <h1 className="font-heading text-3xl">Settings &amp; Team</h1>
-      <p>
-        /{wedding.slug} ·{' '}
-        {wedding.published_at ? 'Slug locked' : 'Slug locks after publishing'} ·{' '}
-        {wedding.locale} · {wedding.default_timezone}
-      </p>
+      <Preferences
+        media={{ weddingId, urls }}
+        zones={zones}
+        initial={{
+          ...data,
+          rsvp_deadline: deadline,
+          locale: wedding.locale,
+          default_timezone: wedding.default_timezone,
+          slug: wedding.slug,
+        }}
+        locked={wedding.published_at !== null}
+      />
       <Team
         key={role}
         id={weddingId}

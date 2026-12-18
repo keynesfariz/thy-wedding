@@ -3,16 +3,8 @@ import { redirect } from 'next/navigation';
 import { getProfile, requireUser } from '@/lib/auth/session';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { allowSlugCheck } from './slug';
+import { allowSlugCheck, validSlug } from './slug';
 
-function validSlug(slug: string) {
-  return (
-    typeof slug === 'string' &&
-    slug.length >= 3 &&
-    slug.length <= 80 &&
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
-  );
-}
 export async function checkSlug(slug: string) {
   const user = await requireUser();
   if (!(await allowSlugCheck(user.id)))
