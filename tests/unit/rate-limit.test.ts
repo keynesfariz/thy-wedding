@@ -102,6 +102,15 @@ describe('rate-limit IP extraction, IPv6 /64 normalization, and HMAC-SHA256 keyi
     expect(normalizeIp('203.0.113.42')).toBe('203.0.113.42');
   });
 
+  it.each([
+    '2001:db8::192.0.2.256',
+    '2001:db8::192.0.2.1:2',
+    '2001:db8::zzzz',
+    '2001::db8::1',
+  ])('leaves malformed IPv6 address %s outside normalized networks', (ip) => {
+    expect(normalizeIp(ip)).toBe(ip);
+  });
+
   it('derives deterministic 64-hex HMAC-SHA256 keys without exposing raw IP addresses', () => {
     process.env.RATE_LIMIT_HMAC_SECRET = 'test-hmac-secret-value';
 

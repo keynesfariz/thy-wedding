@@ -102,6 +102,9 @@ describe('GitHub Actions 4-job PR CI workflow contract', () => {
     );
     expect(job).toMatch(/^ +bun run audit:changed$/m);
     expect(job).toContain('bun run audit:full');
+    expect(job).toContain('bun run audit:health');
+    expect(scripts.precommit).toContain('bun run audit:health');
+    expect(scripts['audit:health']).toBe('bun scripts/check-health.ts');
   });
 
   it('configures unit-and-security to run deterministic unit tests', () => {

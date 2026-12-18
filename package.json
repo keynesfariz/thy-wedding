@@ -17,7 +17,8 @@
     "test:e2e:dev": "PLAYWRIGHT_MODE=dev playwright test",
     "test:e2e:mobile": "PLAYWRIGHT_MODE=mobile playwright test",
     "prepare": "git config core.hooksPath hooks",
-    "precommit": "lint-staged && bun run audit:staged",
+    "precommit": "lint-staged && bun run audit:staged && bun run audit:health",
+    "audit:health": "bun scripts/check-health.ts",
     "audit:changed": "fallow audit --format json --quiet --explain",
     "audit:full": "fallow --fail-on-issues --format json --quiet --explain",
     "audit:staged": "bun run audit:changed --staged"

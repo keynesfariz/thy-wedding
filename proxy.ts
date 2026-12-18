@@ -3,8 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getOptionalSupabasePublicEnv } from '@/lib/supabase/env';
 
 const PUBLISHED_WEDDING_PATH = /^\/wedding\/[^/]+(?:\/.*)?$/;
-const PUBLIC_PREVIEW_GALLERY_PATH = /^\/preview\/gallery(?:\/.*)?$/;
-const API_ROUTE_PATH = /^\/api(?:\/.*)?$/;
+const SESSIONLESS_PATH = /^\/(?:preview\/gallery|api)(?:\/|$)/;
 
 function copyCookies(from: NextResponse, to: NextResponse) {
   for (const cookie of from.cookies.getAll()) to.cookies.set(cookie);
@@ -20,26 +19,20 @@ function signedOut(request: NextRequest, response = NextResponse.next()) {
   return copyCookies(response, NextResponse.redirect(login));
 }
 
+function publishedWedding(searchParams: URLSearchParams) {
+  const response = NextResponse.next();
+  response.headers.set('Referrer-Policy', 'no-referrer');
+  if (searchParams.has('invite') || searchParams.has('to')) {
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+  return response;
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, searchParams } = request.nextUrl;
-
-  if (PUBLISHED_WEDDING_PATH.test(pathname)) {
-    const response = NextResponse.next();
-    response.headers.set('Referrer-Policy', 'no-referrer');
-
-    if (searchParams.has('invite') || searchParams.has('to')) {
-      response.headers.set('X-Robots-Tag', 'noindex, nofollow');
-    }
-
-    return response;
-  }
-
-  if (
-    PUBLIC_PREVIEW_GALLERY_PATH.test(pathname) ||
-    API_ROUTE_PATH.test(pathname)
-  ) {
-    return NextResponse.next();
-  }
+  if (PUBLISHED_WEDDING_PATH.test(pathname))
+    return publishedWedding(searchParams);
+  if (SESSIONLESS_PATH.test(pathname)) return NextResponse.next();
 
   const supabaseEnv = getOptionalSupabasePublicEnv();
   if (!supabaseEnv) {

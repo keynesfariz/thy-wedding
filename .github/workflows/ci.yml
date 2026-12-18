@@ -62,6 +62,9 @@ jobs:
       - name: Fallow full repository scan
         run: bun run audit:full
 
+      - name: Fallow refactoring targets, cyclomatic units and function length
+        run: bun run audit:health
+
       - name: Production build
         run: bun run build
 

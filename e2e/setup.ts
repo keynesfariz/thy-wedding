@@ -1,3 +1,4 @@
+import type { Database } from '../lib/supabase/database.types';
 import { existsSync } from 'node:fs';
 import { createServerClient } from '@supabase/ssr';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
@@ -136,4 +137,12 @@ export async function seedSession(
   });
   if (result.error) throw result.error;
   await page.goto('/onboarding?features=smart_rsvp&remix=garden');
+}
+
+export function sessionClient(page: import('@playwright/test').Page) {
+  if (existsSync('.env.local')) process.loadEnvFile('.env.local');
+  const { url, key } = getSupabasePublicEnv();
+  return createServerClient<Database>(url, key, {
+    cookies: { getAll: () => page.context().cookies(), setAll: () => {} },
+  });
 }

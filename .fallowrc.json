@@ -3,6 +3,7 @@
   // Built-in nextjs, vitest, and playwright plugins auto-detect App Router files,
   // root proxy.ts, test configs, and test entrypoints without manual entry globs.
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  "health": { "maxCyclomatic": 10, "maxCognitive": 10 },
   "audit": {
     "gate": "all",
     "failOnWarnings": true
