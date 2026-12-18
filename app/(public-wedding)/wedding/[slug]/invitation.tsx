@@ -1,3 +1,4 @@
+import { io } from 'next/cache';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
@@ -25,6 +26,7 @@ async function Personalized({
   searchParams: Route['searchParams'];
   render: Route['children'];
 }) {
+  await io();
   const view = await personalize(wedding, await searchParams, headers);
   return render(view ?? { wedding, guest: null });
 }
