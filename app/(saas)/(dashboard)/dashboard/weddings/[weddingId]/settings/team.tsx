@@ -77,7 +77,6 @@ export function Team({ id, owner, members, invites }: Props) {
                 type="email"
                 name="email"
                 placeholder="Editor email"
-
                 required
                 disabled={disabled}
               />
@@ -91,12 +90,7 @@ export function Team({ id, owner, members, invites }: Props) {
             </Button>
           </FieldGroup>
         </form>
-        {state.message && (
-          <Alert>
-            <AlertDescription>{state.message}</AlertDescription>
-          </Alert>
-        )}
-        {state.link && <CopyLink key={state.link} path={state.link} />}
+        <InviteResult key={state.link} {...state} />
         <h2 className="font-semibold">Pending invites</h2>
         {invites.map((i) => (
           <form
@@ -116,24 +110,26 @@ export function Team({ id, owner, members, invites }: Props) {
             </Button>
           </form>
         ))}
-        {!owner && (
-          <Button disabled title="Owner only">
-            Delete Wedding
-          </Button>
-        )}
         <RoleChange
           owner={owner}
           members={members}
           submit={submit}
           busy={busy}
-        />{' '}
+        />
       </CardContent>
     </Card>
   );
 }
-function CopyLink({ path }: { path: string }) {
+function InviteResult({ message, link }: { message?: string; link?: string }) {
   const [label, setLabel] = useState('Copy link');
-  const url = window.location.origin + path;
+  if (message)
+    return (
+      <Alert>
+        <AlertDescription>{message}</AlertDescription>
+      </Alert>
+    );
+  if (!link) return null;
+  const url = window.location.origin + link;
   return (
     <div>
       <p>Copy this link now. It won’t be shown again.</p>
@@ -170,25 +166,41 @@ function RoleChange({
 }) {
   const [open, setOpen] = useState(false);
   const editors = members.filter((m) => m.editor);
-  const action = owner ? 'transfer' : 'leave';
-  const title = owner ? 'Transfer Ownership' : 'Leave Wedding';
+  const { action, title, description, disabled, restrictedActions } = owner
+    ? {
+        action: 'transfer',
+        restrictedActions: null,
+        title: 'Transfer Ownership',
+        description: 'You will become an Editor. Choose the new Owner.',
+        disabled: busy || !editors.length,
+      }
+    : {
+        action: 'leave',
+        restrictedActions: (
+          <>
+            <Button disabled title="Owner only">
+              Delete Wedding
+            </Button>
+            <Button disabled>Transfer Ownership</Button>
+          </>
+        ),
+        title: 'Leave Wedding',
+        description: 'Leave this Wedding and lose access?',
+        disabled: busy,
+      };
   return (
     <>
-      {!owner && <Button disabled>Transfer Ownership</Button>}
+      {restrictedActions}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger
-          disabled={busy || (owner && !editors.length)}
+          disabled={disabled}
           render={<Button variant="outline" />}>
           {title}
         </DialogTrigger>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>
-              {owner
-                ? 'You will become an Editor. Choose the new Owner.'
-                : 'Leave this Wedding and lose access?'}
-            </DialogDescription>
+            <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
           <form action={submit} onSubmit={() => setOpen(false)}>
             <FieldGroup>

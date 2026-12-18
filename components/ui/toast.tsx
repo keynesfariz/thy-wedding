@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import type { ToastType } from '@ui-sdk/core/toast';
 import * as ToastPrimitive from '@ui-sdk/react/toast';
 import { cn } from 'cn';
 
@@ -131,29 +132,17 @@ function ToastClose({
   );
 }
 
-function ToastIcon({ type }: { type: string | undefined }) {
-  let icon: React.ReactNode = null;
+const toastIcons: Record<ToastType, React.ReactNode> = {
+  default: null,
+  success: <CircleCheckIcon aria-hidden="true" />,
+  info: <InfoIcon aria-hidden="true" />,
+  warning: <TriangleAlertIcon aria-hidden="true" />,
+  error: <OctagonXIcon className="text-destructive" aria-hidden="true" />,
+  loading: <Loader2Icon className="animate-spin" aria-hidden="true" />,
+};
 
-  if (type === 'success') {
-    icon = <CircleCheckIcon aria-hidden="true" />;
-  }
-
-  if (type === 'info') {
-    icon = <InfoIcon aria-hidden="true" />;
-  }
-
-  if (type === 'warning') {
-    icon = <TriangleAlertIcon aria-hidden="true" />;
-  }
-
-  if (type === 'error') {
-    icon = <OctagonXIcon className="text-destructive" aria-hidden="true" />;
-  }
-
-  if (type === 'loading') {
-    icon = <Loader2Icon className="animate-spin" aria-hidden="true" />;
-  }
-
+function ToastIcon({ type = 'default' }: { type: ToastType | undefined }) {
+  const icon = toastIcons[type];
   if (!icon) {
     return null;
   }

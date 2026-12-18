@@ -15,6 +15,7 @@
     "test:e2e": "playwright test",
     "prepare": "git config core.hooksPath hooks",
     "precommit": "lint-staged && bun run audit:staged",
+    "audit:full": "fallow --fail-on-issues --format json --quiet --explain",
     "audit:staged": "fallow audit --staged --format json --quiet --explain"
   },
   "dependencies": {

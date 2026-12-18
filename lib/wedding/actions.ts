@@ -59,9 +59,7 @@ function automaticSlug(names: string[]) {
     : 'wedding-' + crypto.randomUUID().slice(0, 8);
 }
 
-export async function createWedding(form: FormData) {
-  const profile = await getProfile();
-  const client = await createSupabaseServerClient();
+function weddingDetails(form: FormData, displayName: string) {
   const read = (key: string) => String(form.get(key) ?? '').trim();
   const design = read('design');
   const partners = [1, 2].map((n) => {
@@ -73,38 +71,53 @@ export async function createWedding(form: FormData) {
     };
   });
   const names = partners.map((p) => p.nickname);
-  const custom = read('slug');
-  const slug = custom || automaticSlug(names);
-  function provision(p_slug: string) {
-    return client
-      .rpc('create_wedding', {
-        p_display_name:
-          read('display') ||
-          (profile.display_name.trim()
-            ? ''
-            : Array.from(names.join(' & ')).slice(0, 80).join('')),
-        p_locale: read('locale'),
-        p_slug,
-        p_partners: partners,
-        p_title: read('title'),
-        p_start_at: read('start'),
-        p_default_timezone: read('zone'),
-        p_venue_name: read('venue'),
-        p_feature_keys: form.getAll('features').map(String),
-        p_source_design_id: ['blank', 'ai'].includes(design)
-          ? undefined
-          : design,
-      })
-      .single();
-  }
-  let result = await provision(slug);
-  if (!custom && result.error?.code === '23505') {
-    result = await provision(slug + '-' + crypto.randomUUID().slice(0, 8));
-  }
-  const { data, error } = result;
+  return {
+    design,
+    names,
+    custom: read('slug'),
+    params: {
+      p_display_name:
+        read('display') ||
+        (displayName.trim()
+          ? ''
+          : Array.from(names.join(' & ')).slice(0, 80).join('')),
+      p_locale: read('locale'),
+      p_partners: partners,
+      p_title: read('title'),
+      p_start_at: read('start'),
+      p_default_timezone: read('zone'),
+      p_venue_name: read('venue'),
+      p_feature_keys: form.getAll('features').map(String),
+      p_source_design_id: ['blank', 'ai'].includes(design) ? undefined : design,
+    },
+  };
+}
+
+async function provisionWedding({
+  custom,
+  names,
+  params,
+}: ReturnType<typeof weddingDetails>) {
+  const client = await createSupabaseServerClient();
+  const create = (p_slug: string) =>
+    client.rpc('create_wedding', { ...params, p_slug }).single();
+
+  if (custom) return create(custom);
+  const slug = automaticSlug(names);
+  const result = await create(slug);
+  if (result.error?.code !== '23505') return result;
+  return create(slug + '-' + crypto.randomUUID().slice(0, 8));
+}
+
+export async function createWedding(form: FormData) {
+  const profile = await getProfile();
+  const details = weddingDetails(form, profile.display_name);
+  const { data, error } = await provisionWedding(details);
   if (error) return creationError(error.code);
   const path = '/dashboard/weddings/' + data.wedding_id;
-  redirect(design === 'ai' ? path + '/designs/' + data.design_id : path);
+  redirect(
+    details.design === 'ai' ? path + '/designs/' + data.design_id : path,
+  );
 }
 
 function creationError(code: string) {

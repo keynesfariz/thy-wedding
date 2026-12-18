@@ -56,10 +56,6 @@ export default async function Invitation({
         <AlertDescription>This invitation is {unavailable}.</AlertDescription>
       </Alert>
     );
-  const {
-    data: { user },
-  } = await (await createSupabaseServerClient()).auth.getUser();
-  const mismatch = user && user.email?.toLowerCase() !== data.email;
   return (
     <Card className="wrap-anywhere">
       <CardHeader>
@@ -79,26 +75,52 @@ export default async function Invitation({
             </AlertDescription>
           </Alert>
         )}
-        {!user ? (
-          <Link
-            className={buttonVariants()}
-            href={'/login?next=' + encodeURIComponent('/invites/' + token)}>
-            Sign in with a magic link
-          </Link>
-        ) : (
-          <form
-            className="flex flex-col gap-4"
-            action={(mismatch ? switchAccount : accept).bind(null, token)}>
-            {mismatch && (
-              <p>Your account email doesn’t match this invitation.</p>
-            )}
-            <Button type="submit">
-              {mismatch ? 'Sign Out & Switch Account' : 'Accept Invite'}
-            </Button>
-          </form>
-        )}
+        <InviteAction token={token} email={data.email} />
       </CardContent>
     </Card>
+  );
+}
+
+async function InviteAction({
+  token,
+  email,
+}: {
+  token: string;
+  email: string;
+}) {
+  const {
+    data: { user },
+  } = await (await createSupabaseServerClient()).auth.getUser();
+  return !user ? (
+    <Link
+      className={buttonVariants()}
+      href={'/login?next=' + encodeURIComponent('/invites/' + token)}>
+      Sign in with a magic link
+    </Link>
+  ) : user.email?.toLowerCase() !== email ? (
+    <InviteForm
+      action={switchAccount.bind(null, token)}
+      label="Sign Out & Switch Account">
+      <p>Your account email doesn’t match this invitation.</p>
+    </InviteForm>
+  ) : (
+    <InviteForm action={accept.bind(null, token)} label="Accept Invite" />
+  );
+}
+function InviteForm({
+  action,
+  label,
+  children,
+}: {
+  action: () => Promise<void>;
+  label: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <form className="flex flex-col gap-4" action={action}>
+      {children}
+      <Button type="submit">{label}</Button>
+    </form>
   );
 }
 

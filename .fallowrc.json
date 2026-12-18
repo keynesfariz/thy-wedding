@@ -3,10 +3,10 @@
   // Built-in nextjs, vitest, and playwright plugins auto-detect App Router files,
   // root proxy.ts, test configs, and test entrypoints without manual entry globs.
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
-  "ignoreDependencies": [
-    // Pre-installed in Slice 1.1 (#27) foundation; remove entries as Slice 2 imports them.
-    "zod"
-  ],
+  "audit": {
+    "gate": "all",
+    "failOnWarnings": true
+  },
   "ignoreBinaries": [
     // Provided by OS (Homebrew) locally and supabase/setup-cli in GitHub Actions.
     "supabase"

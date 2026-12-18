@@ -17,28 +17,20 @@ export async function changeTeam(
   const { role } = await getWedding(id);
   const user = await requireUser();
   const db = await createSupabaseServerClient();
-  const action = form.get('action');
-  const target = String(form.get('target'));
-  const path = '/dashboard/weddings/' + id;
-  if (action === 'leave' && role === 'editor') {
-    const { error } = await removeEditor(db, id, user.id);
-    if (error) return failure;
-    revalidatePath('/dashboard', 'layout');
-    redirect('/dashboard');
-  }
-  if (role !== 'owner') return { message: 'Owner only' };
-  if (action === 'invite') {
-    return invite(db, id, user.id, form);
-  }
-  const result = await manageMember(db, id, action, target);
-  if (result.error) return failure;
-  revalidatePath(path, 'layout');
-  return {};
+  if (role === 'owner') return manageMember(db, id, user.id, form);
+  if (role === 'editor' && form.get('action') === 'leave')
+    return removeEditor(db, id, user.id, true);
+  return { message: 'Owner only' };
 }
 
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
-function removeEditor(db: Client, id: string, target: string) {
-  return db
+async function removeEditor(
+  db: Client,
+  id: string,
+  target: string,
+  leaving = false,
+) {
+  const { error } = await db
     .from('wedding_collaborators')
     .delete()
     .eq('wedding_id', id)
@@ -46,39 +38,68 @@ function removeEditor(db: Client, id: string, target: string) {
     .eq('role', 'editor')
     .select('id')
     .single();
+  return finishUpdate(id, error, { leaving });
 }
-function manageMember(
+function finishUpdate(
+  id: string,
+  error: unknown,
+  { leaving, link }: { leaving?: boolean; link?: string } = {},
+) {
+  if (error) return failure;
+  if (leaving) {
+    revalidatePath('/dashboard', 'layout');
+    redirect('/dashboard');
+  }
+  if (link) {
+    revalidatePath('/dashboard/weddings/' + id + '/settings');
+    return { link };
+  }
+  revalidatePath('/dashboard/weddings/' + id, 'layout');
+  return {};
+}
+async function manageMember(
   db: Client,
   id: string,
-  action: FormDataEntryValue | null,
-  target: string,
+  userId: string,
+  form: FormData,
 ) {
+  const target = String(form.get('target'));
+  const action = form.get('action');
   switch (action) {
     case 'remove':
       return removeEditor(db, id, target);
-    case 'transfer':
-      return db.rpc('transfer_wedding_ownership', {
+    case 'transfer': {
+      const { error } = await db.rpc('transfer_wedding_ownership', {
         p_wedding_id: id,
         p_new_owner_id: target,
       });
-    case 'revoke':
-      return db
-        .from('wedding_invites')
-        .update({ revoked_at: new Date().toISOString() })
-        .eq('wedding_id', id)
-        .eq('id', target)
-        .is('accepted_at', null)
-        .is('revoked_at', null)
-        .select('id')
-        .single();
+      return finishUpdate(id, error);
+    }
     default:
-      return { error: true };
+      return manageInvite(db, id, userId, form);
   }
 }
-const failure = {
-  message: 'Unable to update the team. Refresh and try again.',
-};
-async function invite(db: Client, id: string, userId: string, form: FormData) {
+async function manageInvite(
+  db: Client,
+  id: string,
+  userId: string,
+  form: FormData,
+) {
+  const action = form.get('action');
+  if (action === 'revoke') {
+    const target = String(form.get('target'));
+    const { error } = await db
+      .from('wedding_invites')
+      .update({ revoked_at: new Date().toISOString() })
+      .eq('wedding_id', id)
+      .eq('id', target)
+      .is('accepted_at', null)
+      .is('revoked_at', null)
+      .select('id')
+      .single();
+    return finishUpdate(id, error);
+  }
+  if (action !== 'invite') return failure;
   const email = z
     .email()
     .safeParse(String(form.get('email')).trim().toLowerCase());
@@ -90,7 +111,9 @@ async function invite(db: Client, id: string, userId: string, form: FormData) {
     invited_by: userId,
     token_hash: digest(token),
   });
-  if (error) return failure;
-  revalidatePath('/dashboard/weddings/' + id + '/settings');
-  return { link: '/invites/' + token };
+  return finishUpdate(id, error, { link: '/invites/' + token });
 }
+
+const failure = {
+  message: 'Unable to update the team. Refresh and try again.',
+};

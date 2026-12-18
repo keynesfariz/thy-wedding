@@ -21,6 +21,8 @@ Audit defaults to `gate=new-only`: only findings introduced by the current chang
 The `fallow` skill has the task map and the rules for edits, cleanup, and complexity findings. `fallow agent install` writes that skill. Without skills, read the same task map from `fallow schema` (`task_matrix`).
 <!-- fallow:setup-hooks:end -->
 
+This repository overrides the default with `audit.gate = "all"` and `audit.failOnWarnings = true`. Inherited findings and warnings count toward the audit gate in changed files. CI also runs `bun run audit:full` across the repository.
+
 <!-- BEGIN:nextjs-agent-upgrade -->
 
 ## Next.js upgrade reminders

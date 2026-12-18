@@ -14,14 +14,13 @@ const signedIn = cache(async () => {
 });
 
 async function Destination({ primary }: { primary: boolean }) {
-  const active = await signedIn();
-  const href = active ? '/dashboard' : '/login';
+  const { href, label, action } = (await signedIn())
+    ? { href: '/dashboard', label: 'Dashboard', action: 'Open dashboard' }
+    : { href: '/login', label: 'Sign in', action: 'Start your Wedding' };
   return primary ? (
-    <Button render={<Link href={href} />}>
-      {active ? 'Open dashboard' : 'Start your Wedding'}
-    </Button>
+    <Button render={<Link href={href} />}>{action}</Button>
   ) : (
-    <Link href={href}>{active ? 'Dashboard' : 'Sign in'}</Link>
+    <Link href={href}>{label}</Link>
   );
 }
 

@@ -46,7 +46,7 @@ jobs:
       - name: Lint
         run: bun run lint
 
-      - name: Fallow audit (new-only gate)
+      - name: Fallow audit (all findings in changed files)
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             bunx fallow@3.58.0 audit --format json --quiet --explain --base "origin/${{ github.base_ref }}"
@@ -55,6 +55,9 @@ jobs:
           else
             bunx fallow@3.58.0 audit --format json --quiet --explain
           fi
+
+      - name: Fallow full repository scan
+        run: bun run audit:full
 
       - name: Production build
         run: bun run build
