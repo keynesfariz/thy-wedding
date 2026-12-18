@@ -1498,6 +1498,10 @@ export type Database = {
         Args: { p_wedding_id?: string };
         Returns: undefined;
       };
+      reorder_events: {
+        Args: { p_ids: string[]; p_occasion_id?: string; p_wedding_id: string };
+        Returns: undefined;
+      };
       reorder_home: {
         Args: { p_keys: string[]; p_wedding_id: string };
         Returns: undefined;

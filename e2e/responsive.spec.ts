@@ -141,3 +141,21 @@ test('content controls fit and reorder by keyboard', async ({
   await page.getByText('Edit Events', { exact: true }).click();
   await checkLayout(page);
 });
+
+test('event editor and map fit the dashboard', async ({ page, baseURL }) => {
+  await page.route('https://tile.openstreetmap.org/**', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/events');
+  await page.getByText('Edit', { exact: true }).first().click();
+  await expect(page.getByLabel('Coordinates')).toBeVisible();
+  await checkLayout(page);
+  await page.getByRole('tab', { name: 'Dress Code' }).click();
+  await page
+    .getByRole('checkbox', { name: 'Customize for this Event' })
+    .check();
+  await page.getByRole('button', { name: 'Add color' }).click();
+  await checkLayout(page);
+});
