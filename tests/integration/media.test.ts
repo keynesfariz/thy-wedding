@@ -17,13 +17,18 @@ const weddingId = crypto.randomUUID();
 const base = 'http://127.0.0.1:3827/api/media/';
 let cookie = '';
 const users: string[] = [];
-async function session() {
+async function session(role?: 'owner' | 'editor') {
   const { data, error } = await admin.auth.admin.generateLink({
     type: 'magiclink',
     email: crypto.randomUUID() + '@example.com',
   });
   if (error) throw error;
   users.push(data.user.id);
+  if (role)
+    await admin
+      .from('wedding_collaborators')
+      .insert({ wedding_id: weddingId, user_id: data.user.id, role })
+      .throwOnError();
   let header = '';
   const client = await createSupabaseServerClient({
     getAll: () => [],
@@ -43,11 +48,7 @@ beforeAll(async () => {
     .from('weddings')
     .insert({ id: weddingId, slug: 'test-' + weddingId })
     .throwOnError();
-  cookie = await session();
-  await admin
-    .from('wedding_collaborators')
-    .insert({ wedding_id: weddingId, user_id: users[0], role: 'owner' })
-    .throwOnError();
+  cookie = await session('owner');
   const server = spawn(
     'node',
     ['node_modules/next/dist/bin/next', 'dev', '-H', '127.0.0.1', '-p', '3827'],
@@ -97,6 +98,13 @@ it('serializes concurrent reservations across both buckets and lazily frees stal
   expect(
     results.filter((r) => r.error?.message === 'Storage full'),
   ).toHaveLength(2);
+  const full = await post(
+    'reserve',
+    { category: 'gallery', mimeType: 'image/png', sizeBytes: 1 },
+    await session('editor'),
+  );
+  expect(full.status).toBe(409);
+  expect(await full.json()).toEqual({ message: 'Storage limit reached' });
   await admin
     .from('media_assets')
     .update({ created_at: new Date(Date.now() - 960000).toISOString() })
@@ -309,5 +317,5 @@ it('releases replaced QRIS in the save transaction even if the browser exits', a
     .throwOnError();
   expect((await sweep()).ok).toBe(true);
   expect((await bucket.info(path.data.storage_path)).data).toBeFalsy();
-  expect((await post('delete', second)).ok).toBe(true);
+  expect((await post('delete', second)).status).toBe(200);
 });

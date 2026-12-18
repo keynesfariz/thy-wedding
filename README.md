@@ -19,7 +19,18 @@ mapping in `.env.example` and keep the service role key server-side.
 bun run dev
 ```
 
+`bun run dev` checks that the app points to the local Supabase stack and that
+its migration history matches the checkout. To check separately, run
+`bun run db:check`. If migrations are pending, run `bun run db:migrate` to
+apply them in order without resetting the database.
+
 ## Verification
+
+After switching branches or integrating migrations, run `bun run verify:local`.
+It installs dependencies from the frozen lockfile, checks local migrations
+and verifies that the required RPCs are available to each role. It signs in
+a temporary local user through the app’s Supabase server client, reads that
+user’s profile and removes the account. No running Next.js server is required.
 
 ```bash
 bun run typecheck

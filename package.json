@@ -4,7 +4,10 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "bun run db:check && next dev",
+    "db:check": "bun scripts/local-db.ts",
+    "db:migrate": "bun scripts/local-db.ts migrate",
+    "verify:local": "bun install --frozen-lockfile && bun scripts/verify-local.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint --max-warnings 0",

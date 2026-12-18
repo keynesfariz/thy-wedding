@@ -49,6 +49,11 @@ export default defineConfig({
           name: 'chromium',
           use: { ...devices['Desktop Chrome'] },
         },
+        {
+          name: 'webkit-navigation',
+          testMatch: '**/navigation.spec.ts',
+          use: { ...devices['Desktop Safari'] },
+        },
       ],
   webServer: {
     command: `bunx next ${dev ? 'dev --turbopack' : 'start'} -H 127.0.0.1 -p ${port}`,
