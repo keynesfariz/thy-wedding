@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { checkSlug, createWedding } from '@/lib/wedding/actions';
 
 type SetupProps = {
+  timeZones: string[];
   askName: boolean;
   catalog: { code: string; label: string; price_idr: number }[];
   designs: { id: string; label: string }[];
@@ -114,7 +115,13 @@ function Partner({ number }: { number: number }) {
   );
 }
 
-function Occasion({ locale }: { locale: string }) {
+function Occasion({
+  locale,
+  timeZones,
+}: {
+  locale: string;
+  timeZones: string[];
+}) {
   return (
     <>
       <Entry
@@ -130,7 +137,7 @@ function Occasion({ locale }: { locale: string }) {
       <label>
         Time zone
         <select name="zone" className={control} defaultValue="Asia/Jakarta">
-          {['UTC', ...Intl.supportedValuesOf('timeZone')].map((zone) => (
+          {timeZones.map((zone) => (
             <option key={zone}>{zone}</option>
           ))}
         </select>
@@ -212,7 +219,7 @@ function Designs({ designs }: Pick<SetupProps, 'designs'>) {
   ));
 }
 
-export function Wizard({ askName, catalog, designs }: SetupProps) {
+export function Wizard({ askName, catalog, designs, timeZones }: SetupProps) {
   const [step, setStep] = useState(0);
   const [ready, setReady] = useState(false);
   const [locale, setLocale] = useState('id');
@@ -270,7 +277,7 @@ export function Wizard({ askName, catalog, designs }: SetupProps) {
         <Address available={setReady} />
       </fieldset>
       <fieldset hidden={step !== 1} disabled={step < 1} className="grid gap-4">
-        <Occasion locale={locale} />
+        <Occasion timeZones={timeZones} locale={locale} />
       </fieldset>
       <fieldset hidden={step !== 2} className="grid gap-3">
         <Features catalog={catalog} />

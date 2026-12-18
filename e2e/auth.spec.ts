@@ -377,3 +377,37 @@ test('setup preselects a public remix beyond the most popular designs', async ({
       .throwOnError();
   }
 });
+
+test('onboarding hydrates from a unique server time zone snapshot', async ({
+  page,
+  request,
+}) => {
+  // Simulate a different ICU release which includes UTC and a different alias.
+  await page.addInitScript(() => {
+    const supported = Intl.supportedValuesOf;
+    Intl.supportedValuesOf = (key) =>
+      key === 'timeZone'
+        ? ['UTC', 'Africa/Asmara', 'Asia/Jakarta']
+        : supported(key);
+  });
+  const issues: string[] = [];
+  const record = (message: string) => {
+    if (
+      /hydration failed|same key|uncached data during prerendering|Minified React error #418/i.test(
+        message,
+      )
+    )
+      issues.push(message.slice(0, 115));
+  };
+  page.on('pageerror', (error) => record(error.message));
+  page.on('console', (message) => record(message.text()));
+  await login({ page, request });
+  await page.waitForLoadState('networkidle');
+  const zone = page.locator('select[name="zone"]');
+  await expect(zone).toHaveValue('Asia/Jakarta');
+  expect.soft(issues).toEqual([]);
+  await expect(zone.locator('option', { hasText: /^UTC$/ })).toHaveCount(1);
+  await expect(
+    zone.locator('option', { hasText: /^Asia\/Makassar$/ }),
+  ).toHaveCount(1);
+});

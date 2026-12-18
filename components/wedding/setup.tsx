@@ -5,6 +5,9 @@ import { getProfile } from '@/lib/auth/session';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { Wizard } from './wizard';
 
+// ICU aliases and UTC support vary between Node and browsers.
+const timeZones = [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
+
 async function prices() {
   'use cache';
   cacheLife('minutes');
@@ -54,6 +57,7 @@ export default async function Setup({
   );
   return (
     <Wizard
+      timeZones={timeZones}
       askName={!profile.display_name.trim()}
       catalog={catalog}
       designs={designs}
