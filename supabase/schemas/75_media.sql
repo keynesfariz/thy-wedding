@@ -73,14 +73,15 @@ $$;
 CREATE FUNCTION public.delete_media_asset(p_asset_id uuid,p_confirmed_uses text[] DEFAULT NULL)
 RETURNS TABLE(bucket_id text,storage_path text,used_bytes bigint,remaining_bytes bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE w uuid; asset text := p_asset_id::text; actual jsonb;
+DECLARE w uuid; asset text := p_asset_id::text; actual text[];
 BEGIN
   SELECT id INTO w FROM public.weddings
     WHERE id=(SELECT wedding_id FROM public.media_assets WHERE id=p_asset_id) FOR UPDATE;
   PERFORM FROM public.media_assets WHERE id=p_asset_id FOR UPDATE;
-  actual := coalesce(public.wedding_media_usage(w)->asset,'[]');
-  IF (p_confirmed_uses IS NULL AND jsonb_array_length(actual)>1)
-    OR (p_confirmed_uses IS NOT NULL AND actual IS DISTINCT FROM to_jsonb(p_confirmed_uses)) THEN
+  actual := ARRAY(SELECT value->>'id'
+    FROM jsonb_array_elements(public.wedding_media_usage(w)->asset));
+  IF (p_confirmed_uses IS NULL AND cardinality(actual)>1)
+    OR (p_confirmed_uses IS NOT NULL AND actual IS DISTINCT FROM p_confirmed_uses) THEN
     RAISE EXCEPTION 'Media usage changed';
   END IF;
   UPDATE public.weddings SET logo_media_id=nullif(logo_media_id,p_asset_id),

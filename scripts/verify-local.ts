@@ -47,6 +47,7 @@ async function verifySession(token: string, userId: string) {
       'reorder_home',
       'reorder_events',
       'save_faqs',
+      'wedding_media_usage',
     ]);
   } finally {
     await login.auth.signOut();

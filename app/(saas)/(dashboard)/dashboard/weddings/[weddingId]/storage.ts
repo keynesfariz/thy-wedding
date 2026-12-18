@@ -1,5 +1,4 @@
 import { mediaUsage } from '@/lib/media/usage';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { cache } from 'react';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getWedding } from '@/lib/auth/session';
@@ -31,9 +30,7 @@ export const storage = cache(async (id: string) => {
   });
   const mb = bytes / 1024 / 1024;
   const ready = rows.filter((row) => row.status === 'ready');
-  const usageFor = ready.length
-    ? await mediaUsage(createSupabaseAdminClient(), id)
-    : () => [];
+  const usageFor = ready.length ? await mediaUsage(client, id) : () => [];
   const assets = ready.map((row, index) => ({
     label: row.category.replaceAll('_', ' ') + ' ' + (index + 1),
     ...row,

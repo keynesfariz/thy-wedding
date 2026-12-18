@@ -15,13 +15,14 @@ export const categories = [
 ] as const;
 export const raster = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
+export type Placement = { id: string; label: string };
 export type LibraryImage = {
   id: string;
   url: string;
   label: string;
   category: string;
   mime_type: string;
-  uses: string[];
+  uses: Placement[];
 };
 
 export function compatible(

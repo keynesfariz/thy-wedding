@@ -156,18 +156,21 @@ export function DeleteMedia({
   weddingId: string;
   id: string;
   label: string;
-  uses?: string[];
+  uses?: LibraryImage['uses'];
 }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const warning = uses.length
-    ? ' This will also remove it from ' + uses.join(', ') + '.'
+    ? ' This will also remove it from ' +
+      uses.map((use) => use.label).join(', ') +
+      '.'
     : '';
   return (
     <>
       <Button
         disabled={busy}
         variant="destructive"
+        data-agent-confirm={'Permanently deletes ' + label + '.' + warning}
         size="sm"
         type="button"
         className="h-auto min-h-9 max-w-full whitespace-normal"
@@ -184,7 +187,11 @@ export function DeleteMedia({
             return;
           setBusy(true);
           try {
-            await deleteMedia(weddingId, id, uses);
+            await deleteMedia(
+              weddingId,
+              id,
+              uses.map((use) => use.id),
+            );
           } catch (error) {
             setError(
               error instanceof Error ? error.message : 'Deletion failed',

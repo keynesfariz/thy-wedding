@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { Empty, EmptyDescription } from '@/components/ui/empty';
+import { useState, useLayoutEffect } from 'react';
 import { ImagesIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,6 +29,7 @@ export function MediaPicker({
   disabled: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  useLayoutEffect(() => () => setOpen(false), []);
   const available = open
     ? images.filter(
         (image) => compatible(image, category) && !exclude.includes(image.id),
@@ -57,15 +59,19 @@ export function MediaPicker({
           </DialogDescription>
         </DialogHeader>
         {available.length === 0 && (
-          <p>No compatible images available. Upload an image first.</p>
+          <Empty>
+            <EmptyDescription>
+              No compatible images available. Upload an image first.
+            </EmptyDescription>
+          </Empty>
         )}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {available.map((image) => (
             <Button
               type="button"
               key={image.id}
-              variant="outline"
-              className="h-auto min-w-0 flex-col items-start p-2 text-left tracking-normal wrap-anywhere whitespace-normal normal-case"
+              variant="thumbnail"
+              className="h-auto min-w-0 flex-col items-start p-2 text-left wrap-anywhere whitespace-normal"
               onClick={() => {
                 choose(image);
                 setOpen(false);
@@ -78,9 +84,9 @@ export function MediaPicker({
                   alt=""
                 />
               </picture>
-              <span>{image.label}</span>
+              <span>{image.label}</span>{' '}
               <span className="text-muted-foreground font-normal">
-                {image.uses.join(' · ') || 'Unused'}
+                {image.uses.map((use) => use.label).join(' · ') || 'Unused'}
               </span>
             </Button>
           ))}

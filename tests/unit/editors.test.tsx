@@ -6,6 +6,7 @@ import { Attire } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/
 import { Preferences } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/settings/preferences';
 import { Stories } from '@/components/content/stories';
 import { Sections } from '@/components/content/sections';
+import { MediaPicker } from '@/components/media-picker';
 import { DeleteMedia } from '@/components/media-upload';
 vi.mock('@/lib/content/actions', () => ({}));
 vi.mock('@/lib/wedding/actions', () => ({}));
@@ -131,7 +132,37 @@ it('asks for confirmation before deleting media', async () => {
       label="logo"
     />,
   );
-  await change('Delete logo');
+  const step = { ref: 'Delete logo', action: 'press' as const };
+  let approve = false;
+  const agent = createAgent({ allow: (step) => !step.confirm || approve });
+  expect(await agent.act({ steps: [step] })).toMatchObject({ ok: false });
+  expect(ask).not.toHaveBeenCalled();
+  approve = true;
+  expect(await agent.act({ steps: [step] })).toMatchObject({ ok: true });
   expect(ask).toHaveBeenCalledOnce();
   ask.mockRestore();
+});
+
+it('lets an agent choose an existing image from the media picker', async () => {
+  const choose = vi.fn();
+  const image = {
+    id: crypto.randomUUID(),
+    category: 'gallery',
+    mime_type: 'image/png',
+    label: 'gallery 1',
+    url: '/photo.png',
+    uses: [],
+  };
+  render(
+    <MediaPicker
+      images={[image]}
+      category="hero"
+      label="Upload hero photo"
+      choose={choose}
+      disabled={false}
+    />,
+  );
+  await change('Choose hero photo from library');
+  await change('gallery 1 Unused');
+  expect(choose).toHaveBeenCalledWith(image);
 });

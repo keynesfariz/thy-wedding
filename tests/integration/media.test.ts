@@ -250,7 +250,7 @@ it('keeps the original if deletion rolls back and scrubs content on retry', asyn
       (
         await post('delete', {
           ...payload,
-          confirmedUses: ['Gallery photo 1', 'QRIS'],
+          confirmedUses: ['gallery:1', 'qris'],
         })
       ).status,
     ).toBe(200);
@@ -353,7 +353,7 @@ it('protects shared files through unconfirmed, unauthorized and stale deletes an
     .throwOnError();
   const confirmed = {
     ...payload,
-    confirmedUses: ['Gallery photo 1', 'Hero photo', 'Social preview'],
+    confirmedUses: ['gallery:1', 'hero', 'og_image'],
   };
   expect((await post('delete', confirmed, '')).status).toBe(401);
   expect((await post('delete', confirmed, await session())).status).toBe(403);
@@ -372,7 +372,7 @@ it('protects shared files through unconfirmed, unauthorized and stale deletes an
   expect(assets.data).toEqual([{ size_bytes }]);
   const result = await post(
     'delete',
-    { ...payload, confirmedUses: ['Hero photo', 'Social preview'] },
+    { ...payload, confirmedUses: ['hero', 'og_image'] },
     editor,
   );
   expect(await result.json()).toMatchObject({ used_bytes: 0 });

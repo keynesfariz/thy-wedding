@@ -1,3 +1,4 @@
+import type { Placement } from '@/lib/media/common';
 import { formatFileSize } from '@ui-sdk/core/file-input';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { MediaUpload, DeleteMedia } from '@/components/media-upload';
@@ -85,7 +86,7 @@ export default async function Media({
   );
 }
 
-function Placements({ uses }: { uses: string[] }) {
+function Placements({ uses }: { uses: Placement[] }) {
   if (!uses.length) return <>Unused</>;
   return (
     <>
@@ -93,8 +94,8 @@ function Placements({ uses }: { uses: string[] }) {
         Used in {uses.length} {uses.length === 1 ? 'place' : 'places'}
       </p>
       <ul className="list-inside list-disc">
-        {uses.map((use, i) => (
-          <li key={i}>{use}</li>
+        {uses.map((use) => (
+          <li key={use.id}>{use.label}</li>
         ))}
       </ul>
     </>

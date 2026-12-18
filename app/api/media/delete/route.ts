@@ -27,8 +27,8 @@ export const POST = mutation(
   deletion,
   async (context, { assetId, confirmedUses }) => {
     const row = await asset(context, assetId, 'ready');
-    const usageFor = await mediaUsage(context.admin, context.weddingId);
-    const uses = usageFor(row.id);
+    const usageFor = await mediaUsage(context.client, context.weddingId);
+    const uses = usageFor(row.id).map((use) => use.id);
     if (!matchesConfirmation(uses, confirmedUses)) fail(changed, 409);
     const restore = await removeObject(context, row);
     try {

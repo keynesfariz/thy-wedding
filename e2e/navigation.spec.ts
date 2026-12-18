@@ -56,3 +56,23 @@ test('browser history keeps the selected wedding and editor in sync', async ({
     page.getByRole('textbox', { name: 'Wedding URL' }),
   ).toBeEditable();
 });
+
+test('leaving an editor closes its picker when browser history restores it', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.getByRole('link', { name: 'Content & Layout' }).click();
+  const picker = page.getByRole('button', {
+    name: 'Choose hero photo from library',
+  });
+  await picker.click();
+  const dialog = page.getByRole('dialog', { name: 'Wedding Media Library' });
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(page).not.toHaveURL(/\/content$/);
+  await page.goForward();
+  await expect(picker).toBeVisible();
+  await expect(dialog).toBeHidden();
+});
