@@ -1,6 +1,9 @@
 import { redirect } from 'next/navigation';
 import { getMemberships, getProfile } from '@/lib/auth/session';
 
+// This page only decides where to redirect the user. It has no UI to prefetch.
+export const instant = false;
+
 export default async function DashboardPage({
   searchParams,
 }: PageProps<'/dashboard'>) {

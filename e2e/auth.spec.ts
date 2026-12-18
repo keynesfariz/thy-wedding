@@ -1,71 +1,20 @@
+import { createWedding, login, authenticate, seedSession } from './setup';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { existsSync } from 'node:fs';
 import { createServerClient } from '@supabase/ssr';
 import { getSupabasePublicEnv } from '../lib/supabase/env';
 import type { Database } from '../lib/supabase/database.types';
-import { test, expect } from '@playwright/test';
-
-async function login({
-  page,
-  request,
-}: Pick<import('@playwright/test').PlaywrightTestArgs, 'page' | 'request'>) {
-  const email = 'login-' + crypto.randomUUID() + '@example.com';
-  await page.goto('/login?features=smart_rsvp&remix=garden');
-  await authenticate(page, email, request);
-  await expect(page).toHaveURL(
-    /\/onboarding\?features=smart_rsvp&remix=garden$/,
-  );
-}
-async function authenticate(
-  page: import('@playwright/test').Page,
-  email: string,
-  request: import('@playwright/test').APIRequestContext,
-) {
-  await page.getByLabel('Email').fill(email, { timeout: 5000 });
-  await page.getByRole('button', { name: 'Send magic link' }).click();
-  await expect(page.getByText('Check your inbox')).toBeVisible();
-  const mailpit = 'http://127.0.0.1:54324/api/v1';
-  let id: string | undefined;
-  await expect
-    .poll(async () => {
-      const { messages } = await (
-        await request.get(mailpit + '/messages')
-      ).json();
-      id = messages.find(
-        (m: { To: { Address: string }[] }) => m.To[0]?.Address === email,
-      )?.ID;
-      return id;
-    })
-    .toBeTruthy();
-  const { HTML } = await (await request.get(mailpit + '/message/' + id)).json();
-  const link = HTML.match(/href="([^"]+\/verify[^"]*)"/)[1].replaceAll(
-    '&amp;',
-    '&',
-  );
-  await page.goto(link);
-}
-function dashboardIssues(page: import('@playwright/test').Page) {
-  const issues: string[] = [];
-  const record = (message: string) => {
-    if (
-      message.includes('/dashboard') &&
-      message.includes('uncached data during prerendering')
-    )
-      issues.push(message.slice(0, 150));
-  };
-  page.on('pageerror', (error) => record(error.message));
-  page.on('console', (message) => record(message.text()));
-  return issues;
-}
+import { test } from './runtime';
+import { expect } from '@playwright/test';
 
 test('Magic Link preserves onboarding choices and allows sign out', async ({
   page,
   request,
+  runtime,
 }) => {
   await login({ page, request });
   await page.reload();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  const issues = dashboardIssues(page);
   const weddings = [];
   for (let i = 0; i < 2; i++) {
     await createWedding(page, i, i === 0);
@@ -128,7 +77,6 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
       .filter({ hasText: 'wedding starter grant' })
       .filter({ hasText: '+5' }),
   ).toHaveCount(2);
-  expect(issues).toEqual([]);
   const display = page.getByRole('textbox', { name: 'Display name' });
   await display.fill('   ');
   const save = page.getByRole('button', { name: 'Save name' });
@@ -144,70 +92,16 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/\/login\?next=%2Fdashboard$/);
   await login({ page, request });
+  runtime.nonMember(page, weddings[0]);
   await page.goto(weddings[0]);
   await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
   await expect(switcher).toHaveCount(0);
 });
 
-async function createWedding(
-  page: import('@playwright/test').Page,
-  i: number,
-  withRsvp = false,
-) {
-  if (i !== 0) {
-    await page.getByRole('button', { name: 'Wedding Switcher' }).click();
-    await page.getByRole('link', { name: '+ New Wedding' }).click();
-    await expect(page).toHaveURL(/dashboard\/new$/);
-    await expect(page.getByLabel('Display name')).toBeHidden();
-  }
-  for (const [index, name] of ['Sam', 'Alex'].entries()) {
-    await page
-      .getByRole('textbox', { name: 'Full name' })
-      .nth(index)
-      .fill(name);
-  }
-  if (i !== 0) {
-    await page
-      .getByText('Customize names and URL')
-      .filter({ visible: true })
-      .click();
-    await page
-      .getByRole('textbox', { name: 'Wedding URL' })
-      .fill('couple-' + crypto.randomUUID());
-    await expect(page.getByText('Available', { exact: true })).toBeVisible();
-  }
-  const next = page.getByRole('button', { name: 'Continue' });
-  await expect(next).toBeEnabled();
-  await next.click();
-  await page
-    .getByLabel('Date and time')
-    .filter({ visible: true })
-    .fill('2031-02-03T11:00');
-  await page.getByRole('textbox', { name: 'Venue name' }).fill('Garden');
-  await next.click();
-  const rsvp = page.getByRole('checkbox', { name: /Smart RSVP/ });
-  if (withRsvp) {
-    await expect(rsvp).toBeChecked();
-    await expect(rsvp.locator('..')).toContainText(/Rp\u00a079\.000$/);
-    await expect(page.locator('strong[aria-live="polite"]')).toHaveText(
-      /^Estimated total Rp\u00a0178\.000$/,
-    );
-    await rsvp.uncheck();
-  }
-  await expect(
-    page.locator('strong[aria-live="polite"]').filter({ visible: true }),
-  ).toHaveText(/^Estimated total Rp\u00a099\.000$/);
-  await next.click();
-  await page.getByRole('button', { name: 'Create wedding' }).click();
-  await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
-  await expect(
-    page.getByText(/5 starter AI credits/i).filter({ visible: true }),
-  ).toBeVisible();
-}
-
 test('Journey 6: Owner invites an Editor and transfers ownership', async ({
   page,
   request,
+  runtime,
   browser,
 }) => {
   await page.goto('/');
@@ -228,17 +122,16 @@ test('Journey 6: Owner invites an Editor and transfers ownership', async ({
     .getByText('Customize names and URL')
     .filter({ visible: true })
     .click();
+  runtime.abortSlugCheck(page);
   await page.route('**/onboarding', (route) => route.abort(), { times: 1 });
   const slugInput = page.getByRole('textbox', { name: 'Wedding URL' });
   await slugInput.fill('custom-wedding');
   await expect(page.getByText('Check failed. Try again.')).toBeVisible();
   await slugInput.clear();
-  const issues = dashboardIssues(page);
   await createWedding(page, 0);
   const wedding = page.url();
   await page.getByRole('link', { name: 'Settings & Team' }).click();
   await expect(page.getByLabel('Editor email')).toBeVisible();
-  expect(issues).toEqual([]);
   const email = crypto.randomUUID() + '@example.com';
   async function invite() {
     await page.getByLabel('Editor email').fill(email, { timeout: 4000 });
@@ -337,9 +230,9 @@ async function verifyEditorPermissions(
 
 test('members can open a Wedding beyond the first 1000 memberships', async ({
   page,
-  request,
+  baseURL,
 }) => {
-  await login({ page, request });
+  await seedSession(page, baseURL!);
   if (existsSync('.env.local')) process.loadEnvFile('.env.local');
   const { url, key } = getSupabasePublicEnv();
   const client = createServerClient<Database>(url, key, {
@@ -387,9 +280,9 @@ test('members can open a Wedding beyond the first 1000 memberships', async ({
 
 test('setup preselects a public remix beyond the most popular designs', async ({
   page,
-  request,
+  baseURL,
 }) => {
-  await login({ page, request });
+  await seedSession(page, baseURL!);
   if (existsSync('.env.local')) process.loadEnvFile('.env.local');
   const db = createSupabaseAdminClient();
   const prefix = crypto.randomUUID();
@@ -456,22 +349,10 @@ test('onboarding hydrates across time zone and rupiah formatting differences', a
         ? ['UTC', 'Africa/Asmara', 'Asia/Jakarta']
         : supported(key);
   });
-  const issues: string[] = [];
-  const record = (message: string) => {
-    if (
-      /hydration failed|same key|uncached data during prerendering|Minified React error #418/i.test(
-        message,
-      )
-    )
-      issues.push(message.slice(0, 115));
-  };
-  page.on('pageerror', (error) => record(error.message));
-  page.on('console', (message) => record(message.text()));
   await login({ page, request });
   await page.waitForLoadState('networkidle');
   const zone = page.locator('select[name="zone"]');
   await expect(zone).toHaveValue('Asia/Jakarta');
-  expect.soft(issues).toEqual([]);
   await expect(zone.locator('option', { hasText: /^UTC$/ })).toHaveCount(1);
   await expect(
     zone.locator('option', { hasText: /^Asia\/Makassar$/ }),

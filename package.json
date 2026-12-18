@@ -7,16 +7,20 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
-    "format": "prettier --write \"**/*.{ts,tsx}\"",
+    "lint": "eslint --max-warnings 0",
+    "format": "prettier --write \"**/*.{js,jsx,ts,tsx,mjs,cjs}\"",
+    "format:check": "prettier --check \"**/*.{js,jsx,ts,tsx,mjs,cjs}\"",
     "typecheck": "next typegen && tsc --noEmit",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test",
+    "test:e2e:dev": "PLAYWRIGHT_MODE=dev playwright test",
+    "test:e2e:mobile": "PLAYWRIGHT_MODE=mobile playwright test",
     "prepare": "git config core.hooksPath hooks",
     "precommit": "lint-staged && bun run audit:staged",
+    "audit:changed": "fallow audit --format json --quiet --explain",
     "audit:full": "fallow --fail-on-issues --format json --quiet --explain",
-    "audit:staged": "fallow audit --staged --format json --quiet --explain"
+    "audit:staged": "bun run audit:changed --staged"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -56,7 +60,7 @@
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,cjs}": [
-      "eslint --fix",
+      "eslint --fix --max-warnings 0",
       "prettier --write --ignore-unknown"
     ]
   }

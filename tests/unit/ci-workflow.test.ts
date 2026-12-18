@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import manifest from '../../package.json';
+
+const { scripts } = manifest;
 const WORKFLOW_PATH = path.resolve(process.cwd(), '.github/workflows/ci.yml');
 
 function readWorkflow(): string {
@@ -63,15 +66,42 @@ describe('GitHub Actions 4-job PR CI workflow contract', () => {
     }
   });
 
-  it('configures static-and-build with full git history, typecheck, lint, fallow audit, and build', () => {
+  it('configures static-and-build with full git history, typecheck, strict lint, formatting and build', () => {
     const job = extractJobSection(readWorkflow(), 'static-and-build');
 
     expect(job).toContain('fetch-depth: 0');
     expect(job).toContain('bun run typecheck');
     expect(job).toContain('bun run lint');
-    expect(job).toMatch(/fallow(?:@[0-9.]+)?\s+audit/);
-    expect(job).toContain('--format json --quiet --explain');
+    expect(scripts.lint).toBe('eslint --max-warnings 0');
+    expect(Object.values(manifest['lint-staged']).flat()).toContain(
+      'eslint --fix --max-warnings 0',
+    );
+    expect(job).toContain('bun run format:check');
+    expect(scripts['format:check']).toBe(
+      scripts.format.replace('prettier --write', 'prettier --check'),
+    );
+    expect(scripts['format:check']).toMatch(/^prettier --check /);
     expect(job).toContain('bun run build');
+  });
+
+  it('uses the pinned local Fallow for staged, changed and full audits', () => {
+    const job = extractJobSection(readWorkflow(), 'static-and-build');
+    expect(manifest.devDependencies.fallow).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(scripts['audit:changed']).toBe(
+      'fallow audit --format json --quiet --explain',
+    );
+    expect(scripts['audit:staged']).toBe('bun run audit:changed --staged');
+    expect(scripts['audit:full']).toBe(
+      'fallow --fail-on-issues --format json --quiet --explain',
+    );
+    expect(job).toContain(
+      'bun run audit:changed --base "origin/${{ github.base_ref }}"',
+    );
+    expect(job).toContain(
+      'bun run audit:changed --base "${{ github.event.before }}"',
+    );
+    expect(job).toMatch(/^ +bun run audit:changed$/m);
+    expect(job).toContain('bun run audit:full');
   });
 
   it('configures unit-and-security to run deterministic unit tests', () => {
@@ -99,13 +129,20 @@ describe('GitHub Actions 4-job PR CI workflow contract', () => {
     expect(job).toContain('bun run test:integration');
   });
 
-  it('configures playwright-e2e with browser caching, chromium install, build, smoke run, and failure report upload', () => {
+  it('configures playwright-e2e with browser caching, Chromium and WebKit, build, dev and production checks, and failure report upload', () => {
     const job = extractJobSection(readWorkflow(), 'playwright-e2e');
 
     expect(job).toContain('~/.cache/ms-playwright');
-    expect(job).toContain('playwright install --with-deps chromium');
+    expect(job).toContain('playwright install --with-deps chromium webkit');
     expect(job).toContain('bun run build');
-    expect(job).toContain('bun run test:e2e');
+    expect(job).toContain('supabase start');
+    expect(job).toMatch(/^ +run: bun run test:e2e$/m);
+    for (const mode of ['dev', 'mobile'] as const) {
+      expect(job).toContain(`run: bun run test:e2e:${mode}`);
+      expect(scripts[`test:e2e:${mode}`]).toBe(
+        `PLAYWRIGHT_MODE=${mode} playwright test`,
+      );
+    }
     expect(job).toContain('if: failure()');
     expect(job).toContain('playwright-report');
   });

@@ -11,11 +11,7 @@ export default async function AdminLayout({
   if (user.app_metadata.is_saas_admin !== true) notFound();
   return (
     <div className="flex min-h-svh">
-      <aside className="
-        hidden w-60 border-r border-sidebar-border bg-sidebar p-4
-        text-sidebar-foreground
-        md:block
-      ">
+      <aside className="border-sidebar-border bg-sidebar text-sidebar-foreground hidden w-60 border-r p-4 md:block">
         <div className="font-heading text-sm font-semibold">
           ThyWedding Admin
         </div>

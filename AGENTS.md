@@ -21,7 +21,7 @@ Audit defaults to `gate=new-only`: only findings introduced by the current chang
 The `fallow` skill has the task map and the rules for edits, cleanup, and complexity findings. `fallow agent install` writes that skill. Without skills, read the same task map from `fallow schema` (`task_matrix`).
 <!-- fallow:setup-hooks:end -->
 
-This repository overrides the default with `audit.gate = "all"` and `audit.failOnWarnings = true`. Inherited findings and warnings count toward the audit gate in changed files. CI also runs `bun run audit:full` across the repository.
+Use the repository-installed Fallow binary for the commands above. Run the manual gate with `bun run audit:changed --gate-marker agent`. This repository overrides the default with `audit.gate = "all"` and `audit.failOnWarnings = true`. Inherited findings and warnings count toward the audit gate in changed files. CI also runs `bun run audit:full` across the repository.
 
 <!-- BEGIN:nextjs-agent-upgrade -->
 
@@ -47,17 +47,28 @@ Uses the five default triage labels (`needs-triage`, `needs-info`, `ready-for-ag
 
 Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
 
+## Implementation and regression checks
+
+- For SaaS UI, read the `shadcn` and `ui-sdk` skills. Reuse existing components and tokens. Prettier owns Tailwind class order.
+- For auth changes, verify access at the server and database boundaries. Exercise signed-out, authorized and unauthorized requests directly, including cross-account access where relevant.
+- Reproduce bugs with a failing regression test and confirm the fix passes. Before refactoring for Fallow, run tests covering the affected behavior, adding coverage for missing branches. Simplify decisions or remove duplication. Avoid moving branches into single-use helpers just to lower a score. Rerun the same tests after refactoring.
+- For UI and routing changes, run `bun run test:e2e:dev` with local Supabase, then `bun run build`, `bun run test:e2e` and `bun run test:e2e:mobile`. Check the changed flow at desktop and mobile widths, including overflow and control accessibility.
+
 ## Mandatory pre-commit checks
 
 Every agent, including implementation subagents working in isolated Git worktrees, must follow this workflow before committing.
 
 1. Stage only files belonging to the current implementation.
 2. Run `bun run precommit`.
-3. Resolve any remaining ESLint errors or Fallow gate failures.
-4. Review the staged diff after automatic fixes.
+3. Resolve ESLint warnings and errors and Fallow gate failures. Rerun `bun run precommit` until it passes.
+4. Review `git diff --cached` after automatic fixes for scope and behavior changes.
 5. Run relevant tests again if automatic fixes changed behavior.
 6. Commit only after all checks pass.
 
 Never bypass Git hooks with `--no-verify`.
 Never disable quality gates to make a commit pass.
 Never format unrelated files.
+
+## Pull request evidence
+
+After the final push, match the PR head SHA to the intended commit. Record test commands, outcomes, skipped checks and relevant screenshots in the PR. Verify CI on that SHA before reporting green. Refresh the evidence after each additional push.

@@ -188,13 +188,13 @@ function resolveHmacSecret(): string {
 }
 
 export function hashRateLimitIdentifier(value: string): string {
-  return createHmac('sha256', resolveHmacSecret())
-    .update(value)
-    .digest('hex');
+  return createHmac('sha256', resolveHmacSecret()).update(value).digest('hex');
 }
 
 export function hashClientIp(headersOrIp: HeadersInput | string): string {
   const rawIp =
-    typeof headersOrIp === 'string' ? headersOrIp : extractClientIp(headersOrIp);
+    typeof headersOrIp === 'string'
+      ? headersOrIp
+      : extractClientIp(headersOrIp);
   return hashRateLimitIdentifier(normalizeIp(rawIp));
 }

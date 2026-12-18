@@ -1,0 +1,105 @@
+import { expect, type Page } from '@playwright/test';
+import { createSupabaseAdminClient } from '../lib/supabase/admin';
+import { test } from './runtime';
+import { createWedding, seedSession } from './setup';
+
+async function checkLayout(page: Page) {
+  const cards = page.locator('[data-slot=card]:visible');
+  await expect(cards.first()).toBeVisible();
+  await expect.soft
+    .poll(() =>
+      page
+        // The SDK pairs each visible checkbox and radio button with a hidden 1px input.
+        .locator(
+          'html,[data-slot=card]:visible, button:visible, a:visible, input:visible:not([data-slot=checkbox-input],[data-slot=radio-input]), select:visible, textarea:visible, [role=dialog]:visible',
+        )
+        .evaluateAll((nodes) => {
+          function hasOverflow(node: Element) {
+            // Radio and checkbox pseudo-elements deliberately enlarge the hit area.
+            return (
+              !node.matches(
+                '[role=checkbox],[role=radio],input,textarea,select',
+              ) &&
+              getComputedStyle(node).textOverflow !== 'ellipsis' &&
+              node.scrollWidth > node.clientWidth + 1
+            );
+          }
+          return nodes
+            .filter((node) => {
+              const { left, right } = node.getBoundingClientRect();
+              const card = node.closest('[role=dialog]')
+                ? undefined
+                : node.parentElement
+                    ?.closest('[data-slot=card]')
+                    ?.getBoundingClientRect();
+              return (
+                left < (card?.left ?? 0) - 1 ||
+                right > (card?.right ?? innerWidth) + 1 ||
+                hasOverflow(node)
+              );
+            })
+            .map((node) => [
+              node.tagName,
+              node.getAttribute('data-slot'),
+              node.scrollWidth,
+              node.clientWidth,
+            ]);
+        }),
+    )
+    .toEqual([]);
+}
+
+test('setup, navigate and dismiss ownership transfer by keyboard', async ({
+  page,
+  baseURL,
+  browserName,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true, checkLayout);
+  await checkLayout(page);
+
+  const db = createSupabaseAdminClient();
+  const {
+    data: { user },
+  } = await db.auth.admin.createUser({
+    email: crypto.randomUUID() + '@example.com',
+    email_confirm: true,
+  });
+  if (!user) throw Error('Could not seed editor');
+  try {
+    await db
+      .from('wedding_collaborators')
+      .insert({
+        wedding_id: page.url().split('/').at(-1)!,
+        user_id: user.id,
+        role: 'editor',
+      })
+      .throwOnError();
+    await page.reload();
+    const menu = page.getByRole('button', { name: 'Menu', exact: true });
+    if (page.viewportSize()!.width < 768) {
+      await menu.press('Enter');
+      await expect(menu).toHaveAttribute('aria-expanded', 'true');
+      await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+      await expect(
+        page.getByRole('link', { name: 'Overview', exact: true }),
+      ).toBeFocused();
+    }
+    await page.getByRole('link', { name: 'Settings & Team' }).press('Enter');
+    const transfer = page.getByRole('button', { name: 'Transfer Ownership' });
+    await expect(transfer).toBeEnabled();
+    await checkLayout(page);
+    await transfer.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Transfer Ownership' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Tab');
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await checkLayout(page);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(transfer).toBeFocused();
+  } finally {
+    await db.auth.admin.deleteUser(user.id);
+  }
+});

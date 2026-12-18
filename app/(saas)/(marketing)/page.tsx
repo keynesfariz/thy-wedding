@@ -10,7 +10,7 @@ export default function MarketingHomePage() {
         <h1 className="font-heading text-4xl font-semibold tracking-tight">
           ThyWedding
         </h1>
-        <p className="max-w-2xl text-base text-muted-foreground">
+        <p className="text-muted-foreground max-w-2xl text-base">
           Build, style, and publish editorial digital wedding invitations with
           Smart RSVP, Shared Gallery inspiration, and isolated invitation
           rendering.
