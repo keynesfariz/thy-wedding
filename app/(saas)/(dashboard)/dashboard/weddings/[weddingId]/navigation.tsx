@@ -77,7 +77,11 @@ export function Navigation({ base }: { base: string }) {
             render={
               <Link
                 aria-current={path === current ? 'page' : undefined}
-                onNavigate={() => setOpen(false)}
+                onNavigate={(event) => {
+                  // Reopening the active segment can interrupt its streaming render.
+                  if (path === current) event.preventDefault();
+                  setOpen(false);
+                }}
                 href={path ? base + '/' + path : base}
               />
             }>
