@@ -1,32 +1,7 @@
 'use client';
-import { Button } from '@ui-sdk/react/button';
-import { useState, useRef, useEffect } from 'react';
-import 'leaflet/dist/leaflet.css';
-export function CopyAddress({ address, id }: { address: string; id: boolean }) {
-  const [status, setStatus] = useState('');
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(address);
-      setStatus(id ? 'Tersalin' : 'Copied');
-    } catch {
-      setStatus(
-        id
-          ? 'Pilih dan salin alamat di atas'
-          : 'Select and copy the address above',
-      );
-    }
-  }
-  return (
-    <Button
-      className="tw-copy-inline-btn"
-      type="button"
-      aria-live="polite"
-      onClick={copy}>
-      {status || (id ? 'Salin alamat' : 'Copy address')}
-    </Button>
-  );
-}
 
+import { useRef, useEffect } from 'react';
+import 'leaflet/dist/leaflet.css';
 type Pin = { lat: number; lng: number; name: string; address: string };
 function createMap(
   L: typeof import('leaflet'),

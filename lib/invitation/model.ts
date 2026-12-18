@@ -26,7 +26,7 @@ export type WeddingInvitationViewModel = Pick<
   | 'rsvp_deadline'
 > & {
   locale: 'en' | 'id';
-  published_design_version_id: string;
+  published_design_version_id?: string;
   fonts: string[];
   features: Partial<Record<string, Feature>>;
   media: Record<string, string>;
@@ -53,4 +53,9 @@ export type GuestPersonalizationContext = {
         'occasion_id' | 'status' | 'attending_pax' | 'max_pax'
       >[]
     | null;
+};
+
+export type InvitationView = {
+  wedding: WeddingInvitationViewModel;
+  guest: GuestPersonalizationContext | null;
 };

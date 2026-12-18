@@ -1,4 +1,3 @@
-import { accessible } from './availability';
 import { cacheLife, cacheTag } from 'next/cache';
 import { cacheTags } from '@/lib/cache/tags';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -67,59 +66,60 @@ function referenced(w: Omit<Wedding, 'media'>) {
 
 export async function getPublishedWeddingBySlug(
   slug: string,
-): Promise<Wedding | null> {
+): Promise<(Wedding & { published_design_version_id: string }) | null> {
   'use cache: remote';
   if (!validSlug(slug)) return null;
   cacheTag(cacheTags.weddingSlug(slug));
-  const { data } = await createSupabaseAdminClient()
-    .from('weddings')
-    .select(
-      `
-id,slug,locale,default_timezone,hero_media_id,logo_media_id,og_image_media_id,opening_cover_enabled,logo_adapt_monochrome,primary_countdown_occasion_id,default_dress_code,occasion_labels,rsvp_deadline,published_design_version_id,
-partners,entourage,love_story_items,gallery_items,quote,video_embed,gifts_config,
-design_versions!weddings_published_design_version_id_fkey(google_fonts_json),
-wedding_features(feature_key,display_title,subtitle,nav_label,sort_order,show_banner,banner_media_id,is_paid_feature,billing_status)
-`,
-    )
-    .eq('slug', slug)
-    .eq('status', 'published')
-    .eq('wedding_features.enabled', true)
-    .maybeSingle()
+  const { data: record } = await createSupabaseAdminClient()
+    .rpc('invitation_public', { p_slug: slug })
     .throwOnError();
+  const data = record as
+    | (Pick<
+        Tables<'weddings'>,
+        keyof Omit<
+          Wedding,
+          | 'features'
+          | 'occasions'
+          | 'faqs'
+          | 'fonts'
+          | 'media'
+          | 'primary_countdown_occasion_id'
+        >
+      > & {
+        google_fonts_json: unknown;
+        wedding_features: NonNullable<Wedding['features'][string]>[];
+      })
+    | null;
   if (!data?.published_design_version_id) {
     cacheLife('minutes');
     return null;
   }
   cacheTag(cacheTags.wedding(data.id));
   cacheLife('days');
-  const { design_versions, wedding_features, ...row } = data;
-  const fonts = design_versions?.google_fonts_json;
-  const features: Wedding['features'] = {};
-  for (const {
-    is_paid_feature,
-    billing_status,
-    ...feature
-  } of wedding_features) {
-    if (accessible({ is_paid_feature, billing_status }))
-      features[feature.feature_key] = feature;
-  }
-  const details = await visibleDetails(row.id, !!features.faq);
-  const pin = row.primary_countdown_occasion_id;
-  const wedding: Omit<Wedding, 'media'> = {
+  const { google_fonts_json: fonts, wedding_features, ...row } = data;
+  const features = Object.fromEntries(
+    wedding_features.map((feature) => [feature.feature_key, feature]),
+  );
+  const details = await visibleDetails(row.id);
+  if (!details) return null;
+  const { occasions, faqs, primary_countdown_occasion_id } = details;
+  const wedding = {
     ...row,
     ...home(row, features),
-    ...details,
     features,
-    primary_countdown_occasion_id: details.occasions.some((o) => o.id === pin)
-      ? pin
-      : null,
+    occasions,
+    faqs,
+    primary_countdown_occasion_id,
     published_design_version_id: data.published_design_version_id,
     locale: row.locale === 'en' ? 'en' : 'id',
     fonts: Array.isArray(fonts)
       ? fonts.filter((f): f is string => typeof f === 'string')
       : [],
+  } satisfies Omit<Wedding, 'media'>;
+  return {
+    ...wedding,
+    media: await mediaUrls(row.id, referenced(wedding)),
   };
-  return { ...wedding, media: await mediaUrls(row.id, referenced(wedding)) };
 }
 
 export async function getApprovedWishes(weddingId: string) {
@@ -127,11 +127,7 @@ export async function getApprovedWishes(weddingId: string) {
   cacheTag(cacheTags.weddingWishes(weddingId));
   cacheLife('hours');
   const { data } = await createSupabaseAdminClient()
-    .from('wishes')
-    .select('id,author_name,message,couple_reply')
-    .eq('wedding_id', weddingId)
-    .eq('moderation_status', 'approved')
-    .order('created_at', { ascending: false })
+    .rpc('invitation_wishes', { p_id: weddingId })
     .throwOnError();
   return data;
 }

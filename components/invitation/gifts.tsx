@@ -1,7 +1,8 @@
+import { CopyButton } from './copy-button';
 import { Gift, Landmark } from 'lucide-react';
 import type { WeddingInvitationViewModel as Wedding } from '@/lib/invitation/model';
 import { photo } from './chrome';
-import { Wishlist, CopyNumber } from './wishlist';
+import { Wishlist } from './wishlist';
 
 const en = {
   cash: 'Bank transfer',
@@ -50,8 +51,9 @@ export function Gifts({ wedding }: Props) {
                     <span className="tw-bank-holder">
                       {account.account_holder}
                     </span>
-                    <CopyNumber
-                      number={account.account_number}
+                    <CopyButton
+                      kind="number"
+                      value={account.account_number}
                       locale={locale}
                     />
                   </div>
@@ -64,7 +66,13 @@ export function Gifts({ wedding }: Props) {
           <section className="tw-qris-feature-card">
             <div className="tw-qris-visual">
               <picture>
-                <img className="tw-qris-code" src={qr} alt="QRIS" />
+                <img
+                  decoding="async"
+                  loading="lazy"
+                  className="tw-qris-code"
+                  src={qr}
+                  alt="QRIS"
+                />
               </picture>
             </div>
             <div className="tw-qris-details">
@@ -113,7 +121,13 @@ function Product({
     <article className="tw-wishlist-card">
       {src && (
         <picture className="tw-wishlist-media">
-          <img className="tw-wishlist-img" loading="lazy" src={src} alt="" />
+          <img
+            decoding="async"
+            className="tw-wishlist-img"
+            loading="lazy"
+            src={src}
+            alt=""
+          />
         </picture>
       )}
       <div className="tw-wishlist-body">

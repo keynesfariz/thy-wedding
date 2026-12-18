@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type {
   WeddingInvitationViewModel as Wedding,
-  GuestPersonalizationContext,
+  InvitationView as Context,
   Page,
 } from '@/lib/invitation/model';
 import { visiblePages, pageFeature } from '@/lib/invitation/pages';
@@ -10,8 +10,6 @@ import { fontStylesheet } from './fonts';
 import { guestName, photo, couple, Logo, weddingDate } from './chrome';
 import { Navigation, Cover, OpenInvitation } from './overlays';
 import './base.css';
-
-type Context = { wedding: Wedding; guest: GuestPersonalizationContext | null };
 
 function Opening({ wedding, guest }: Context) {
   if (!wedding.opening_cover_enabled) return null;
@@ -172,13 +170,14 @@ export function InvitationShell({
   wedding,
   guest,
   page,
+  stylesheet,
   children,
-}: Context & { page: Page; children: ReactNode }) {
+}: Context & { page: Page; stylesheet: string; children: ReactNode }) {
   const text = copy[wedding.locale];
 
   return (
     <>
-      <Styles wedding={wedding} />
+      <Styles stylesheet={stylesheet} wedding={wedding} />
       <div
         className="tw-invitation-root"
         lang={wedding.locale}
@@ -217,15 +216,17 @@ function PageNavigation({ wedding, guest, page }: Context & { page: Page }) {
     </Navigation>
   );
 }
-function Styles({ wedding }: { wedding: Wedding }) {
+function Styles({
+  wedding,
+  stylesheet,
+}: {
+  wedding: Wedding;
+  stylesheet: string;
+}) {
   const fonts = fontStylesheet(wedding.fonts);
   return (
     <>
-      <link
-        rel="stylesheet"
-        href={`/api/designs/${wedding.published_design_version_id}/style.css`}
-        precedence="invitation"
-      />
+      <link rel="stylesheet" href={stylesheet} precedence="invitation" />
       {fonts && <link rel="stylesheet" href={fonts} precedence="fonts" />}
     </>
   );

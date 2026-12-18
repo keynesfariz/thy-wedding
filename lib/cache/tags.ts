@@ -1,3 +1,4 @@
+import { forgetMissing } from './missing-slugs';
 import { revalidateTag, updateTag } from 'next/cache';
 
 export const cacheTags = {
@@ -30,6 +31,7 @@ export function invalidateImmediate(
   tags: CacheTag | readonly CacheTag[],
 ): void {
   for (const tag of normalizeTags(tags)) {
+    forgetMissing(tag);
     updateTag(tag);
   }
 }
@@ -41,6 +43,7 @@ export function invalidateRouteHandlerImmediate(
   tags: CacheTag | readonly CacheTag[],
 ): void {
   for (const tag of normalizeTags(tags)) {
+    forgetMissing(tag);
     revalidateTag(tag, { expire: 0 });
   }
 }
@@ -50,6 +53,7 @@ export function invalidateRouteHandlerImmediate(
  */
 export function invalidateSWR(tags: CacheTag | readonly CacheTag[]): void {
   for (const tag of normalizeTags(tags)) {
+    forgetMissing(tag);
     revalidateTag(tag, 'max');
   }
 }

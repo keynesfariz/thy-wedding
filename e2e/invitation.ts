@@ -203,6 +203,7 @@ export const test = runtime.extend<{
     version: string;
     invite: string;
     draft: string;
+    unpublished: string;
     limited: string;
   };
 }>({
@@ -210,7 +211,7 @@ export const test = runtime.extend<{
   invitation: async ({ design, page }, runFixture) => {
     const db = createSupabaseAdminClient();
     const paths: string[] = [];
-    const [id, draft, limited] = [uuid(), uuid(), uuid()];
+    const [id, draft, limited, unpublished] = [uuid(), uuid(), uuid(), uuid()];
     const home = '/wedding/' + id;
     await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
       route.fulfill({ contentType: 'text/css', body: '' }),
@@ -228,7 +229,11 @@ export const test = runtime.extend<{
       await db
         .from('weddings')
         .insert(
-          [id, draft, limited].map((id) => ({ id, slug: id, status: 'draft' })),
+          [id, draft, limited, unpublished].map((id) => ({
+            id,
+            slug: id,
+            status: id === unpublished ? 'unpublished' : 'draft',
+          })),
         )
         .throwOnError();
       const { version, invite } = await publish(db, id, design, paths);
@@ -257,6 +262,7 @@ export const test = runtime.extend<{
         version,
         invite,
         draft: '/wedding/' + draft,
+        unpublished: '/wedding/' + unpublished,
         limited: '/wedding/' + limited,
       });
     } finally {
@@ -265,7 +271,7 @@ export const test = runtime.extend<{
       await db
         .from('weddings')
         .delete()
-        .in('id', [id, draft, limited])
+        .in('id', [id, draft, limited, unpublished])
         .throwOnError();
       if (paths.length)
         expect(

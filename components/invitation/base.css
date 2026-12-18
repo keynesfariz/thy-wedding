@@ -443,6 +443,12 @@
   margin: 0;
   font-size: 0.78rem;
 }
+.tw-invitation-root .tw-logo--nav .tw-monogram-inner {
+  font-size: 0.68rem;
+  white-space: nowrap;
+  line-height: 1;
+  letter-spacing: normal;
+}
 .tw-invitation-root .tw-logo--hero .tw-monogram {
   margin: 0;
 }

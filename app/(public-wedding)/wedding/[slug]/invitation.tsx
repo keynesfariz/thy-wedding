@@ -7,14 +7,10 @@ import { requireWedding } from './metadata';
 import { pageFeature } from '@/lib/invitation/pages';
 import type {
   Page,
-  GuestPersonalizationContext,
+  InvitationView as View,
   WeddingInvitationViewModel,
 } from '@/lib/invitation/model';
 
-type View = {
-  wedding: WeddingInvitationViewModel;
-  guest: GuestPersonalizationContext | null;
-};
 type Route = PageProps<'/wedding/[slug]'> & {
   page: Page;
   children: (view: View) => ReactNode;
@@ -42,7 +38,10 @@ export async function Invitation({
   const wedding = await requireWedding(params);
   if (page !== 'home' && !wedding.features[pageFeature[page]]) notFound();
   const render = (view: View) => (
-    <InvitationShell {...view} page={page}>
+    <InvitationShell
+      stylesheet={`/api/designs/${wedding.published_design_version_id}/style.css`}
+      {...view}
+      page={page}>
       {children(view)}
     </InvitationShell>
   );

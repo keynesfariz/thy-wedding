@@ -8,35 +8,12 @@ const cssColumns = 'sanitized_css,sanitizer_version';
 export async function getPublicDesignVersionCss(versionId: string) {
   'use cache: remote';
   cacheTag(cacheTags.designVersion(versionId));
-  const admin = createSupabaseAdminClient();
-  // The gallery view includes every published Studio Design's current version.
-  // Exclusive Weddings can be live without appearing in the gallery.
-  const [gallery, live] = await Promise.all([
-    admin
-      .from('public_gallery_designs')
-      .select('design_version_id')
-      .eq('design_version_id', versionId)
-      .limit(1)
-      .throwOnError(),
-    admin
-      .from('weddings')
-      .select('id')
-      .eq('status', 'published')
-      .eq('published_design_version_id', versionId)
-      .limit(1)
-      .throwOnError(),
-  ]);
-  if (!gallery.data.length && !live.data.length) {
-    cacheLife('minutes');
-    return null;
-  }
-  const { data } = await admin
-    .from('design_versions')
-    .select(cssColumns)
-    .eq('id', versionId)
-    .single()
+  const { data } = await createSupabaseAdminClient()
+    .rpc('invitation_css', { p_version: versionId })
+    .maybeSingle()
     .throwOnError();
-  cacheLife('days');
+  if (data) cacheLife('days');
+  else cacheLife('minutes');
   return data;
 }
 

@@ -1,4 +1,3 @@
-import { recordApiResponse } from './diagnostics';
 import { test } from './invitation';
 import { expect, type Page } from '@playwright/test';
 
@@ -81,24 +80,6 @@ test.describe('App shell and CSS isolation smoke tests', () => {
     }
   });
 
-  test('Unknown, unpublished and inaccessible invitation pages return HTTP 404', async ({
-    request,
-    invitation,
-  }) => {
-    for (const base of [
-      '/wedding/' + crypto.randomUUID(),
-      invitation.draft,
-      invitation.limited,
-    ]) {
-      for (const suffix of ['', '/events', '/rsvp', '/gifts', '/faq']) {
-        const response = await request.get(base + suffix);
-        expect(response.status(), base + suffix).toBe(
-          base === invitation.limited && !suffix ? 200 : 404,
-        );
-      }
-    }
-  });
-
   test('Preview routes render with zero SaaS stylesheet bleed and zero runtime errors', async ({
     page,
   }) => {
@@ -106,41 +87,6 @@ test.describe('App shell and CSS isolation smoke tests', () => {
       '/preview/canvas',
       '/preview/gallery/demo-design',
     ]);
-  });
-
-  test('Root Proxy emits Referrer-Policy and query-gated X-Robots-Tag headers on live HTTP responses', async ({
-    request,
-    invitation,
-  }) => {
-    const publicWedding = await request
-      .get(invitation.home)
-      .then(recordApiResponse);
-    expect(publicWedding.status()).toBe(200);
-    expect(publicWedding.headers()['referrer-policy']).toBe('no-referrer');
-    expect(publicWedding.headers()['x-robots-tag']).toBeUndefined();
-
-    const inviteWedding = await request
-      .get(invitation.home + '/events?invite=' + invitation.invite)
-      .then(recordApiResponse);
-    expect(inviteWedding.status()).toBe(200);
-    expect(inviteWedding.headers()['referrer-policy']).toBe('no-referrer');
-    expect(inviteWedding.headers()['x-robots-tag']).toBe('noindex, nofollow');
-
-    const personalizedWedding = await request
-      .get(invitation.home + '?to=Budi')
-      .then(recordApiResponse);
-    expect(personalizedWedding.status()).toBe(200);
-    expect(personalizedWedding.headers()['referrer-policy']).toBe(
-      'no-referrer',
-    );
-    expect(personalizedWedding.headers()['x-robots-tag']).toBe(
-      'noindex, nofollow',
-    );
-
-    const saasRoot = await request.get('/').then(recordApiResponse);
-    expect(saasRoot.status()).toBe(200);
-    expect(saasRoot.headers()['referrer-policy']).not.toBe('no-referrer');
-    expect(saasRoot.headers()['x-robots-tag']).toBeUndefined();
   });
 });
 

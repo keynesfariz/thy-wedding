@@ -32,7 +32,11 @@ const guest = {
 };
 it('renders a personalized Home with monograms and escaped names', () => {
   const html = renderToStaticMarkup(
-    <InvitationShell wedding={wedding} page="home" guest={guest}>
+    <InvitationShell
+      stylesheet="/preview/draft.css"
+      wedding={wedding}
+      page="home"
+      guest={guest}>
       <Home wedding={wedding} guest={guest} wishes={[]} />
     </InvitationShell>,
   );
@@ -46,11 +50,17 @@ it('renders a personalized Home with monograms and escaped names', () => {
 });
 it('uses the main photo for missing banners and bypasses the cover on subpages', () => {
   const html = renderToStaticMarkup(
-    <InvitationShell wedding={wedding} page="events" guest={null}>
+    <InvitationShell
+      stylesheet="/preview/draft.css"
+      wedding={wedding}
+      page="events"
+      guest={null}>
       {null}
     </InvitationShell>,
   );
   expect(html).toContain('Our day');
+  expect(html).toContain('href="/preview/draft.css"');
+  expect(html).not.toContain('undefined/style.css');
   expect(html).toContain('src="https://example.org/hero.jpg"');
   expect(html).not.toContain('tw-cover');
 });

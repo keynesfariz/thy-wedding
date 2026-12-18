@@ -1,7 +1,8 @@
+import { CopyButton } from './copy-button';
 import { Calendar, MapPin } from 'lucide-react';
 import { https } from '@/lib/https';
 import { eventLabels, schedule, type EventProps } from './occasion';
-import { VenueMap, CopyAddress } from './venue-controls';
+import { VenueMap } from './venue-controls';
 import Link from 'next/link';
 import { featured } from './occasion';
 export function Venue({
@@ -49,7 +50,11 @@ export function Venue({
               <p className="tw-detail-value">{event.venue_name}</p>
               <p className="tw-detail-note">{event.venue_address}</p>
               {event.venue_address && (
-                <CopyAddress address={event.venue_address} id={id} />
+                <CopyButton
+                  kind="address"
+                  value={event.venue_address}
+                  locale={wedding.locale}
+                />
               )}
             </div>
           </div>

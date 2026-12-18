@@ -109,6 +109,12 @@ it('offers categories in the registry without reserving an All category name', (
     '1',
   ]);
   const html = renderToStaticMarkup(<Gifts wedding={view} />);
+  const images = html.match(/<img[^>]*>/g) ?? [];
+  expect(images).toHaveLength(4);
+  for (const image of images) {
+    expect(image).toContain('loading="lazy"');
+    expect(image).toContain('decoding="async"');
+  }
   expect(html.match(/<button[^>]*tw-filter-tab[^>]*>/)?.[0]).toContain(
     'disabled',
   );
@@ -128,7 +134,11 @@ vi.mock('@/lib/invitation/public', () => ({
 it.each(['faq', 'rsvp', 'gifts'] as const)(
   'returns 404 for %s when its feature is unavailable',
   async (page) => {
-    const unavailable = { ...wedding, features: {} };
+    const unavailable = {
+      ...wedding,
+      published_design_version_id: 'version',
+      features: {},
+    };
     vi.mocked(getPublishedWeddingBySlug).mockResolvedValueOnce(unavailable);
     expect(visiblePages(unavailable)).toEqual(['home']);
     await expect(

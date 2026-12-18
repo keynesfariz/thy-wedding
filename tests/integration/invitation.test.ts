@@ -1,3 +1,4 @@
+import { invalidateImmediate, cacheTags } from '@/lib/cache/tags';
 import { execFileSync } from 'node:child_process';
 import { beforeAll, afterAll, it, expect, vi } from 'vitest';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -11,7 +12,11 @@ import { hashClientIp, checkRateLimit } from '@/lib/rate-limit';
 import { proxy } from '@/proxy';
 import { NextRequest } from 'next/server';
 import { generateMetadata } from '@/app/(public-wedding)/wedding/[slug]/metadata';
-vi.mock('next/cache', () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock('next/cache', () => ({
+  cacheLife: vi.fn(),
+  cacheTag: vi.fn(),
+  updateTag: vi.fn(),
+}));
 const local = JSON.parse(
   execFileSync('supabase', ['status', '-o', 'json'], { encoding: 'utf8' }),
 );
@@ -202,6 +207,22 @@ it('charges only malformed, unknown and cross-wedding lookups, preserving legiti
   expect(
     (await checkRateLimit('invalidInvitePerSlug', ip + ':' + slug)).success,
   ).toBe(false);
+  const requests = vi.spyOn(globalThis, 'fetch');
+  try {
+    for (let i = 0; i < 3; i++) {
+      expect(
+        (await personalize(wedding, { invite: token() }, headers))?.guest
+          .invalid,
+      ).toBe(true);
+    }
+    expect(
+      requests.mock.calls.filter(([url]) =>
+        /guests|invitation_details/.test(String(url)),
+      ),
+    ).toHaveLength(0);
+  } finally {
+    requests.mockRestore();
+  }
   const view = await personalize(wedding, { invite, to: 'Sam' }, headers);
   expect(view?.wedding.primary_countdown_occasion_id).toBe(occasions[1].id);
   expect(view?.guest.name).toBe('Guest Name');
@@ -220,7 +241,7 @@ it('charges only malformed, unknown and cross-wedding lookups, preserving legiti
   );
   expect(JSON.stringify(wedding)).not.toContain('Private answer');
   expect(wedding.occasions).toHaveLength(1);
-  expect((await checkRateLimit('invalidInvitePerIp', ip)).remaining).toBe(13);
+  expect((await checkRateLimit('invalidInvitePerIp', ip)).remaining).toBe(10);
 });
 it('rejects missing weddings and closed pages before streaming while preserving privacy headers', async () => {
   for (const [path, status] of [
@@ -246,4 +267,29 @@ it('uses only public couple and occasion data for social previews', async () => 
   });
   expect(metadata.description).toContain('2030');
   expect(JSON.stringify(metadata)).not.toMatch(/Guest Name|Secret/);
+});
+
+it('shields repeated misses across pages until publication invalidates the slug', async () => {
+  const id = crypto.randomUUID();
+  const request = () => new NextRequest('http://localhost/wedding/' + id);
+  const requests = vi.spyOn(globalThis, 'fetch');
+  try {
+    expect((await proxy(request())).status).toBe(404);
+    expect((await proxy(request())).status).toBe(404);
+    expect(requests).toHaveBeenCalledTimes(1);
+    await db
+      .from('weddings')
+      .insert({
+        id,
+        slug: id,
+        status: 'published',
+        published_design_version_id: version,
+      })
+      .throwOnError();
+    invalidateImmediate(cacheTags.weddingSlug(id));
+    expect((await proxy(request())).status).toBe(200);
+  } finally {
+    requests.mockRestore();
+    await db.from('weddings').delete().eq('id', id).throwOnError();
+  }
 });

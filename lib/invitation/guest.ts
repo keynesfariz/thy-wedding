@@ -1,4 +1,12 @@
-import { checkRateLimit, hashClientIp } from '@/lib/rate-limit';
+import { createHash } from 'node:crypto';
+import { cacheLife, cacheTag } from 'next/cache';
+import { cacheTags } from '@/lib/cache/tags';
+import {
+  checkRateLimit,
+  hashClientIp,
+  exhausted,
+  hashRateLimitIdentifier,
+} from '@/lib/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { visibleDetails, eventPhotos, mediaUrls } from './details';
 import type {
@@ -6,6 +14,9 @@ import type {
   WeddingInvitationViewModel as Wedding,
 } from './model';
 
+function scalar(value: string | string[] | undefined) {
+  return typeof value === 'string' ? value : '';
+}
 export function sanitizeName(value: string) {
   return Array.from(value.replace(/[\p{Cc}\p{Cf}]/gu, '').trim())
     .slice(0, 80)
@@ -13,66 +24,47 @@ export function sanitizeName(value: string) {
     .trim();
 }
 
-async function findGuest(id: string, invite: string) {
-  if (!/^[A-Za-z0-9]{12}$/.test(invite)) return null;
-  const db = createSupabaseAdminClient();
-  const { data } = await db
-    .from('guests')
-    .select('id,display_name')
-    .eq('wedding_id', id)
-    .eq('rsvp_token', invite)
-    .maybeSingle()
+// Guest creation and token rotation must expire the wedding tag. Never
+// authorize with this hint: revocations are checked by the live scoped RPC.
+async function fingerprints(id: string, salt: string) {
+  'use cache: remote';
+  cacheLife('minutes');
+  cacheTag(cacheTags.wedding(id));
+  const { data } = await createSupabaseAdminClient()
+    .rpc('invitation_fingerprints', { p_id: id, p_salt: salt })
     .throwOnError();
-  if (!data) return null;
-  const { data: rsvps } = await db
-    .from('guest_occasion_rsvps')
-    .select('occasion_id,status,attending_pax,max_pax')
-    .eq('wedding_id', id)
-    .eq('guest_id', data.id)
-    .throwOnError();
-  return { name: data.display_name, rsvps };
+  return new Set(data);
 }
 
+async function findGuest(wedding: Wedding, token: string, headers: Headers) {
+  const ip = hashClientIp(headers);
+  const keys = [
+    ['invalidInvitePerIp', ip],
+    ['invalidInvitePerSlug', ip + ':' + wedding.slug],
+  ] as const;
+  if (/^[A-Za-z0-9]{12}$/.test(token)) {
+    const blocked = (
+      await Promise.all(keys.map(([policy, key]) => exhausted(policy, key)))
+    ).some(Boolean);
+    const salt = hashRateLimitIdentifier('invitation:' + wedding.id);
+    if (
+      !blocked ||
+      (await fingerprints(wedding.id, salt)).has(
+        createHash('sha256')
+          .update(salt + token)
+          .digest('hex'),
+      )
+    ) {
+      const details = await visibleDetails(wedding.id, token);
+      if (details && details.name !== null)
+        return { ...details, name: details.name };
+    }
+  }
+  await Promise.all(keys.map(([policy, key]) => checkRateLimit(policy, key)));
+  return null;
+}
 function byOrder(a: { sort_order: number }, b: { sort_order: number }) {
   return a.sort_order - b.sort_order;
-}
-
-async function unlock(wedding: Wedding, ids: string[]) {
-  if (!ids.length) return wedding;
-  const { occasions, faqs } = await visibleDetails(
-    wedding.id,
-    !!wedding.features.faq,
-    ids,
-  );
-  const photos = await mediaUrls(wedding.id, eventPhotos(occasions));
-  const { data } = await createSupabaseAdminClient()
-    .from('weddings')
-    .select('primary_countdown_occasion_id')
-    .eq('id', wedding.id)
-    .eq('status', 'published')
-    .in('primary_countdown_occasion_id', ids)
-    .maybeSingle()
-    .throwOnError();
-  return {
-    ...wedding,
-    occasions: [...wedding.occasions, ...occasions].sort(byOrder),
-    faqs: [...wedding.faqs, ...faqs].sort(byOrder),
-    media: { ...wedding.media, ...photos },
-    primary_countdown_occasion_id:
-      data?.primary_countdown_occasion_id ??
-      wedding.primary_countdown_occasion_id,
-  };
-}
-
-async function failedInvite(slug: string, headers: Headers) {
-  const ip = hashClientIp(headers);
-  const limits = await Promise.all([
-    checkRateLimit('invalidInvitePerIp', ip),
-    checkRateLimit('invalidInvitePerSlug', ip + ':' + slug),
-  ]);
-  // Back off only after a miss so guests sharing an IP can still open valid links.
-  if (limits.some((result) => !result.success))
-    await new Promise((resolve) => setTimeout(resolve, 1000));
 }
 
 export async function personalize(
@@ -81,7 +73,7 @@ export async function personalize(
   headers: () => Promise<Headers>,
 ) {
   if (invite === undefined && to === undefined) return null;
-  const name = typeof to === 'string' ? sanitizeName(to) : '';
+  const name = sanitizeName(scalar(to));
   const params = new URLSearchParams();
   if (typeof invite === 'string') params.set('invite', invite);
   if (name) params.set('to', name);
@@ -92,19 +84,25 @@ export async function personalize(
     query: params.size ? '?' + params : '',
   };
   if (invite === undefined) return { guest, wedding };
-  const match = await findGuest(
-    wedding.id,
-    typeof invite === 'string' ? invite : '',
-  );
-  if (!match) {
-    await failedInvite(wedding.slug, await headers());
-    return { guest: { ...guest, invalid: true }, wedding };
-  }
+  const match = await findGuest(wedding, scalar(invite), await headers());
+  if (!match) return { guest: { ...guest, invalid: true }, wedding };
+  const {
+    name: displayName,
+    rsvps,
+    occasions,
+    faqs,
+    primary_countdown_occasion_id,
+  } = match;
+  const photos = await mediaUrls(wedding.id, eventPhotos(occasions));
   return {
-    guest: { ...guest, ...match },
-    wedding: await unlock(
-      wedding,
-      match.rsvps.map((row) => row.occasion_id),
-    ),
+    guest: { ...guest, name: displayName, rsvps },
+    wedding: {
+      ...wedding,
+      occasions: [...wedding.occasions, ...occasions].sort(byOrder),
+      faqs: [...wedding.faqs, ...faqs].sort(byOrder),
+      media: { ...wedding.media, ...photos },
+      primary_countdown_occasion_id:
+        primary_countdown_occasion_id ?? wedding.primary_countdown_occasion_id,
+    },
   };
 }

@@ -1,7 +1,7 @@
 import { Mail } from 'lucide-react';
 import type {
   GuestPersonalizationContext as Guest,
-  WeddingInvitationViewModel as Wedding,
+  InvitationView as Props,
 } from '@/lib/invitation/model';
 import { copy } from './copy';
 import { guestName } from './chrome';
@@ -23,7 +23,7 @@ const id: typeof en = {
   attending: 'Hadir',
   declined: 'Tidak dapat hadir',
 };
-type Props = { wedding: Wedding; guest: Guest | null };
+
 export function Rsvp({ wedding, guest }: Props) {
   const text = { en, id }[wedding.locale];
   return (

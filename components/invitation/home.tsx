@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import type {
   WeddingInvitationViewModel as Wedding,
-  GuestPersonalizationContext,
+  InvitationView as Context,
   Wish,
 } from '@/lib/invitation/model';
 import { copy } from './copy';
@@ -10,7 +10,6 @@ import { guestName, photo, couple, Logo, weddingDate } from './chrome';
 import { GalleryPhoto } from './overlays';
 import { Countdown } from './countdown';
 
-type Context = { wedding: Wedding; guest: GuestPersonalizationContext | null };
 type SectionKey = ReturnType<typeof orderedSections>[number];
 
 function Heading({ wedding, name }: { wedding: Wedding; name: SectionKey }) {

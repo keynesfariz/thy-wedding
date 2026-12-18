@@ -2,33 +2,22 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { WeddingInvitationViewModel as Wedding } from './model';
 import { photoIds } from '@/lib/events/schema';
 
-export async function visibleDetails(
-  id: string,
-  faq: boolean,
-  invited?: string[],
-) {
-  const db = createSupabaseAdminClient();
-  const query = db
-    .from('occasions')
-    .select('*')
-    .eq('wedding_id', id)
-    .order('sort_order');
-  if (invited) query.eq('visibility', 'invite_only').in('id', invited);
-  else query.eq('visibility', 'public');
-  const { data: occasions } = await query.throwOnError();
-  const ids = occasions.map((o) => o.id);
-  if (!faq || (invited && !ids.length)) return { occasions, faqs: [] };
-  const questions = db
-    .from('faqs')
-    .select('id,question,answer,category,occasion_id,sort_order')
-    .eq('wedding_id', id)
-    .order('sort_order');
-  if (invited) questions.in('occasion_id', ids);
-  else if (ids.length)
-    questions.or('occasion_id.is.null,occasion_id.in.(' + ids.join(',') + ')');
-  else questions.is('occasion_id', null);
-  const { data: faqs } = await questions.throwOnError();
-  return { occasions, faqs };
+type Details = Pick<
+  Wedding,
+  'occasions' | 'faqs' | 'primary_countdown_occasion_id'
+>;
+export async function visibleDetails(id: string, token?: string) {
+  const { data } = await createSupabaseAdminClient()
+    .rpc('invitation_details', { p_id: id, p_token: token })
+    .throwOnError();
+  return data as
+    | (Details & {
+        name: string | null;
+        rsvps: NonNullable<
+          import('./model').GuestPersonalizationContext['rsvps']
+        >;
+      })
+    | null;
 }
 
 export function eventPhotos(occasions: Wedding['occasions']) {
@@ -47,13 +36,7 @@ export async function mediaUrls(
   const result: Wedding['media'] = {};
   for (let i = 0; i < ids.length; i += 100) {
     const { data } = await db
-      .from('media_assets')
-      .select('id,storage_path')
-      .eq('wedding_id', id)
-      .eq('bucket_id', bucket)
-      .eq('status', 'ready')
-      .neq('category', 'ai_reference')
-      .in('id', ids.slice(i, i + 100))
+      .rpc('invitation_media', { p_id: id, p_assets: ids.slice(i, i + 100) })
       .throwOnError();
     for (const asset of data) {
       if (

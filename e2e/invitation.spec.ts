@@ -1,3 +1,4 @@
+import { recordApiResponse } from './diagnostics';
 import { test, designs } from './invitation';
 import { inspectStyles } from './styles';
 import { expect, type Page } from '@playwright/test';
@@ -5,9 +6,20 @@ import { expect, type Page } from '@playwright/test';
 async function logo(page: Page, slot: string, design: number) {
   const root = page.locator('.tw-logo--' + slot + ':visible');
   await expect(root).toBeVisible();
-  if (design === 2)
+  if (design === 2) {
     await expect(root.locator('.tw-monogram')).toHaveText('A&L');
-  else if (design === 1)
+    if (slot === 'nav')
+      expect(
+        await root.locator('.tw-monogram-inner').evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return (
+            range.getClientRects().length === 1 &&
+            range.getBoundingClientRect().width <= el.parentElement!.clientWidth
+          );
+        }),
+      ).toBe(true);
+  } else if (design === 1)
     await expect(root.locator('.tw-logo-mask')).toHaveCSS(
       'mask-image',
       /rings\.svg/,
@@ -98,6 +110,11 @@ async function interactions(page: Page, path: string) {
       await expect(page.getByText('Garden attire')).toBeVisible();
       await page.getByRole('tab', { name: /Secret dinner/ }).click();
       await expect(page.getByText('Evening attire')).toBeVisible();
+      await expect(
+        page
+          .getByRole('tab', { name: /Secret dinner/ })
+          .locator('.tw-occasion-tab-meta'),
+      ).toBeInViewport({ ratio: 0.99 });
       break;
     case '/rsvp':
       await expect(page.locator('.tw-rsvp-form')).toContainText('Guest Ada');
@@ -236,4 +253,56 @@ test('Public HTML and RSC stay anonymous after a personalized visit', async ({
     expect(response.headers()['cache-control']).toContain('no-store');
     expect(await response.text()).toBe('');
   }
+});
+
+test('Unknown, unpublished and inaccessible invitation pages return HTTP 404', async ({
+  request,
+  invitation,
+}) => {
+  for (const base of [
+    '/wedding/' + crypto.randomUUID(),
+    invitation.draft,
+    invitation.unpublished,
+    invitation.limited,
+  ]) {
+    for (const suffix of ['', '/events', '/rsvp', '/gifts', '/faq']) {
+      const response = await request.get(base + suffix);
+      expect(response.status(), base + suffix).toBe(
+        base === invitation.limited && !suffix ? 200 : 404,
+      );
+    }
+  }
+});
+
+test('Root Proxy emits Referrer-Policy and query-gated X-Robots-Tag headers on live HTTP responses', async ({
+  request,
+  invitation,
+}) => {
+  const publicWedding = await request
+    .get(invitation.home)
+    .then(recordApiResponse);
+  expect(publicWedding.status()).toBe(200);
+  expect(publicWedding.headers()['referrer-policy']).toBe('no-referrer');
+  expect(publicWedding.headers()['x-robots-tag']).toBeUndefined();
+
+  const inviteWedding = await request
+    .get(invitation.home + '/events?invite=' + invitation.invite)
+    .then(recordApiResponse);
+  expect(inviteWedding.status()).toBe(200);
+  expect(inviteWedding.headers()['referrer-policy']).toBe('no-referrer');
+  expect(inviteWedding.headers()['x-robots-tag']).toBe('noindex, nofollow');
+
+  const personalizedWedding = await request
+    .get(invitation.home + '?to=Budi')
+    .then(recordApiResponse);
+  expect(personalizedWedding.status()).toBe(200);
+  expect(personalizedWedding.headers()['referrer-policy']).toBe('no-referrer');
+  expect(personalizedWedding.headers()['x-robots-tag']).toBe(
+    'noindex, nofollow',
+  );
+
+  const saasRoot = await request.get('/').then(recordApiResponse);
+  expect(saasRoot.status()).toBe(200);
+  expect(saasRoot.headers()['referrer-policy']).not.toBe('no-referrer');
+  expect(saasRoot.headers()['x-robots-tag']).toBeUndefined();
 });
