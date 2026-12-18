@@ -1,4 +1,6 @@
 'use client';
+import { Button } from '@/components/ui/button';
+import { cn } from 'cn';
 import { useLayoutEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSelectedLayoutSegment } from 'next/navigation';
@@ -18,33 +20,30 @@ export function Navigation({ base }: { base: string }) {
   useLayoutEffect(() => () => setOpen(false), []);
   return (
     <>
-      <button
-        className="
-          mb-2 underline
-          md:hidden
-        "
+      <Button
+        variant="outline"
+        className="mb-2 md:hidden"
         aria-expanded={open}
         onClick={() => setOpen(!open)}>
         Menu
-      </button>
-      <nav aria-label="Wedding" className={open ? 'grid' : `
-        hidden
-        md:grid
-      `}>
+      </Button>
+      <nav
+        aria-label="Wedding"
+        className={cn(`hidden md:grid`, open && 'grid')}>
         {Object.entries(titles).map(([path, name]) => (
-          <Link
+          <Button
             key={path}
-            aria-current={path === current ? 'page' : undefined}
-            className="
-              rounded-lg px-3 py-2 text-sm
-              hover:bg-muted
-              aria-[current=page]:bg-primary
-              aria-[current=page]:text-primary-foreground
-            "
-            onNavigate={() => setOpen(false)}
-            href={path ? base + '/' + path : base}>
+            className="justify-start"
+            variant={path === current ? 'default' : 'ghost'}
+            render={
+              <Link
+                aria-current={path === current ? 'page' : undefined}
+                onNavigate={() => setOpen(false)}
+                href={path ? base + '/' + path : base}
+              />
+            }>
             {name}
-          </Link>
+          </Button>
         ))}
       </nav>
     </>
@@ -53,7 +52,9 @@ export function Navigation({ base }: { base: string }) {
 export function Breadcrumb({ base, slug }: { base: string; slug: string }) {
   const current = useSelectedLayoutSegment() ?? '';
   return (
-    <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 gap-2">
+    <nav
+      aria-label="Breadcrumb"
+      className="flex min-w-0 basis-full gap-2 sm:flex-1">
       <Link className="truncate underline" href={base}>
         {slug}
       </Link>{' '}
@@ -66,8 +67,9 @@ export function CopyLink({ path }: { path: string }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <code className="break-all">{path}</code>
-      <button
-        className="underline"
+      <Button
+        variant="outline"
+        size="sm"
         aria-live="polite"
         onClick={async () => {
           try {
@@ -78,7 +80,7 @@ export function CopyLink({ path }: { path: string }) {
           }
         }}>
         {label}
-      </button>
+      </Button>
     </div>
   );
 }

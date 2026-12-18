@@ -1,45 +1,36 @@
 'use client';
-import { useActionState, useState } from 'react';
+import { useActionState } from 'react';
 import { Button } from '@/components/ui/button';
+import { FieldGroup, Field, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { toast } from '@/components/ui/toast';
 import { saveName } from './save';
-
 export function Name({ name }: { name: string }) {
-  const [message, action, pending] = useActionState(saveName, '');
-  const [visible, setVisible] = useState(false);
+  const [, action, pending] = useActionState(
+    async (previous: string, form: FormData) => {
+      const message = await saveName(previous, form);
+      toast(message);
+      return message;
+    },
+    '',
+  );
   return (
-    <form
-      action={action}
-      onSubmit={() => setVisible(true)}
-      className="flex flex-wrap items-end gap-3">
-      <label className="grid gap-2">
-        Display name
-        <input
-          className="rounded-lg border px-3 py-2"
-          name="name"
-          defaultValue={name}
-          required
-          maxLength={80}
-        />
-      </label>
-      <Button type="submit" disabled={pending}>
-        Save name
-      </Button>
-      {visible && !pending && message && (
-        <div
-          role="status"
-          className="
-            fixed right-6 bottom-6 rounded-lg border bg-background p-4 shadow-lg
-          ">
-          <span>{message}</span>
-          <button
-            type="button"
-            className="ml-4"
-            aria-label="Dismiss"
-            onClick={() => setVisible(false)}>
-            ×
-          </button>
-        </div>
-      )}
+    <form action={action}>
+      <FieldGroup className="flex-row flex-wrap items-end gap-3">
+        <Field className="min-w-48 flex-1">
+          <FieldLabel htmlFor="display-name">Display name</FieldLabel>
+          <Input
+            id="display-name"
+            name="name"
+            defaultValue={name}
+            required
+            maxLength={80}
+          />
+        </Field>
+        <Button type="submit" disabled={pending}>
+          Save name
+        </Button>
+      </FieldGroup>
     </form>
   );
 }

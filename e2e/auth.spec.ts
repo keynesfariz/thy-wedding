@@ -185,7 +185,7 @@ async function createWedding(
     .fill('2031-02-03T11:00');
   await page.getByRole('textbox', { name: 'Venue name' }).fill('Garden');
   await next.click();
-  const rsvp = page.getByLabel(/Smart RSVP/).filter({ visible: true });
+  const rsvp = page.getByRole('checkbox', { name: /Smart RSVP/ });
   if (withRsvp) {
     await expect(rsvp).toBeChecked();
     await expect(rsvp.locator('..')).toContainText(/Rp\u00a079\.000$/);
@@ -372,7 +372,9 @@ test('members can open a Wedding beyond the first 1000 memberships', async ({
     await expect(switcher).toContainText(rows[1000].slug);
     await switcher.click();
     await expect(
-      page.locator('aside details a[href^="/dashboard/weddings/"]'),
+      page.locator(
+        'aside [aria-label="Wedding choices"] a[href^="/dashboard/weddings/"]',
+      ),
     ).toHaveCount(1001);
   } finally {
     await db

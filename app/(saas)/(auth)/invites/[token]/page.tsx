@@ -1,3 +1,12 @@
+import {
+  Card,
+  CardHeader,
+  CardContent,
+  CardTitle,
+  CardDescription,
+} from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button, buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { io } from 'next/cache';
@@ -34,36 +43,62 @@ export default async function Invitation({
     .eq('token_hash', digest(token))
     .maybeSingle()
     .throwOnError();
-  if (!data) return <p>This invitation is invalid.</p>;
+  if (!data)
+    return (
+      <Alert>
+        <AlertDescription>This invitation is invalid.</AlertDescription>
+      </Alert>
+    );
   const unavailable = invalidReason(data);
-  if (unavailable) return <p>This invitation is {unavailable}.</p>;
+  if (unavailable)
+    return (
+      <Alert>
+        <AlertDescription>This invitation is {unavailable}.</AlertDescription>
+      </Alert>
+    );
   const {
     data: { user },
   } = await (await createSupabaseServerClient()).auth.getUser();
   const mismatch = user && user.email?.toLowerCase() !== data.email;
   return (
-    <section className="mx-auto my-16 max-w-md space-y-5 rounded-xl border p-8">
-      <h1 className="font-heading text-3xl">Join {data.weddings.slug}</h1>
-      <p>
-        {inviter(data.profiles)} invited {data.email[0]}•••@
-        {data.email.split('@')[1]} as an Editor.
-      </p>
-      {(await searchParams).failed && (
-        <p role="alert">Could not accept this invitation. Try again.</p>
-      )}
-      {!user ? (
-        <Link href={'/login?next=' + encodeURIComponent('/invites/' + token)}>
-          Sign in with a magic link
-        </Link>
-      ) : (
-        <form action={(mismatch ? switchAccount : accept).bind(null, token)}>
-          {mismatch && <p>Your account email doesn’t match this invitation.</p>}
-          <button className="mt-3 rounded-lg border px-4 py-2">
-            {mismatch ? 'Sign Out & Switch Account' : 'Accept Invite'}
-          </button>
-        </form>
-      )}
-    </section>
+    <Card className="wrap-anywhere">
+      <CardHeader>
+        <CardTitle>
+          <h1>Join {data.weddings.slug}</h1>
+        </CardTitle>
+        <CardDescription>
+          {inviter(data.profiles)} invited {data.email[0]}•••@
+          {data.email.split('@')[1]} as an Editor.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {(await searchParams).failed && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              Could not accept this invitation. Try again.
+            </AlertDescription>
+          </Alert>
+        )}
+        {!user ? (
+          <Link
+            className={buttonVariants()}
+            href={'/login?next=' + encodeURIComponent('/invites/' + token)}>
+            Sign in with a magic link
+          </Link>
+        ) : (
+          <form
+            className="flex flex-col gap-4"
+            action={(mismatch ? switchAccount : accept).bind(null, token)}>
+            {mismatch && (
+              <p>Your account email doesn’t match this invitation.</p>
+            )}
+            <Button type="submit">
+              {mismatch ? 'Sign Out & Switch Account' : 'Accept Invite'}
+            </Button>
+          </form>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

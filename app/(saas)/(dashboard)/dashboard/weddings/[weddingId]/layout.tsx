@@ -1,3 +1,14 @@
+import { ChevronDown } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent,
+} from '@/components/ui/collapsible';
+import { Badge } from '@/components/ui/badge';
+import { Progress, ProgressLabel } from '@/components/ui/progress';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Separator } from '@/components/ui/separator';
 import { storage } from './storage';
 import { Navigation, Breadcrumb } from './navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -21,82 +32,75 @@ export default async function WeddingLayout({
   const base = '/dashboard/weddings/' + weddingId;
   const usage = await storage(weddingId);
   return (
-    <div className="
-      min-h-svh
-      md:flex
-    ">
-      <aside className="
-        bg-sidebar p-5
-        md:w-72
-      ">
+    <div className="min-h-svh md:flex">
+      <aside className="bg-sidebar p-5 md:w-72">
         <p className="font-heading text-xl">ThyWedding</p>
-        <details className="my-4 rounded-xl border bg-background p-3">
-          <summary
-            role="button"
-            aria-label="Wedding Switcher"
-            className="cursor-pointer truncate">
-            {wedding.slug} ▾
-          </summary>
-          <div className="mt-3 grid gap-3 text-sm">
-            {members.map((m) => (
-              <Link
-                key={m.id}
-                className="
-                  flex justify-between gap-1
-                  hover:underline
-                "
-                href={'/dashboard/weddings/' + m.wedding_id}>
-                <span className="truncate">{m.weddings.slug}</span>
-                <span className="rounded-sm bg-muted px-2 capitalize">
-                  {m.role}
-                </span>
-              </Link>
-            ))}
-            <Link href="/dashboard/new">+ New Wedding</Link>
-            <Link href="/dashboard/account">Account &amp; AI Wallet</Link>
-            {user.app_metadata.is_saas_admin === true && (
-              <Link href="/admin">SaaS Admin</Link>
-            )}
-          </div>
-        </details>
+        <Collapsible className="my-4">
+          <CollapsibleTrigger
+            render={
+              <Button variant="outline" className="w-full justify-between" />
+            }
+            aria-label="Wedding Switcher">
+            <span className="truncate">{wedding.slug}</span>
+            <ChevronDown data-icon="inline-end" aria-hidden="true" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <nav
+              aria-label="Wedding choices"
+              className="mt-3 grid max-h-80 gap-3 overflow-auto text-sm">
+              {members.map((m) => (
+                <Link
+                  key={m.id}
+                  className="flex justify-between gap-1 hover:underline"
+                  href={'/dashboard/weddings/' + m.wedding_id}>
+                  <span className="truncate">{m.weddings.slug}</span>
+                  <Badge variant="secondary">{m.role}</Badge>
+                </Link>
+              ))}
+              <Link href="/dashboard/new">+ New Wedding</Link>
+              <Link href="/dashboard/account">Account &amp; AI Wallet</Link>
+              {user.app_metadata.is_saas_admin === true && (
+                <Link href="/admin">SaaS Admin</Link>
+              )}
+            </nav>
+          </CollapsibleContent>
+        </Collapsible>
         <Navigation base={base} />
-        <div className="mt-10 border-t pt-5 text-sm">
-          Storage
-          <p className={usage.mb >= 40 ? 'text-amber-600' : ''}>
+        <Separator className="my-5" />
+        <Progress
+          aria-label="Storage in MB"
+          max={50}
+          value={Math.min(50, usage.mb)}>
+          <ProgressLabel>Storage</ProgressLabel>
+          <Badge
+            variant="secondary"
+            className={usage.mb >= 40 ? 'text-amber-600' : undefined}>
             {usage.label}
-          </p>
-          <meter
-            className="w-full"
-            aria-label="Storage in MB"
-            min={0}
-            max={50}
-            high={40}
-            optimum={0}
-            value={usage.mb}
-          />
-        </div>
+          </Badge>
+        </Progress>
         <form action={signOut}>
-          <button className="p-3 text-sm underline">Sign out</button>
+          <Button type="submit" variant="link" className="mt-3">
+            Sign out
+          </Button>
         </form>
       </aside>
-      <main className="
-        min-w-0 flex-1 p-5
-        md:p-8
-      ">
-        <header className="
-          mb-5 flex flex-wrap items-center gap-4 border-b pb-4 text-sm
-        ">
+      <main className="min-w-0 flex-1 p-5 md:p-8">
+        <header className="mb-5 flex flex-wrap items-center gap-4 border-b pb-4 text-sm">
           <Breadcrumb base={base} slug={wedding.slug} />
-          <span className="rounded-full bg-muted px-3 py-1 capitalize">
+          <Badge variant="secondary">
             {wedding.status === 'published' ? 'Live' : wedding.status}
-          </span>
-          <a
-            className="rounded-lg border px-4 py-2"
-            target="_blank"
-            rel="noopener"
-            href={'/preview/canvas?weddingId=' + weddingId + '&mode=full'}>
+          </Badge>
+          <Button
+            variant="outline"
+            render={
+              <a
+                target="_blank"
+                rel="noopener"
+                href={'/preview/canvas?weddingId=' + weddingId + '&mode=full'}
+              />
+            }>
             Preview
-          </a>
+          </Button>
         </header>
         <PaymentBanner wedding={wedding} base={base} />
         {children}
@@ -115,17 +119,23 @@ async function PaymentBanner({
   const banner = await paymentMessage(wedding);
   return (
     banner && (
-      <p className="mb-6 rounded-lg bg-muted p-4 text-sm">
-        {banner} ·{' '}
-        <Link href={base + '/billing'} className="underline">
-          Billing &amp; Features
-        </Link>
-      </p>
+      <Alert className="mb-6">
+        <AlertDescription>
+          <p>
+            {banner} ·{' '}
+            <Link href={base + '/billing'} className="underline">
+              Billing &amp; Features
+            </Link>
+          </p>
+        </AlertDescription>
+      </Alert>
     )
   );
 }
 
-async function paymentMessage(wedding: Awaited<ReturnType<typeof getWedding>>['wedding']) {
+async function paymentMessage(
+  wedding: Awaited<ReturnType<typeof getWedding>>['wedding'],
+) {
   const client = await createSupabaseServerClient();
   const { data: orders } = await client
     .from('billing_orders')

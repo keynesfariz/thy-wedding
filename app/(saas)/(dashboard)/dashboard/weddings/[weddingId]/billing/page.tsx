@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { Placeholder } from '../placeholder';
 import { getWedding } from '@/lib/auth/session';
 export default async function Billing({
@@ -9,8 +10,8 @@ export default async function Billing({
       title="Billing & Features"
       description="Review paid Features, Exclusive upgrades, and AI Credit orders.">
       <div className="mt-4 flex flex-wrap gap-3">
-        <button disabled>Enable paid features</button>
-        <button disabled>Submit payment</button>
+        <Button disabled>Enable paid features</Button>
+        <Button disabled>Submit payment</Button>
         {role === 'editor' && <strong>Owner only</strong>}
       </div>
     </Placeholder>

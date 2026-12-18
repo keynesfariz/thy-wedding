@@ -25,7 +25,7 @@ export default async function Settings({
     .order('expires_at')
     .throwOnError();
   return (
-    <section className="space-y-6">
+    <section className="flex flex-col gap-6">
       <h1 className="font-heading text-3xl">Settings &amp; Team</h1>
       <p>
         /{wedding.slug} ·{' '}

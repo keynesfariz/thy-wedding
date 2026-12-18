@@ -1,21 +1,31 @@
 'use client';
 import { useState, useEffect, Suspense, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
+import {
+  Card,
+  CardHeader,
+  CardContent,
+  CardTitle,
+  CardDescription,
+} from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Field, FieldLabel, FieldGroup } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 
 function LoginHeading({ sent }: { sent: boolean }) {
   return (
-    <div className="space-y-2">
-      <p className="text-sm font-semibold text-primary">ThyWedding</p>
-      <h1 className="font-heading text-3xl font-semibold" aria-live="polite">
-        {sent ? 'Check your inbox' : 'Sign in'}
-      </h1>
-      <p className="text-sm text-muted-foreground">
+    <CardHeader>
+      <p className="text-primary text-sm font-semibold">ThyWedding</p>
+      <CardTitle>
+        <h1 aria-live="polite">{sent ? 'Check your inbox' : 'Sign in'}</h1>
+      </CardTitle>
+      <CardDescription>
         {sent
           ? 'Open the link in this browser to continue.'
           : 'We’ll send you a link to sign in without a password.'}
-      </p>
-    </div>
+      </CardDescription>
+    </CardHeader>
   );
 }
 
@@ -76,36 +86,38 @@ function LoginForm() {
     } else throw new Error();
   }
   return (
-    <form
-      className="space-y-5 rounded-xl border bg-card p-8 shadow-sm"
-      onSubmit={submit}>
+    <Card>
       <LoginHeading sent={sent} />
-      <label className="block text-sm font-medium">
-        Email
-        <input
-          required
-          className="
-            mt-2 block h-11 w-full rounded-md border bg-background px-3
-          "
-          name="email"
-          type="email"
-          autoComplete="email"
-          readOnly={pending}
-          onChange={() => setSent(false)}
-        />
-      </label>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <Button
-        className="w-full"
-        type="submit"
-        disabled={pending || seconds > 0}>
-        {buttonLabel(pending, seconds, sent)}
-      </Button>
-    </form>
+      <CardContent>
+        <form onSubmit={submit}>
+          <FieldGroup className="gap-5">
+            <Field>
+              <FieldLabel htmlFor="email">Email</FieldLabel>
+              <Input
+                required
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                readOnly={pending}
+                onChange={() => setSent(false)}
+              />
+            </Field>
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            <Button
+              className="w-full"
+              type="submit"
+              disabled={pending || seconds > 0}>
+              {buttonLabel(pending, seconds, sent)}
+            </Button>
+          </FieldGroup>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 export default function LoginPage() {

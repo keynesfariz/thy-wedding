@@ -1,3 +1,14 @@
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+  TableCaption,
+} from '@/components/ui/table';
 import Link from 'next/link';
 import { signOut } from '@/lib/auth/actions';
 import { getProfile, requireUser } from '@/lib/auth/session';
@@ -36,65 +47,70 @@ export default async function Account({
     .range(start, start + 50)
     .throwOnError();
   return (
-    <main className="
-      mx-auto max-w-4xl space-y-7 p-6
-      md:p-12
-    ">
-      <header className="flex justify-between text-sm underline">
+    <main className="mx-auto flex max-w-4xl flex-col gap-7 p-6 md:p-12">
+      <header className="flex items-center justify-between text-sm">
         <Link href="/dashboard">← Dashboard</Link>
         <form action={signOut}>
-          <button>Sign out</button>
+          <Button variant="outline" type="submit">
+            Sign out
+          </Button>
         </form>
       </header>
       <h1 className="font-heading text-3xl">Account &amp; AI Wallet</h1>
       <p>{user.email}</p>
       <Name name={profile.display_name} />
-      <section className="space-y-4 rounded-xl border p-5">
-        <h2 className="font-heading text-2xl">
-          {profile.wallet_credits_balance} wallet credits
-        </h2>
-        <div className="overflow-x-auto">
-          <table className="
-            w-full text-left text-sm
-            [&_td]:py-3 [&_td]:pr-5
-          ">
-            <caption className="mb-4 text-left">AI credit history</caption>
-            <thead>
-              <tr>
-                <th>Bucket</th>
-                <th>Reason</th>
-                <th>Delta</th>
-                <th>Time (UTC)</th>
-                <th>Note</th>
-              </tr>
-            </thead>
-            <tbody>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2 className="font-heading text-2xl">
+              {profile.wallet_credits_balance} wallet credits
+            </h2>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableCaption className="mb-4 text-left">
+              AI credit history
+            </TableCaption>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Bucket</TableHead>
+                <TableHead>Reason</TableHead>
+                <TableHead>Delta</TableHead>
+                <TableHead>Time (UTC)</TableHead>
+                <TableHead>Note</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {data.slice(0, 50).map((row) => (
-                <tr className="border-t" key={row.id}>
-                  <td>{row.bucket.replaceAll('_', ' ')}</td>
-                  <td>{row.reason.replaceAll('_', ' ')}</td>
-                  <td>
+                <TableRow key={row.id}>
+                  <TableCell>{row.bucket.replaceAll('_', ' ')}</TableCell>
+                  <TableCell>{row.reason.replaceAll('_', ' ')}</TableCell>
+                  <TableCell>
                     {row.delta > 0 ? '+' : ''}
                     {row.delta}
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     {new Date(row.created_at)
                       .toISOString()
                       .slice(0, 19)
                       .replace('T', ' ')}
-                  </td>
-                  <td>{row.note ?? '—'}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell>{row.note ?? '—'}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
-        {!data.length && <p>No transactions yet.</p>}
-        <nav className="flex gap-5 underline">
-          {page > 1 && <Link href={'?page=' + (page - 1)}>Newer</Link>}
-          {data.length > 50 && <Link href={'?page=' + (page + 1)}>Older</Link>}
-        </nav>
-      </section>
+            </TableBody>
+          </Table>
+
+          {!data.length && <p>No transactions yet.</p>}
+          <nav className="mt-4 flex gap-5 underline">
+            {page > 1 && <Link href={'?page=' + (page - 1)}>Newer</Link>}
+            {data.length > 50 && (
+              <Link href={'?page=' + (page + 1)}>Older</Link>
+            )}
+          </nav>
+        </CardContent>
+      </Card>
     </main>
   );
 }

@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { signOut } from '@/lib/auth/actions';
 import { requireUser } from '@/lib/auth/session';
 export const instant = false;
@@ -9,12 +10,12 @@ export default async function OnboardingLayout({
 }>) {
   await requireUser();
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center p-6">
+    <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-4 sm:p-6">
       {children}
       <form action={signOut}>
-        <button className="p-3 text-sm underline" type="submit">
+        <Button variant="link" type="submit">
           Sign out
-        </button>
+        </Button>
       </form>
     </main>
   );
