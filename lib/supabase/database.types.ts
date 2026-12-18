@@ -1447,6 +1447,7 @@ export type Database = {
       };
     };
     Functions: {
+      accept_wedding_invite: { Args: { p_raw_token: string }; Returns: string };
       create_wedding: {
         Args: {
           p_default_timezone: string;
@@ -1467,6 +1468,10 @@ export type Database = {
           slug: string;
           wedding_id: string;
         }[];
+      };
+      transfer_wedding_ownership: {
+        Args: { p_new_owner_id: string; p_wedding_id: string };
+        Returns: undefined;
       };
     };
     Enums: {

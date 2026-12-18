@@ -1,3 +1,7 @@
+import { existsSync } from 'node:fs';
+import { createServerClient } from '@supabase/ssr';
+import { getSupabasePublicEnv } from '../lib/supabase/env';
+import type { Database } from '../lib/supabase/database.types';
 import { test, expect } from '@playwright/test';
 
 async function login({
@@ -6,6 +10,16 @@ async function login({
 }: Pick<import('@playwright/test').PlaywrightTestArgs, 'page' | 'request'>) {
   const email = 'login-' + crypto.randomUUID() + '@example.com';
   await page.goto('/login?features=smart_rsvp&remix=garden');
+  await authenticate(page, email, request);
+  await expect(page).toHaveURL(
+    /\/onboarding\?features=smart_rsvp&remix=garden$/,
+  );
+}
+async function authenticate(
+  page: import('@playwright/test').Page,
+  email: string,
+  request: import('@playwright/test').APIRequestContext,
+) {
   await page.getByLabel('Email').fill(email, { timeout: 5000 });
   await page.getByRole('button', { name: 'Send magic link' }).click();
   await expect(page.getByText('Check your inbox')).toBeVisible();
@@ -28,9 +42,6 @@ async function login({
     '&',
   );
   await page.goto(link);
-  await expect(page).toHaveURL(
-    /\/onboarding\?features=smart_rsvp&remix=garden$/,
-  );
 }
 test('Magic Link preserves onboarding choices and allows sign out', async ({
   page,
@@ -39,50 +50,7 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await login({ page, request });
   const weddings = [];
   for (let i = 0; i < 2; i++) {
-    if (i === 0) await page.getByLabel('Display name').fill('Sam');
-    else {
-      await page.getByRole('button', { name: 'Wedding Switcher' }).click();
-      await page.getByRole('link', { name: '+ New Wedding' }).click();
-      await expect(page).toHaveURL(/dashboard\/new$/);
-      await expect(page.getByLabel('Display name')).toBeHidden();
-    }
-    for (const [index, name] of ['Sam', 'Alex'].entries()) {
-      await page
-        .getByRole('textbox', { name: 'Full name' })
-        .nth(index)
-        .fill(name);
-      await page
-        .getByRole('textbox', { name: 'Nickname' })
-        .nth(index)
-        .fill(name);
-    }
-    await page
-      .getByRole('textbox', { name: 'Wedding URL' })
-      .fill('couple-' + crypto.randomUUID());
-    await expect(page.getByText('Available', { exact: true })).toBeVisible();
-    const next = page.getByRole('button', { name: 'Continue' });
-    await next.click();
-    await page
-      .getByLabel('Date and time')
-      .filter({ visible: true })
-      .fill('2031-02-03T11:00');
-    await page.getByRole('textbox', { name: 'Venue name' }).fill('Garden');
-    await next.click();
-    const rsvp = page.getByLabel(/Smart RSVP/).filter({ visible: true });
-    if (i === 0) {
-      await expect(rsvp).toBeChecked();
-      await expect(page.getByText(/178.000/)).toBeVisible();
-      await rsvp.uncheck();
-    }
-    await expect(
-      page.getByText(/99.000/).filter({ visible: true }),
-    ).toBeVisible();
-    await next.click();
-    await page.getByRole('button', { name: 'Create wedding' }).click();
-    await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
-    await expect(
-      page.getByText(/5 starter AI credits/i).filter({ visible: true }),
-    ).toBeVisible();
+    await createWedding(page, i);
     weddings.push(page.url());
   }
   expect(weddings[0]).not.toBe(weddings[1]);
@@ -153,3 +121,148 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
   await expect(switcher).toHaveCount(0);
 });
+
+async function createWedding(page: import('@playwright/test').Page, i: number) {
+  if (i === 0) await page.getByLabel('Display name').fill('Sam');
+  else {
+    await page.getByRole('button', { name: 'Wedding Switcher' }).click();
+    await page.getByRole('link', { name: '+ New Wedding' }).click();
+    await expect(page).toHaveURL(/dashboard\/new$/);
+    await expect(page.getByLabel('Display name')).toBeHidden();
+  }
+  for (const [index, name] of ['Sam', 'Alex'].entries()) {
+    await page
+      .getByRole('textbox', { name: 'Full name' })
+      .nth(index)
+      .fill(name);
+    await page.getByRole('textbox', { name: 'Nickname' }).nth(index).fill(name);
+  }
+  await page
+    .getByRole('textbox', { name: 'Wedding URL' })
+    .fill('couple-' + crypto.randomUUID());
+  await expect(page.getByText('Available', { exact: true })).toBeVisible();
+  const next = page.getByRole('button', { name: 'Continue' });
+  await next.click();
+  await page
+    .getByLabel('Date and time')
+    .filter({ visible: true })
+    .fill('2031-02-03T11:00');
+  await page.getByRole('textbox', { name: 'Venue name' }).fill('Garden');
+  await next.click();
+  const rsvp = page.getByLabel(/Smart RSVP/).filter({ visible: true });
+  if (i === 0) {
+    await expect(rsvp).toBeChecked();
+    await expect(page.getByText(/178.000/)).toBeVisible();
+    await rsvp.uncheck();
+  }
+  await expect(
+    page.getByText(/99.000/).filter({ visible: true }),
+  ).toBeVisible();
+  await next.click();
+  await page.getByRole('button', { name: 'Create wedding' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
+  await expect(
+    page.getByText(/5 starter AI credits/i).filter({ visible: true }),
+  ).toBeVisible();
+}
+
+test('Journey 6: Owner invites an Editor and transfers ownership', async ({
+  page,
+  request,
+  browser,
+}) => {
+  await login({ page, request });
+  await createWedding(page, 0);
+  const wedding = page.url();
+  await page.goto(wedding + '/settings');
+  const email = crypto.randomUUID() + '@example.com';
+  async function invite() {
+    await page.getByLabel('Editor email').fill(email, { timeout: 4000 });
+    await page.getByRole('button', { name: 'Invite Collaborator' }).click();
+    await expect(page.getByRole('button', { name: 'Revoke' })).toBeVisible();
+    return page.getByLabel('Invite link').inputValue();
+  }
+  const editor = await browser.newPage();
+  await editor.goto(await invite());
+  await page.getByRole('button', { name: 'Revoke' }).click();
+  await expect(page.getByRole('button', { name: 'Revoke' })).toHaveCount(0);
+  await editor.reload();
+  await expect(editor.getByText(/revoked/)).toBeVisible();
+  const url = await invite();
+  await page.bringToFront();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+  await editor.goto(url);
+  await editor.getByRole('link', { name: /Sign in/ }).click();
+  await authenticate(editor, email, request);
+  await expect(editor).toHaveURL(url);
+  await editor.getByRole('button', { name: 'Accept Invite' }).click();
+  await expect(editor).toHaveURL(wedding);
+  await verifyEditorPermissions(editor, wedding.split('/').at(-1)!);
+  for (const suffix of ['', '/billing', '/settings']) {
+    await editor.goto(wedding + suffix);
+    await expect(editor.getByText('Owner only').first()).toBeVisible();
+  }
+  for (const name of [
+    'Invite Collaborator',
+    'Transfer Ownership',
+    'Remove Editor',
+  ]) {
+    await expect(editor.getByRole('button', { name })).toBeDisabled();
+  }
+  await page.reload();
+  await page.getByRole('button', { name: 'Transfer Ownership' }).click();
+  await page.getByRole('button', { name: 'Confirm transfer' }).click();
+  await expect(page.getByText('Owner only').first()).toBeVisible();
+  await editor.reload();
+  await expect(
+    editor.getByRole('button', { name: 'Invite Collaborator' }),
+  ).toBeEnabled();
+  await page.getByRole('button', { name: 'Leave Wedding' }).click();
+  await page.getByRole('button', { name: 'Confirm leave' }).click();
+  await expect(page).toHaveURL(/dashboard\/new$/);
+  await editor.reload();
+  await expect(
+    editor.getByRole('button', { name: 'Remove Editor' }),
+  ).toHaveCount(0);
+  await editor.close();
+});
+
+async function verifyEditorPermissions(
+  page: import('@playwright/test').Page,
+  id: string,
+) {
+  if (existsSync('.env.local')) process.loadEnvFile('.env.local');
+  const { url, key } = getSupabasePublicEnv();
+  const editor = createServerClient<Database>(url, key, {
+    cookies: { getAll: () => page.context().cookies(), setAll: () => {} },
+  });
+  const { data: member } = await editor
+    .from('wedding_collaborators')
+    .select('user_id')
+    .eq('wedding_id', id)
+    .eq('role', 'editor')
+    .single()
+    .throwOnError();
+  const results = await Promise.all([
+    editor.from('weddings').update({ status: 'published' }).eq('id', id),
+    editor
+      .from('wedding_features')
+      .update({ enabled: true })
+      .eq('wedding_id', id)
+      .eq('is_paid_feature', true)
+      .eq('enabled', false),
+    editor.rpc('transfer_wedding_ownership', {
+      p_wedding_id: id,
+      p_new_owner_id: member.user_id,
+    }),
+    editor.from('wedding_invites').insert({
+      wedding_id: id,
+      email: 'other@example.com',
+      token_hash: crypto.randomUUID(),
+    }),
+  ]);
+  for (const result of results) expect(result.error?.code).toBe('42501');
+}
