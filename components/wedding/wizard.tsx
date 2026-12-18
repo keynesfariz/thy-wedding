@@ -34,11 +34,12 @@ const titles = [
   'Choose your features',
   'Starting design',
 ];
-const money = new Intl.NumberFormat('id-ID', {
-  style: 'currency',
-  currency: 'IDR',
-  maximumFractionDigits: 0,
-});
+
+// Keep integer IDR prices identical across server and browser ICU versions.
+function formatIdr(amount: number) {
+  return `Rp\u00a0${String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+}
+
 function Entry({
   label,
   ...props
@@ -182,7 +183,7 @@ function Features({ catalog }: Pick<SetupProps, 'catalog'>) {
             }
           />
           <span className="flex-1">{item.label}</span>
-          {money.format(item.price_idr)}
+          {formatIdr(item.price_idr)}
         </label>
       ))}
       <div className="
@@ -190,7 +191,7 @@ function Features({ catalog }: Pick<SetupProps, 'catalog'>) {
       ">
         <strong aria-live="polite">
           {base
-            ? 'Estimated total ' + money.format(base.price_idr + extra)
+            ? 'Estimated total ' + formatIdr(base.price_idr + extra)
             : 'Estimate unavailable'}
         </strong>
         <p>Draft &amp; design for free — pay only when publishing.</p>

@@ -161,12 +161,15 @@ async function createWedding(page: import('@playwright/test').Page, i: number) {
   const rsvp = page.getByLabel(/Smart RSVP/).filter({ visible: true });
   if (i === 0) {
     await expect(rsvp).toBeChecked();
-    await expect(page.getByText(/178.000/)).toBeVisible();
+    await expect(rsvp.locator('..')).toContainText(/Rp\u00a079\.000$/);
+    await expect(page.locator('strong[aria-live="polite"]')).toHaveText(
+      /^Estimated total Rp\u00a0178\.000$/,
+    );
     await rsvp.uncheck();
   }
   await expect(
-    page.getByText(/99.000/).filter({ visible: true }),
-  ).toBeVisible();
+    page.locator('strong[aria-live="polite"]').filter({ visible: true }),
+  ).toHaveText(/^Estimated total Rp\u00a099\.000$/);
   await next.click();
   await page.getByRole('button', { name: 'Create wedding' }).click();
   await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
@@ -378,12 +381,21 @@ test('setup preselects a public remix beyond the most popular designs', async ({
   }
 });
 
-test('onboarding hydrates from a unique server time zone snapshot', async ({
+test('onboarding hydrates across time zone and rupiah formatting differences', async ({
   page,
   request,
 }) => {
   // Simulate a different ICU release which includes UTC and a different alias.
   await page.addInitScript(() => {
+    // Some browsers omit the space after the rupiah symbol.
+    const proto = Intl.NumberFormat.prototype;
+    const format = Object.getOwnPropertyDescriptor(proto, 'format')!.get!;
+    Object.defineProperty(proto, 'format', {
+      get() {
+        const original = format.call(this);
+        return (value: number) => original(value).replace(/^Rp\s+/, 'Rp');
+      },
+    });
     const supported = Intl.supportedValuesOf;
     Intl.supportedValuesOf = (key) =>
       key === 'timeZone'
