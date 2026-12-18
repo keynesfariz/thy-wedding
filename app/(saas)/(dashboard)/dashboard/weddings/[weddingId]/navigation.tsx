@@ -1,7 +1,18 @@
 'use client';
+import { ChevronDown } from 'lucide-react';
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent,
+} from '@/components/ui/collapsible';
 import { Button } from '@/components/ui/button';
 import { cn } from 'cn';
-import { useLayoutEffect, useState } from 'react';
+import {
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import Link from 'next/link';
 import { useSelectedLayoutSegment } from 'next/navigation';
 const titles: Record<string, string> = {
@@ -14,6 +25,34 @@ const titles: Record<string, string> = {
   billing: 'Billing & Features',
   settings: 'Settings & Team',
 };
+
+// The server shell can arrive well before the switcher's click handler.
+const subscribeToHydration = () => () => {};
+export function WeddingSwitcher({
+  slug,
+  children,
+}: {
+  slug: string;
+  children: ReactNode;
+}) {
+  const hydrated = useSyncExternalStore(
+    subscribeToHydration,
+    () => true,
+    () => false,
+  );
+  return (
+    <Collapsible className="my-4" disabled={!hydrated}>
+      <CollapsibleTrigger
+        render={<Button variant="outline" className="w-full justify-between" />}
+        aria-label="Wedding Switcher">
+        <span className="truncate">{slug}</span>
+        <ChevronDown data-icon="inline-end" aria-hidden="true" />
+      </CollapsibleTrigger>
+      <CollapsibleContent>{children}</CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 export function Navigation({ base }: { base: string }) {
   const current = useSelectedLayoutSegment() ?? '';
   const [open, setOpen] = useState(false);

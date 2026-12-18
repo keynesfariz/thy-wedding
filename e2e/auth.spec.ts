@@ -5,7 +5,7 @@ import { createServerClient } from '@supabase/ssr';
 import { getSupabasePublicEnv } from '../lib/supabase/env';
 import type { Database } from '../lib/supabase/database.types';
 import { test } from './runtime';
-import { expect } from '@playwright/test';
+import { expect, type Page, type Locator } from '@playwright/test';
 
 test('Magic Link preserves onboarding choices and allows sign out', async ({
   page,
@@ -191,10 +191,7 @@ test('Journey 6: Owner invites an Editor and transfers ownership', async ({
   await editor.close();
 });
 
-async function verifyEditorPermissions(
-  page: import('@playwright/test').Page,
-  id: string,
-) {
+async function verifyEditorPermissions(page: Page, id: string) {
   if (existsSync('.env.local')) process.loadEnvFile('.env.local');
   const { url, key } = getSupabasePublicEnv();
   const editor = createServerClient<Database>(url, key, {
@@ -226,6 +223,24 @@ async function verifyEditorPermissions(
     }),
   ]);
   for (const result of results) expect(result.error?.code).toBe('42501');
+}
+
+async function checkBeforeHydration(
+  page: Page,
+  url: string,
+  switcher: Locator,
+) {
+  const scripts = Promise.withResolvers<void>();
+  await page.route('**/_next/static/**/*.js*', async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto(url, { waitUntil: 'commit' });
+    await expect(switcher).toBeDisabled();
+  } finally {
+    scripts.resolve();
+  }
 }
 
 test('members can open a Wedding beyond the first 1000 memberships', async ({
@@ -260,10 +275,18 @@ test('members can open a Wedding beyond the first 1000 memberships', async ({
         })),
       )
       .throwOnError();
-    await page.goto('/dashboard/weddings/' + rows[1000].id);
+    const url = '/dashboard/weddings/' + rows[1000].id;
     const switcher = page.getByRole('button', { name: 'Wedding Switcher' });
+    // Intercepting requests disables Next's dev cache and instant validation.
+    if (process.env.PLAYWRIGHT_MODE === 'dev') {
+      await page.goto(url);
+    } else {
+      await checkBeforeHydration(page, url, switcher);
+    }
     await expect(switcher).toContainText(rows[1000].slug);
+    await expect(switcher).toBeEnabled();
     await switcher.click();
+    await expect(switcher).toHaveAttribute('aria-expanded', 'true');
     await expect(
       page.locator(
         'aside [aria-label="Wedding choices"] a[href^="/dashboard/weddings/"]',

@@ -76,6 +76,15 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
       })
       .throwOnError();
     await page.reload();
+    const switcher = page.getByRole('button', { name: 'Wedding Switcher' });
+    await expect(switcher).toBeEnabled();
+    await switcher.press('Enter');
+    await expect(
+      page.getByRole('navigation', { name: 'Wedding choices' }),
+    ).toBeVisible();
+    await checkLayout(page);
+    await switcher.press('Space');
+    await expect(switcher).toHaveAttribute('aria-expanded', 'false');
     const menu = page.getByRole('button', { name: 'Menu', exact: true });
     if (page.viewportSize()!.width < 768) {
       await menu.press('Enter');

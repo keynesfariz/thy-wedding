@@ -1,16 +1,10 @@
-import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Collapsible,
-  CollapsibleTrigger,
-  CollapsibleContent,
-} from '@/components/ui/collapsible';
 import { Badge } from '@/components/ui/badge';
 import { Progress, ProgressLabel } from '@/components/ui/progress';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
 import { storage } from './storage';
-import { Navigation, Breadcrumb } from './navigation';
+import { Navigation, Breadcrumb, WeddingSwitcher } from './navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import { getWedding, getMemberships, requireUser } from '@/lib/auth/session';
@@ -35,36 +29,26 @@ export default async function WeddingLayout({
     <div className="min-h-svh md:flex">
       <aside className="bg-sidebar p-5 md:w-72">
         <p className="font-heading text-xl">ThyWedding</p>
-        <Collapsible className="my-4">
-          <CollapsibleTrigger
-            render={
-              <Button variant="outline" className="w-full justify-between" />
-            }
-            aria-label="Wedding Switcher">
-            <span className="truncate">{wedding.slug}</span>
-            <ChevronDown data-icon="inline-end" aria-hidden="true" />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <nav
-              aria-label="Wedding choices"
-              className="mt-3 grid max-h-80 gap-3 overflow-auto text-sm">
-              {members.map((m) => (
-                <Link
-                  key={m.id}
-                  className="flex justify-between gap-1 hover:underline"
-                  href={'/dashboard/weddings/' + m.wedding_id}>
-                  <span className="truncate">{m.weddings.slug}</span>
-                  <Badge variant="secondary">{m.role}</Badge>
-                </Link>
-              ))}
-              <Link href="/dashboard/new">+ New Wedding</Link>
-              <Link href="/dashboard/account">Account &amp; AI Wallet</Link>
-              {user.app_metadata.is_saas_admin === true && (
-                <Link href="/admin">SaaS Admin</Link>
-              )}
-            </nav>
-          </CollapsibleContent>
-        </Collapsible>
+        <WeddingSwitcher slug={wedding.slug}>
+          <nav
+            aria-label="Wedding choices"
+            className="mt-3 grid max-h-80 gap-3 overflow-auto text-sm">
+            {members.map((m) => (
+              <Link
+                key={m.id}
+                className="flex justify-between gap-1 hover:underline"
+                href={'/dashboard/weddings/' + m.wedding_id}>
+                <span className="truncate">{m.weddings.slug}</span>
+                <Badge variant="secondary">{m.role}</Badge>
+              </Link>
+            ))}
+            <Link href="/dashboard/new">+ New Wedding</Link>
+            <Link href="/dashboard/account">Account &amp; AI Wallet</Link>
+            {user.app_metadata.is_saas_admin === true && (
+              <Link href="/admin">SaaS Admin</Link>
+            )}
+          </nav>
+        </WeddingSwitcher>
         <Navigation base={base} />
         <Separator className="my-5" />
         <Progress
