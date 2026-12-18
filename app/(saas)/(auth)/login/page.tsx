@@ -6,11 +6,11 @@ import { Button } from '@/components/ui/button';
 function LoginHeading({ sent }: { sent: boolean }) {
   return (
     <div className="space-y-2">
-      <p className="text-primary text-sm font-semibold">ThyWedding</p>
+      <p className="text-sm font-semibold text-primary">ThyWedding</p>
       <h1 className="font-heading text-3xl font-semibold" aria-live="polite">
         {sent ? 'Check your inbox' : 'Sign in'}
       </h1>
-      <p className="text-muted-foreground text-sm">
+      <p className="text-sm text-muted-foreground">
         {sent
           ? 'Open the link in this browser to continue.'
           : 'We’ll send you a link to sign in without a password.'}
@@ -77,14 +77,16 @@ function LoginForm() {
   }
   return (
     <form
-      className="bg-card space-y-5 rounded-xl border p-8 shadow-sm"
+      className="space-y-5 rounded-xl border bg-card p-8 shadow-sm"
       onSubmit={submit}>
       <LoginHeading sent={sent} />
       <label className="block text-sm font-medium">
         Email
         <input
           required
-          className="bg-background mt-2 block h-11 w-full rounded-md border px-3"
+          className="
+            mt-2 block h-11 w-full rounded-md border bg-background px-3
+          "
           name="email"
           type="email"
           autoComplete="email"
@@ -93,7 +95,7 @@ function LoginForm() {
         />
       </label>
       {error && (
-        <p role="alert" className="text-destructive text-sm">
+        <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}

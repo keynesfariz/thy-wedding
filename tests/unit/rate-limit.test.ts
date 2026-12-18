@@ -1,3 +1,4 @@
+import { allowSlugCheck } from '@/lib/wedding/slug';
 import { limitMagicLink } from '@/lib/auth/limit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -170,6 +171,14 @@ describe('rate-limit policy presets and in-memory sliding-window fallback', () =
     }
 
     resetInMemoryRateLimitStore();
+  });
+
+  it('limits slug checks to 30 per user per minute', async () => {
+    for (let n = 0; n < 30; n++)
+      expect(await allowSlugCheck('sam', () => 0)).toBe(true);
+    expect(await allowSlugCheck('sam', () => 59999)).toBe(false);
+    expect(await allowSlugCheck('alex', () => 59999)).toBe(true);
+    expect(await allowSlugCheck('sam', () => 60001)).toBe(true);
   });
 
   it('exposes all 13 locked rate-limit policy presets with exact limits and windows', () => {

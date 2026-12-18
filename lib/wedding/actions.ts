@@ -1,0 +1,67 @@
+'use server';
+import { redirect } from 'next/navigation';
+import { requireUser } from '@/lib/auth/session';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { allowSlugCheck } from './slug';
+
+function validSlug(slug: string) {
+  return (
+    typeof slug === 'string' &&
+    slug.length >= 3 &&
+    slug.length <= 80 &&
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+  );
+}
+export async function checkSlug(slug: string) {
+  const user = await requireUser();
+  if (!(await allowSlugCheck(user.id)))
+    return 'Too many checks. Try again in a minute.';
+  if (!validSlug(slug))
+    return 'Use 3–80 lowercase letters or numbers separated by single hyphens.';
+  return availability(slug);
+}
+
+async function availability(slug: string) {
+  const { count, error } = await createSupabaseAdminClient()
+    .from('weddings')
+    .select('id', { count: 'exact', head: true })
+    .eq('slug', slug);
+  if (error || count === null)
+    return 'Unable to check availability. Please retry.';
+  return count === 0 ? 'Available' : 'Already taken';
+}
+
+export async function createWedding(form: FormData) {
+  await requireUser();
+  const client = await createSupabaseServerClient();
+  const read = (key: string) => String(form.get(key) ?? '').trim();
+  const design = read('design');
+  const { data, error } = await client
+    .rpc('create_wedding', {
+      p_display_name: read('display'),
+      p_locale: read('locale'),
+      p_slug: read('slug'),
+      p_partners: [1, 2].map((n) => ({
+        full_name: read('name' + n),
+        nickname: read('nickname' + n),
+        role_label: read('role' + n),
+      })),
+      p_title: read('title'),
+      p_start_at: read('start'),
+      p_default_timezone: read('zone'),
+      p_venue_name: read('venue'),
+      p_feature_keys: form.getAll('features').map(String),
+      p_source_design_id: ['blank', 'ai'].includes(design) ? undefined : design,
+    })
+    .single();
+  if (error) return creationError(error.code);
+  const path = '/dashboard/weddings/' + data.wedding_id;
+  redirect(design === 'ai' ? path + '/designs/' + data.design_id : path);
+}
+
+function creationError(code: string) {
+  return code === '23505'
+    ? 'This URL is taken. Go back and choose another.'
+    : 'Unable to create wedding. Check your details and try again.';
+}
