@@ -1,0 +1,314 @@
+'use client';
+import { useId, useState } from 'react';
+import type { z } from 'zod';
+import { gallery, gifts, faqs } from '@/lib/content/schema';
+import { video } from '@/lib/content/video';
+import { saveContent } from '@/lib/content/actions';
+import { Button } from '@/components/ui/button';
+import { Field, FieldLabel } from '@/components/ui/field';
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from '@/components/ui/native-select';
+import { MediaUpload, DeleteMedia } from '@/components/media-upload';
+import { ReorderList } from '@/components/reorder-list';
+import { Section } from './stories';
+import { Save, TextField, type Media } from './fields';
+import { Gifts } from './gifts';
+import type { Tables } from '@/lib/supabase/database.types';
+
+function Gallery({
+  initial,
+  media,
+}: {
+  initial: z.infer<typeof gallery>;
+  media: Media;
+}) {
+  const [items, set] = useState(initial);
+  return (
+    <>
+      <MediaUpload
+        category="gallery"
+        multiple
+        weddingId={media.weddingId}
+        label="Upload gallery photos"
+        onUploaded={(asset) => {
+          const item = { id: crypto.randomUUID(), media_id: asset.id };
+          set((rows) => [...rows, item]);
+        }}
+      />
+      <ReorderList
+        title="Gallery photos"
+        items={items}
+        onChange={set}
+        label={(row) => row.caption || 'Photo ' + (items.indexOf(row) + 1)}>
+        {(row, index) => (
+          <>
+            {media.urls[row.media_id] && (
+              <a
+                href={media.urls[row.media_id]}
+                target="_blank"
+                rel="noreferrer"
+                className="w-fit">
+                <picture>
+                  <img
+                    src={media.urls[row.media_id]}
+                    alt={'View photo ' + (index + 1)}
+                    className="h-28 max-w-full object-contain"
+                    loading="lazy"
+                  />
+                </picture>
+              </a>
+            )}
+            <TextField
+              label="Caption"
+              value={row.caption}
+              onChange={(caption) =>
+                set((rows) =>
+                  rows.map((item) =>
+                    item.id === row.id ? { ...item, caption } : item,
+                  ),
+                )
+              }
+            />
+            <DeleteMedia
+              weddingId={media.weddingId}
+              id={row.media_id}
+              label={'photo ' + (index + 1)}
+              onDeleted={() =>
+                set((rows) => rows.filter((item) => item.id !== row.id))
+              }
+            />
+          </>
+        )}
+      </ReorderList>
+      <Save
+        label="Gallery"
+        submit={() => saveContent(media.weddingId, { gallery_items: items })}
+      />
+    </>
+  );
+}
+
+function Choice({
+  label,
+  value,
+  children,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  children: React.ReactNode;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <NativeSelect
+        id={id}
+        className="max-w-full"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}>
+        {children}
+      </NativeSelect>
+    </Field>
+  );
+}
+
+function Video({
+  initial,
+  weddingId,
+}: {
+  initial: z.infer<typeof video>;
+  weddingId: string;
+}) {
+  const defaults = initial ?? { url: '', placement: 'section' };
+  const [url, setUrl] = useState(defaults.url);
+  const [placement, setPlacement] = useState<string>(defaults.placement);
+  return (
+    <>
+      <TextField label="Video URL" value={url} onChange={setUrl} />
+      <Choice label="Placement" value={placement} onChange={setPlacement}>
+        <NativeSelectOption value="hero">Hero</NativeSelectOption>
+        <NativeSelectOption value="section">Section</NativeSelectOption>
+        <NativeSelectOption value="both">Both</NativeSelectOption>
+      </Choice>
+      <Button variant="outline" onClick={() => setUrl('')}>
+        Clear video
+      </Button>
+      <Save
+        label="Video"
+        submit={async () => {
+          const result = video.safeParse(
+            url.trim() ? { url, placement } : null,
+          );
+          if (!result.success)
+            return 'Enter an HTTPS link to a YouTube or Vimeo video.';
+          return saveContent(weddingId, { video_embed: result.data });
+        }}
+      />
+    </>
+  );
+}
+type Question = z.infer<typeof faqs>[number];
+type Scope = {
+  questions: Pick<
+    Tables<'faqs'>,
+    'id' | 'question' | 'answer' | 'category' | 'occasion_id' | 'sort_order'
+  >[];
+  occasions: Pick<Tables<'occasions'>, 'id' | 'title' | 'visibility'>[];
+};
+
+function FAQ({
+  weddingId,
+  questions,
+  occasions,
+}: { weddingId: string } & Scope) {
+  const [before, remember] = useState(questions);
+  const [rows, set] = useState<Question[]>(() =>
+    questions.map(({ id, question, answer, category, occasion_id }) => ({
+      id,
+      question,
+      answer,
+      category,
+      occasion_id,
+    })),
+  );
+  return (
+    <>
+      <ReorderList
+        title="FAQ entries"
+        items={rows}
+        label={(row) => row.question || 'New question'}
+        onChange={set}>
+        {(row) => {
+          const update = (fields: Partial<Question>) =>
+            set(
+              rows.map((item) =>
+                item.id === row.id ? { ...item, ...fields } : item,
+              ),
+            );
+          return (
+            <>
+              <TextField
+                label="Question"
+                value={row.question}
+                onChange={(question) => update({ question })}
+                maxLength={300}
+              />
+              <TextField
+                label="Answer"
+                multiline
+                value={row.answer}
+                onChange={(answer) => update({ answer })}
+                maxLength={2000}
+              />
+              <TextField
+                label="FAQ category"
+                value={row.category}
+                onChange={(category) => update({ category })}
+                maxLength={80}
+              />
+              <Choice
+                label="Audience"
+                value={row.occasion_id ?? ''}
+                onChange={(id) => update({ occasion_id: id || null })}>
+                <NativeSelectOption value="">All Guests</NativeSelectOption>
+                {occasions.map((item) => (
+                  <NativeSelectOption key={item.id} value={item.id}>
+                    {item.title}
+                    {item.visibility === 'invite_only' ? ' · Invite only' : ''}
+                  </NativeSelectOption>
+                ))}
+              </Choice>
+              <Button
+                variant="outline"
+                onClick={() => set(rows.filter((item) => item.id !== row.id))}>
+                Remove question
+              </Button>
+            </>
+          );
+        }}
+      </ReorderList>
+      <Button
+        variant="outline"
+        onClick={() =>
+          set([
+            ...rows,
+            {
+              id: crypto.randomUUID(),
+              question: '',
+              answer: '',
+              occasion_id: null,
+            },
+          ])
+        }>
+        Add question
+      </Button>
+      <Save
+        label="FAQ"
+        submit={async () => {
+          const result = faqs.safeParse(rows);
+          if (!result.success) return 'Complete every question and answer.';
+          const error = await saveContent(weddingId, {
+            before,
+            faqs: result.data,
+          });
+          if (error)
+            return 'Unable to save FAQ. Refresh to check for other changes.';
+          remember(
+            result.data.map((row, sort_order) => ({
+              ...row,
+              sort_order,
+              category: row.category ?? null,
+            })),
+          );
+          return null;
+        }}
+      />
+    </>
+  );
+}
+
+export function Sections({
+  data,
+  media,
+  questions,
+  occasions,
+}: Scope & {
+  media: Media;
+  data: Pick<
+    Tables<'weddings'>,
+    'gallery_items' | 'video_embed' | 'gifts_config'
+  >;
+}) {
+  return (
+    <>
+      <Section
+        title="Photo Gallery"
+        result={gallery.safeParse(data.gallery_items)}>
+        {(initial) => <Gallery media={media} initial={initial} />}
+      </Section>
+      <Section
+        title="Video Cover · YouTube or Vimeo"
+        result={video.safeParse(data.video_embed)}>
+        {(initial) => <Video weddingId={media.weddingId} initial={initial} />}
+      </Section>
+      <Section
+        title="Cash Fund & Gift Registry"
+        result={gifts.safeParse(data.gifts_config)}>
+        {(initial) => <Gifts media={media} initial={initial} />}
+      </Section>
+      <Section title="FAQ" result={{ success: true, data: questions }}>
+        {(initial) => (
+          <FAQ
+            weddingId={media.weddingId}
+            questions={initial}
+            occasions={occasions}
+          />
+        )}
+      </Section>
+    </>
+  );
+}

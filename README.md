@@ -29,3 +29,18 @@ bun run test:unit
 bun run test:integration
 bun run test:e2e
 ```
+
+## Scheduled media cleanup
+
+Set a random 32-byte hex token as the server's `MEDIA_SWEEP_SECRET` and
+store the same value in Supabase Vault under `media_sweep_secret`. Store
+the full production HTTPS URL ending in `/api/media/sweep` in Vault under
+`media_sweep_url`. Keep the token out of client configuration and SQL history.
+
+After deploying the migrations and application, run
+[`supabase/deploy/media.sql`](supabase/deploy/media.sql) as Postgres in
+the target project. Re-running it updates the same five-minute cron job.
+The job expires pending reservations older than 15 minutes and requests
+Storage cleanup in batches of up to 500 objects. Failed removals remain
+eligible on the next run. Check `cron.job_run_details` and the HTTP status
+in `net._http_response` separately. The endpoint returns 204 on success.

@@ -9,16 +9,16 @@ async function checkLayout(page: Page) {
   await expect.soft
     .poll(() =>
       page
-        // The SDK pairs each visible checkbox and radio button with a hidden 1px input.
+        // The SDK pairs checkbox, radio, switch and file-picker controls with hidden 1px inputs.
         .locator(
-          'html,[data-slot=card]:visible, button:visible, a:visible, input:visible:not([data-slot=checkbox-input],[data-slot=radio-input]), select:visible, textarea:visible, [role=dialog]:visible',
+          'html,[data-slot=card]:visible, button:visible, a:visible, input:visible:not([data-slot=checkbox-input],[data-slot=radio-input],[data-slot=file-input-input],[data-slot=switch-input]), select:visible, textarea:visible, [role=dialog]:visible',
         )
         .evaluateAll((nodes) => {
           function hasOverflow(node: Element) {
-            // Radio and checkbox pseudo-elements deliberately enlarge the hit area.
+            // Switch, radio and checkbox pseudo-elements deliberately enlarge the hit area.
             return (
               !node.matches(
-                '[role=checkbox],[role=radio],input,textarea,select',
+                '[role=checkbox],[role=switch],[role=radio],input,textarea,select',
               ) &&
               getComputedStyle(node).textOverflow !== 'ellipsis' &&
               node.scrollWidth > node.clientWidth + 1
@@ -95,6 +95,12 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
       ).toBeFocused();
     }
     await page.getByRole('link', { name: 'Settings & Team' }).press('Enter');
+    await expect(
+      page.getByRole('textbox', { name: 'Wedding URL' }),
+    ).toBeEditable();
+    await page.getByLabel('Maximum guests per invitation').fill('8');
+    await page.getByRole('button', { name: 'Save settings' }).press('Enter');
+    await expect(page.getByText('settings saved')).toBeVisible();
     const transfer = page.getByRole('button', { name: 'Transfer Ownership' });
     await expect(transfer).toBeEnabled();
     await checkLayout(page);
@@ -111,4 +117,61 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
   } finally {
     await db.auth.admin.deleteUser(user.id);
   }
+});
+
+test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.getByRole('link', { name: 'Manage media' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Upload logo' })).toBeEnabled();
+  await checkLayout(page);
+});
+
+test('content controls fit and reorder by keyboard', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/content');
+  for (const name of ['Add gift', 'Add account', 'Add question']) {
+    await page.getByRole('button', { name, exact: true }).press('Enter');
+  }
+  await expect(page.getByLabel('Audience', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Upload gallery photos' }),
+  ).toBeEnabled();
+  await page
+    .getByLabel('Video URL', { exact: true })
+    .fill('https://vimeo.com/123');
+  const handle = page.getByRole('button', {
+    name: 'Reorder Couple introduction',
+  });
+  await expect(handle).toBeEnabled();
+  await handle.press('Space');
+  await handle.press('ArrowDown');
+  await handle.press('Space');
+  await expect(
+    page.getByRole('button', { name: 'Move Entourage up' }),
+  ).toBeDisabled();
+  await page.getByText('Edit Events', { exact: true }).click();
+  await checkLayout(page);
+});
+
+test('event editor and map fit the dashboard', async ({ page, baseURL }) => {
+  await page.route('https://tile.openstreetmap.org/**', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/events');
+  await page.getByText('Edit', { exact: true }).first().click();
+  await expect(page.getByLabel('Coordinates')).toBeVisible();
+  await checkLayout(page);
+  await page.getByRole('tab', { name: 'Dress Code' }).click();
+  await page
+    .getByRole('checkbox', { name: 'Customize for this Event' })
+    .check();
+  await page.getByRole('button', { name: 'Add color' }).click();
+  await checkLayout(page);
 });

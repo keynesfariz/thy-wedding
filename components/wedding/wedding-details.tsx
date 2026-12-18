@@ -33,11 +33,19 @@ function Entry({
   );
 }
 
-function Address() {
-  const [slug, setSlug] = useState('');
+export function Address({
+  initial = '',
+  locked = false,
+  onChange,
+}: {
+  initial?: string;
+  locked?: boolean;
+  onChange?: (value: string) => void;
+}) {
+  const [slug, setSlug] = useState(initial);
   const [status, setStatus] = useState('');
   useEffect(() => {
-    if (!slug) return;
+    if (!slug || slug === initial || locked) return;
     let active = true;
     function report({ message }: Awaited<ReturnType<typeof checkSlug>>) {
       if (active) {
@@ -55,12 +63,13 @@ function Address() {
       active = false;
       clearTimeout(timer);
     };
-  }, [slug]);
+  }, [slug, initial, locked]);
   return (
     <div>
       <Entry
         label="Wedding URL"
         name="slug"
+        readOnly={locked}
         required={false}
         pattern="[a-z0-9]+(-[a-z0-9]+)*"
         minLength={3}
@@ -70,17 +79,25 @@ function Address() {
         onChange={(event) => {
           const next = event.target.value.toLowerCase().replace(/\s+/g, '-');
           if (next === slug) return;
-
           setStatus(next ? 'Checking…' : '');
           setSlug(next);
+          onChange?.(next);
         }}
       />
       <p className="text-muted-foreground mt-1 break-all">
         {slug
           ? '/wedding/' + slug
-          : 'Leave blank to generate a URL from your names.'}
+          : initial
+            ? 'Enter a wedding URL.'
+            : 'Leave blank to generate a URL from your names.'}
       </p>
-      <p role="status">{status}</p>
+      <p role="status">
+        {locked ? (
+          'Slug locked after first publication.'
+        ) : (
+          <span hidden={slug === initial}>{status}</span>
+        )}
+      </p>
     </div>
   );
 }

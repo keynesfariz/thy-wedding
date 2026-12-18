@@ -96,7 +96,7 @@ CREATE INDEX occasion_meal_options_wedding_id_idx
 CREATE TABLE public.faqs (
   id uuid PRIMARY KEY DEFAULT private.uuidv7(),
   wedding_id uuid NOT NULL REFERENCES public.weddings (id) ON DELETE CASCADE,
-  occasion_id uuid REFERENCES public.occasions (id) ON DELETE SET NULL,
+  occasion_id uuid REFERENCES public.occasions (id),
   category text CHECK (char_length(category) <= 80),
   question text NOT NULL CHECK (char_length(question) BETWEEN 1 AND 300),
   answer text NOT NULL CHECK (char_length(answer) BETWEEN 1 AND 2000),

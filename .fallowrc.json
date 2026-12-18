@@ -9,6 +9,11 @@
     "failOnWarnings": true
   },
   "ignorePatterns": ["components/ui/**"],
+  "ignoreDependencies": [
+    "@ui-sdk/core",
+    "@ui-sdk/react",
+    "class-variance-authority"
+  ],
   "ignoreBinaries": [
     // Provided by OS (Homebrew) locally and supabase/setup-cli in GitHub Actions.
     "supabase"

@@ -1,3 +1,5 @@
+import { cva } from 'class-variance-authority';
+import { StorageProvider } from '@/components/media-upload';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Progress, ProgressLabel } from '@/components/ui/progress';
@@ -51,17 +53,7 @@ export default async function WeddingLayout({
         </WeddingSwitcher>
         <Navigation base={base} />
         <Separator className="my-5" />
-        <Progress
-          aria-label="Storage in MB"
-          max={50}
-          value={Math.min(50, usage.mb)}>
-          <ProgressLabel>Storage</ProgressLabel>
-          <Badge
-            variant="secondary"
-            className={usage.mb >= 40 ? 'text-amber-600' : undefined}>
-            {usage.label}
-          </Badge>
-        </Progress>
+        <StorageMeter usage={usage} base={base} />
         <form action={signOut}>
           <Button type="submit" variant="link" className="mt-3">
             Sign out
@@ -87,7 +79,7 @@ export default async function WeddingLayout({
           </Button>
         </header>
         <PaymentBanner wedding={wedding} base={base} />
-        {children}
+        <StorageProvider full={usage.mb >= 50}>{children}</StorageProvider>
       </main>
     </div>
   );
@@ -133,4 +125,50 @@ async function paymentMessage(
     : !wedding.is_paid && wedding.status === 'draft'
       ? 'Draft · Payment required before publishing'
       : null;
+}
+
+const storageBadge = cva('tabular-nums', {
+  variants: {
+    warning: {
+      true: 'bg-amber-100 text-amber-950',
+      false: 'text-secondary-foreground',
+    },
+  },
+});
+function StorageMeter({
+  usage,
+  base,
+}: {
+  usage: Awaited<ReturnType<typeof storage>>;
+  base: string;
+}) {
+  const warning = usage.mb >= 40;
+  return (
+    <>
+      <Progress
+        aria-label="Storage in MB"
+        max={50}
+        value={Math.min(50, usage.mb)}>
+        <ProgressLabel>Storage</ProgressLabel>
+        <Badge variant="secondary" className={storageBadge({ warning })}>
+          {usage.label}
+        </Badge>
+      </Progress>
+      <Link className="text-sm underline" href={base + '/media'}>
+        {warning ? 'Clean up media' : 'Manage media'}
+      </Link>
+      {usage.mb >= 50 && (
+        <Alert>
+          <AlertDescription>
+            <p>Storage full. Delete files to upload more.</p>
+            {Object.entries(usage.categories).map(([name, size]) => (
+              <p key={name}>
+                {name.replaceAll('_', ' ')} · {(size / 1048576).toFixed(1)} MB
+              </p>
+            ))}
+          </AlertDescription>
+        </Alert>
+      )}
+    </>
+  );
 }

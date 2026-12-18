@@ -8,7 +8,7 @@ CREATE TABLE public.media_assets (
   storage_path text NOT NULL UNIQUE,
   category text NOT NULL CHECK (
     category IN (
-      'hero',
+      'hero', 'page_banner',
       'og_image',
       'logo',
       'partner',

@@ -77,7 +77,11 @@ export function Navigation({ base }: { base: string }) {
             render={
               <Link
                 aria-current={path === current ? 'page' : undefined}
-                onNavigate={() => setOpen(false)}
+                onNavigate={(event) => {
+                  // Reopening the active segment can interrupt its streaming render.
+                  if (path === current) event.preventDefault();
+                  setOpen(false);
+                }}
                 href={path ? base + '/' + path : base}
               />
             }>
@@ -97,7 +101,10 @@ export function Breadcrumb({ base, slug }: { base: string; slug: string }) {
       <Link className="truncate underline" href={base}>
         {slug}
       </Link>{' '}
-      / <span className="shrink-0">{titles[current]}</span>
+      /{' '}
+      <span className="shrink-0">
+        {current === 'media' ? 'Media' : titles[current]}
+      </span>
     </nav>
   );
 }

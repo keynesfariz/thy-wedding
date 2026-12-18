@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { createAgent } from '@ui-sdk/react/agent';
+import { Attire } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/events/dress';
+import { Preferences } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/settings/preferences';
+import { Stories } from '@/components/content/stories';
+import { Sections } from '@/components/content/sections';
+import { DeleteMedia } from '@/components/media-upload';
+vi.mock('@/lib/content/actions', () => ({}));
+vi.mock('@/lib/wedding/actions', () => ({}));
+vi.mock(
+  '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/settings/save-settings',
+  () => ({}),
+);
+afterEach(cleanup);
+HTMLElement.prototype.showPopover = function () {};
+HTMLElement.prototype.hidePopover = function () {};
+Element.prototype.getAnimations = () => [];
+Element.prototype.scrollIntoView = function () {};
+Element.prototype.checkVisibility = () => true;
+Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
+document.elementFromPoint = () => null;
+document.elementsFromPoint = () => [];
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+document.head.append(
+  Object.assign(document.createElement('style'), {
+    textContent: '[popover] { display: block !important }',
+  }),
+);
+const media = { weddingId: crypto.randomUUID(), urls: {} };
+async function change(ref: string, value?: string) {
+  const agent = createAgent();
+  const controls = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== 'more');
+  expect(
+    controls.filter((entry) => !entry.label).map((entry) => entry.component),
+  ).toEqual([]);
+  expect(controls.map((entry) => entry.label)).toContain(ref);
+  await act(async () => {
+    const result = await agent.act({
+      steps: [
+        value === undefined
+          ? { ref, action: 'press' }
+          : { ref, action: 'setValue', args: [value] },
+      ],
+    });
+    expect(result).toMatchObject({ ok: true });
+  });
+}
+it('keeps the surviving picker when an agent removes the earlier identical color', async () => {
+  render(
+    <Attire
+      initial={{ color_palette: ['#123456', '#123456'] }}
+      id={media.weddingId}
+      save={vi.fn()}
+      urls={{}}
+    />,
+  );
+  const second = screen.getByLabelText('Hex color 2');
+  await change('Remove color 1');
+  expect(screen.getByLabelText('Hex color 1')).toBe(second);
+});
+it('addresses the second partner independently', async () => {
+  render(
+    <Stories
+      media={media}
+      storyTitle="Story"
+      data={{
+        partners: [],
+        entourage: [],
+        love_story_items: [],
+        quote: null,
+        hero_media_id: null,
+        logo_media_id: null,
+        og_image_media_id: null,
+        logo_adapt_monochrome: false,
+      }}
+    />,
+  );
+  await change('Partner 2 full name', 'Taylor');
+  expect(screen.getByDisplayValue('Taylor')).toBe(
+    screen.getByLabelText('Partner 2 full name'),
+  );
+});
+it('adds a question from the section editor', async () => {
+  render(
+    <Sections
+      media={media}
+      data={{ gallery_items: [], video_embed: null, gifts_config: {} }}
+      questions={[]}
+      occasions={[]}
+    />,
+  );
+  await change('Add question');
+  expect(screen.getByLabelText('Question')).toBeTruthy();
+});
+it('clears the settings deadline', async () => {
+  render(
+    <Preferences
+      media={media}
+      locked
+      zones={['UTC']}
+      initial={{
+        default_timezone: 'UTC',
+        slug: 'test',
+        locale: 'en',
+        rsvp_deadline: '2030-01-02T10:10',
+        opening_cover_enabled: false,
+        og_image_media_id: null,
+        default_max_pax: 1,
+      }}
+    />,
+  );
+  await change('Clear deadline');
+  expect(
+    (screen.getByLabelText('RSVP deadline') as HTMLInputElement).value,
+  ).toBe('');
+});
+it('asks for confirmation before deleting media', async () => {
+  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  render(
+    <DeleteMedia
+      id={crypto.randomUUID()}
+      weddingId={media.weddingId}
+      label="logo"
+    />,
+  );
+  await change('Delete logo');
+  expect(ask).toHaveBeenCalledOnce();
+  ask.mockRestore();
+});

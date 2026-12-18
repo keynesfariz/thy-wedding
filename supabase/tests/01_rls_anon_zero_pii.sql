@@ -9,7 +9,7 @@ BEGIN;
 --   4. private.* schema & SECURITY DEFINER hygiene (search_path='', no PUBLIC/anon)
 -- =============================================================================
 
-SELECT plan(120);
+SELECT plan(121);
 
 -- -----------------------------------------------------------------------------
 -- 1. Assert RLS is enabled on all 22 public tables + storage.objects
@@ -753,6 +753,12 @@ SELECT is(
   ),
   1,
   'Exactly one SELECT RLS policy exists on storage.objects (wedding-media public read)'
+);
+
+RESET ROLE;
+SELECT throws_ok(
+  $$DELETE FROM public.occasions WHERE id = (SELECT v FROM _test_ids WHERE k = 'occasion')$$,
+  '23503', NULL, 'Deleting an occasion cannot make a scoped FAQ public'
 );
 
 SELECT * FROM finish();
