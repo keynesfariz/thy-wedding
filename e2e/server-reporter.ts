@@ -10,7 +10,7 @@ const fallback = '[cause]: Error: NEXT_HTTP_ERROR_FALLBACK;404';
 function hasUnexpectedDiagnostic(output: string) {
   const log = stripVTControlCharacters(output).replaceAll('[WebServer] ', '');
   if (
-    /uncached data|hydration|while hydrating|hydrate failed|Minified React error #418|instant navigation failed|during instant validation/i.test(
+    /encountered the unstable value|encountered URL data during prerendering|uncached data|hydration|while hydrating|hydrate failed|Minified React error #418|instant navigation failed|during instant validation/i.test(
       log,
     )
   )
@@ -57,7 +57,7 @@ export default class ServerReporter implements Reporter {
   async onEnd() {
     if ([this.stdout, this.stderr].some(hasUnexpectedDiagnostic)) {
       console.error(
-        'Next.js reported an unexpected uncached data, hydration or instant navigation error.',
+        'Next.js reported an unexpected prerendering, uncached data, hydration or instant navigation error.',
       );
       return { status: 'failed' as const };
     }

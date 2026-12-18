@@ -146,3 +146,14 @@ export async function checkRateLimit(
   const decision = checkInMemorySlidingWindow(policy, key, nowMs);
   return toResult(decision, nowMs);
 }
+
+export async function exhausted(policy: RateLimitPolicyName, key: string) {
+  const now = Date.now();
+  try {
+    const limiter = getUpstashLimiter(policy);
+    if (limiter) return (await limiter.getRemaining(key)).remaining <= 0;
+    return !checkInMemorySlidingWindow(policy, key, now, false).success;
+  } catch (error) {
+    return !failOpen(policy, now, error).success;
+  }
+}

@@ -1,10 +1,13 @@
-import { BarePageShell } from '@/components/bare-page-shell';
+import { Rsvp } from '@/components/invitation/rsvp';
+import { Invitation } from '../invitation';
 
-export default function PublicWeddingRsvpPage() {
+export default function PublicWeddingRsvpPage(
+  props: PageProps<'/wedding/[slug]/rsvp'>,
+) {
   return (
-    <BarePageShell
-      title="Smart RSVP & Wishes"
-      description="Confirm Guest attendance and leave a Wedding Wish."
-    />
+    <Invitation {...props} page="rsvp">
+      {(view) => <Rsvp {...view} />}
+    </Invitation>
   );
 }
+export { generateMetadata, generateStaticParams } from '../metadata';

@@ -1498,6 +1498,45 @@ export type Database = {
         Args: { p_wedding_id?: string };
         Returns: undefined;
       };
+      invitation_availability: {
+        Args: { p_slug: string };
+        Returns: {
+          features: string[];
+          id: string;
+        }[];
+      };
+      invitation_css: {
+        Args: { p_version: string };
+        Returns: {
+          sanitized_css: string;
+          sanitizer_version: string;
+        }[];
+      };
+      invitation_details: {
+        Args: { p_id: string; p_token?: string };
+        Returns: Json;
+      };
+      invitation_fingerprints: {
+        Args: { p_id: string; p_salt: string };
+        Returns: string[];
+      };
+      invitation_media: {
+        Args: { p_assets: string[]; p_id: string };
+        Returns: {
+          id: string;
+          storage_path: string;
+        }[];
+      };
+      invitation_public: { Args: { p_slug: string }; Returns: Json };
+      invitation_wishes: {
+        Args: { p_id: string };
+        Returns: {
+          author_name: string;
+          couple_reply: string;
+          id: string;
+          message: string;
+        }[];
+      };
       media_cleanup_candidates: {
         Args: Record<PropertyKey, never>;
         Returns: {

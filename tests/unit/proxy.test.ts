@@ -11,6 +11,10 @@ vi.mock('@supabase/ssr', () => ({
   createServerClient: mockCreateServerClient,
 }));
 
+vi.mock('@/lib/invitation/availability', () => ({
+  publishedPage: async () => true,
+}));
+
 import { config, proxy } from '@/proxy';
 
 const ORIGINAL_ENV = {

@@ -1,50 +1,7 @@
-import { recordApiResponse } from './diagnostics';
-import { test } from './runtime';
+import { test } from './invitation';
 import { expect, type Page } from '@playwright/test';
 
-interface StyleInspection {
-  stylesheetCount: number;
-  hasSaasTokens: boolean;
-  hasSaasRules: boolean;
-  primaryToken: string;
-  sidebarToken: string;
-}
-
-async function inspectStyles(page: Page): Promise<StyleInspection> {
-  return page.evaluate((dev) => {
-    const rootStyle = window.getComputedStyle(document.documentElement);
-    const primaryToken = rootStyle.getPropertyValue('--primary').trim();
-    const sidebarToken = rootStyle.getPropertyValue('--sidebar').trim();
-    const backgroundToken = rootStyle.getPropertyValue('--background').trim();
-
-    const saasRulePattern = /--sidebar|--tw-border-style|ui-sdk/;
-    const hasSaasRules = Array.from(document.styleSheets).some((sheet) => {
-      try {
-        return Array.from(sheet.cssRules).some((rule) =>
-          saasRulePattern.test(rule.cssText),
-        );
-      } catch {
-        return false;
-      }
-    });
-
-    return {
-      stylesheetCount: Array.from(document.styleSheets).filter((sheet) => {
-        if (!dev || sheet.href || !sheet.cssRules.length) return true;
-        return !Array.from(sheet.cssRules).every(
-          (rule) =>
-            rule instanceof CSSFontFaceRule &&
-            rule.style.fontFamily.includes('__nextjs-Geist'),
-        );
-      }).length,
-      hasSaasTokens: Boolean(primaryToken || sidebarToken || backgroundToken),
-      hasSaasRules,
-      primaryToken,
-      sidebarToken,
-    };
-  }, process.env.PLAYWRIGHT_MODE === 'dev');
-}
-
+import { inspectStyles } from './styles';
 async function assertBareRoutesWithoutSaasBleed(
   page: Page,
   routes: readonly string[],
@@ -123,18 +80,6 @@ test.describe('App shell and CSS isolation smoke tests', () => {
     }
   });
 
-  test('Published Wedding routes render with zero SaaS stylesheet bleed and zero runtime errors', async ({
-    page,
-  }) => {
-    await assertBareRoutesWithoutSaasBleed(page, [
-      '/wedding/demo',
-      '/wedding/demo/events',
-      '/wedding/demo/rsvp',
-      '/wedding/demo/gifts',
-      '/wedding/demo/faq',
-    ]);
-  });
-
   test('Preview routes render with zero SaaS stylesheet bleed and zero runtime errors', async ({
     page,
   }) => {
@@ -142,40 +87,6 @@ test.describe('App shell and CSS isolation smoke tests', () => {
       '/preview/canvas',
       '/preview/gallery/demo-design',
     ]);
-  });
-
-  test('Root Proxy emits Referrer-Policy and query-gated X-Robots-Tag headers on live HTTP responses', async ({
-    request,
-  }) => {
-    const publicWedding = await request
-      .get('/wedding/demo')
-      .then(recordApiResponse);
-    expect(publicWedding.status()).toBe(200);
-    expect(publicWedding.headers()['referrer-policy']).toBe('no-referrer');
-    expect(publicWedding.headers()['x-robots-tag']).toBeUndefined();
-
-    const inviteWedding = await request
-      .get('/wedding/demo/events?invite=abc123456789')
-      .then(recordApiResponse);
-    expect(inviteWedding.status()).toBe(200);
-    expect(inviteWedding.headers()['referrer-policy']).toBe('no-referrer');
-    expect(inviteWedding.headers()['x-robots-tag']).toBe('noindex, nofollow');
-
-    const personalizedWedding = await request
-      .get('/wedding/demo?to=Budi')
-      .then(recordApiResponse);
-    expect(personalizedWedding.status()).toBe(200);
-    expect(personalizedWedding.headers()['referrer-policy']).toBe(
-      'no-referrer',
-    );
-    expect(personalizedWedding.headers()['x-robots-tag']).toBe(
-      'noindex, nofollow',
-    );
-
-    const saasRoot = await request.get('/').then(recordApiResponse);
-    expect(saasRoot.status()).toBe(200);
-    expect(saasRoot.headers()['referrer-policy']).not.toBe('no-referrer');
-    expect(saasRoot.headers()['x-robots-tag']).toBeUndefined();
   });
 });
 

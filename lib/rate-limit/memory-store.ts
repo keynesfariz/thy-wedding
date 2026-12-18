@@ -29,6 +29,7 @@ export function checkInMemorySlidingWindow(
   policy: RateLimitPolicyName,
   key: string,
   nowMs: number,
+  consume = true,
 ): RawRateLimitDecision {
   const config = RATE_LIMIT_POLICIES[policy];
   const bucketKey = `${policy}:${key}`;
@@ -42,13 +43,15 @@ export function checkInMemorySlidingWindow(
   const active = existing.filter((timestamp) => timestamp > cutoff);
 
   if (active.length < config.limit) {
-    active.push(nowMs);
-    buckets.set(bucketKey, active);
+    if (consume) {
+      active.push(nowMs);
+      buckets.set(bucketKey, active);
+    }
     return {
       success: true,
       limit: config.limit,
       remaining: config.limit - active.length,
-      reset: active[0] + config.windowMs,
+      reset: (active[0] ?? nowMs) + config.windowMs,
     };
   }
 

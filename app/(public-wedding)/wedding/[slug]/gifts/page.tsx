@@ -1,10 +1,13 @@
-import { BarePageShell } from '@/components/bare-page-shell';
+import { Gifts } from '@/components/invitation/gifts';
+import { Invitation } from '../invitation';
 
-export default function PublicWeddingGiftsPage() {
+export default function PublicWeddingGiftsPage(
+  props: PageProps<'/wedding/[slug]/gifts'>,
+) {
   return (
-    <BarePageShell
-      title="Cash Fund & Registry"
-      description="Gift details shared by the couple."
-    />
+    <Invitation {...props} page="gifts">
+      {(view) => <Gifts {...view} />}
+    </Invitation>
   );
 }
+export { generateMetadata, generateStaticParams } from '../metadata';

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import manifest from '../../package.json';
+import playwright from '../../playwright.config';
 
 const { scripts } = manifest;
 const WORKFLOW_PATH = path.resolve(process.cwd(), '.github/workflows/ci.yml');
@@ -138,6 +139,15 @@ describe('GitHub Actions 4-job PR CI workflow contract', () => {
 
     expect(job).toContain('~/.cache/ms-playwright');
     expect(job).toContain('playwright install --with-deps chromium webkit');
+    expect(scripts['test:e2e']).toBe('playwright test');
+    expect(
+      playwright.projects?.find(
+        (project) => project.use?.browserName === 'webkit',
+      )?.testMatch,
+    ).toContain('**/invitation.spec.ts');
+    expect(job).toMatch(
+      /supabase start[\s\S]*bun run build[\s\S]*bun run test:e2e/,
+    );
     expect(job).toContain('bun run build');
     expect(job).toContain('supabase start');
     expect(job).toMatch(/^ +run: bun run test:e2e$/m);

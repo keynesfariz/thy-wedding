@@ -1,3 +1,4 @@
+import { publishedPage } from '@/lib/invitation/availability';
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getOptionalSupabasePublicEnv } from '@/lib/supabase/env';
@@ -19,8 +20,29 @@ function signedOut(request: NextRequest, response = NextResponse.next()) {
   return copyCookies(response, NextResponse.redirect(login));
 }
 
-function publishedWedding(searchParams: URLSearchParams) {
-  const response = NextResponse.next();
+// Next 16.5.2 can embed the first visit's query in a cached full-page Flight
+// payload. Keep page-segment prefetching and direct navigations available.
+function weddingResponse(request: NextRequest) {
+  const headers = request.headers;
+  const segment = headers.get('next-router-segment-prefetch');
+  if (
+    headers.get('next-router-prefetch') === '1' &&
+    (!segment || segment === '/_full')
+  )
+    return new NextResponse(null, {
+      status: 204,
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
+  return NextResponse.next();
+}
+async function publishedWedding(request: NextRequest) {
+  const { pathname, searchParams } = request.nextUrl;
+  const response = (await publishedPage(pathname))
+    ? weddingResponse(request)
+    : new NextResponse('Not Found', {
+        status: 404,
+        headers: { 'Cache-Control': 'no-store' },
+      });
   response.headers.set('Referrer-Policy', 'no-referrer');
   if (searchParams.has('invite') || searchParams.has('to')) {
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
@@ -29,9 +51,8 @@ function publishedWedding(searchParams: URLSearchParams) {
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  const { pathname, searchParams } = request.nextUrl;
-  if (PUBLISHED_WEDDING_PATH.test(pathname))
-    return publishedWedding(searchParams);
+  const { pathname } = request.nextUrl;
+  if (PUBLISHED_WEDDING_PATH.test(pathname)) return publishedWedding(request);
   if (SESSIONLESS_PATH.test(pathname)) return NextResponse.next();
 
   const supabaseEnv = getOptionalSupabasePublicEnv();
