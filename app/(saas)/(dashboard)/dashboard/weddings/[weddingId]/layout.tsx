@@ -4,6 +4,10 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import Link from 'next/link';
 import { getWedding, getMemberships, requireUser } from '@/lib/auth/session';
 import { signOut } from '@/lib/auth/actions';
+
+// Resolve tenant access before showing the shell. Each page streams its own data.
+export const instant = false;
+
 export default async function WeddingLayout({
   children,
   params,

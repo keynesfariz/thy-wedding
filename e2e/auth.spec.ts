@@ -217,9 +217,21 @@ test('Journey 6: Owner invites an Editor and transfers ownership', async ({
   await slugInput.fill('custom-wedding');
   await expect(page.getByText('Check failed. Try again.')).toBeVisible();
   await slugInput.clear();
+  const issues: string[] = [];
+  const record = (message: string) => {
+    if (
+      message.includes('/dashboard/weddings/') &&
+      message.includes('uncached data during prerendering')
+    )
+      issues.push(message.slice(0, 150));
+  };
+  page.on('pageerror', (error) => record(error.message));
+  page.on('console', (message) => record(message.text()));
   await createWedding(page, 0);
   const wedding = page.url();
-  await page.goto(wedding + '/settings');
+  await page.getByRole('link', { name: 'Settings & Team' }).click();
+  await expect(page.getByLabel('Editor email')).toBeVisible();
+  expect(issues).toEqual([]);
   const email = crypto.randomUUID() + '@example.com';
   async function invite() {
     await page.getByLabel('Editor email').fill(email, { timeout: 4000 });
