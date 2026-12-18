@@ -756,7 +756,7 @@
 }
 @container tw-page (min-width: 720px) {
   .tw-invitation-root .tw-occasion-tabs-list {
-    justify-content: center;
+    justify-content: safe center;
     gap: 0.85rem;
   }
 }
@@ -1740,4 +1740,7 @@ body:has(.tw-invitation-root) {
 .tw-invitation-root .tw-faq-answer p,
 .tw-invitation-root .tw-delivery-address {
   white-space: pre-line;
+}
+.tw-invitation-root .tw-occasion-venue-info:only-child {
+  grid-column: 1 / -1;
 }

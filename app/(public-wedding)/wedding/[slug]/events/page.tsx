@@ -1,10 +1,12 @@
-import { BarePageShell } from '@/components/bare-page-shell';
-
-export default function PublicWeddingEventsPage() {
+import { Events } from '@/components/invitation/events';
+import { Invitation } from '../invitation';
+export default function PublicWeddingEventsPage(
+  props: PageProps<'/wedding/[slug]/events'>,
+) {
   return (
-    <BarePageShell
-      title="Occasions & Schedule"
-      description="Ceremony and celebration details for invited Guests."
-    />
+    <Invitation {...props} page="events">
+      {({ wedding }) => <Events wedding={wedding} />}
+    </Invitation>
   );
 }
+export { generateMetadata, generateStaticParams } from '../metadata';
