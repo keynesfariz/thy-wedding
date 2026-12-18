@@ -184,22 +184,19 @@ async function signedReference(context: Context, id: string) {
   return data.signedUrl;
 }
 
-// Storage and Postgres don't share a transaction. Keep the bounded original
-// until commit and only restore if the asset still exists on rollback.
-export async function removeObject(
-  context: Context,
+// The committed expired row makes failed removals visible to the scheduled sweep.
+export async function removeExpiredObject(
+  { admin }: Context,
   row: Awaited<ReturnType<typeof asset>>,
 ) {
-  const storage = context.admin.storage.from(row.bucket_id);
-  const original = await storage.download(row.storage_path);
-  if (original.error) fail('Unable to read media', 503);
-  const { error } = await storage.remove([row.storage_path]);
-  if (error) fail('Unable to delete media', 503);
-  return async () => {
-    await asset(context, row.id, 'ready');
-    await storage.throwOnError().upload(row.storage_path, original.data, {
-      contentType: row.mime_type,
-      cacheControl: '31536000',
-    });
-  };
+  await admin.storage
+    .from(row.bucket_id)
+    .throwOnError()
+    .remove([row.storage_path]);
+  await admin
+    .from('media_assets')
+    .delete()
+    .eq('id', row.id)
+    .eq('status', 'expired')
+    .throwOnError();
 }

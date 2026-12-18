@@ -77,7 +77,8 @@ DECLARE w uuid; asset text := p_asset_id::text; actual text[];
 BEGIN
   SELECT id INTO w FROM public.weddings
     WHERE id=(SELECT wedding_id FROM public.media_assets WHERE id=p_asset_id) FOR UPDATE;
-  PERFORM FROM public.media_assets WHERE id=p_asset_id FOR UPDATE;
+  PERFORM FROM public.media_assets WHERE id=p_asset_id AND wedding_id=w AND status='ready' FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Missing asset'; END IF;
   actual := ARRAY(SELECT value->>'id'
     FROM jsonb_array_elements(public.wedding_media_usage(w)->asset));
   IF (p_confirmed_uses IS NULL AND cardinality(actual)>1)
@@ -93,9 +94,10 @@ BEGIN
   UPDATE public.occasions SET dress_code=private.remove_media(dress_code,asset)
     WHERE wedding_id=w AND dress_code::text LIKE '%'||asset||'%';
   UPDATE public.wedding_features SET banner_media_id=NULL WHERE wedding_id=w AND banner_media_id=p_asset_id;
-  DELETE FROM public.media_assets a WHERE a.id=p_asset_id AND a.wedding_id=w
+  -- Release quota atomically with the references. The sweep can retry Storage
+  -- cleanup even if the caller never receives the commit acknowledgement.
+  UPDATE public.media_assets a SET status='expired' WHERE a.id=p_asset_id AND a.wedding_id=w
     RETURNING a.bucket_id,a.storage_path INTO bucket_id,storage_path;
-  IF NOT FOUND THEN RAISE EXCEPTION 'Missing asset'; END IF;
   used_bytes := private.media_usage(w);
   remaining_bytes := 52428800-used_bytes;
   RETURN NEXT;

@@ -52,6 +52,8 @@ After deploying the migrations and application, run
 [`supabase/deploy/media.sql`](supabase/deploy/media.sql) as Postgres in
 the target project. Re-running it updates the same five-minute cron job.
 The job expires pending reservations older than 15 minutes and requests
-Storage cleanup in batches of up to 500 objects. Failed removals remain
-eligible on the next run. Check `cron.job_run_details` and the HTTP status
-in `net._http_response` separately. The endpoint returns 204 on success.
+Storage cleanup in batches of up to 500 objects. Deletion commits the
+reference changes and releases quota before removing the file. If cleanup
+is interrupted, the expired asset remains eligible on the next run. The
+original URL may still work until cleanup succeeds. Check
+`cron.job_run_details` and the HTTP status in `net._http_response` separately. The endpoint returns 204 on success.

@@ -385,3 +385,70 @@ it('protects shared files through unconfirmed, unauthorized and stale deletes an
     ).data,
   ).toEqual({ hero_media_id: null, og_image_media_id: null });
 });
+
+it('keeps the original available when the database stays offline during deletion', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  const { url } = await (await post('confirm', payload, editor)).json();
+  const { POST } = await import('@/app/api/media/delete/route');
+  const server = await import('@/lib/supabase/server');
+  const realFetch = globalThis.fetch;
+  let offline = false;
+  vi.stubGlobal(
+    'fetch',
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(input instanceof Request ? input.url : String(input))
+        .pathname;
+      if (path.endsWith('/rpc/delete_media_asset')) offline = true;
+      if (offline && path.startsWith('/rest/v1/'))
+        return Response.json(
+          { message: 'database unavailable' },
+          { status: 503 },
+        );
+      return realFetch(input, init);
+    },
+  );
+  try {
+    const client = await createSupabaseServerClient({
+      getAll: () =>
+        editor.split('; ').map((pair) => {
+          const [name, value] = pair.split('=');
+          return { name, value };
+        }),
+      setAll: () => {},
+    });
+    vi.spyOn(server, 'createSupabaseServerClient').mockResolvedValue(client);
+    const result = await POST(
+      new Request(base + 'delete', {
+        method: 'POST',
+        body: JSON.stringify({ weddingId, ...payload }),
+      }),
+    );
+    expect(offline).toBe(true);
+    expect(result.status).toBe(503);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+  const original = await fetch(url);
+  expect(original.status).toBe(200);
+  expect(Buffer.from(await original.arrayBuffer())).toEqual(png);
+  expect((await post('delete', payload, editor)).status).toBe(200);
+});
+
+it('sweeps committed deletions after an interruption before Storage cleanup', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  const { url } = await (await post('confirm', payload, editor)).json();
+  const { data } = await admin
+    .rpc('delete_media_asset', {
+      p_asset_id: payload.assetId,
+      p_confirmed_uses: [],
+    })
+    .single()
+    .throwOnError();
+  expect(data.used_bytes).toBe(0);
+  expect((await fetch(url)).ok).toBe(true);
+  expect((await sweep()).ok).toBe(true);
+  expect((await fetch(url)).ok).toBe(false);
+});
