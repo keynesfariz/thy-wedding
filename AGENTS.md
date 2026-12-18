@@ -44,3 +44,18 @@ Uses the five default triage labels (`needs-triage`, `needs-info`, `ready-for-ag
 ### Domain docs
 
 Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
+
+## Mandatory pre-commit checks
+
+Every agent, including implementation subagents working in isolated Git worktrees, must follow this workflow before committing.
+
+1. Stage only files belonging to the current implementation.
+2. Run `bun run precommit`.
+3. Resolve any remaining ESLint errors or Fallow gate failures.
+4. Review the staged diff after automatic fixes.
+5. Run relevant tests again if automatic fixes changed behavior.
+6. Commit only after all checks pass.
+
+Never bypass Git hooks with `--no-verify`.
+Never disable quality gates to make a commit pass.
+Never format unrelated files.

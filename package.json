@@ -12,7 +12,10 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "prepare": "git config core.hooksPath hooks",
+    "precommit": "lint-staged && bun run audit:staged",
+    "audit:staged": "fallow audit --staged --format json --quiet --explain"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -42,10 +45,18 @@
     "eslint-config-next": "16.5.2",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-better-tailwindcss": "^4.12.0",
+    "fallow": "3.58.0",
+    "lint-staged": "^17.7.0",
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^5.1.2"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,mjs,cjs}": [
+      "eslint --fix",
+      "prettier --write --ignore-unknown"
+    ]
   }
 }
