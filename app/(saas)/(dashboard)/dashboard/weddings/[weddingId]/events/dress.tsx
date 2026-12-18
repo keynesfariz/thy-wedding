@@ -1,5 +1,5 @@
 import { photoIds } from '@/lib/events/schema';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   ColorPicker,
   ColorPickerInput,
@@ -162,6 +162,13 @@ export function Attire({ initial, event, save, id, urls }: Props) {
       return next;
     },
   );
+  const latest = useRef<Dress | undefined>(undefined);
+  useLayoutEffect(() => {
+    latest.current = custom ? data : undefined;
+    return () => {
+      latest.current = undefined;
+    };
+  }, [custom, data]);
   if (!data) return <p role="alert">Invalid dress code. Editing disabled.</p>;
   function commit(value: Dress | null) {
     save({ kind: 'dress', event, value });
@@ -197,8 +204,13 @@ export function Attire({ initial, event, save, id, urls }: Props) {
           {(['women', 'men'] as const).map((key) => {
             const group = data[key] ?? { photo_media_ids: [] };
             const ids = group.photo_media_ids;
-            function change(photo_media_ids: string[]) {
-              const next = { ...data!, [key]: { ...group, photo_media_ids } };
+            function change(edit: (photos: string[]) => string[]) {
+              const draft = latest.current;
+              if (!draft) return;
+              const current = draft[key];
+              const photo_media_ids = edit(current?.photo_media_ids ?? []);
+              const next = { ...draft, [key]: { ...current, photo_media_ids } };
+              latest.current = next;
               set(next);
               commit(next);
             }
@@ -230,7 +242,9 @@ export function Attire({ initial, event, save, id, urls }: Props) {
                     )}
                     <Button
                       variant="outline"
-                      onClick={() => change(ids.filter((x) => asset !== x))}>
+                      onClick={() =>
+                        change((photos) => photos.filter((x) => asset !== x))
+                      }>
                       Detach photo
                     </Button>
                   </div>
@@ -241,7 +255,9 @@ export function Attire({ initial, event, save, id, urls }: Props) {
                     category="dress_code"
                     exclude={photoIds(data)}
                     label={'Photo ' + label}
-                    onUploaded={(asset) => change([...ids, asset.id])}
+                    onUploaded={(asset) =>
+                      change((photos) => [...photos, asset.id])
+                    }
                   />
                 )}
               </FieldGroup>

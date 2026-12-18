@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   renderHook,
   screen,
@@ -13,13 +14,19 @@ import { Preferences } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddin
 import { Stories } from '@/components/content/stories';
 import { Sections } from '@/components/content/sections';
 import { MediaPicker } from '@/components/media-picker';
-import { DeleteMedia, useSharingImage } from '@/components/media-upload';
+import * as client from '@/lib/media/client';
+import {
+  StorageProvider,
+  DeleteMedia,
+  useSharingImage,
+} from '@/components/media-upload';
 vi.mock('@/lib/content/actions', () => ({}));
 vi.mock('@/lib/wedding/actions', () => ({}));
 vi.mock(
   '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/settings/save-settings',
   () => ({}),
 );
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 afterEach(cleanup);
 HTMLElement.prototype.showPopover = function () {};
 HTMLElement.prototype.hidePopover = function () {};
@@ -191,4 +198,55 @@ it('follows saved preview replacements without discarding an explicit image draf
   expect(result.current.changes).toEqual({});
   act(() => result.current.select(null));
   expect(result.current.changes).toEqual({ og_image_media_id: null });
+});
+
+it('keeps newer summary and library choices when a dress photo finishes uploading', async () => {
+  const save = vi.fn();
+  const image = {
+    id: crypto.randomUUID(),
+    category: 'gallery',
+    mime_type: 'image/png',
+    label: 'gallery 2',
+    url: '/other.png',
+    uses: [],
+  };
+  const uploaded = crypto.randomUUID();
+  const pending =
+    Promise.withResolvers<Awaited<ReturnType<typeof client.uploadMedia>>>();
+  using upload = vi
+    .spyOn(client, 'uploadMedia')
+    .mockReturnValueOnce(pending.promise);
+  const { container } = render(
+    <StorageProvider full={false} images={[image]}>
+      <Attire
+        initial={{ color_palette: [] }}
+        id={media.weddingId}
+        save={save}
+        urls={{}}
+      />
+    </StorageProvider>,
+  );
+  fireEvent.change(container.querySelector('input[type=file]')!, {
+    target: { files: [new File(['x'], 'x.png', { type: 'image/png' })] },
+  });
+  expect(upload).toHaveBeenCalledOnce();
+  await change('Summary', 'New summary');
+  await change('Choose Photo For Men from library');
+  await change('gallery 2 Unused');
+  await act(async () =>
+    pending.resolve({
+      id: uploaded,
+      url: '/uploaded.png',
+      remaining_bytes: 100,
+    }),
+  );
+  expect(save).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      value: expect.objectContaining({
+        summary: 'New summary',
+        women: { photo_media_ids: [uploaded] },
+        men: { photo_media_ids: [image.id] },
+      }),
+    }),
+  );
 });
