@@ -16,5 +16,10 @@ export async function POST(request: Request) {
         .remove(rows.map((row) => row.storage_path)),
     ),
   );
+  await admin
+    .rpc('prune_expired_media', {
+      p_removed_paths: data.map((row) => row.storage_path),
+    })
+    .throwOnError();
   return new Response(null, { status: 204 });
 }

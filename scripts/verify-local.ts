@@ -84,6 +84,7 @@ try {
     'wedding_media_usage',
     'expire_stale_pending_media',
     'media_cleanup_candidates',
+    'prune_expired_media',
   ]);
   await smokeTest();
   console.log(

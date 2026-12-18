@@ -55,5 +55,7 @@ The job expires pending reservations older than 15 minutes and requests
 Storage cleanup in batches of up to 500 objects. Deletion commits the
 reference changes and releases quota before removing the file. If cleanup
 is interrupted, the expired asset remains eligible on the next run. The
-original URL may still work until cleanup succeeds. Check
+original URL may still work until cleanup succeeds. The sweep removes expired
+rows after verifying the final object is gone. If the file was already missing,
+the row becomes eligible once it is a day old to allow for late uploads. Check
 `cron.job_run_details` and the HTTP status in `net._http_response` separately. The endpoint returns 204 on success.

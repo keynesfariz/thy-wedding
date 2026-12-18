@@ -1505,6 +1505,10 @@ export type Database = {
           storage_path: string;
         }[];
       };
+      prune_expired_media: {
+        Args: { p_removed_paths: string[] };
+        Returns: undefined;
+      };
       reorder_events: {
         Args: { p_ids: string[]; p_occasion_id?: string; p_wedding_id: string };
         Returns: undefined;

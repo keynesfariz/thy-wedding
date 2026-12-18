@@ -436,19 +436,55 @@ it('keeps the original available when the database stays offline during deletion
   expect((await post('delete', payload, editor)).status).toBe(200);
 });
 
-it('sweeps committed deletions after an interruption before Storage cleanup', async () => {
-  const editor = await session('editor');
-  const payload = await stage('gallery', 'image/png', editor);
-  const { url } = await (await post('confirm', payload, editor)).json();
-  const { data } = await admin
-    .rpc('delete_media_asset', {
-      p_asset_id: payload.assetId,
-      p_confirmed_uses: [],
-    })
-    .single()
-    .throwOnError();
-  expect(data.used_bytes).toBe(0);
-  expect((await fetch(url)).ok).toBe(true);
-  expect((await sweep()).ok).toBe(true);
-  expect((await fetch(url)).ok).toBe(false);
-});
+it.each(['before', 'after'])(
+  'sweeps committed deletions after an interruption %s Storage cleanup',
+  async (phase) => {
+    const editor = await session('editor');
+    const payload = await stage('gallery', 'image/png', editor);
+    const { url } = await (await post('confirm', payload, editor)).json();
+    const { data } = await admin
+      .rpc('delete_media_asset', {
+        p_asset_id: payload.assetId,
+        p_confirmed_uses: [],
+      })
+      .single()
+      .throwOnError();
+    expect(data.used_bytes).toBe(0);
+    expect((await fetch(url)).ok).toBe(true);
+    await admin
+      .rpc('prune_expired_media', { p_removed_paths: [data.storage_path] })
+      .throwOnError();
+    expect(
+      (
+        await admin
+          .from('media_assets')
+          .select('status')
+          .eq('id', payload.assetId)
+          .single()
+          .throwOnError()
+      ).data.status,
+    ).toBe('expired');
+    if (phase === 'after') {
+      await admin.storage
+        .from(data.bucket_id)
+        .throwOnError()
+        .remove([data.storage_path]);
+      await admin
+        .from('media_assets')
+        .update({
+          created_at: new Date(Date.now() - 25 * 3600000).toISOString(),
+        })
+        .eq('id', payload.assetId)
+        .throwOnError();
+    }
+    expect((await sweep()).ok).toBe(true);
+    expect((await fetch(url)).ok).toBe(false);
+    const row = await admin
+      .from('media_assets')
+      .select('id')
+      .eq('id', payload.assetId)
+      .maybeSingle()
+      .throwOnError();
+    expect(row.data).toBeNull();
+  },
+);
