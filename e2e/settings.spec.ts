@@ -103,7 +103,7 @@ test('an editor can change invitation and RSVP defaults after publication', asyn
   await (
     await picker
   ).setFiles({ name: 'invite.png', mimeType: 'image/png', buffer });
-  await expect(button('Delete sharing image')).toBeVisible();
+  await expect(button('Detach sharing image')).toBeVisible();
   await save();
   await expect(field('Time zone')).toHaveValue('Asia/Tokyo');
   await expect(field('Invitation language')).toHaveValue('en');
@@ -114,11 +114,10 @@ test('an editor can change invitation and RSVP defaults after publication', asyn
     editor.getByRole('link', { name: 'View sharing image' }),
   ).toBeVisible();
   await button('Clear deadline').click();
-  editor.once('dialog', (dialog) => dialog.accept());
-  await button('Delete sharing image').click();
-  await expect(button('Delete sharing image')).toBeHidden();
+  await button('Detach sharing image').click();
+  await expect(button('Detach sharing image')).toBeHidden();
   await save();
   await expect(field('RSVP deadline')).toHaveValue('');
-  await expect(button('Delete sharing image')).toBeHidden();
+  await expect(button('Detach sharing image')).toBeHidden();
   await editor.close();
 });

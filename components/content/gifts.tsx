@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useMediaDraft, prunePortraits } from '@/components/media-upload';
+
 import type { z } from 'zod';
 import { gifts } from '@/lib/content/schema';
 import { saveContent } from '@/lib/content/actions';
@@ -10,21 +11,11 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
-import {
-  Photo,
-  TextField,
-  Save,
-  Toggle,
-  useImages,
-  type Media,
-} from './fields';
+import { Photo, TextField, Save, Toggle, type Media } from './fields';
 type Config = z.infer<typeof gifts>;
 type Gift = Config['wishlist_items'][number];
 type Account = Config['accounts'][number];
 type Address = NonNullable<Config['shipping_address']>;
-function images(data: Config) {
-  return [...data.wishlist_items.map((row) => row.photo_media_id)];
-}
 function GiftCard({
   item,
   media,
@@ -141,8 +132,14 @@ function replace<T extends { id: string }>(
   return rows.map((row) => (row.id === id ? { ...row, ...fields } : row));
 }
 export function Gifts({ initial, media }: { initial: Config; media: Media }) {
-  const [data, set] = useState(initial);
-  const { track, save } = useImages(media.weddingId, images(initial));
+  const [data, set] = useMediaDraft(initial, (draft, removed) => ({
+    ...draft,
+    qris_media_id:
+      draft.qris_media_id && removed.has(draft.qris_media_id)
+        ? null
+        : draft.qris_media_id,
+    wishlist_items: prunePortraits(draft.wishlist_items, removed),
+  }));
   const update = (fields: Partial<Config>) =>
     set((prev) => ({ ...prev, ...fields }));
   async function submit() {
@@ -153,13 +150,7 @@ export function Gifts({ initial, media }: { initial: Config; media: Media }) {
         result.error.issues[0].path.join(' ') +
         '. Complete required fields and use HTTPS links.'
       );
-    // The database retires the persisted QRIS. Only track draft replacements.
-    const message = await save(
-      () => saveContent(media.weddingId, { gifts_config: result.data }),
-      [...images(data), data.qris_media_id],
-    );
-    if (!message) track(data.qris_media_id, null);
-    return message;
+    return saveContent(media.weddingId, { gifts_config: result.data });
   }
   return (
     <>
@@ -221,7 +212,6 @@ export function Gifts({ initial, media }: { initial: Config; media: Media }) {
         category="qris"
         label="QRIS"
         onChange={(qris_media_id) => {
-          track(data.qris_media_id, qris_media_id);
           update({ qris_media_id });
         }}
       />
@@ -235,8 +225,6 @@ export function Gifts({ initial, media }: { initial: Config; media: Media }) {
           item={item}
           media={media}
           update={(fields) => {
-            if ('photo_media_id' in fields)
-              track(item.photo_media_id, fields.photo_media_id ?? null);
             set((prev) => ({
               ...prev,
               wishlist_items: replace(prev.wishlist_items, item.id, fields),

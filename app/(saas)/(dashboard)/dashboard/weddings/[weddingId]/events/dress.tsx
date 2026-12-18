@@ -1,3 +1,4 @@
+import { photoIds } from '@/lib/events/schema';
 import { useState } from 'react';
 import {
   ColorPicker,
@@ -8,7 +9,7 @@ import {
   ColorPickerSlider,
   ColorPickerSliderThumb,
 } from '@ui-sdk/react/color-picker';
-import { MediaUpload } from '@/components/media-upload';
+import { MediaUpload, useMediaDraft } from '@/components/media-upload';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
@@ -139,11 +140,28 @@ function Palette({
 }
 export function Attire({ initial, event, save, id, urls }: Props) {
   const [custom, toggle] = useState(() => !event || initial !== null);
-  const [data, set] = useState<Dress | undefined>(() => {
-    const value = dress.safeParse(initial ?? { color_palette: [] }).data;
-    if (!value) return;
-    return { title: '', summary: '', ...value };
-  });
+  const [data, set] = useMediaDraft<Dress | undefined>(
+    () => {
+      const value = dress.safeParse(initial ?? { color_palette: [] }).data;
+      if (!value) return;
+      return { title: '', summary: '', ...value };
+    },
+    (draft, removed) => {
+      if (!draft) return;
+      const next = { ...draft };
+      for (const key of ['women', 'men'] as const) {
+        const group = draft[key];
+        if (group)
+          next[key] = {
+            ...group,
+            photo_media_ids: group.photo_media_ids.filter(
+              (id) => !removed.has(id),
+            ),
+          };
+      }
+      return next;
+    },
+  );
   if (!data) return <p role="alert">Invalid dress code. Editing disabled.</p>;
   function commit(value: Dress | null) {
     save({ kind: 'dress', event, value });
@@ -213,7 +231,7 @@ export function Attire({ initial, event, save, id, urls }: Props) {
                     <Button
                       variant="outline"
                       onClick={() => change(ids.filter((x) => asset !== x))}>
-                      Delete photo
+                      Detach photo
                     </Button>
                   </div>
                 ))}
@@ -221,6 +239,7 @@ export function Attire({ initial, event, save, id, urls }: Props) {
                   <MediaUpload
                     weddingId={id}
                     category="dress_code"
+                    exclude={photoIds(data)}
                     label={'Photo ' + label}
                     onUploaded={(asset) => change([...ids, asset.id])}
                   />

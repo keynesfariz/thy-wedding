@@ -1486,7 +1486,7 @@ export type Database = {
         }[];
       };
       delete_media_asset: {
-        Args: { p_asset_id: string };
+        Args: { p_asset_id: string; p_confirmed_uses?: string[] };
         Returns: {
           bucket_id: string;
           remaining_bytes: number;
@@ -1513,10 +1513,6 @@ export type Database = {
         Args: { p_keys: string[]; p_wedding_id: string };
         Returns: undefined;
       };
-      save_faqs: {
-        Args: { p_wedding_id: string; p_rows: Json; p_before: Json };
-        Returns: undefined;
-      };
       reserve_media_upload: {
         Args: {
           p_bucket_id?: string;
@@ -1532,10 +1528,15 @@ export type Database = {
           used_bytes: number;
         }[];
       };
+      save_faqs: {
+        Args: { p_before: Json; p_rows: Json; p_wedding_id: string };
+        Returns: undefined;
+      };
       transfer_wedding_ownership: {
         Args: { p_new_owner_id: string; p_wedding_id: string };
         Returns: undefined;
       };
+      wedding_media_usage: { Args: { p_wedding_id: string }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;

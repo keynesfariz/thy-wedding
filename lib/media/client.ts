@@ -90,7 +90,11 @@ export async function uploadMedia(
   return request('confirm', { weddingId, assetId: asset_id });
 }
 
-export async function deleteMedia(weddingId: string, assetId: string) {
-  await request('delete', { weddingId, assetId });
+export async function deleteMedia(
+  weddingId: string,
+  assetId: string,
+  confirmedUses: string[],
+) {
+  await request('delete', { weddingId, assetId, confirmedUses });
   window.dispatchEvent(new Event('media-change'));
 }

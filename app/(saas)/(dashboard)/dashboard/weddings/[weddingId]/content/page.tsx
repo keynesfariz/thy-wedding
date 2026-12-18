@@ -17,7 +17,7 @@ export default async function Content({
     .eq('wedding_id', weddingId)
     .order('sort_order')
     .throwOnError();
-  const { assets } = await weddingStorage(weddingId);
+  const { urls } = await weddingStorage(weddingId);
   const { data } = await db
     .from('weddings')
     .select(
@@ -41,24 +41,13 @@ export default async function Content({
       .order('sort_order')
       .throwOnError(),
   ]);
-  const storage = db.storage.from('wedding-media');
-  const media = {
-    weddingId,
-    urls: Object.fromEntries(
-      assets
-        .filter((asset) => asset.bucket_id === 'wedding-media')
-        .map((asset) => [
-          asset.id,
-          storage.getPublicUrl(asset.storage_path).data.publicUrl,
-        ]),
-    ),
-  };
+  const media = { weddingId, urls };
   return (
     <section className="flex min-w-0 flex-col gap-6">
       <h1 className="font-heading text-3xl">Content &amp; Layout</h1>
       <p>
-        Save each section after editing. Logo uploads and image deletions take
-        effect immediately.
+        Save each section after editing. Logo changes take effect immediately.
+        Detached images stay in the Wedding Media Library.
       </p>
       <Stories
         data={data}

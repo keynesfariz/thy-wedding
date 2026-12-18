@@ -10,7 +10,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from '@/components/ui/native-select';
-import { MediaUpload, DeleteMedia } from '@/components/media-upload';
+import { MediaUpload, useMediaDraft } from '@/components/media-upload';
 import { ReorderList } from '@/components/reorder-list';
 import { Section } from './stories';
 import { Save, TextField, type Media } from './fields';
@@ -24,11 +24,14 @@ function Gallery({
   initial: z.infer<typeof gallery>;
   media: Media;
 }) {
-  const [items, set] = useState(initial);
+  const [items, set] = useMediaDraft(initial, (rows, removed) =>
+    rows.filter((row) => !removed.has(row.media_id)),
+  );
   return (
     <>
       <MediaUpload
         category="gallery"
+        exclude={items.map((item) => item.media_id)}
         multiple
         weddingId={media.weddingId}
         label="Upload gallery photos"
@@ -71,14 +74,14 @@ function Gallery({
                 )
               }
             />
-            <DeleteMedia
-              weddingId={media.weddingId}
-              id={row.media_id}
-              label={'photo ' + (index + 1)}
-              onDeleted={() =>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
                 set((rows) => rows.filter((item) => item.id !== row.id))
-              }
-            />
+              }>
+              Detach photo {index + 1}
+            </Button>
           </>
         )}
       </ReorderList>

@@ -36,20 +36,7 @@ export default async function Settings({
     .eq('id', weddingId)
     .single()
     .throwOnError();
-  const { assets } = await storage(weddingId);
-  const image = assets.find(
-    (asset) =>
-      asset.id === data.og_image_media_id &&
-      asset.bucket_id === 'wedding-media' &&
-      asset.category === 'og_image',
-  );
-  const urls = image
-    ? {
-        [image.id]: db.storage
-          .from('wedding-media')
-          .getPublicUrl(image.storage_path).data.publicUrl,
-      }
-    : {};
+  const { urls } = await storage(weddingId);
   const deadline = data.rsvp_deadline
     ? Temporal.Instant.from(data.rsvp_deadline)
         .toZonedDateTimeISO(wedding.default_timezone)

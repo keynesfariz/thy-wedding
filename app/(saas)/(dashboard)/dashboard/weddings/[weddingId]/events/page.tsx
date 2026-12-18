@@ -1,3 +1,4 @@
+import { storage } from '../storage';
 import { getWedding } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { Events } from './events';
@@ -8,7 +9,7 @@ export default async function Page({
   const { weddingId } = await params;
   const { wedding } = await getWedding(weddingId);
   const db = await createSupabaseServerClient();
-  const [defaults, events, meals, assets] = await Promise.all([
+  const [defaults, events, meals, { urls }] = await Promise.all([
     db
       .from('weddings')
       .select('default_dress_code,occasion_labels')
@@ -29,22 +30,8 @@ export default async function Page({
       .order('sort_order')
       .order('id')
       .throwOnError(),
-    db
-      .from('media_assets')
-      .select('id,storage_path')
-      .eq('wedding_id', weddingId)
-      .eq('status', 'ready')
-      .eq('bucket_id', 'wedding-media')
-      .eq('category', 'dress_code')
-      .throwOnError(),
+    storage(weddingId),
   ]);
-  const urls = Object.fromEntries(
-    assets.data.map((row) => [
-      row.id,
-      db.storage.from('wedding-media').getPublicUrl(row.storage_path).data
-        .publicUrl,
-    ]),
-  );
   return (
     <Events
       key={weddingId}

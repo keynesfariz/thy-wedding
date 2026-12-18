@@ -1,3 +1,4 @@
+import { compatible } from '@/lib/media/common';
 import type { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export async function verifyMedia(
@@ -10,11 +11,13 @@ export async function verifyMedia(
   if (!unique.length) return true;
   const { data } = await db
     .from('media_assets')
-    .select('id')
+    .select('id,category,mime_type')
     .eq('wedding_id', weddingId)
     .eq('bucket_id', 'wedding-media')
-    .eq('category', category)
     .eq('status', 'ready')
     .in('id', unique);
-  return data?.length === unique.length;
+  return (
+    data?.length === unique.length &&
+    data.every((image) => compatible(image, category))
+  );
 }

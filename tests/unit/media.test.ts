@@ -1,3 +1,4 @@
+import { compatible } from '@/lib/media/common';
 import { expect, it } from 'vitest';
 import { sanitizeLogo } from '@/lib/media/svg';
 const shape = '<path d="M0 0h9v9Z"/>';
@@ -63,3 +64,18 @@ it.each([
 ])('rejects incomplete geometry %s', (shape) =>
   expect(() => sanitizeLogo(svg(shape))).toThrow(),
 );
+
+it.each([
+  ['gallery', 'image/png', 'logo', true],
+  ['partner', 'image/webp', 'gallery', true],
+  ['logo', 'image/webp', 'hero', true],
+  ['hero', 'image/jpeg', 'logo', false],
+  ['hero', 'image/jpeg', 'partner', true],
+  ['logo', 'image/svg+xml', 'logo', true],
+  ['logo', 'image/svg+xml', 'hero', false],
+  ['gallery', 'image/svg+xml', 'logo', false],
+  ['ai_reference', 'image/png', 'hero', false],
+  ['hero', 'image/png', 'ai_reference', false],
+] as const)('checks %s %s for %s', (category, mime_type, target, allowed) => {
+  expect(compatible({ category, mime_type }, target)).toBe(allowed);
+});

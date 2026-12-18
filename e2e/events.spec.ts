@@ -150,7 +150,7 @@ test('edit occasion sections and wedding defaults', async ({
   ).toBeVisible();
 });
 
-test('dress inspiration upload and removal reclaim storage', async ({
+test('detaching dress inspiration keeps the library file', async ({
   page,
   baseURL,
 }) => {
@@ -177,6 +177,8 @@ test('dress inspiration upload and removal reclaim storage', async ({
   await expect(meter).not.toContainText('0.0 / 50 MB');
   await page.reload();
   await button('Wedding defaults').click();
-  await button('Delete photo').click();
-  await expect(meter).toContainText('0.0 / 50 MB');
+  await button('Detach photo').click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await expect(page.getByAltText('For Men inspiration 1')).toBeHidden();
+  await expect(meter).not.toContainText('0.0 / 50 MB');
 });

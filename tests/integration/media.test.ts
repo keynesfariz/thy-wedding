@@ -153,8 +153,12 @@ const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
   'base64',
 );
-async function stage(category: string, mimeType = 'image/png') {
-  const response = await post('reserve', { category, mimeType, sizeBytes: 1 });
+async function stage(category: string, mimeType = 'image/png', auth = cookie) {
+  const response = await post(
+    'reserve',
+    { category, mimeType, sizeBytes: 1 },
+    auth,
+  );
   expect(response.status).toBe(200);
   const { asset_id, signedUrl } = await response.json();
   const upload = await fetch(signedUrl, {
@@ -242,7 +246,14 @@ it('keeps the original if deletion rolls back and scrubs content on retry', asyn
       .update({ gifts_config: { qris_media_id: payload.assetId } })
       .eq('id', weddingId)
       .throwOnError();
-    expect((await post('delete', payload)).status).toBe(200);
+    expect(
+      (
+        await post('delete', {
+          ...payload,
+          confirmedUses: ['Gallery photo 1', 'QRIS'],
+        })
+      ).status,
+    ).toBe(200);
   }
   const { data } = await wedding()
     .select('gallery_items,gifts_config')
@@ -288,7 +299,7 @@ it('sweeps an abandoned PUT without any subsequent wedding activity', async () =
     ).data?.status,
   ).toBe('expired');
 });
-it('releases replaced QRIS in the save transaction even if the browser exits', async () => {
+it('keeps a replaced QRIS in the library even after sweeping', async () => {
   async function attach() {
     const payload = await stage('qris');
     const response = await post('confirm', payload);
@@ -307,7 +318,7 @@ it('releases replaced QRIS in the save transaction even if the browser exits', a
     .select('id')
     .eq('wedding_id', weddingId)
     .eq('status', 'ready');
-  expect(active.data).toEqual([{ id: second.assetId }]);
+  expect(active.data).toHaveLength(2);
   const bucket = admin.storage.from('wedding-media');
   const path = await admin
     .from('media_assets')
@@ -316,6 +327,61 @@ it('releases replaced QRIS in the save transaction even if the browser exits', a
     .single()
     .throwOnError();
   expect((await sweep()).ok).toBe(true);
-  expect((await bucket.info(path.data.storage_path)).data).toBeFalsy();
+  expect((await bucket.info(path.data.storage_path)).data).toBeTruthy();
+  expect((await post('delete', first, await session('editor'))).status).toBe(
+    200,
+  );
   expect((await post('delete', second)).status).toBe(200);
+});
+
+it('protects shared files through unconfirmed, unauthorized and stale deletes and releases bytes once', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  const { url, used_bytes, size_bytes } = await (
+    await post('confirm', payload, editor)
+  ).json();
+  expect(used_bytes).toBe(size_bytes);
+  const id = payload.assetId;
+  const wedding = () => admin.from('weddings');
+  await wedding()
+    .update({
+      hero_media_id: id,
+      og_image_media_id: id,
+      gallery_items: [{ media_id: id }],
+    })
+    .eq('id', weddingId)
+    .throwOnError();
+  const confirmed = {
+    ...payload,
+    confirmedUses: ['Gallery photo 1', 'Hero photo', 'Social preview'],
+  };
+  expect((await post('delete', confirmed, '')).status).toBe(401);
+  expect((await post('delete', confirmed, await session())).status).toBe(403);
+  expect((await post('delete', payload, editor)).status).toBe(409);
+  await wedding()
+    .update({ gallery_items: [] })
+    .eq('id', weddingId)
+    .throwOnError();
+  expect((await post('delete', confirmed, editor)).status).toBe(409);
+  expect((await fetch(url)).ok).toBe(true);
+  const assets = await admin
+    .from('media_assets')
+    .select('size_bytes')
+    .eq('wedding_id', weddingId)
+    .eq('status', 'ready');
+  expect(assets.data).toEqual([{ size_bytes }]);
+  const result = await post(
+    'delete',
+    { ...payload, confirmedUses: ['Hero photo', 'Social preview'] },
+    editor,
+  );
+  expect(await result.json()).toMatchObject({ used_bytes: 0 });
+  expect(
+    (
+      await wedding()
+        .select('hero_media_id,og_image_media_id')
+        .eq('id', weddingId)
+        .single()
+    ).data,
+  ).toEqual({ hero_media_id: null, og_image_media_id: null });
 });

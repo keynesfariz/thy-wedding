@@ -1,4 +1,9 @@
 'use client';
+import {
+  usePhoto,
+  useMediaDraft,
+  prunePortraits,
+} from '@/components/media-upload';
 import { useState } from 'react';
 import type { z } from 'zod';
 import { partners, entourage, loveStory, quote } from '@/lib/content/schema';
@@ -7,25 +12,15 @@ import { ReorderList } from '@/components/reorder-list';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { FieldGroup } from '@/components/ui/field';
-import {
-  Photo,
-  TextField,
-  Toggle,
-  Save,
-  useImages,
-  type Media,
-} from './fields';
+import { Photo, TextField, Toggle, Save, type Media } from './fields';
 import type { Tables } from '@/lib/supabase/database.types';
 
 type Partner = z.infer<typeof partners>[number];
 type Member = z.infer<typeof entourage>[number];
 type Milestone = z.infer<typeof loveStory>[number];
-type Portrait = { photo_media_id?: string | null };
-const photos = (items: Portrait[]) => items.map((item) => item.photo_media_id);
 
 function Couple({ initial, media }: { initial: Partner[]; media: Media }) {
-  const images = useImages(media.weddingId, photos(initial));
-  const [rows, setRows] = useState(initial);
+  const [rows, setRows] = useMediaDraft(initial, prunePortraits);
   return (
     <>
       <datalist id="roles">
@@ -78,7 +73,6 @@ function Couple({ initial, media }: { initial: Partner[]; media: Media }) {
                 label={name + ' portrait'}
                 id={item.photo_media_id}
                 onChange={(photo_media_id) => {
-                  images.track(item.photo_media_id, photo_media_id);
                   update({ photo_media_id });
                 }}
               />
@@ -88,12 +82,7 @@ function Couple({ initial, media }: { initial: Partner[]; media: Media }) {
       </div>
       <Save
         label="Partners"
-        submit={() =>
-          images.save(
-            () => saveContent(media.weddingId, { partners: rows }),
-            photos(rows),
-          )
-        }
+        submit={() => saveContent(media.weddingId, { partners: rows })}
       />
     </>
   );
@@ -109,8 +98,7 @@ function Entries({
   initial: Entry[];
   story: boolean;
 }) {
-  const images = useImages(media.weddingId, photos(initial));
-  const [items, setItems] = useState(initial);
+  const [items, setItems] = useMediaDraft(initial, prunePortraits);
   const noun = story ? 'milestone' : 'member';
   const column = story ? 'love_story_items' : 'entourage';
   function add() {
@@ -179,7 +167,6 @@ function Entries({
                 label={noun + ' photo'}
                 id={item.photo_media_id}
                 onChange={(photo_media_id) => {
-                  images.track(item.photo_media_id, photo_media_id);
                   update({ photo_media_id });
                 }}
               />
@@ -199,12 +186,7 @@ function Entries({
       </Button>
       <Save
         label={story ? 'Milestones' : 'Entourage members'}
-        submit={() =>
-          images.save(
-            () => saveContent(media.weddingId, { [column]: items }),
-            photos(items),
-          )
-        }
+        submit={() => saveContent(media.weddingId, { [column]: items })}
       />
     </>
   );
@@ -226,12 +208,16 @@ function Cover({
   media: Media;
   initial: z.infer<typeof quote>;
 }) {
-  const images = useImages(media.weddingId, [
-    data.hero_media_id,
-    data.og_image_media_id,
-  ]);
-  const [hero, setHero] = useState(data.hero_media_id);
-  const [og, setOg] = useState(data.og_image_media_id);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  async function changeLogo(logo_media_id: string | null) {
+    try {
+      setLogoError(await saveContent(media.weddingId, { logo_media_id }));
+    } catch {
+      setLogoError('Unable to change logo. Refresh and try again.');
+    }
+  }
+  const [hero, setHero] = usePhoto(data.hero_media_id);
+  const [og, setOg] = usePhoto(data.og_image_media_id);
   const [adapt, setAdapt] = useState(data.logo_adapt_monochrome);
   const [text, setText] = useState(initial?.text ?? '');
   const [attribution, setAttribution] = useState(initial?.attribution);
@@ -250,28 +236,23 @@ function Cover({
         category="hero"
         label="hero photo"
         id={hero}
-        onChange={(next) => {
-          images.track(hero, next);
-          setHero(next);
-        }}
+        onChange={setHero}
       />
       <Photo
         media={media}
         category="og_image"
         label="social preview"
         id={og}
-        onChange={(next) => {
-          images.track(og, next);
-          setOg(next);
-        }}
+        onChange={setOg}
       />
       <Photo
         media={media}
         category="logo"
         label="logo"
         id={data.logo_media_id}
-        onChange={() => {}}
+        onChange={changeLogo}
       />
+      {logoError && <p role="alert">{logoError}</p>}
       <Toggle
         label="Adapt monochrome logo to theme color"
         checked={adapt}
@@ -283,10 +264,7 @@ function Cover({
         value={attribution}
         onChange={setAttribution}
       />
-      <Save
-        label="Cover & quote"
-        submit={() => images.save(save, [hero, og])}
-      />
+      <Save label="Cover & quote" submit={save} />
     </FieldGroup>
   );
 }

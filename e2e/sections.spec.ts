@@ -57,7 +57,7 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await expect(field('Question')).toHaveCount(0);
 });
 
-test('resizes multiple gallery photos, saves order and reclaims quota immediately', async ({
+test('resizes multiple gallery photos, saves order and keeps detached files', async ({
   page,
   baseURL,
 }) => {
@@ -99,13 +99,14 @@ test('resizes multiple gallery photos, saves order and reclaims quota immediatel
   const meter = page.locator('aside');
   await expect(meter).not.toContainText('0.0 / 50 MB');
   for (let count = 1; count >= 0; count--) {
-    page.once('dialog', (dialog) => dialog.accept());
     await page
-      .getByRole('button', { name: 'Delete photo 1', exact: true })
+      .getByRole('button', { name: 'Detach photo 1', exact: true })
       .click();
     await expect(captions).toHaveCount(count);
   }
-  await expect(meter).toContainText('0.0 / 50 MB');
+  await page.getByRole('button', { name: 'Save Gallery' }).click();
+  await expect(page.getByText('Gallery saved', { exact: true })).toBeVisible();
+  await expect(meter).not.toContainText('0.0 / 50 MB');
   await page.reload();
   await expect(
     page.getByRole('button', { name: 'Save Gallery' }),
@@ -130,10 +131,10 @@ async function upload(page: import('@playwright/test').Page, label: string) {
       .toBuffer(),
   });
   await expect(
-    page.getByRole('button', { name: 'Delete ' + label, exact: true }),
+    page.getByRole('button', { name: 'Detach ' + label, exact: true }),
   ).toBeVisible();
 }
-test('discarding a new entourage member reclaims their portrait', async ({
+test('discarding a new entourage member keeps their unused portrait', async ({
   page,
   baseURL,
 }) => {
@@ -143,14 +144,12 @@ test('discarding a new entourage member reclaims their portrait', async ({
   await page.getByRole('button', { name: 'Add member' }).click();
   await upload(page, 'member photo');
   await page.getByRole('button', { name: 'Remove member' }).click();
-  const removed = page.waitForResponse('**/api/media/delete', {
-    timeout: 10000,
-  });
   await page.getByRole('button', { name: 'Save Entourage members' }).click();
-  expect((await removed).ok()).toBe(true);
   await expect(page.getByText('Entourage members saved')).toBeVisible();
+  await page.getByRole('link', { name: 'Manage media' }).click();
+  await expect(page.getByRole('article')).toContainText('Unused');
 });
-test('saving Cover while delete refresh is delayed does not repeat deletion', async ({
+test('saving Cover after detaching a photo sends no delete', async ({
   page,
   baseURL,
 }) => {
@@ -162,21 +161,22 @@ test('saving Cover while delete refresh is delayed does not repeat deletion', as
   await save.click();
   await expect(page.getByText('Cover & quote saved')).toBeVisible();
   await page.reload();
-  const button = page.getByRole('button', { name: 'Delete hero photo' });
+  const button = page.getByRole('button', { name: 'Detach hero photo' });
   await expect(button).toBeVisible();
-  const refresh = Promise.withResolvers<void>();
-  await page.route('**/content?*', async (route) => {
-    if (route.request().method() === 'GET') await refresh.promise;
-    await route.continue();
+  const deletes: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/media/delete')) deletes.push(r.url());
   });
-  page.once('dialog', (dialog) => dialog.accept());
   await button.click();
   await expect(button).toBeHidden();
   await save.click();
   await expect(page.getByText('Cover & quote saved')).toBeVisible({
     timeout: 5000,
   });
-  refresh.resolve();
+  await page.reload();
+  await expect(save).toBeVisible();
+  await expect(button).toBeHidden();
+  expect(deletes).toEqual([]);
 });
 test('gallery shows file progress and stops when the first confirmation fills storage', async ({
   page,

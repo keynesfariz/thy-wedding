@@ -80,6 +80,7 @@ try {
     'reserve_media_upload',
     'confirm_media_upload',
     'delete_media_asset',
+    'wedding_media_usage',
     'expire_stale_pending_media',
     'media_cleanup_candidates',
   ]);
