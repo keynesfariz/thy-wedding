@@ -1,3 +1,4 @@
+import { https } from '@/lib/https';
 import { z } from 'zod';
 const middle = z.enum([
   'couple_intro',
@@ -56,3 +57,56 @@ export const featureMetadata = z.strictObject({
   show_banner: z.boolean(),
   banner_media_id: z.uuid().nullable(),
 });
+export const gallery = z
+  .array(
+    z.strictObject({ id: z.uuid(), media_id: z.uuid(), caption: optional }),
+  )
+  .refine(distinct)
+  .refine(
+    (rows) => new Set(rows.map((row) => row.media_id)).size === rows.length,
+  );
+export const gifts = z.strictObject({
+  accounts: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        provider: required,
+        account_holder: required,
+        account_number: required,
+      }),
+    )
+    .refine(distinct)
+    .default([]),
+  qris_media_id: photo_media_id,
+  shipping_address: z
+    .strictObject({
+      recipient_name: required,
+      phone: required,
+      address: required,
+    })
+    .nullish(),
+  wishlist_items: z
+    .array(
+      z.strictObject({
+        ...portrait,
+        category: required,
+        item_name: required,
+        price_hint: optional,
+        note: optional,
+        url: https,
+      }),
+    )
+    .refine(distinct)
+    .default([]),
+});
+export const faqs = z
+  .array(
+    z.strictObject({
+      id: z.uuid(),
+      question: required.max(300),
+      answer: required.max(2000),
+      category: z.string().trim().max(80).nullish(),
+      occasion_id: z.uuid().nullable(),
+    }),
+  )
+  .refine(distinct);

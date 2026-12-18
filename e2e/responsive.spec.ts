@@ -128,6 +128,16 @@ test('content controls fit and reorder by keyboard', async ({
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
   await page.goto(page.url() + '/content');
+  for (const name of ['Add gift', 'Add account', 'Add question']) {
+    await page.getByRole('button', { name, exact: true }).press('Enter');
+  }
+  await expect(page.getByLabel('Audience', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Upload gallery photos' }),
+  ).toBeEnabled();
+  await page
+    .getByLabel('Video URL', { exact: true })
+    .fill('https://vimeo.com/123');
   const handle = page.getByRole('button', {
     name: 'Reorder Couple introduction',
   });

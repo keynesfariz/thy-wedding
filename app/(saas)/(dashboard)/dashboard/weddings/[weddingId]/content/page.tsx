@@ -2,6 +2,7 @@ import { storage as weddingStorage } from '../storage';
 import { getWedding } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { Stories } from '@/components/content/stories';
+import { Sections } from '@/components/content/sections';
 import { Features } from '@/components/content/features';
 
 export default async function Content({
@@ -20,11 +21,26 @@ export default async function Content({
   const { data } = await db
     .from('weddings')
     .select(
-      'partners,entourage,quote,love_story_items,hero_media_id,og_image_media_id,logo_media_id,logo_adapt_monochrome',
+      'gallery_items,video_embed,gifts_config,partners,entourage,quote,love_story_items,hero_media_id,og_image_media_id,logo_media_id,logo_adapt_monochrome',
     )
     .eq('id', weddingId)
     .single()
     .throwOnError();
+  const [{ data: questions }, { data: occasions }] = await Promise.all([
+    db
+      .from('faqs')
+      .select('id,question,answer,category,occasion_id,sort_order')
+      .eq('wedding_id', weddingId)
+      .order('sort_order')
+      .order('id')
+      .throwOnError(),
+    db
+      .from('occasions')
+      .select('id,title,visibility')
+      .eq('wedding_id', weddingId)
+      .order('sort_order')
+      .throwOnError(),
+  ]);
   const storage = db.storage.from('wedding-media');
   const media = {
     weddingId,
@@ -56,6 +72,12 @@ export default async function Content({
             ? 'Love Story'
             : 'Love Story · Unpaid draft'
         }
+      />
+      <Sections
+        data={data}
+        media={media}
+        questions={questions}
+        occasions={occasions}
       />
       <Features media={media} items={items} owner={role === 'owner'} />
     </section>

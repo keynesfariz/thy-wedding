@@ -1,3 +1,4 @@
+import { https } from '@/lib/https';
 import { Temporal } from '@js-temporal/polyfill';
 import { z } from 'zod';
 const decimal = z
@@ -24,12 +25,6 @@ export const coordinates = z
 
 const required = z.string().trim().min(1);
 const title = required.max(120);
-const https = z
-  .url({ protocol: /^https$/, hostname: z.regexes.domain })
-  .refine((value) => {
-    const url = new URL(value);
-    return /^https:\/\//i.test(value) && !url.username && !url.password;
-  }, 'Use an HTTPS link without credentials');
 const maps = https.refine((value) => {
   const { hostname, pathname } = new URL(value);
   if (hostname === 'maps.google.com') return true;

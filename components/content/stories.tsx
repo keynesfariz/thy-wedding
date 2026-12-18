@@ -282,7 +282,7 @@ function Cover({
     </FieldGroup>
   );
 }
-function Section<T>({
+export function Section<T>({
   title,
   result,
   children,

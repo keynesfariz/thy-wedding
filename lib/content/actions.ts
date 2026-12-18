@@ -21,6 +21,14 @@ async function saveFeature(db: DB, id: string, owner: boolean, input: Feature) {
 }
 
 async function persist(db: DB, id: string, owner: boolean, input: Patch) {
+  if ('faqs' in input)
+    return !(
+      await db.rpc('save_faqs', {
+        p_wedding_id: id,
+        p_rows: input.faqs,
+        p_before: input.before,
+      })
+    ).error;
   if ('order' in input)
     return !(
       await db.rpc('reorder_home', { p_wedding_id: id, p_keys: input.order })

@@ -1,6 +1,10 @@
+import { video } from './video';
 import { z } from 'zod';
 import {
   partners,
+  gallery,
+  gifts,
+  faqs,
   entourage,
   quote,
   loveStory,
@@ -31,6 +35,22 @@ export const patch = z.union([
     feature: z.enum(['occasions', 'smart_rsvp', 'cash_fund_registry', 'faq']),
   }),
   z.strictObject({ partners }),
+  z.strictObject({ gallery_items: gallery }),
+  z.strictObject({ gifts_config: gifts }),
+  z.strictObject({ video_embed: video }),
+  z.strictObject({
+    faqs,
+    before: z.array(
+      z.strictObject({
+        id: z.uuid(),
+        question: z.string(),
+        answer: z.string(),
+        category: z.string().nullable(),
+        occasion_id: z.uuid().nullable(),
+        sort_order: z.int(),
+      }),
+    ),
+  }),
   z.strictObject({ entourage }),
   z.strictObject({ love_story_items: loveStory }),
   z.strictObject({
@@ -43,6 +63,16 @@ export const patch = z.union([
 
 type Reference = [string, (string | null | undefined)[]];
 export function mediaReferences(fields: z.infer<typeof patch>): Reference[] {
+  if ('gallery_items' in fields)
+    return [['gallery', fields.gallery_items.map((row) => row.media_id)]];
+  if ('gifts_config' in fields)
+    return [
+      ['qris', [fields.gifts_config.qris_media_id]],
+      [
+        'wishlist',
+        fields.gifts_config.wishlist_items.map((row) => row.photo_media_id),
+      ],
+    ];
   if ('hero_media_id' in fields)
     return [
       ['hero', [fields.hero_media_id]],

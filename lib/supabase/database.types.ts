@@ -1506,6 +1506,10 @@ export type Database = {
         Args: { p_keys: string[]; p_wedding_id: string };
         Returns: undefined;
       };
+      save_faqs: {
+        Args: { p_wedding_id: string; p_rows: Json; p_before: Json };
+        Returns: undefined;
+      };
       reserve_media_upload: {
         Args: {
           p_bucket_id?: string;
