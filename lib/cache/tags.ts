@@ -26,7 +26,9 @@ function normalizeTags(tags: CacheTag | readonly CacheTag[]): CacheTag[] {
 /**
  * Immediate read-your-own-writes cache invalidation for Server Actions.
  */
-export function invalidateImmediate(tags: CacheTag | readonly CacheTag[]): void {
+export function invalidateImmediate(
+  tags: CacheTag | readonly CacheTag[],
+): void {
   for (const tag of normalizeTags(tags)) {
     updateTag(tag);
   }

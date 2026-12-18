@@ -1,3 +1,5 @@
+import { allowSlugCheck } from '@/lib/wedding/slug';
+import { limitMagicLink } from '@/lib/auth/limit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   RATE_LIMIT_POLICIES,
@@ -100,6 +102,15 @@ describe('rate-limit IP extraction, IPv6 /64 normalization, and HMAC-SHA256 keyi
     expect(normalizeIp('203.0.113.42')).toBe('203.0.113.42');
   });
 
+  it.each([
+    '2001:db8::192.0.2.256',
+    '2001:db8::192.0.2.1:2',
+    '2001:db8::zzzz',
+    '2001::db8::1',
+  ])('leaves malformed IPv6 address %s outside normalized networks', (ip) => {
+    expect(normalizeIp(ip)).toBe(ip);
+  });
+
   it('derives deterministic 64-hex HMAC-SHA256 keys without exposing raw IP addresses', () => {
     process.env.RATE_LIMIT_HMAC_SECRET = 'test-hmac-secret-value';
 
@@ -169,6 +180,14 @@ describe('rate-limit policy presets and in-memory sliding-window fallback', () =
     }
 
     resetInMemoryRateLimitStore();
+  });
+
+  it('limits slug checks to 30 per user per minute', async () => {
+    for (let n = 0; n < 30; n++)
+      expect(await allowSlugCheck('sam', () => 0)).toBe(true);
+    expect(await allowSlugCheck('sam', () => 59999)).toBe(false);
+    expect(await allowSlugCheck('alex', () => 59999)).toBe(true);
+    expect(await allowSlugCheck('sam', () => 60001)).toBe(true);
   });
 
   it('exposes all 13 locked rate-limit policy presets with exact limits and windows', () => {
@@ -316,7 +335,8 @@ describe('rate-limit policy presets and in-memory sliding-window fallback', () =
         degraded: true,
         limit: RATE_LIMIT_POLICIES.invalidInvitePerSlug.limit,
         remaining: RATE_LIMIT_POLICIES.invalidInvitePerSlug.limit,
-        reset: 1_700_000_000_000 + RATE_LIMIT_POLICIES.invalidInvitePerSlug.windowMs,
+        reset:
+          1_700_000_000_000 + RATE_LIMIT_POLICIES.invalidInvitePerSlug.windowMs,
         retryAfterSec: 0,
       });
 
@@ -375,4 +395,17 @@ describe('createRateLimitResponse', () => {
     expect(minBody.error.retryAfterSec).toBe(1);
     expect(minBody.error.message).toMatch(/too many requests/i);
   });
+});
+
+it('limits Magic Links per normalized email and across addresses on one IP', async () => {
+  resetInMemoryRateLimitStore();
+  const attempt = (email: string) => limitMagicLink(email, new Headers());
+  for (let i = 0; i < 3; i++)
+    expect(await attempt('User@site.com')).toBeUndefined();
+  expect((await attempt(' user@site.com '))?.status).toBe(429);
+  for (let i = 4; i < 10; i++)
+    expect(await attempt(i + '@site.com')).toBeUndefined();
+  const blocked = await attempt('other@site.com');
+  expect(blocked?.status).toBe(429);
+  expect(Number(blocked?.headers.get('Retry-After'))).toBeGreaterThan(890);
 });

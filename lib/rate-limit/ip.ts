@@ -84,21 +84,14 @@ function expandIpv6Groups(ip: string): string[] | null {
   const expandPart = (part: string): string[] | null => {
     if (!part) return [];
     const tokens = part.split(':');
-    const groups: string[] = [];
-
-    for (let i = 0; i < tokens.length; i += 1) {
-      const token = tokens[i];
-      if (i === tokens.length - 1 && token.includes('.')) {
-        const ipv4Groups = parseIpv4Tail(token);
-        if (!ipv4Groups) return null;
-        groups.push(...ipv4Groups);
-      } else {
-        if (!/^[0-9a-f]{1,4}$/.test(token)) return null;
-        groups.push(token.padStart(4, '0'));
-      }
+    const tail = tokens.at(-1)!;
+    if (tail.includes('.')) {
+      const ipv4Groups = parseIpv4Tail(tail);
+      if (!ipv4Groups) return null;
+      tokens.splice(-1, 1, ...ipv4Groups);
     }
-
-    return groups;
+    if (!tokens.every((token) => /^[0-9a-f]{1,4}$/.test(token))) return null;
+    return tokens.map((token) => token.padStart(4, '0'));
   };
 
   const left = expandPart(parts[0]);
@@ -188,13 +181,13 @@ function resolveHmacSecret(): string {
 }
 
 export function hashRateLimitIdentifier(value: string): string {
-  return createHmac('sha256', resolveHmacSecret())
-    .update(value)
-    .digest('hex');
+  return createHmac('sha256', resolveHmacSecret()).update(value).digest('hex');
 }
 
 export function hashClientIp(headersOrIp: HeadersInput | string): string {
   const rawIp =
-    typeof headersOrIp === 'string' ? headersOrIp : extractClientIp(headersOrIp);
+    typeof headersOrIp === 'string'
+      ? headersOrIp
+      : extractClientIp(headersOrIp);
   return hashRateLimitIdentifier(normalizeIp(rawIp));
 }

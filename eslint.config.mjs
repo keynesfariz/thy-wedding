@@ -9,10 +9,34 @@ const eslintConfig = defineConfig([
   ...nextTs,
   {
     extends: [eslintPluginBetterTailwindcss.configs.recommended],
+    rules: {
+      // prettier-plugin-tailwindcss owns ordering and Prettier owns wrapping.
+      'better-tailwindcss/enforce-consistent-class-order': 'off',
+      'better-tailwindcss/enforce-consistent-line-wrapping': 'off',
+    },
     settings: {
       'better-tailwindcss': {
         entryPoint: 'app/globals.css',
       },
+    },
+  },
+  {
+    files: ['app/(saas)/**/*.{jsx,tsx}', 'components/**/*.{jsx,tsx}'],
+    ignores: ['components/ui/**', 'components/bare-page-shell.tsx'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'JSXOpeningElement[name.name=/^(button|select|textarea|dialog|table|details)$/]',
+          message: 'Use a shared shadcn component from @/components/ui.',
+        },
+        {
+          selector:
+            'JSXOpeningElement[name.name="input"]:not(:has(> JSXAttribute[name.name="type"][value.value="hidden"]))',
+          message: 'Use a shared input component unless type="hidden".',
+        },
+      ],
     },
   },
   eslintConfigPrettier,
@@ -20,6 +44,7 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     '.next/**',
+    '.agents/skills/**',
     'out/**',
     'build/**',
     'next-env.d.ts',

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { test } from './runtime';
+import { expect, type Page } from '@playwright/test';
 
 interface StyleInspection {
   stylesheetCount: number;
@@ -8,30 +9,8 @@ interface StyleInspection {
   sidebarToken: string;
 }
 
-function attachRuntimeErrorCollectors(page: Page) {
-  const consoleErrors: string[] = [];
-  const pageErrors: string[] = [];
-
-  page.on('console', (message) => {
-    if (message.type() === 'error') {
-      consoleErrors.push(message.text());
-    }
-  });
-
-  page.on('pageerror', (error) => {
-    pageErrors.push(error.message);
-  });
-
-  const reset = () => {
-    consoleErrors.length = 0;
-    pageErrors.length = 0;
-  };
-
-  return { consoleErrors, pageErrors, reset };
-}
-
 async function inspectStyles(page: Page): Promise<StyleInspection> {
-  return page.evaluate(() => {
+  return page.evaluate((dev) => {
     const rootStyle = window.getComputedStyle(document.documentElement);
     const primaryToken = rootStyle.getPropertyValue('--primary').trim();
     const sidebarToken = rootStyle.getPropertyValue('--sidebar').trim();
@@ -49,25 +28,27 @@ async function inspectStyles(page: Page): Promise<StyleInspection> {
     });
 
     return {
-      stylesheetCount: document.styleSheets.length,
+      stylesheetCount: Array.from(document.styleSheets).filter((sheet) => {
+        if (!dev || sheet.href || !sheet.cssRules.length) return true;
+        return !Array.from(sheet.cssRules).every(
+          (rule) =>
+            rule instanceof CSSFontFaceRule &&
+            rule.style.fontFamily.includes('__nextjs-Geist'),
+        );
+      }).length,
       hasSaasTokens: Boolean(primaryToken || sidebarToken || backgroundToken),
       hasSaasRules,
       primaryToken,
       sidebarToken,
     };
-  });
+  }, process.env.PLAYWRIGHT_MODE === 'dev');
 }
 
 async function assertBareRoutesWithoutSaasBleed(
   page: Page,
   routes: readonly string[],
 ) {
-  const { consoleErrors, pageErrors, reset } =
-    attachRuntimeErrorCollectors(page);
-
   for (const route of routes) {
-    reset();
-
     const response = await page.goto(route);
     expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
 
@@ -84,9 +65,6 @@ async function assertBareRoutesWithoutSaasBleed(
       styles.stylesheetCount,
       `Unexpected stylesheet loaded on bare ${route}`,
     ).toBe(0);
-
-    expect(consoleErrors, `Console errors on ${route}`).toEqual([]);
-    expect(pageErrors, `Page errors on ${route}`).toEqual([]);
   }
 }
 
@@ -94,8 +72,6 @@ test.describe('App shell and CSS isolation smoke tests', () => {
   test('SaaS marketing root renders ThyWedding shell with SaaS Tailwind CSS and zero runtime errors', async ({
     page,
   }) => {
-    const { consoleErrors, pageErrors } = attachRuntimeErrorCollectors(page);
-
     const response = await page.goto('/');
     expect(response?.status()).toBe(200);
 
@@ -110,9 +86,6 @@ test.describe('App shell and CSS isolation smoke tests', () => {
     expect(styles.primaryToken).not.toBe('');
     expect(styles.sidebarToken).not.toBe('');
     expect(styles.hasSaasRules).toBe(true);
-
-    expect(consoleErrors).toEqual([]);
-    expect(pageErrors).toEqual([]);
   });
 
   test('SaaS route groups render cleanly with SaaS styling and zero runtime errors', async ({
@@ -133,22 +106,19 @@ test.describe('App shell and CSS isolation smoke tests', () => {
       '/admin',
     ];
 
-    const { consoleErrors, pageErrors, reset } =
-      attachRuntimeErrorCollectors(page);
-
     for (const route of saasRoutes) {
-      reset();
-
       const response = await page.goto(route);
+      if (/^\/(dashboard|admin|onboarding)/.test(route)) {
+        const url = new URL(page.url());
+        expect(url.pathname).toBe('/login');
+        expect(url.searchParams.get('next')).toBe(route);
+      }
       expect(response?.status(), `Expected 200 on ${route}`).toBe(200);
 
       const styles = await inspectStyles(page);
       expect(styles.hasSaasTokens, `Expected SaaS tokens on ${route}`).toBe(
         true,
       );
-
-      expect(consoleErrors, `Console errors on ${route}`).toEqual([]);
-      expect(pageErrors, `Page errors on ${route}`).toEqual([]);
     }
   });
 
@@ -202,4 +172,22 @@ test.describe('App shell and CSS isolation smoke tests', () => {
     expect(saasRoot.headers()['referrer-policy']).not.toBe('no-referrer');
     expect(saasRoot.headers()['x-robots-tag']).toBeUndefined();
   });
+});
+
+test('theme shortcut ignores keyless events and typing', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/login');
+  const root = page.locator('html');
+  await expect(async () => {
+    await page.keyboard.press('d');
+    await expect(root).toHaveClass(/\bdark\b/, { timeout: 500 });
+  }).toPass({ timeout: 5000 });
+
+  await page.evaluate(() => window.dispatchEvent(new Event('keydown')));
+  await page.locator('input[type=email]').press('d');
+  await expect(root).toHaveClass(/\bdark\b/);
+
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+D');
+  await expect(root).toHaveClass(/\blight\b/);
 });

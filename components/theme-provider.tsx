@@ -27,9 +27,7 @@ function isTypingTarget(target: EventTarget | null) {
 
   return (
     target.isContentEditable ||
-    target.tagName === 'INPUT' ||
-    target.tagName === 'TEXTAREA' ||
-    target.tagName === 'SELECT'
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
   );
 }
 
@@ -38,21 +36,16 @@ function ThemeHotkey() {
 
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.repeat) {
-        return;
-      }
-
-      if (event.metaKey || event.ctrlKey || event.altKey) {
-        return;
-      }
-
-      if (event.key.toLowerCase() !== 'd') {
-        return;
-      }
-
-      if (isTypingTarget(event.target)) {
-        return;
-      }
+      if (!['d', 'D'].includes(event.key)) return;
+      const ignored = [
+        event.defaultPrevented,
+        event.repeat,
+        event.metaKey,
+        event.ctrlKey,
+        event.altKey,
+        isTypingTarget(event.target),
+      ];
+      if (ignored.includes(true)) return;
 
       setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
     }

@@ -291,34 +291,38 @@ describe('Supabase foundation & zero-PII RLS integration', () => {
       expect(anonGalleryView.error).not.toBeNull();
 
       // Anon direct INSERTs and Storage uploads are rejected by RLS
-      const [anonGuestInsert, anonCatalogInsert, anonUploadPublic, anonUploadPrivate] =
-        await Promise.all([
-          browserClient.from('guests').insert({
-            wedding_id: weddingId,
-            display_name: 'Injected',
-            rsvp_token: 'Injected0001',
-          }),
-          browserClient.from('pricing_catalog').insert({
-            code: 'anon_injected',
-            item_type: 'feature',
-            label: 'Injected',
-            price_idr: 0,
-          }),
-          browserClient.storage
-            .from('wedding-media')
-            .upload(
-              `test/anon-blocked-${uniqueSuffix}.png`,
-              new Uint8Array([137, 80, 78, 71]),
-              { contentType: 'image/png' },
-            ),
-          browserClient.storage
-            .from('design-references')
-            .upload(
-              `test/anon-blocked-${uniqueSuffix}.png`,
-              new Uint8Array([137, 80, 78, 71]),
-              { contentType: 'image/png' },
-            ),
-        ]);
+      const [
+        anonGuestInsert,
+        anonCatalogInsert,
+        anonUploadPublic,
+        anonUploadPrivate,
+      ] = await Promise.all([
+        browserClient.from('guests').insert({
+          wedding_id: weddingId,
+          display_name: 'Injected',
+          rsvp_token: 'Injected0001',
+        }),
+        browserClient.from('pricing_catalog').insert({
+          code: 'anon_injected',
+          item_type: 'feature',
+          label: 'Injected',
+          price_idr: 0,
+        }),
+        browserClient.storage
+          .from('wedding-media')
+          .upload(
+            `test/anon-blocked-${uniqueSuffix}.png`,
+            new Uint8Array([137, 80, 78, 71]),
+            { contentType: 'image/png' },
+          ),
+        browserClient.storage
+          .from('design-references')
+          .upload(
+            `test/anon-blocked-${uniqueSuffix}.png`,
+            new Uint8Array([137, 80, 78, 71]),
+            { contentType: 'image/png' },
+          ),
+      ]);
 
       expect(anonGuestInsert.error).not.toBeNull();
       expect(anonCatalogInsert.error).not.toBeNull();

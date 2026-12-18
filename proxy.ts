@@ -3,33 +3,40 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getOptionalSupabasePublicEnv } from '@/lib/supabase/env';
 
 const PUBLISHED_WEDDING_PATH = /^\/wedding\/[^/]+(?:\/.*)?$/;
-const PUBLIC_PREVIEW_GALLERY_PATH = /^\/preview\/gallery(?:\/.*)?$/;
-const API_ROUTE_PATH = /^\/api(?:\/.*)?$/;
+const SESSIONLESS_PATH = /^\/(?:preview\/gallery|api)(?:\/|$)/;
+
+function copyCookies(from: NextResponse, to: NextResponse) {
+  for (const cookie of from.cookies.getAll()) to.cookies.set(cookie);
+  return to;
+}
+
+function signedOut(request: NextRequest, response = NextResponse.next()) {
+  const { pathname, search } = request.nextUrl;
+  if (!/^\/(dashboard|onboarding|admin)(?:\/|$)/.test(pathname))
+    return response;
+  const login = new URL('/login', request.url);
+  login.searchParams.set('next', pathname + search);
+  return copyCookies(response, NextResponse.redirect(login));
+}
+
+function publishedWedding(searchParams: URLSearchParams) {
+  const response = NextResponse.next();
+  response.headers.set('Referrer-Policy', 'no-referrer');
+  if (searchParams.has('invite') || searchParams.has('to')) {
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+  return response;
+}
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, searchParams } = request.nextUrl;
-
-  if (PUBLISHED_WEDDING_PATH.test(pathname)) {
-    const response = NextResponse.next();
-    response.headers.set('Referrer-Policy', 'no-referrer');
-
-    if (searchParams.has('invite') || searchParams.has('to')) {
-      response.headers.set('X-Robots-Tag', 'noindex, nofollow');
-    }
-
-    return response;
-  }
-
-  if (
-    PUBLIC_PREVIEW_GALLERY_PATH.test(pathname) ||
-    API_ROUTE_PATH.test(pathname)
-  ) {
-    return NextResponse.next();
-  }
+  if (PUBLISHED_WEDDING_PATH.test(pathname))
+    return publishedWedding(searchParams);
+  if (SESSIONLESS_PATH.test(pathname)) return NextResponse.next();
 
   const supabaseEnv = getOptionalSupabasePublicEnv();
   if (!supabaseEnv) {
-    return NextResponse.next();
+    return signedOut(request);
   }
 
   let response = NextResponse.next({ request });
@@ -52,9 +59,18 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   });
 
   try {
-    await supabase.auth.getClaims();
+    const { data } = await supabase.auth.getClaims();
+    if (!data?.claims?.sub) return signedOut(request, response);
+    if (
+      /^\/admin(?:\/|$)/.test(pathname) &&
+      data.claims.app_metadata?.is_saas_admin !== true
+    )
+      return copyCookies(
+        response,
+        new NextResponse('Forbidden', { status: 403 }),
+      );
   } catch {
-    // Allow public/SaaS pages to render cleanly if auth refresh cannot reach Supabase.
+    return signedOut(request);
   }
 
   return response;

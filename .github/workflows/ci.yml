@@ -46,15 +46,24 @@ jobs:
       - name: Lint
         run: bun run lint
 
-      - name: Fallow audit (new-only gate)
+      - name: Check formatting
+        run: bun run format:check
+
+      - name: Fallow audit (all findings in changed files)
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            bunx fallow@3.58.0 audit --format json --quiet --explain --base "origin/${{ github.base_ref }}"
+            bun run audit:changed --base "origin/${{ github.base_ref }}"
           elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
-            bunx fallow@3.58.0 audit --format json --quiet --explain --base "${{ github.event.before }}"
+            bun run audit:changed --base "${{ github.event.before }}"
           else
-            bunx fallow@3.58.0 audit --format json --quiet --explain
+            bun run audit:changed
           fi
+
+      - name: Fallow full repository scan
+        run: bun run audit:full
+
+      - name: Fallow refactoring targets, cyclomatic units and function length
+        run: bun run audit:health
 
       - name: Production build
         run: bun run build
@@ -142,7 +151,7 @@ jobs:
   playwright-e2e:
     name: Playwright E2E
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -169,14 +178,29 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-playwright-
 
-      - name: Install Playwright Chromium browser and OS dependencies
-        run: bunx playwright install --with-deps chromium
+      - name: Install Playwright Chromium, WebKit and OS dependencies
+        run: bunx playwright install --with-deps chromium webkit
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.6.0
+
+      - name: Start local Auth and Mailpit for Magic Link sign-in
+        run: |
+          supabase start --exclude studio,imgproxy,edge-runtime,logflare,vector,realtime
+          supabase status -o env | tr -d '"' | sed -n 's/^API_URL=/NEXT_PUBLIC_SUPABASE_URL=/p;s/^PUBLISHABLE_KEY=/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=/p;s/^SERVICE_ROLE_KEY=/SUPABASE_SERVICE_ROLE_KEY=/p' >> "$GITHUB_ENV"
 
       - name: Build application for E2E smoke suite
         run: bun run build
 
       - name: Run Playwright Chromium smoke tests
         run: bun run test:e2e
+
+      - name: Run production responsive checks
+        run: bun run test:e2e:mobile
+
+      - name: Run development smoke tests
+        run: bun run test:e2e:dev
 
       - name: Upload Playwright report on failure
         if: failure()

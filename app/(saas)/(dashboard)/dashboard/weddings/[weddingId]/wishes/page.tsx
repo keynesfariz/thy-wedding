@@ -1,9 +1,8 @@
-import { SaasPagePlaceholder } from '@/components/saas-page-placeholder';
-
-export default function WeddingWishesPage() {
+import { Placeholder } from '../placeholder';
+export default function Page() {
   return (
-    <SaasPagePlaceholder
-      title="Wedding Wishes"
+    <Placeholder
+      title="Wishes"
       description="Moderate and reply to congratulatory Wishes from Guests."
     />
   );

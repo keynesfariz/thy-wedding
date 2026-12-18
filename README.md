@@ -6,6 +6,16 @@ Digital wedding invitation platform built with Next.js 16.5 (Cache Components + 
 
 ```bash
 bun install
+cp -n .env.example .env.local
+supabase start
+supabase status -o env
+```
+
+With Docker running and the Supabase CLI installed, use the local values
+shown by the last command to fill in `.env.local`. Follow the variable
+mapping in `.env.example` and keep the service role key server-side.
+
+```bash
 bun run dev
 ```
 

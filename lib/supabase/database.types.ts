@@ -1447,7 +1447,32 @@ export type Database = {
       };
     };
     Functions: {
-      [_ in never]: never;
+      accept_wedding_invite: { Args: { p_raw_token: string }; Returns: string };
+      create_wedding: {
+        Args: {
+          p_default_timezone: string;
+          p_display_name?: string;
+          p_end_at?: string;
+          p_feature_keys?: string[];
+          p_locale: string;
+          p_partners: Json;
+          p_slug: string;
+          p_source_design_id?: string;
+          p_start_at: string;
+          p_title: string;
+          p_until_finish?: boolean;
+          p_venue_name: string;
+        };
+        Returns: {
+          design_id: string;
+          slug: string;
+          wedding_id: string;
+        }[];
+      };
+      transfer_wedding_ownership: {
+        Args: { p_new_owner_id: string; p_wedding_id: string };
+        Returns: undefined;
+      };
     };
     Enums: {
       [_ in never]: never;
