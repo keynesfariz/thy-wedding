@@ -1,3 +1,4 @@
+import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import sharp from 'sharp';
 import { randomBytes } from 'node:crypto';
 import { expect } from '@playwright/test';
@@ -110,4 +111,124 @@ test('resizes multiple gallery photos, saves order and reclaims quota immediatel
     page.getByRole('button', { name: 'Save Gallery' }),
   ).toBeVisible();
   await expect(captions).toHaveCount(0);
+});
+
+async function upload(page: import('@playwright/test').Page, label: string) {
+  const choose = page.waitForEvent('filechooser');
+  await page
+    .getByRole('button', { name: 'Upload ' + label, exact: true })
+    .click();
+  await (
+    await choose
+  ).setFiles({
+    name: 'portrait.png',
+    mimeType: 'image/png',
+    buffer: await sharp({
+      create: { width: 10, height: 10, channels: 3, background: 'red' },
+    })
+      .png()
+      .toBuffer(),
+  });
+  await expect(
+    page.getByRole('button', { name: 'Delete ' + label, exact: true }),
+  ).toBeVisible();
+}
+test('discarding a new entourage member reclaims their portrait', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/content');
+  await page.getByRole('button', { name: 'Add member' }).click();
+  await upload(page, 'member photo');
+  await page.getByRole('button', { name: 'Remove member' }).click();
+  const removed = page.waitForResponse('**/api/media/delete', {
+    timeout: 10000,
+  });
+  await page.getByRole('button', { name: 'Save Entourage members' }).click();
+  expect((await removed).ok()).toBe(true);
+  await expect(page.getByText('Entourage members saved')).toBeVisible();
+});
+test('saving Cover while delete refresh is delayed does not repeat deletion', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/content');
+  await upload(page, 'hero photo');
+  const save = page.getByRole('button', { name: 'Save Cover & quote' });
+  await save.click();
+  await expect(page.getByText('Cover & quote saved')).toBeVisible();
+  await page.reload();
+  const button = page.getByRole('button', { name: 'Delete hero photo' });
+  await expect(button).toBeVisible();
+  const refresh = Promise.withResolvers<void>();
+  await page.route('**/content?*', async (route) => {
+    if (route.request().method() === 'GET') await refresh.promise;
+    await route.continue();
+  });
+  page.once('dialog', (dialog) => dialog.accept());
+  await button.click();
+  await expect(button).toBeHidden();
+  await save.click();
+  await expect(page.getByText('Cover & quote saved')).toBeVisible({
+    timeout: 5000,
+  });
+  refresh.resolve();
+});
+test('gallery shows file progress and stops when the first confirmation fills storage', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  const id = page.url().split('/').at(-1)!;
+  await page.goto(page.url() + '/content');
+  let reservations = 0;
+  await page.route('**/api/media/reserve', async (route) => {
+    if (++reservations === 1) {
+      const { sizeBytes } = JSON.parse(route.request().postData()!);
+      await createSupabaseAdminClient()
+        .from('media_assets')
+        .insert(
+          Array.from({ length: 10 }, (_, index) => ({
+            wedding_id: id,
+            bucket_id: 'wedding-media',
+            category: 'gallery',
+            storage_path: id + '/' + index,
+            mime_type: 'image/png',
+            size_bytes: index === 0 ? 5242880 - sizeBytes : 5242880,
+          })),
+        )
+        .throwOnError();
+    }
+    await route.continue();
+  });
+  const pending = Promise.withResolvers<void>();
+  await page.route('**/api/media/confirm', async (route) => {
+    await pending.promise;
+    await route.continue();
+  });
+  const choose = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Upload gallery photos' }).click();
+  const buffer = await sharp({
+    create: { width: 10, height: 10, channels: 3, background: 'red' },
+  })
+    .png()
+    .toBuffer();
+  await (
+    await choose
+  ).setFiles(
+    ['a.png', 'b.png'].map((name) => ({ name, mimeType: 'image/png', buffer })),
+  );
+  await expect(page.getByText('Uploading 1 of 2 · 100%')).toBeVisible({
+    timeout: 5000,
+  });
+  pending.resolve();
+  await expect(page.locator('aside').getByRole('alert')).toContainText(
+    'gallery · 50.0 MB',
+  );
+  expect(reservations).toBe(1);
 });

@@ -58,6 +58,7 @@ const sortable = definePrimitive({
       },
     }),
   }),
+  agent: { actions: [] },
 });
 const { Root, Item, Handle, Move } = createParts(sortable, {
   root: 'ol',
@@ -67,11 +68,13 @@ const { Root, Item, Handle, Move } = createParts(sortable, {
 });
 
 export function ReorderList<T extends { id: string }>({
+  title,
   items,
   label,
   onChange,
   children,
 }: {
+  title: string;
   items: T[];
   label: (item: T) => string;
   onChange: (items: T[]) => void;
@@ -87,6 +90,7 @@ export function ReorderList<T extends { id: string }>({
   return (
     <>
       <Root
+        aria-label={title}
         className="flex flex-col gap-3"
         value={items.map((item) => item.id)}
         onValueChange={change}>

@@ -94,6 +94,7 @@ export function Events(props: Props) {
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <ReorderList
+            title="Wedding events"
             items={events}
             label={(row) => row.title}
             onChange={(rows) =>

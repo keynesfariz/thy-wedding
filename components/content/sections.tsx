@@ -38,6 +38,7 @@ function Gallery({
         }}
       />
       <ReorderList
+        title="Gallery photos"
         items={items}
         onChange={set}
         label={(row) => row.caption || 'Photo ' + (items.indexOf(row) + 1)}>
@@ -177,6 +178,7 @@ function FAQ({
   return (
     <>
       <ReorderList
+        title="FAQ entries"
         items={rows}
         label={(row) => row.question || 'New question'}
         onChange={set}>

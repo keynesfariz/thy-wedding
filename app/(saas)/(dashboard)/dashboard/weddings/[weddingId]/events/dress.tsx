@@ -86,11 +86,12 @@ function Palette({
   colors: string[];
   set: (value: string[]) => void;
 }) {
+  const [ids, setIds] = useState(() => colors.map((_, i) => String(i)));
   return (
     <>
       {colors.map((color, index) => (
         <ColorPicker
-          key={index}
+          key={ids[index]}
           aria-label={'Color ' + (index + 1)}
           format="hex"
           value={color}
@@ -115,7 +116,11 @@ function Palette({
           </div>
           <Button
             variant="outline"
-            onClick={() => set(colors.filter((_, i) => i !== index))}>
+            aria-label={'Remove color ' + (index + 1)}
+            onClick={() => {
+              setIds(ids.filter((_, i) => i !== index));
+              set(colors.filter((_, i) => i !== index));
+            }}>
             Remove color
           </Button>
         </ColorPicker>
@@ -123,7 +128,10 @@ function Palette({
       <Button
         disabled={colors.length >= 6}
         variant="outline"
-        onClick={() => set([...colors, '#c99882'])}>
+        onClick={() => {
+          setIds([...ids, crypto.randomUUID()]);
+          set([...colors, '#c99882']);
+        }}>
         Add color
       </Button>
     </>

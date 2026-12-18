@@ -1,5 +1,5 @@
 'use client';
-import { useId, useState, useTransition } from 'react';
+import { useRef, useId, useState, useTransition } from 'react';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -52,7 +52,7 @@ export function Toggle({
 }) {
   const id = useId();
   return (
-    <Field orientation="horizontal">
+    <Field data-disabled={disabled || undefined} orientation="horizontal">
       <Switch
         id={id}
         checked={checked}
@@ -138,21 +138,31 @@ export function Photo({
     </div>
   );
 }
-export async function saveImages(
-  save: () => Promise<string | null>,
-  weddingId: string,
-  before: (string | null | undefined)[],
-  after: (string | null | undefined)[],
-) {
-  const error = await save();
-  if (error) return error;
-  const removed = [...new Set(before)].filter(
-    (id): id is string => Boolean(id) && !after.includes(id),
-  );
-  try {
-    await Promise.all(removed.map((id) => deleteMedia(weddingId, id)));
-  } catch {
-    return 'Saved. Check old images in Manage media.';
+type ImageId = string | null | undefined;
+export function useImages(weddingId: string, initial: ImageId[]) {
+  const baseline = useRef(new Set(initial));
+  function track(previous: ImageId, next: string | null) {
+    if (next) baseline.current.add(next);
+    else baseline.current.delete(previous);
   }
-  return null;
+  async function save(persist: () => Promise<string | null>, after: ImageId[]) {
+    const before = [...baseline.current];
+    const error = await persist();
+    if (error) return error;
+    const removed = before.filter(
+      (id): id is string => Boolean(id) && !after.includes(id),
+    );
+    try {
+      await Promise.all(
+        removed.map(async (id) => {
+          await deleteMedia(weddingId, id);
+          baseline.current.delete(id);
+        }),
+      );
+    } catch {
+      return 'Saved. Check old images in Manage media.';
+    }
+    return null;
+  }
+  return { track, save };
 }

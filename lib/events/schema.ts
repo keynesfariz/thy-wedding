@@ -96,13 +96,18 @@ const group = z.strictObject({
   description: z.string().optional(),
   photo_media_ids: z.array(z.uuid()).max(3),
 });
-export const dress = z.strictObject({
-  title: z.string().optional(),
-  summary: z.string().optional(),
-  color_palette: z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).max(6),
-  women: group.optional(),
-  men: group.optional(),
-});
+export const dress = z
+  .strictObject({
+    title: z.string().optional(),
+    summary: z.string().optional(),
+    color_palette: z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).max(6),
+    women: group.optional(),
+    men: group.optional(),
+  })
+  .refine((code) => {
+    const ids = dressPhotos(code);
+    return new Set(ids).size === ids.length;
+  }, 'Choose distinct inspiration photos');
 const item = { id: z.uuid(), title: required };
 const time = z.iso.time({ precision: -1 });
 export const sections = {
@@ -149,7 +154,12 @@ export const meal = z.object({
 export type Dress = z.infer<typeof dress>;
 
 export function photoIds(value: unknown) {
-  const code = dress.safeParse(value).data;
+  return dressPhotos(dress.safeParse(value).data);
+}
+function dressPhotos(code?: {
+  women?: z.infer<typeof group>;
+  men?: z.infer<typeof group>;
+}) {
   return [code?.women, code?.men].flatMap(
     (group) => group?.photo_media_ids ?? [],
   );

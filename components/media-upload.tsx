@@ -51,16 +51,30 @@ export function MediaUpload({
     setBusy(true);
     try {
       for (const [index, file] of files.entries()) {
-        setMessage('Uploading ' + (index + 1) + ' of ' + files.length);
-        const asset = await uploadMedia(weddingId, category, file);
+        const progress = (percent: number) =>
+          setMessage(
+            'Uploading ' +
+              (index + 1) +
+              ' of ' +
+              files.length +
+              ' · ' +
+              percent +
+              '%',
+          );
+        progress(0);
+        const asset = await uploadMedia(weddingId, category, file, progress);
         onUploaded(asset);
+        window.dispatchEvent(new Event('media-change'));
+        if (!asset.remaining_bytes) {
+          setMessage('Storage full');
+          return;
+        }
       }
       setMessage('Upload complete');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Upload failed');
     } finally {
       setBusy(false);
-      window.dispatchEvent(new Event('media-change'));
     }
   }
   return (

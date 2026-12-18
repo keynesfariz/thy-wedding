@@ -53,11 +53,26 @@ async function logoFile(file: File) {
   return file;
 }
 
+function put(url: string, blob: Blob, progress: (percent: number) => void) {
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const fail = () => reject(Error('Unable to upload image.'));
+    xhr.open('PUT', url);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) progress(Math.round((100 * e.loaded) / e.total));
+    };
+    xhr.onload = () =>
+      xhr.status >= 200 && xhr.status < 300 ? resolve() : fail();
+    xhr.onerror = xhr.onabort = xhr.ontimeout = fail;
+    xhr.send(blob);
+  });
+}
 export async function uploadMedia(
   weddingId: string,
   category: Category,
   file: File,
-): Promise<{ id: string; url: string }> {
+  progress: (percent: number) => void,
+): Promise<{ id: string; url: string; remaining_bytes: number }> {
   if (category === 'logo') {
     const form = new FormData();
     form.set('weddingId', weddingId);
@@ -71,8 +86,7 @@ export async function uploadMedia(
     sizeBytes: blob.size,
     mimeType: blob.type,
   });
-  const upload = await fetch(signedUrl, { method: 'PUT', body: blob });
-  if (!upload.ok) throw Error('Unable to upload image.');
+  await put(signedUrl, blob, progress);
   return request('confirm', { weddingId, assetId: asset_id });
 }
 

@@ -24,7 +24,7 @@ import {
   TextField,
   Toggle,
   Save,
-  saveImages,
+  useImages,
   type Media,
 } from './fields';
 
@@ -88,6 +88,7 @@ function Metadata({ item, media }: { item: Feature; media: Media }) {
   const [title, setTitle] = useState(item.display_title);
   const [subtitle, setSubtitle] = useState(item.subtitle);
   const [nav, setNav] = useState(item.nav_label);
+  const images = useImages(media.weddingId, [item.banner_media_id]);
   const [banner, setBanner] = useState(item.banner_media_id);
   const [show, setShow] = useState(item.show_banner);
   const subpage = page && feature !== 'hero';
@@ -99,12 +100,7 @@ function Metadata({ item, media }: { item: Feature; media: Media }) {
       ...(page ? { nav_label: nav } : {}),
       ...(subpage ? { show_banner: show, banner_media_id: banner } : {}),
     };
-    return saveImages(
-      () => saveContent(media.weddingId, fields),
-      media.weddingId,
-      [item.banner_media_id],
-      [banner],
-    );
+    return images.save(() => saveContent(media.weddingId, fields), [banner]);
   }
   return (
     <Collapsible>
@@ -152,7 +148,10 @@ function Metadata({ item, media }: { item: Feature; media: Media }) {
                 category="page_banner"
                 label={page + ' banner'}
                 id={banner}
-                onChange={setBanner}
+                onChange={(next) => {
+                  images.track(banner, next);
+                  setBanner(next);
+                }}
               />
             </>
           )}
@@ -208,6 +207,7 @@ export function Features({
         {fixed('opening_cover')}
         {fixed('hero')}
         <ReorderList
+          title="Home sections"
           items={rows}
           label={(item) => names[item.feature_key]}
           onChange={(next) => setOrder(next.map((item) => item.id))}>

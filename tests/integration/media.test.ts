@@ -53,7 +53,11 @@ beforeAll(async () => {
     ['node_modules/next/dist/bin/next', 'dev', '-H', '127.0.0.1', '-p', '3827'],
     {
       stdio: ['ignore', 'pipe', 'inherit'],
-      env: { ...process.env, NODE_ENV: 'development' },
+      env: {
+        ...process.env,
+        MEDIA_SWEEP_SECRET: 'test-secret',
+        NODE_ENV: 'development',
+      },
     },
   );
   try {
@@ -246,4 +250,64 @@ it('only one concurrent confirmation can publish the staged file', async () => {
   ]);
   expect(results.filter((r) => r.ok)).toHaveLength(1);
   expect((await post('delete', payload)).status).toBe(200);
+});
+
+const sweep = () =>
+  fetch(base + 'sweep', {
+    method: 'POST',
+    headers: { authorization: 'Bearer test-secret' },
+  });
+it('sweeps an abandoned PUT without any subsequent wedding activity', async () => {
+  const { assetId } = await stage('gallery');
+  const bucket = admin.storage.from('design-references');
+  const path = weddingId + '/pending/' + assetId;
+  expect((await bucket.info(path)).data).toBeTruthy();
+  await admin
+    .from('media_assets')
+    .update({ created_at: new Date(Date.now() - 960000).toISOString() })
+    .eq('id', assetId)
+    .throwOnError();
+  expect((await post('sweep', {})).status).toBe(401);
+  expect((await sweep()).ok).toBe(true);
+  expect((await bucket.info(path)).data).toBeFalsy();
+  expect(
+    (
+      await admin
+        .from('media_assets')
+        .select('status')
+        .eq('id', assetId)
+        .single()
+    ).data?.status,
+  ).toBe('expired');
+});
+it('releases replaced QRIS in the save transaction even if the browser exits', async () => {
+  async function attach() {
+    const payload = await stage('qris');
+    const response = await post('confirm', payload);
+    expect(response.ok).toBe(true);
+    await admin
+      .from('weddings')
+      .update({ gifts_config: { qris_media_id: payload.assetId } })
+      .eq('id', weddingId)
+      .throwOnError();
+    return payload;
+  }
+  const first = await attach();
+  const second = await attach();
+  const active = await admin
+    .from('media_assets')
+    .select('id')
+    .eq('wedding_id', weddingId)
+    .eq('status', 'ready');
+  expect(active.data).toEqual([{ id: second.assetId }]);
+  const bucket = admin.storage.from('wedding-media');
+  const path = await admin
+    .from('media_assets')
+    .select('storage_path')
+    .eq('id', first.assetId)
+    .single()
+    .throwOnError();
+  expect((await sweep()).ok).toBe(true);
+  expect((await bucket.info(path.data.storage_path)).data).toBeFalsy();
+  expect((await post('delete', second)).ok).toBe(true);
 });

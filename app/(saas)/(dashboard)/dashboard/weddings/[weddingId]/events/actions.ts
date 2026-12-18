@@ -1,4 +1,5 @@
 'use server';
+import { verifyMedia } from '@/lib/content/server';
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 import { getWedding } from '@/lib/auth/session';
@@ -23,18 +24,8 @@ async function attire(
 ) {
   const next = dress.nullable().parse(value);
   const ids = photoIds(next);
-  if (ids.length) {
-    const { data } = await db
-      .from('media_assets')
-      .select('id')
-      .eq('wedding_id', wedding)
-      .eq('status', 'ready')
-      .eq('category', 'dress_code')
-      .eq('bucket_id', 'wedding-media')
-      .in('id', ids)
-      .throwOnError();
-    if (data.length !== ids.length) throw Error('Invalid photos');
-  }
+  if (!(await verifyMedia(db, wedding, 'dress_code', ids)))
+    throw Error('Invalid photos');
   if (event)
     await db
       .from('occasions')

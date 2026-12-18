@@ -12,7 +12,7 @@ import {
   TextField,
   Toggle,
   Save,
-  saveImages,
+  useImages,
   type Media,
 } from './fields';
 import type { Tables } from '@/lib/supabase/database.types';
@@ -24,6 +24,7 @@ type Portrait = { photo_media_id?: string | null };
 const photos = (items: Portrait[]) => items.map((item) => item.photo_media_id);
 
 function Couple({ initial, media }: { initial: Partner[]; media: Media }) {
+  const images = useImages(media.weddingId, photos(initial));
   const [rows, setRows] = useState(initial);
   return (
     <>
@@ -76,7 +77,10 @@ function Couple({ initial, media }: { initial: Partner[]; media: Media }) {
                 category="partner"
                 label={name + ' portrait'}
                 id={item.photo_media_id}
-                onChange={(photo_media_id) => update({ photo_media_id })}
+                onChange={(photo_media_id) => {
+                  images.track(item.photo_media_id, photo_media_id);
+                  update({ photo_media_id });
+                }}
               />
             </FieldGroup>
           );
@@ -85,10 +89,8 @@ function Couple({ initial, media }: { initial: Partner[]; media: Media }) {
       <Save
         label="Partners"
         submit={() =>
-          saveImages(
+          images.save(
             () => saveContent(media.weddingId, { partners: rows }),
-            media.weddingId,
-            photos(initial),
             photos(rows),
           )
         }
@@ -107,6 +109,7 @@ function Entries({
   initial: Entry[];
   story: boolean;
 }) {
+  const images = useImages(media.weddingId, photos(initial));
   const [items, setItems] = useState(initial);
   const noun = story ? 'milestone' : 'member';
   const column = story ? 'love_story_items' : 'entourage';
@@ -122,6 +125,7 @@ function Entries({
   return (
     <>
       <ReorderList
+        title={story ? 'Love story milestones' : 'Entourage members'}
         items={items}
         label={(item) =>
           ('name' in item ? item.name : item.title) || 'New ' + noun
@@ -174,7 +178,10 @@ function Entries({
                 category={story ? 'love_story' : 'entourage'}
                 label={noun + ' photo'}
                 id={item.photo_media_id}
-                onChange={(photo_media_id) => update({ photo_media_id })}
+                onChange={(photo_media_id) => {
+                  images.track(item.photo_media_id, photo_media_id);
+                  update({ photo_media_id });
+                }}
               />
               <Button
                 variant="outline"
@@ -193,10 +200,8 @@ function Entries({
       <Save
         label={story ? 'Milestones' : 'Entourage members'}
         submit={() =>
-          saveImages(
+          images.save(
             () => saveContent(media.weddingId, { [column]: items }),
-            media.weddingId,
-            photos(initial),
             photos(items),
           )
         }
@@ -221,6 +226,10 @@ function Cover({
   media: Media;
   initial: z.infer<typeof quote>;
 }) {
+  const images = useImages(media.weddingId, [
+    data.hero_media_id,
+    data.og_image_media_id,
+  ]);
   const [hero, setHero] = useState(data.hero_media_id);
   const [og, setOg] = useState(data.og_image_media_id);
   const [adapt, setAdapt] = useState(data.logo_adapt_monochrome);
@@ -241,14 +250,20 @@ function Cover({
         category="hero"
         label="hero photo"
         id={hero}
-        onChange={setHero}
+        onChange={(next) => {
+          images.track(hero, next);
+          setHero(next);
+        }}
       />
       <Photo
         media={media}
         category="og_image"
         label="social preview"
         id={og}
-        onChange={setOg}
+        onChange={(next) => {
+          images.track(og, next);
+          setOg(next);
+        }}
       />
       <Photo
         media={media}
@@ -270,14 +285,7 @@ function Cover({
       />
       <Save
         label="Cover & quote"
-        submit={() =>
-          saveImages(
-            save,
-            media.weddingId,
-            [data.hero_media_id, data.og_image_media_id],
-            [hero, og],
-          )
-        }
+        submit={() => images.save(save, [hero, og])}
       />
     </FieldGroup>
   );

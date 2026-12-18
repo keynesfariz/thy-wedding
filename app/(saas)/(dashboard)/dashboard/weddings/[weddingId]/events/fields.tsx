@@ -9,7 +9,7 @@ export function Text({
 }: React.ComponentProps<typeof Input> & { label: string }) {
   const id = useId();
   return (
-    <Field>
+    <Field data-disabled={props.disabled || undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input id={id} defaultValue={defaultValue ?? undefined} {...props} />
     </Field>

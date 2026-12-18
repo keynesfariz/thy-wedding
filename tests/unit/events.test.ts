@@ -62,6 +62,7 @@ it('limits the shared and custom palettes and inspiration photos per group', () 
   expect(dress.parse(valid)).toEqual(valid);
   for (const patch of [
     { color_palette: ['blue'] },
+    { men: valid.women },
     { color_palette: Array(7).fill('#ffffff') },
     { men: { photo_media_ids: Array(4).fill(crypto.randomUUID()) } },
   ])

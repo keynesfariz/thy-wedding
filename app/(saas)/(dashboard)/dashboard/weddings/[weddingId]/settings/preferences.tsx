@@ -5,7 +5,7 @@ import {
   Photo,
   Save,
   Toggle,
-  saveImages,
+  useImages,
   type Media,
 } from '@/components/content/fields';
 import { Button } from '@/components/ui/button';
@@ -55,6 +55,7 @@ export function Preferences({
   const [pax, setPax] = useState(String(initial.default_max_pax));
   const [deadline, setDeadline] = useState(initial.rsvp_deadline);
   const [cover, setCover] = useState(initial.opening_cover_enabled);
+  const images = useImages(media.weddingId, [initial.og_image_media_id]);
   const [image, setImage] = useState(initial.og_image_media_id);
   function save() {
     return saveSettings(media.weddingId, {
@@ -158,20 +159,13 @@ export function Preferences({
               id={image}
               category="og_image"
               label="sharing image"
-              onChange={setImage}
+              onChange={(next) => {
+                images.track(image, next);
+                setImage(next);
+              }}
             />
           </Field>
-          <Save
-            label="settings"
-            submit={() =>
-              saveImages(
-                save,
-                media.weddingId,
-                image ? [initial.og_image_media_id] : [],
-                [image],
-              )
-            }
-          />
+          <Save label="settings" submit={() => images.save(save, [image])} />
         </FieldGroup>
       </CardContent>
     </Card>

@@ -1,5 +1,5 @@
 'use client';
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import type { z } from 'zod';
 import { gifts } from '@/lib/content/schema';
 import { saveContent } from '@/lib/content/actions';
@@ -15,7 +15,7 @@ import {
   TextField,
   Save,
   Toggle,
-  saveImages,
+  useImages,
   type Media,
 } from './fields';
 type Config = z.infer<typeof gifts>;
@@ -23,10 +23,7 @@ type Gift = Config['wishlist_items'][number];
 type Account = Config['accounts'][number];
 type Address = NonNullable<Config['shipping_address']>;
 function images(data: Config) {
-  return [
-    data.qris_media_id,
-    ...data.wishlist_items.map((row) => row.photo_media_id),
-  ];
+  return [...data.wishlist_items.map((row) => row.photo_media_id)];
 }
 function GiftCard({
   item,
@@ -145,13 +142,9 @@ function replace<T extends { id: string }>(
 }
 export function Gifts({ initial, media }: { initial: Config; media: Media }) {
   const [data, set] = useState(initial);
-  const before = useRef(images(initial));
+  const { track, save } = useImages(media.weddingId, images(initial));
   const update = (fields: Partial<Config>) =>
     set((prev) => ({ ...prev, ...fields }));
-  function track(previous: string | null | undefined, next: string | null) {
-    if (next) before.current = [...before.current, next];
-    else before.current = before.current.filter((id) => id !== previous);
-  }
   async function submit() {
     const result = gifts.safeParse(data);
     if (!result.success)
@@ -160,13 +153,12 @@ export function Gifts({ initial, media }: { initial: Config; media: Media }) {
         result.error.issues[0].path.join(' ') +
         '. Complete required fields and use HTTPS links.'
       );
-    const message = await saveImages(
+    // The database retires the persisted QRIS. Only track draft replacements.
+    const message = await save(
       () => saveContent(media.weddingId, { gifts_config: result.data }),
-      media.weddingId,
-      before.current,
-      images(data),
+      [...images(data), data.qris_media_id],
     );
-    if (!message) before.current = images(data);
+    if (!message) track(data.qris_media_id, null);
     return message;
   }
   return (

@@ -37,7 +37,29 @@ it('rejects declarations, missing geometry and oversized documents', () => {
   for (const value of [
     '<!DOCTYPE svg [<!ENTITY foo "abc">]>' + svg(shape),
     svg(''),
+    svg('<path id="blank"/>'),
+    svg('<rect width="2"/>'),
+    svg('<circle r="0"/>'),
+    svg('<path d="M0 0"/>'),
     svg(' '.repeat(512000) + shape),
   ])
     expect(() => sanitizeLogo(value)).toThrow();
 });
+it.each([
+  '<line x2="1"/>',
+  '<rect width="1" height="2"/>',
+  '<polygon points="0,0 1,1 1,0"/>',
+  '<ellipse rx="1" ry="2"/>',
+  '<circle r="1"/>',
+  '<path d="M0 0 1 1"/>',
+])('accepts drawable geometry %s', (shape) =>
+  expect(sanitizeLogo(svg(shape))).toContain(shape.split(' ')[0]),
+);
+it.each([
+  '<path d="M0 22"/>',
+  '<line/>',
+  '<polyline points="3,4"/>',
+  '<ellipse rx="2"/>',
+])('rejects incomplete geometry %s', (shape) =>
+  expect(() => sanitizeLogo(svg(shape))).toThrow(),
+);

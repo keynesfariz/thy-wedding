@@ -48,6 +48,7 @@ export function Blocks({
   return (
     <FieldGroup>
       <ReorderList
+        title={name}
         items={rows}
         onChange={set}
         label={(row) => row.title || add}>
@@ -174,6 +175,7 @@ export function Meals({ rows, event, save }: { rows: Meal[] } & MealProps) {
   return (
     <FieldGroup>
       <ReorderList
+        title="Meal options"
         items={rows}
         label={(row) => row.label}
         onChange={(items) =>

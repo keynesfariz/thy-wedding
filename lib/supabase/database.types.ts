@@ -1498,6 +1498,13 @@ export type Database = {
         Args: { p_wedding_id?: string };
         Returns: undefined;
       };
+      media_cleanup_candidates: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          bucket_id: string;
+          storage_path: string;
+        }[];
+      };
       reorder_events: {
         Args: { p_ids: string[]; p_occasion_id?: string; p_wedding_id: string };
         Returns: undefined;
