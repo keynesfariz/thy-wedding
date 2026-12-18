@@ -51,7 +51,7 @@ Keep ports 3827 and 3100 free or set `PLAYWRIGHT_PORT` to change 3100.
 
 Failed browser tests attach `browser-diagnostics.json` with the browser,
 test name and failed request paths. Only known route segments are retained.
-Isolated runs save these files under `test-results/isolated/`.
+Isolated runs save these files under `isolated-reports/`.
 
 `bun run audit:changed` defaults to `origin/main`, falling back to local
 `main`. Use `--base <ref>` for another comparison. CI supplies the pull

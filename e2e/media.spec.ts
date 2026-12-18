@@ -1,3 +1,4 @@
+import { recordApiResponse } from './diagnostics';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { expect } from '@playwright/test';
 import { test } from './runtime';
@@ -11,16 +12,18 @@ test('storage tracks uploaded and removed wedding logos', async ({
   await page
     .getByRole('link', { name: 'Manage media' })
     .click({ timeout: 5000 });
-  const hostile = await page.request.post('/api/media/logo', {
-    multipart: {
-      weddingId: page.url().split('/').at(-2)!,
-      file: {
-        name: 'bad.svg',
-        mimeType: 'image/svg+xml',
-        buffer: Buffer.from('<svg><script/></svg>'),
+  const hostile = await page.request
+    .post('/api/media/logo', {
+      multipart: {
+        weddingId: page.url().split('/').at(-2)!,
+        file: {
+          name: 'bad.svg',
+          mimeType: 'image/svg+xml',
+          buffer: Buffer.from('<svg><script/></svg>'),
+        },
       },
-    },
-  });
+    })
+    .then(recordApiResponse);
   expect(hostile.status()).toBe(400);
   const choose = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Upload logo' }).click();

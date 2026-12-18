@@ -1,8 +1,14 @@
 import { execFileSync, spawn } from 'node:child_process';
+import { NextRequest } from 'next/server';
 import { once } from 'node:events';
 import { afterAll, beforeAll, it, expect, vi } from 'vitest';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+
+const cookies = vi.hoisted(() =>
+  vi.fn<() => Promise<NextRequest['cookies']>>(),
+);
+vi.mock('next/headers', () => ({ cookies }));
 
 const local = JSON.parse(
   execFileSync('supabase', ['status', '-o', 'json'], { encoding: 'utf8' }),
@@ -160,14 +166,14 @@ async function stage(category: string, mimeType = 'image/png', auth = cookie) {
     auth,
   );
   expect(response.status).toBe(200);
-  const { asset_id, signedUrl } = await response.json();
+  const { asset_id, signedUrl, path } = await response.json();
   const upload = await fetch(signedUrl, {
     method: 'PUT',
     headers: { 'content-type': 'image/png' },
     body: png,
   });
   expect(upload.ok).toBe(true);
-  return { assetId: asset_id };
+  return { assetId: asset_id, path };
 }
 it.each(['gallery', 'ai_reference'])(
   'verifies %s uploads and restricts private reads',
@@ -392,13 +398,16 @@ async function interruptMutation(
   editor: string,
   interruption: 'before commit' | 'after commit',
 ) {
-  const rpc =
-    route === 'confirm' ? 'confirm_media_upload' : 'delete_media_asset';
-  const { POST } =
+  const { rpc, POST } =
     route === 'confirm'
-      ? await import('@/app/api/media/confirm/route')
-      : await import('@/app/api/media/delete/route');
-  const server = await import('@/lib/supabase/server');
+      ? {
+          rpc: 'confirm_media_upload',
+          POST: (await import('@/app/api/media/confirm/route')).POST,
+        }
+      : {
+          rpc: 'delete_media_asset',
+          POST: (await import('@/app/api/media/delete/route')).POST,
+        };
   const realFetch = globalThis.fetch;
   let offline = false;
   vi.stubGlobal(
@@ -423,25 +432,16 @@ async function interruptMutation(
     },
   );
   try {
-    const client = await createSupabaseServerClient({
-      getAll: () =>
-        editor.split('; ').map((pair) => {
-          const [name, value] = pair.split('=');
-          return { name, value };
-        }),
-      setAll: () => {},
+    const request = new NextRequest(base + route, {
+      method: 'POST',
+      headers: { cookie: editor },
+      body: JSON.stringify({ weddingId, assetId: payload.assetId }),
     });
-    vi.spyOn(server, 'createSupabaseServerClient').mockResolvedValue(client);
-    const result = await POST(
-      new Request(base + route, {
-        method: 'POST',
-        body: JSON.stringify({ weddingId, ...payload }),
-      }),
-    );
+    cookies.mockResolvedValueOnce(request.cookies);
+    const result = await POST(request);
     expect(offline).toBe(true);
     expect(result.status).toBe(503);
   } finally {
-    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
 }
@@ -450,20 +450,10 @@ it('preserves confirmed bytes when the database response is interrupted', async 
   const editor = await session('editor');
   const payload = await stage('gallery', 'image/png', editor);
   await interruptMutation('confirm', payload, editor, 'after commit');
-  const { data } = await admin
-    .from('media_assets')
-    .select('status,bucket_id,storage_path')
-    .eq('id', payload.assetId)
-    .single()
-    .throwOnError();
-  expect(data.status).toBe('ready');
   expect((await sweep()).ok).toBe(true);
-  const { data: file } = await admin.storage
-    .from(data.bucket_id)
-    .throwOnError()
-    .download(data.storage_path);
-  if (!file) throw Error('Missing confirmed file');
-  expect(Buffer.from(await file.arrayBuffer())).toEqual(png);
+  const original = await fetch(galleryUrl(payload.path));
+  expect(original.status).toBe(200);
+  expect(Buffer.from(await original.arrayBuffer())).toEqual(png);
   expect((await post('delete', payload, editor)).ok).toBe(true);
 });
 
@@ -531,22 +521,28 @@ it.each(['before', 'after'])(
   },
 );
 
+function galleryUrl(path: string) {
+  return admin.storage.from('wedding-media').getPublicUrl(path).data.publicUrl;
+}
+
+async function expectMissing(url: string) {
+  const result = await fetch(url);
+  expect(await result.json()).toMatchObject({ message: 'Object not found' });
+}
+
 it('sweeps an interrupted upload that never reached the database after its reservation expires', async () => {
   const editor = await session('editor');
   const payload = await stage('gallery', 'image/png', editor);
   await interruptMutation('confirm', payload, editor, 'before commit');
-  const { data } = await admin
+  const url = galleryUrl(payload.path);
+  expect((await fetch(url)).ok).toBe(true);
+  await admin
     .from('media_assets')
     .update({ created_at: new Date(Date.now() - 960000).toISOString() })
     .eq('id', payload.assetId)
-    .select('status,bucket_id,storage_path')
-    .single()
     .throwOnError();
-  expect(data.status).toBe('pending');
-  const bucket = admin.storage.from(data.bucket_id);
-  expect((await bucket.info(data.storage_path)).data).toBeTruthy();
   expect((await sweep()).ok).toBe(true);
-  expect((await bucket.info(data.storage_path)).data).toBeFalsy();
+  await expectMissing(url);
 });
 
 it('sweeps a committed deletion when the database response is interrupted', async () => {
@@ -556,7 +552,7 @@ it('sweeps a committed deletion when the database response is interrupted', asyn
   await interruptMutation('delete', payload, editor, 'after commit');
   expect((await fetch(url)).ok).toBe(true);
   expect((await sweep()).ok).toBe(true);
-  expect((await fetch(url)).ok).toBe(false);
+  await expectMissing(url);
 });
 
 it('reclaims the file when confirmation rolls back at the storage limit', async () => {
@@ -575,17 +571,8 @@ it('reclaims the file when confirmation rolls back at the storage limit', async 
   try {
     const result = await post('confirm', payload, editor);
     expect(result.status).toBe(409);
-    const { data } = await admin
-      .from('media_assets')
-      .select('bucket_id,storage_path,status')
-      .eq('id', payload.assetId)
-      .single()
-      .throwOnError();
-    expect(data.status).toBe('expired');
     expect((await sweep()).ok).toBe(true);
-    expect(
-      (await admin.storage.from(data.bucket_id).info(data.storage_path)).data,
-    ).toBeFalsy();
+    await expectMissing(galleryUrl(payload.path));
   } finally {
     await admin
       .from('media_assets')

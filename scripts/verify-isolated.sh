@@ -23,7 +23,7 @@ run_browser_suite() {
   if [[ -d test-results ]]; then
     find test-results -type f -name browser-diagnostics.json -print0 |
       while IFS= read -r -d '' report; do
-        destination="$root/test-results/isolated/${work##*/}/$1/${report#test-results/}"
+        destination="$root/isolated-reports/${work##*/}/$1/${report#test-results/}"
         mkdir -p "$(dirname "$destination")"
         cp "$report" "$destination"
         echo "Saved $destination"

@@ -1,5 +1,10 @@
 import { writeFile } from 'node:fs/promises';
-import type { BrowserContext, TestInfo } from '@playwright/test';
+import {
+  test,
+  type APIResponse,
+  type BrowserContext,
+  type TestInfo,
+} from '@playwright/test';
 
 // Dynamic segments can contain invitation tokens, email addresses and file names.
 const publicSegments = new Set([
@@ -12,6 +17,10 @@ const publicSegments = new Set([
   'dashboard',
   'account',
   'weddings',
+  'wedding',
+  'demo',
+  'messages',
+  'message',
   'new',
   'content',
   'events',
@@ -50,6 +59,17 @@ function resourcePath(url: string) {
     .join('/');
 }
 
+// Playwright APIRequestContext traffic bypasses BrowserContext events.
+export function recordApiResponse(response: APIResponse) {
+  if (response.status() >= 400) {
+    test.info().annotations.push({
+      type: 'http-error',
+      description: response.status() + ' ' + resourcePath(response.url()),
+    });
+  }
+  return response;
+}
+
 export function browserDiagnostics() {
   const failures = new Set<string>();
   function watch(context: BrowserContext) {
@@ -62,6 +82,10 @@ export function browserDiagnostics() {
     );
   }
   async function attach(info: TestInfo, browser: string) {
+    for (const note of info.annotations) {
+      if (note.type === 'http-error' && note.description)
+        failures.add(note.description);
+    }
     const details = {
       test: info.title,
       browser,

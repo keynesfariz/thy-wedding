@@ -1,3 +1,4 @@
+import { recordApiResponse } from './diagnostics';
 import { expect } from '@playwright/test';
 import { test } from './runtime';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
@@ -119,14 +120,16 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
   await editor.goto(page.url());
   await expect(editor.getByRole('switch', paid)).toBeDisabled();
   await expect(editor.getByText('Owner only').first()).toBeVisible();
-  const response = await editor.request.post(request.url(), {
-    headers: {
-      'next-action': request.headers()['next-action'],
-      'content-type': request.headers()['content-type'],
-      origin: baseURL!,
-    },
-    data: request.postData()!.replace('"enabled":true', '"enabled":false'),
-  });
+  const response = await editor.request
+    .post(request.url(), {
+      headers: {
+        'next-action': request.headers()['next-action'],
+        'content-type': request.headers()['content-type'],
+        origin: baseURL!,
+      },
+      data: request.postData()!.replace('"enabled":true', '"enabled":false'),
+    })
+    .then(recordApiResponse);
   expect(await response.text()).toContain('Unable to save');
   await editor.reload();
   await expect(editor.getByRole('switch', paid)).toBeChecked();

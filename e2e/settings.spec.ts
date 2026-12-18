@@ -1,3 +1,4 @@
+import { recordApiResponse } from './diagnostics';
 import sharp from 'sharp';
 import { expect } from '@playwright/test';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
@@ -30,17 +31,19 @@ test('edit a draft URL and keep it locked after first publication', async ({
     .update({ published_at: new Date().toISOString() })
     .eq('id', id)
     .throwOnError();
-  const response = await page.request.post(request.url(), {
-    headers: {
-      'next-action': request.headers()['next-action'],
-      'content-type': request.headers()['content-type'],
-      origin: baseURL!,
-    },
-    data: request
-      .postData()!
-      .replace(slug, 'changed-' + slug)
-      .replace(original, slug),
-  });
+  const response = await page.request
+    .post(request.url(), {
+      headers: {
+        'next-action': request.headers()['next-action'],
+        'content-type': request.headers()['content-type'],
+        origin: baseURL!,
+      },
+      data: request
+        .postData()!
+        .replace(slug, 'changed-' + slug)
+        .replace(original, slug),
+    })
+    .then(recordApiResponse);
   expect(await response.text()).toContain(
     'Slug locked after first publication.',
   );
