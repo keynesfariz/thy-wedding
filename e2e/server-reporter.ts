@@ -10,7 +10,7 @@ const fallback = '[cause]: Error: NEXT_HTTP_ERROR_FALLBACK;404';
 function hasUnexpectedDiagnostic(output: string) {
   const log = stripVTControlCharacters(output).replaceAll('[WebServer] ', '');
   if (
-    /uncached data|hydration|while hydrating|hydrate failed|Minified React error #418|instant navigation failed|during instant validation/i.test(
+    /encountered URL data during prerendering|uncached data|hydration|while hydrating|hydrate failed|Minified React error #418|instant navigation failed|during instant validation/i.test(
       log,
     )
   )

@@ -185,7 +185,7 @@ jobs:
         with:
           version: 3.6.0
 
-      - name: Start local Auth and Mailpit for Magic Link sign-in
+      - name: Start local Supabase with migrations, Studio Designs and Mailpit
         run: |
           supabase start --exclude studio,imgproxy,edge-runtime,logflare,vector,realtime
           supabase status -o env | tr -d '"' | sed -n 's/^API_URL=/NEXT_PUBLIC_SUPABASE_URL=/p;s/^PUBLISHABLE_KEY=/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=/p;s/^SERVICE_ROLE_KEY=/SUPABASE_SERVICE_ROLE_KEY=/p' >> "$GITHUB_ENV"
@@ -196,7 +196,7 @@ jobs:
       - name: Build application for E2E smoke suite
         run: bun run build
 
-      - name: Run Playwright Chromium smoke tests
+      - name: Run Chromium and WebKit journeys including published invitations
         run: bun run test:e2e
 
       - name: Run production responsive checks

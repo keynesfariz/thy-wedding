@@ -50,9 +50,9 @@ export default defineConfig({
           use: { ...devices['Desktop Chrome'] },
         },
         {
-          name: 'webkit-navigation',
-          testMatch: '**/navigation.spec.ts',
-          use: { ...devices['Desktop Safari'] },
+          name: 'webkit',
+          testMatch: ['**/navigation.spec.ts', '**/invitation.spec.ts'],
+          use: { ...devices['Desktop Safari'], browserName: 'webkit' },
         },
       ],
   webServer: {
