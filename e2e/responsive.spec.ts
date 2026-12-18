@@ -9,16 +9,16 @@ async function checkLayout(page: Page) {
   await expect.soft
     .poll(() =>
       page
-        // The SDK pairs checkbox, radio and file-picker controls with hidden 1px inputs.
+        // The SDK pairs checkbox, radio, switch and file-picker controls with hidden 1px inputs.
         .locator(
-          'html,[data-slot=card]:visible, button:visible, a:visible, input:visible:not([data-slot=checkbox-input],[data-slot=radio-input],[data-slot=file-input-input]), select:visible, textarea:visible, [role=dialog]:visible',
+          'html,[data-slot=card]:visible, button:visible, a:visible, input:visible:not([data-slot=checkbox-input],[data-slot=radio-input],[data-slot=file-input-input],[data-slot=switch-input]), select:visible, textarea:visible, [role=dialog]:visible',
         )
         .evaluateAll((nodes) => {
           function hasOverflow(node: Element) {
-            // Radio and checkbox pseudo-elements deliberately enlarge the hit area.
+            // Switch, radio and checkbox pseudo-elements deliberately enlarge the hit area.
             return (
               !node.matches(
-                '[role=checkbox],[role=radio],input,textarea,select',
+                '[role=checkbox],[role=switch],[role=radio],input,textarea,select',
               ) &&
               getComputedStyle(node).textOverflow !== 'ellipsis' &&
               node.scrollWidth > node.clientWidth + 1
@@ -118,5 +118,26 @@ test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
   await createWedding(page, 0, true);
   await page.getByRole('link', { name: 'Manage media' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Upload logo' })).toBeEnabled();
+  await checkLayout(page);
+});
+
+test('content controls fit and reorder by keyboard', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/content');
+  const handle = page.getByRole('button', {
+    name: 'Reorder Couple introduction',
+  });
+  await expect(handle).toBeEnabled();
+  await handle.press('Space');
+  await handle.press('ArrowDown');
+  await handle.press('Space');
+  await expect(
+    page.getByRole('button', { name: 'Move Entourage up' }),
+  ).toBeDisabled();
+  await page.getByText('Edit Events', { exact: true }).click();
   await checkLayout(page);
 });

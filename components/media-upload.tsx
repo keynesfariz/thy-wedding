@@ -79,7 +79,14 @@ export function MediaUpload({
         setMessage('Check image format and size (5 MB maximum).')
       }>
       <FileInputDropzone className="flex flex-wrap items-center gap-3 border border-dashed p-4">
-        <FileInputTrigger render={<Button type="button" variant="outline" />}>
+        <FileInputTrigger
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto min-h-10 max-w-full whitespace-normal"
+            />
+          }>
           {label}
         </FileInputTrigger>
         <span role="status" className="text-muted-foreground text-sm">
@@ -94,10 +101,12 @@ export function DeleteMedia({
   weddingId,
   id,
   label,
+  onDeleted,
 }: {
   weddingId: string;
   id: string;
   label: string;
+  onDeleted?: () => void;
 }) {
   const [error, setError] = useState(false);
   return (
@@ -105,10 +114,13 @@ export function DeleteMedia({
       <Button
         variant="outline"
         size="sm"
+        type="button"
+        className="h-auto min-h-9 max-w-full whitespace-normal"
         onClick={async () => {
           if (!confirm('Delete this image from your wedding?')) return;
           try {
             await deleteMedia(weddingId, id);
+            onDeleted?.();
           } catch {
             setError(true);
           }

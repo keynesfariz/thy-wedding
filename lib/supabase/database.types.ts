@@ -1498,6 +1498,10 @@ export type Database = {
         Args: { p_wedding_id?: string };
         Returns: undefined;
       };
+      reorder_home: {
+        Args: { p_keys: string[]; p_wedding_id: string };
+        Returns: undefined;
+      };
       reserve_media_upload: {
         Args: {
           p_bucket_id?: string;
