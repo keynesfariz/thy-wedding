@@ -87,9 +87,7 @@ describe('GitHub Actions 4-job PR CI workflow contract', () => {
   it('uses the pinned local Fallow for staged, changed and full audits', () => {
     const job = extractJobSection(readWorkflow(), 'static-and-build');
     expect(manifest.devDependencies.fallow).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(scripts['audit:changed']).toBe(
-      'fallow audit --format json --quiet --explain',
-    );
+    expect(scripts['audit:changed']).toBe('sh scripts/audit-changed.sh');
     expect(scripts['audit:staged']).toBe('bun run audit:changed --staged');
     expect(scripts['audit:full']).toBe(
       'fallow --fail-on-issues --format json --quiet --explain',

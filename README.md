@@ -41,6 +41,22 @@ bun run test:integration
 bun run test:e2e
 ```
 
+Use `bun run verify:isolated` while a development server is running. It copies
+the working tree (including uncommitted edits, non-ignored new files and
+`.env.local`) into a temporary directory, installs locked dependencies and
+checks local Supabase. It runs integration tests, development browser tests,
+the production build, then desktop and responsive production tests. The copy
+is removed on exit. The local Supabase database and Storage are **shared**.
+Keep ports 3827 and 3100 free or set `PLAYWRIGHT_PORT` to change 3100.
+
+Failed browser tests attach `browser-diagnostics.json` with the browser,
+test name and failed request paths. Only known route segments are retained.
+Isolated runs save these files under `test-results/isolated/`.
+
+`bun run audit:changed` defaults to `origin/main`, falling back to local
+`main`. Use `--base <ref>` for another comparison. CI supplies the pull
+request base or previous push SHA. Staged audits compare to `HEAD`.
+
 ## Scheduled media cleanup
 
 Set a random 32-byte hex token as the server's `MEDIA_SWEEP_SECRET` and
@@ -57,5 +73,7 @@ reference changes and releases quota before removing the file. If cleanup
 is interrupted, the expired asset remains eligible on the next run. The
 original URL may still work until cleanup succeeds. The sweep removes expired
 rows after verifying the final object is gone. If the file was already missing,
-the row becomes eligible once it is a day old to allow for late uploads. Check
+the row becomes eligible once it is a day old to allow for late uploads.
+A failed upload confirmation can mean the response was lost after commit.
+The sweep removes unconfirmed files only after their reservations expire. Check
 `cron.job_run_details` and the HTTP status in `net._http_response` separately. The endpoint returns 204 on success.
