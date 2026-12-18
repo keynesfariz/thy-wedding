@@ -6,6 +6,7 @@ import {
   ProgressLabel as ProgressLabelPrimitive,
   Progress as ProgressRoot,
   ProgressTrack as ProgressTrackPrimitive,
+  ProgressValue as ProgressValuePrimitive,
 } from '@ui-sdk/react/progress';
 import { cn } from 'cn';
 
@@ -38,7 +39,7 @@ function ProgressTrack({
   return (
     <ProgressTrackPrimitive
       className={cn(
-        `bg-muted relative flex h-0.5 w-full items-center overflow-x-hidden rounded-none`,
+        'bg-muted relative flex h-0.5 w-full items-center overflow-x-hidden rounded-none',
         className,
       )}
       data-slot="progress-track"
@@ -72,4 +73,26 @@ function ProgressLabel({
   );
 }
 
-export { Progress, ProgressLabel };
+function ProgressValue({
+  className,
+  ...props
+}: React.ComponentProps<typeof ProgressValuePrimitive>) {
+  return (
+    <ProgressValuePrimitive
+      className={cn(
+        'text-muted-foreground ml-auto text-sm tabular-nums',
+        className,
+      )}
+      data-slot="progress-value"
+      {...props}
+    />
+  );
+}
+
+export {
+  Progress,
+  ProgressTrack,
+  ProgressIndicator,
+  ProgressLabel,
+  ProgressValue,
+};

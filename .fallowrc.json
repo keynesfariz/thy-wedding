@@ -8,6 +8,7 @@
     "gate": "all",
     "failOnWarnings": true
   },
+  "ignorePatterns": ["components/ui/**"],
   "ignoreBinaries": [
     // Provided by OS (Homebrew) locally and supabase/setup-cli in GitHub Actions.
     "supabase"

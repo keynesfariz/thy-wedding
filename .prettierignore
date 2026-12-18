@@ -3,6 +3,7 @@ node_modules/
 .next/
 .turbo/
 coverage/
+components/ui/
 pnpm-lock.yaml
 .pnpm-store/
 .agents/skills/

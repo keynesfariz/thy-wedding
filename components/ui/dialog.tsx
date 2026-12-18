@@ -32,7 +32,7 @@ function DialogOverlay({
   return (
     <DialogPrimitive.DialogBackdrop
       className={cn(
-        `data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards fixed inset-0 bg-black/20 duration-100 supports-backdrop-filter:backdrop-blur-sm`,
+        'data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards fixed inset-0 bg-black/20 duration-100 supports-backdrop-filter:backdrop-blur-sm',
         className,
       )}
       {...props}
@@ -57,7 +57,7 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.DialogContent
         className={cn(
-          `bg-popover text-popover-foreground ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95 fixed top-1/2 left-1/2 grid w-full max-w-[calc(100%-2rem)] -translate-1/2 gap-6 rounded-none p-6 text-sm shadow-md ring-1 duration-100 outline-none sm:max-w-md`,
+          'bg-popover text-popover-foreground ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:fill-mode-forwards data-closed:zoom-out-95 fixed top-1/2 left-1/2 grid w-full max-w-[calc(100%-2rem)] -translate-1/2 gap-6 rounded-none p-6 text-sm shadow-md ring-1 duration-100 outline-none sm:max-w-md',
           className,
         )}
         {...props}>
@@ -102,7 +102,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        `flex flex-col-reverse gap-2 sm:flex-row sm:justify-end`,
+        'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end',
         className,
       )}
       {...props}>
@@ -123,7 +123,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.DialogTitle
       className={cn(
-        `font-heading text-lg leading-none font-semibold tracking-wider uppercase`,
+        'font-heading text-lg leading-none font-semibold tracking-wider uppercase',
         className,
       )}
       {...props}
@@ -138,7 +138,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.DialogDescription
       className={cn(
-        `text-muted-foreground *:[a]:hover:text-foreground mt-0.5 text-sm/relaxed *:[a]:underline *:[a]:underline-offset-3`,
+        'text-muted-foreground *:[a]:hover:text-foreground mt-0.5 text-sm/relaxed *:[a]:underline *:[a]:underline-offset-3',
         className,
       )}
       {...props}
@@ -153,6 +153,7 @@ export {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogOverlay,
   DialogTitle,
   DialogTrigger,
 };
