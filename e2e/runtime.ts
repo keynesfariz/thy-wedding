@@ -6,6 +6,8 @@ import {
   type Page,
 } from '@playwright/test';
 
+import { browserDiagnostics } from './diagnostics';
+
 const diagnostic =
   /hydration failed|hydration mismatch|while hydrating|didn't match|same key|uncached data during prerendering|instant navigation failed|validate .?instant|Minified React error #418/i;
 type Runtime = {
@@ -15,10 +17,12 @@ type Runtime = {
 
 export const test = base.extend<{ runtime: Runtime }>({
   runtime: [
-    async ({ browser, context }, use) => {
+    async ({ browser, browserName, context }, use, info) => {
+      const diagnostics = browserDiagnostics();
       const issues: string[] = [];
       const expected: ((msg: ConsoleMessage) => boolean)[] = [];
       function watch(target: BrowserContext) {
+        diagnostics.watch(target);
         target.on('weberror', (event) =>
           issues.push('Page error: ' + event.error().message),
         );
@@ -64,6 +68,10 @@ export const test = base.extend<{ runtime: Runtime }>({
         },
       });
       browser.off('context', watch);
+      const details =
+        issues.length || info.status !== info.expectedStatus
+          ? await diagnostics.attach(info, browserName)
+          : undefined;
       expect(
         issues.map((issue) =>
           issue
@@ -73,6 +81,7 @@ export const test = base.extend<{ runtime: Runtime }>({
             )
             .slice(0, 180),
         ),
+        details,
       ).toEqual([]);
     },
     { auto: true },

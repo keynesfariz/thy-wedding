@@ -16,18 +16,23 @@ LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$
 $$;
 REVOKE ALL ON FUNCTION public.media_cleanup_candidates() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.media_cleanup_candidates() TO service_role;
--- The old object leaves quota in the same commit as the new reference.
--- The sweeper retries physical cleanup independently of the browser.
-CREATE FUNCTION private.retire_qris() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-BEGIN
-  UPDATE public.media_assets SET status='expired'
-    WHERE wedding_id=NEW.id AND category='qris' AND status='ready'
-      AND id::text=OLD.gifts_config->>'qris_media_id';
-  RETURN NEW;
-END;
+
+-- A crash after Storage removal can leave only the expired row. Allow late
+-- uploads a day to settle when this sweep didn't remove the final object.
+CREATE FUNCTION public.prune_expired_media(p_removed_paths text[])
+RETURNS void LANGUAGE sql SECURITY INVOKER SET search_path = '' AS $$
+  DELETE FROM public.media_assets a
+  WHERE a.status='expired' AND a.id IN (
+    SELECT m.id FROM public.media_assets m
+    WHERE m.status='expired'
+      AND (m.storage_path=ANY(p_removed_paths) OR m.created_at < now()-interval '1 day')
+      AND NOT EXISTS (
+        SELECT 1 FROM storage.objects o
+        WHERE o.bucket_id=m.bucket_id AND o.name=m.storage_path
+      )
+    ORDER BY m.created_at, m.id
+    LIMIT 500
+  );
 $$;
-REVOKE ALL ON FUNCTION private.retire_qris() FROM PUBLIC,anon,authenticated;
-CREATE TRIGGER trg_retire_qris AFTER UPDATE OF gifts_config ON public.weddings
-  FOR EACH ROW WHEN (OLD.gifts_config->>'qris_media_id' IS DISTINCT FROM NEW.gifts_config->>'qris_media_id')
-  EXECUTE FUNCTION private.retire_qris();
+REVOKE ALL ON FUNCTION public.prune_expired_media(text[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.prune_expired_media(text[]) TO service_role;

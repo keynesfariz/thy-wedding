@@ -34,6 +34,7 @@ export const patch = z.union([
   bannerFields.extend({
     feature: z.enum(['occasions', 'smart_rsvp', 'cash_fund_registry', 'faq']),
   }),
+  z.strictObject({ logo_media_id: z.uuid().nullable() }),
   z.strictObject({ partners }),
   z.strictObject({ gallery_items: gallery }),
   z.strictObject({ gifts_config: gifts }),
@@ -57,12 +58,13 @@ export const patch = z.union([
     quote,
     logo_adapt_monochrome: z.boolean(),
     hero_media_id: z.uuid().nullable(),
-    og_image_media_id: z.uuid().nullable(),
+    og_image_media_id: z.uuid().nullish(),
   }),
 ]);
 
 type Reference = [string, (string | null | undefined)[]];
 export function mediaReferences(fields: z.infer<typeof patch>): Reference[] {
+  if ('logo_media_id' in fields) return [['logo', [fields.logo_media_id]]];
   if ('gallery_items' in fields)
     return [['gallery', fields.gallery_items.map((row) => row.media_id)]];
   if ('gifts_config' in fields)

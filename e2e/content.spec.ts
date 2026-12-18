@@ -1,29 +1,8 @@
+import { recordApiResponse } from './diagnostics';
 import { expect } from '@playwright/test';
 import { test } from './runtime';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { seedSession, createWedding, sessionClient } from './setup';
-
-test('repeated sidebar activation opens Content without interrupting the editor', async ({
-  page,
-  baseURL,
-}) => {
-  await seedSession(page, baseURL!);
-  await createWedding(page, 0, true);
-  const content = page.getByRole('link', { name: 'Content & Layout' });
-  await content.dblclick({ delay: 45 });
-  await expect(content).toHaveAttribute('aria-current', 'page');
-  await expect(
-    page.getByRole('button', { name: 'Save Home order' }),
-  ).toBeEnabled();
-  await page
-    .getByRole('link', { name: 'Overview', exact: true })
-    .press('Enter');
-  await expect(content).not.toHaveAttribute('aria-current', 'page');
-  await content.press('Enter');
-  await expect(
-    page.getByRole('button', { name: 'Save Home order' }),
-  ).toBeEnabled();
-});
 
 test('reorders Home and edits feature metadata', async ({ page, baseURL }) => {
   await seedSession(page, baseURL!);
@@ -141,14 +120,16 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
   await editor.goto(page.url());
   await expect(editor.getByRole('switch', paid)).toBeDisabled();
   await expect(editor.getByText('Owner only').first()).toBeVisible();
-  const response = await editor.request.post(request.url(), {
-    headers: {
-      'next-action': request.headers()['next-action'],
-      'content-type': request.headers()['content-type'],
-      origin: baseURL!,
-    },
-    data: request.postData()!.replace('"enabled":true', '"enabled":false'),
-  });
+  const response = await editor.request
+    .post(request.url(), {
+      headers: {
+        'next-action': request.headers()['next-action'],
+        'content-type': request.headers()['content-type'],
+        origin: baseURL!,
+      },
+      data: request.postData()!.replace('"enabled":true', '"enabled":false'),
+    })
+    .then(recordApiResponse);
   expect(await response.text()).toContain('Unable to save');
   await editor.reload();
   await expect(editor.getByRole('switch', paid)).toBeChecked();

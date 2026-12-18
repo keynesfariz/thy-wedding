@@ -70,22 +70,34 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.delete_media_asset(p_asset_id uuid)
+CREATE FUNCTION public.delete_media_asset(p_asset_id uuid,p_confirmed_uses text[] DEFAULT NULL)
 RETURNS TABLE(bucket_id text,storage_path text,used_bytes bigint,remaining_bytes bigint)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE w uuid; asset text := p_asset_id::text;
+DECLARE w uuid; asset text := p_asset_id::text; actual text[];
 BEGIN
   SELECT id INTO w FROM public.weddings
     WHERE id=(SELECT wedding_id FROM public.media_assets WHERE id=p_asset_id) FOR UPDATE;
-  DELETE FROM public.media_assets a WHERE a.id=p_asset_id AND a.wedding_id=w
-    RETURNING a.bucket_id,a.storage_path INTO bucket_id,storage_path;
+  PERFORM FROM public.media_assets WHERE id=p_asset_id AND wedding_id=w AND status='ready' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Missing asset'; END IF;
-  UPDATE public.weddings SET partners=private.remove_media(partners,asset),
+  actual := ARRAY(SELECT value->>'id'
+    FROM jsonb_array_elements(public.wedding_media_usage(w)->asset));
+  IF (p_confirmed_uses IS NULL AND cardinality(actual)>1)
+    OR (p_confirmed_uses IS NOT NULL AND actual IS DISTINCT FROM p_confirmed_uses) THEN
+    RAISE EXCEPTION 'Media usage changed';
+  END IF;
+  UPDATE public.weddings SET logo_media_id=nullif(logo_media_id,p_asset_id),
+    hero_media_id=nullif(hero_media_id,p_asset_id),og_image_media_id=nullif(og_image_media_id,p_asset_id),
+    partners=private.remove_media(partners,asset),
     entourage=private.remove_media(entourage,asset),gallery_items=private.remove_media(gallery_items,asset),
     love_story_items=private.remove_media(love_story_items,asset),gifts_config=private.remove_media(gifts_config,asset),
     default_dress_code=private.remove_media(default_dress_code,asset) WHERE id=w;
   UPDATE public.occasions SET dress_code=private.remove_media(dress_code,asset)
     WHERE wedding_id=w AND dress_code::text LIKE '%'||asset||'%';
+  UPDATE public.wedding_features SET banner_media_id=NULL WHERE wedding_id=w AND banner_media_id=p_asset_id;
+  -- Release quota atomically with the references. The sweep can retry Storage
+  -- cleanup even if the caller never receives the commit acknowledgement.
+  UPDATE public.media_assets a SET status='expired' WHERE a.id=p_asset_id AND a.wedding_id=w
+    RETURNING a.bucket_id,a.storage_path INTO bucket_id,storage_path;
   used_bytes := private.media_usage(w);
   remaining_bytes := 52428800-used_bytes;
   RETURN NEXT;
@@ -94,7 +106,7 @@ $$;
 
 REVOKE ALL ON FUNCTION private.media_usage(uuid), private.remove_media(jsonb,text),
   public.expire_stale_pending_media(uuid), public.reserve_media_upload(uuid,text,text,bigint,text,text),
-  public.confirm_media_upload(uuid,bigint,text), public.delete_media_asset(uuid)
+  public.confirm_media_upload(uuid,bigint,text), public.delete_media_asset(uuid,text[])
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.expire_stale_pending_media(uuid), public.reserve_media_upload(uuid,text,text,bigint,text,text),
-  public.confirm_media_upload(uuid,bigint,text), public.delete_media_asset(uuid) TO service_role;
+  public.confirm_media_upload(uuid,bigint,text), public.delete_media_asset(uuid,text[]) TO service_role;

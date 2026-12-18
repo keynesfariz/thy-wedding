@@ -19,7 +19,18 @@ mapping in `.env.example` and keep the service role key server-side.
 bun run dev
 ```
 
+`bun run dev` checks that the app points to the local Supabase stack and that
+its migration history matches the checkout. To check separately, run
+`bun run db:check`. If migrations are pending, run `bun run db:migrate` to
+apply them in order without resetting the database.
+
 ## Verification
+
+After switching branches or integrating migrations, run `bun run verify:local`.
+It installs dependencies from the frozen lockfile, checks local migrations
+and verifies that the required RPCs are available to each role. It signs in
+a temporary local user through the app’s Supabase server client, reads that
+user’s profile and removes the account. No running Next.js server is required.
 
 ```bash
 bun run typecheck
@@ -29,6 +40,22 @@ bun run test:unit
 bun run test:integration
 bun run test:e2e
 ```
+
+Use `bun run verify:isolated` while a development server is running. It copies
+the working tree (including uncommitted edits, non-ignored new files and
+`.env.local`) into a temporary directory, installs locked dependencies and
+checks local Supabase. It runs integration tests, development browser tests,
+the production build, then desktop and responsive production tests. The copy
+is removed on exit. The local Supabase database and Storage are **shared**.
+Keep ports 3827 and 3100 free or set `PLAYWRIGHT_PORT` to change 3100.
+
+Failed browser tests attach `browser-diagnostics.json` with the browser,
+test name and failed request paths. Only known route segments are retained.
+Isolated runs save these files under `isolated-reports/`.
+
+`bun run audit:changed` defaults to `origin/main`, falling back to local
+`main`. Use `--base <ref>` for another comparison. CI supplies the pull
+request base or previous push SHA. Staged audits compare to `HEAD`.
 
 ## Scheduled media cleanup
 
@@ -41,6 +68,12 @@ After deploying the migrations and application, run
 [`supabase/deploy/media.sql`](supabase/deploy/media.sql) as Postgres in
 the target project. Re-running it updates the same five-minute cron job.
 The job expires pending reservations older than 15 minutes and requests
-Storage cleanup in batches of up to 500 objects. Failed removals remain
-eligible on the next run. Check `cron.job_run_details` and the HTTP status
-in `net._http_response` separately. The endpoint returns 204 on success.
+Storage cleanup in batches of up to 500 objects. Deletion commits the
+reference changes and releases quota before removing the file. If cleanup
+is interrupted, the expired asset remains eligible on the next run. The
+original URL may still work until cleanup succeeds. The sweep removes expired
+rows after verifying the final object is gone. If the file was already missing,
+the row becomes eligible once it is a day old to allow for late uploads.
+A failed upload confirmation can mean the response was lost after commit.
+The sweep removes unconfirmed files only after their reservations expire. Check
+`cron.job_run_details` and the HTTP status in `net._http_response` separately. The endpoint returns 204 on success.

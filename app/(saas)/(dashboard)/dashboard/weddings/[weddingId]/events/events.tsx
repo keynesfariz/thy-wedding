@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { ReorderList } from '@/components/reorder-list';
 import type { Tables } from '@/lib/supabase/database.types';
-import type { Change, Occasion, Save } from './types';
+import type { Occasion, Save } from './types';
 import {
   Collapsible,
   CollapsibleTrigger,
@@ -14,8 +14,6 @@ import {
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import { Blocks, Meals } from './sections';
 import { Attire, Labels } from './dress';
-import { deleteMedia } from '@/lib/media/client';
-import { photoIds } from '@/lib/events/schema';
 import { Core } from './core';
 import { saveEvents } from './actions';
 
@@ -45,17 +43,9 @@ export function Events(props: Props) {
         return;
       }
 
-      const orphaned = unused(props, change);
-      const cleanup = await Promise.allSettled(
-        orphaned.map((asset) => deleteMedia(id, asset)),
-      );
       if (change.kind === 'delete') select('');
       select((prev) => result.created ?? prev);
-      report(
-        cleanup.some((r) => r.status === 'rejected')
-          ? 'Saved. Remove unused photos in Manage media.'
-          : 'Saved',
-      );
+      report('Saved');
     });
   };
   return (
@@ -218,16 +208,4 @@ function Details({
       ))}
     </Tabs>
   );
-}
-
-function unused(props: Props, change: Change) {
-  if (!['dress', 'delete'].includes(change.kind)) return [];
-  const codes = new Map<string | undefined, unknown>(
-    props.events.map((x) => [x.id, x.dress_code]),
-  );
-  codes.set(undefined, props.defaults.default_dress_code);
-  const previous = photoIds(codes.get(change.event));
-  codes.set(change.event, change.kind === 'dress' ? change.value : null);
-  const used = new Set([...codes.values()].flatMap(photoIds));
-  return previous.filter((asset) => !used.has(asset));
 }

@@ -1,3 +1,4 @@
+import { mediaFailure } from './errors';
 import { z } from 'zod';
 import sharp from 'sharp';
 import { v7 } from 'uuid';
@@ -53,11 +54,12 @@ export function mutation<T>(
       const input = await parseBody(request);
       const { weddingId } = z.object({ weddingId: z.uuid() }).parse(input);
       // weddings_select_authenticated admits wedding members and SaaS admins only.
-      const { data } = await client
+      const { data, error } = await client
         .from('weddings')
         .select('slug')
         .eq('id', weddingId)
-        .single();
+        .maybeSingle();
+      if (error) throw mediaFailure('weddings', error);
       if (!data) fail('Forbidden', 403);
       const result = await handle(
         { admin: createSupabaseAdminClient(), weddingId, client },
@@ -99,7 +101,7 @@ export async function reserve(
       p_size_bytes: size,
     })
     .single();
-  if (error) fail('Unable to reserve space. Check storage usage.');
+  if (error) throw mediaFailure('reserve_media_upload', error);
   return { ...data, path, bucket };
 }
 
@@ -109,13 +111,14 @@ export async function asset(
   id: string,
   status: string,
 ) {
-  const { data } = await client
+  const { data, error } = await client
     .from('media_assets')
     .select('*')
     .eq('id', id)
     .eq('wedding_id', weddingId)
     .eq('status', status)
-    .single();
+    .maybeSingle();
+  if (error) throw mediaFailure('media_assets', error);
   if (!data) fail('Missing asset', 404);
   return data;
 }
@@ -150,10 +153,9 @@ export async function persist(
       p_actual_mime_type: mime,
     })
     .single();
-  if (error) {
-    await storage.remove([path]);
-    fail('Invalid or expired reservation');
-  }
+  // The transaction may have committed before its reply was lost. Only
+  // the sweep may remove unconfirmed bytes once the reservation expires.
+  if (error) throw mediaFailure('confirm_media_upload', error);
   return {
     ...data,
     id: asset_id,
@@ -179,4 +181,21 @@ async function signedReference(context: Context, id: string) {
     .createSignedUrl(row.storage_path, 300);
   if (error) throw error;
   return data.signedUrl;
+}
+
+// The committed expired row makes failed removals visible to the scheduled sweep.
+export async function removeExpiredObject(
+  { admin }: Context,
+  row: Awaited<ReturnType<typeof asset>>,
+) {
+  await admin.storage
+    .from(row.bucket_id)
+    .throwOnError()
+    .remove([row.storage_path]);
+  await admin
+    .from('media_assets')
+    .delete()
+    .eq('id', row.id)
+    .eq('status', 'expired')
+    .throwOnError();
 }

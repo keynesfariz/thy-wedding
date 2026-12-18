@@ -10,6 +10,9 @@ A platform where couples, planners, and vendors build, style, and publish custom
 A couple's workspace holding event details, **Occasions**, enabled **Features**, media, **Guests**, billing records, and **Designs**.
 _Avoid_: Project, site, workspace
 
+**Wedding Media Library**:
+The images stored for one **Wedding**. A file counts once toward storage across all placements. Detaching removes one placement. Permanent deletion removes the file and all its placements. SVGs are exclusive to logos, and private AI references cannot be placed in the invitation.
+
 **Collaborator**:
 A person granted access to manage a **Wedding** alongside or on behalf of the couple, such as a partner, bridesmaid, or wedding vendor.
 _Avoid_: Team member, editor, user

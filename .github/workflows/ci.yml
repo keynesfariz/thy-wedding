@@ -190,6 +190,9 @@ jobs:
           supabase start --exclude studio,imgproxy,edge-runtime,logflare,vector,realtime
           supabase status -o env | tr -d '"' | sed -n 's/^API_URL=/NEXT_PUBLIC_SUPABASE_URL=/p;s/^PUBLISHABLE_KEY=/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=/p;s/^SERVICE_ROLE_KEY=/SUPABASE_SERVICE_ROLE_KEY=/p' >> "$GITHUB_ENV"
 
+      - name: Verify local migrations, RPCs and authenticated profile access
+        run: bun run verify:local
+
       - name: Build application for E2E smoke suite
         run: bun run build
 
@@ -199,7 +202,7 @@ jobs:
       - name: Run production responsive checks
         run: bun run test:e2e:mobile
 
-      - name: Run development smoke tests
+      - name: Run development tests with WebKit navigation coverage
         run: bun run test:e2e:dev
 
       - name: Upload Playwright report on failure

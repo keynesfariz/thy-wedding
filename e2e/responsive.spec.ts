@@ -122,8 +122,35 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
 test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
+  const url = page.url();
   await page.getByRole('link', { name: 'Manage media' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Upload logo' })).toBeEnabled();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Upload images' }).press('Enter');
+  const { default: sharp } = await import('sharp');
+  const buffer = await sharp({
+    create: { width: 20, height: 10, channels: 3, background: 'pink' },
+  })
+    .jpeg()
+    .toBuffer();
+  await (
+    await chooser
+  ).setFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer });
+  await expect(page.getByRole('article')).toContainText('Unused');
+  await checkLayout(page);
+  await page.goto(url + '/content');
+  await page
+    .getByRole('button', { name: 'Choose hero photo from library' })
+    .press('Enter');
+  const choice = page
+    .getByRole('dialog')
+    .getByRole('button', { name: /gallery 1/i });
+  await expect(choice).toBeVisible();
+  await checkLayout(page);
+  await choice.press('Enter');
+  await expect(
+    page.getByRole('button', { name: 'Detach hero photo' }),
+  ).toBeVisible();
   await checkLayout(page);
 });
 
@@ -134,6 +161,15 @@ test('content controls fit and reorder by keyboard', async ({
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
   await page.goto(page.url() + '/content');
+  const picker = page.getByRole('button', {
+    name: 'Choose hero photo from library',
+  });
+  await picker.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Wedding Media Library' });
+  await expect(dialog).toBeVisible();
+  await checkLayout(page);
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeFocused();
   for (const name of ['Add gift', 'Add account', 'Add question']) {
     await page.getByRole('button', { name, exact: true }).press('Enter');
   }

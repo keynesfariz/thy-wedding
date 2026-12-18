@@ -1,4 +1,5 @@
 'use client';
+import { usePhoto } from '@/components/media-upload';
 import {
   Collapsible,
   CollapsibleTrigger,
@@ -19,14 +20,7 @@ import {
   CardDescription,
 } from '@/components/ui/card';
 import { FieldGroup } from '@/components/ui/field';
-import {
-  Photo,
-  TextField,
-  Toggle,
-  Save,
-  useImages,
-  type Media,
-} from './fields';
+import { Photo, TextField, Toggle, Save, type Media } from './fields';
 
 const pages: Record<string, string> = {
   hero: 'Home',
@@ -88,8 +82,7 @@ function Metadata({ item, media }: { item: Feature; media: Media }) {
   const [title, setTitle] = useState(item.display_title);
   const [subtitle, setSubtitle] = useState(item.subtitle);
   const [nav, setNav] = useState(item.nav_label);
-  const images = useImages(media.weddingId, [item.banner_media_id]);
-  const [banner, setBanner] = useState(item.banner_media_id);
+  const [banner, setBanner] = usePhoto(item.banner_media_id);
   const [show, setShow] = useState(item.show_banner);
   const subpage = page && feature !== 'hero';
   function save() {
@@ -100,7 +93,7 @@ function Metadata({ item, media }: { item: Feature; media: Media }) {
       ...(page ? { nav_label: nav } : {}),
       ...(subpage ? { show_banner: show, banner_media_id: banner } : {}),
     };
-    return images.save(() => saveContent(media.weddingId, fields), [banner]);
+    return saveContent(media.weddingId, fields);
   }
   return (
     <Collapsible>
@@ -148,10 +141,7 @@ function Metadata({ item, media }: { item: Feature; media: Media }) {
                 category="page_banner"
                 label={page + ' banner'}
                 id={banner}
-                onChange={(next) => {
-                  images.track(banner, next);
-                  setBanner(next);
-                }}
+                onChange={setBanner}
               />
             </>
           )}

@@ -1,8 +1,14 @@
 import { execFileSync, spawn } from 'node:child_process';
+import { NextRequest } from 'next/server';
 import { once } from 'node:events';
 import { afterAll, beforeAll, it, expect, vi } from 'vitest';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+
+const cookies = vi.hoisted(() =>
+  vi.fn<() => Promise<NextRequest['cookies']>>(),
+);
+vi.mock('next/headers', () => ({ cookies }));
 
 const local = JSON.parse(
   execFileSync('supabase', ['status', '-o', 'json'], { encoding: 'utf8' }),
@@ -17,13 +23,18 @@ const weddingId = crypto.randomUUID();
 const base = 'http://127.0.0.1:3827/api/media/';
 let cookie = '';
 const users: string[] = [];
-async function session() {
+async function session(role?: 'owner' | 'editor') {
   const { data, error } = await admin.auth.admin.generateLink({
     type: 'magiclink',
     email: crypto.randomUUID() + '@example.com',
   });
   if (error) throw error;
   users.push(data.user.id);
+  if (role)
+    await admin
+      .from('wedding_collaborators')
+      .insert({ wedding_id: weddingId, user_id: data.user.id, role })
+      .throwOnError();
   let header = '';
   const client = await createSupabaseServerClient({
     getAll: () => [],
@@ -43,11 +54,7 @@ beforeAll(async () => {
     .from('weddings')
     .insert({ id: weddingId, slug: 'test-' + weddingId })
     .throwOnError();
-  cookie = await session();
-  await admin
-    .from('wedding_collaborators')
-    .insert({ wedding_id: weddingId, user_id: users[0], role: 'owner' })
-    .throwOnError();
+  cookie = await session('owner');
   const server = spawn(
     'node',
     ['node_modules/next/dist/bin/next', 'dev', '-H', '127.0.0.1', '-p', '3827'],
@@ -97,6 +104,13 @@ it('serializes concurrent reservations across both buckets and lazily frees stal
   expect(
     results.filter((r) => r.error?.message === 'Storage full'),
   ).toHaveLength(2);
+  const full = await post(
+    'reserve',
+    { category: 'gallery', mimeType: 'image/png', sizeBytes: 1 },
+    await session('editor'),
+  );
+  expect(full.status).toBe(409);
+  expect(await full.json()).toEqual({ message: 'Storage limit reached' });
   await admin
     .from('media_assets')
     .update({ created_at: new Date(Date.now() - 960000).toISOString() })
@@ -145,17 +159,21 @@ const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
   'base64',
 );
-async function stage(category: string, mimeType = 'image/png') {
-  const response = await post('reserve', { category, mimeType, sizeBytes: 1 });
+async function stage(category: string, mimeType = 'image/png', auth = cookie) {
+  const response = await post(
+    'reserve',
+    { category, mimeType, sizeBytes: 1 },
+    auth,
+  );
   expect(response.status).toBe(200);
-  const { asset_id, signedUrl } = await response.json();
+  const { asset_id, signedUrl, path } = await response.json();
   const upload = await fetch(signedUrl, {
     method: 'PUT',
     headers: { 'content-type': 'image/png' },
     body: png,
   });
   expect(upload.ok).toBe(true);
-  return { assetId: asset_id };
+  return { assetId: asset_id, path };
 }
 it.each(['gallery', 'ai_reference'])(
   'verifies %s uploads and restricts private reads',
@@ -234,7 +252,14 @@ it('keeps the original if deletion rolls back and scrubs content on retry', asyn
       .update({ gifts_config: { qris_media_id: payload.assetId } })
       .eq('id', weddingId)
       .throwOnError();
-    expect((await post('delete', payload)).status).toBe(200);
+    expect(
+      (
+        await post('delete', {
+          ...payload,
+          confirmedUses: ['gallery:1', 'qris'],
+        })
+      ).status,
+    ).toBe(200);
   }
   const { data } = await wedding()
     .select('gallery_items,gifts_config')
@@ -280,7 +305,7 @@ it('sweeps an abandoned PUT without any subsequent wedding activity', async () =
     ).data?.status,
   ).toBe('expired');
 });
-it('releases replaced QRIS in the save transaction even if the browser exits', async () => {
+it('keeps a replaced QRIS in the library even after sweeping', async () => {
   async function attach() {
     const payload = await stage('qris');
     const response = await post('confirm', payload);
@@ -299,7 +324,7 @@ it('releases replaced QRIS in the save transaction even if the browser exits', a
     .select('id')
     .eq('wedding_id', weddingId)
     .eq('status', 'ready');
-  expect(active.data).toEqual([{ id: second.assetId }]);
+  expect(active.data).toHaveLength(2);
   const bucket = admin.storage.from('wedding-media');
   const path = await admin
     .from('media_assets')
@@ -308,6 +333,255 @@ it('releases replaced QRIS in the save transaction even if the browser exits', a
     .single()
     .throwOnError();
   expect((await sweep()).ok).toBe(true);
-  expect((await bucket.info(path.data.storage_path)).data).toBeFalsy();
-  expect((await post('delete', second)).ok).toBe(true);
+  expect((await bucket.info(path.data.storage_path)).data).toBeTruthy();
+  expect((await post('delete', first, await session('editor'))).status).toBe(
+    200,
+  );
+  expect((await post('delete', second)).status).toBe(200);
+});
+
+it('protects shared files through unconfirmed, unauthorized and stale deletes and releases bytes once', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  const { url, used_bytes, size_bytes } = await (
+    await post('confirm', payload, editor)
+  ).json();
+  expect(used_bytes).toBe(size_bytes);
+  const id = payload.assetId;
+  const wedding = () => admin.from('weddings');
+  await wedding()
+    .update({
+      hero_media_id: id,
+      og_image_media_id: id,
+      gallery_items: [{ media_id: id }],
+    })
+    .eq('id', weddingId)
+    .throwOnError();
+  const confirmed = {
+    ...payload,
+    confirmedUses: ['gallery:1', 'hero', 'og_image'],
+  };
+  expect((await post('delete', confirmed, '')).status).toBe(401);
+  expect((await post('delete', confirmed, await session())).status).toBe(403);
+  expect((await post('delete', payload, editor)).status).toBe(409);
+  await wedding()
+    .update({ gallery_items: [] })
+    .eq('id', weddingId)
+    .throwOnError();
+  expect((await post('delete', confirmed, editor)).status).toBe(409);
+  expect((await fetch(url)).ok).toBe(true);
+  const assets = await admin
+    .from('media_assets')
+    .select('size_bytes')
+    .eq('wedding_id', weddingId)
+    .eq('status', 'ready');
+  expect(assets.data).toEqual([{ size_bytes }]);
+  const result = await post(
+    'delete',
+    { ...payload, confirmedUses: ['hero', 'og_image'] },
+    editor,
+  );
+  expect(await result.json()).toMatchObject({ used_bytes: 0 });
+  expect(
+    (
+      await wedding()
+        .select('hero_media_id,og_image_media_id')
+        .eq('id', weddingId)
+        .single()
+    ).data,
+  ).toEqual({ hero_media_id: null, og_image_media_id: null });
+});
+
+async function interruptMutation(
+  route: 'confirm' | 'delete',
+  payload: { assetId: string },
+  editor: string,
+  interruption: 'before commit' | 'after commit',
+) {
+  const { rpc, POST } =
+    route === 'confirm'
+      ? {
+          rpc: 'confirm_media_upload',
+          POST: (await import('@/app/api/media/confirm/route')).POST,
+        }
+      : {
+          rpc: 'delete_media_asset',
+          POST: (await import('@/app/api/media/delete/route')).POST,
+        };
+  const realFetch = globalThis.fetch;
+  let offline = false;
+  vi.stubGlobal(
+    'fetch',
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(input instanceof Request ? input.url : String(input))
+        .pathname;
+      if (path.endsWith('/rpc/' + rpc)) {
+        if (interruption === 'after commit') {
+          const result = await realFetch(input, init);
+          if (!result.ok) return result;
+          await result.arrayBuffer();
+        }
+        offline = true;
+      }
+      if (offline && path.startsWith('/rest/v1/'))
+        return Response.json(
+          { message: 'database unavailable' },
+          { status: 503 },
+        );
+      return realFetch(input, init);
+    },
+  );
+  try {
+    const request = new NextRequest(base + route, {
+      method: 'POST',
+      headers: { cookie: editor },
+      body: JSON.stringify({ weddingId, assetId: payload.assetId }),
+    });
+    cookies.mockResolvedValueOnce(request.cookies);
+    const result = await POST(request);
+    expect(offline).toBe(true);
+    expect(result.status).toBe(503);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
+it('preserves confirmed bytes when the database response is interrupted', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  await interruptMutation('confirm', payload, editor, 'after commit');
+  expect((await sweep()).ok).toBe(true);
+  const original = await fetch(galleryUrl(payload.path));
+  expect(original.status).toBe(200);
+  expect(Buffer.from(await original.arrayBuffer())).toEqual(png);
+  expect((await post('delete', payload, editor)).ok).toBe(true);
+});
+
+it('keeps the original available when the database stays offline during deletion', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  const { url } = await (await post('confirm', payload, editor)).json();
+  await interruptMutation('delete', payload, editor, 'before commit');
+  const original = await fetch(url);
+  expect(original.status).toBe(200);
+  expect(Buffer.from(await original.arrayBuffer())).toEqual(png);
+  expect((await post('delete', payload, editor)).status).toBe(200);
+});
+
+it.each(['before', 'after'])(
+  'sweeps committed deletions after an interruption %s Storage cleanup',
+  async (phase) => {
+    const editor = await session('editor');
+    const payload = await stage('gallery', 'image/png', editor);
+    const { url } = await (await post('confirm', payload, editor)).json();
+    const { data } = await admin
+      .rpc('delete_media_asset', {
+        p_asset_id: payload.assetId,
+        p_confirmed_uses: [],
+      })
+      .single()
+      .throwOnError();
+    expect(data.used_bytes).toBe(0);
+    expect((await fetch(url)).ok).toBe(true);
+    await admin
+      .rpc('prune_expired_media', { p_removed_paths: [data.storage_path] })
+      .throwOnError();
+    expect(
+      (
+        await admin
+          .from('media_assets')
+          .select('status')
+          .eq('id', payload.assetId)
+          .single()
+          .throwOnError()
+      ).data.status,
+    ).toBe('expired');
+    if (phase === 'after') {
+      await admin.storage
+        .from(data.bucket_id)
+        .throwOnError()
+        .remove([data.storage_path]);
+      await admin
+        .from('media_assets')
+        .update({
+          created_at: new Date(Date.now() - 25 * 3600000).toISOString(),
+        })
+        .eq('id', payload.assetId)
+        .throwOnError();
+    }
+    expect((await sweep()).ok).toBe(true);
+    expect((await fetch(url)).ok).toBe(false);
+    const row = await admin
+      .from('media_assets')
+      .select('id')
+      .eq('id', payload.assetId)
+      .maybeSingle()
+      .throwOnError();
+    expect(row.data).toBeNull();
+  },
+);
+
+function galleryUrl(path: string) {
+  return admin.storage.from('wedding-media').getPublicUrl(path).data.publicUrl;
+}
+
+async function expectMissing(url: string) {
+  const result = await fetch(url);
+  expect(await result.json()).toMatchObject({ message: 'Object not found' });
+}
+
+it('sweeps an interrupted upload that never reached the database after its reservation expires', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  await interruptMutation('confirm', payload, editor, 'before commit');
+  const url = galleryUrl(payload.path);
+  expect((await fetch(url)).ok).toBe(true);
+  await admin
+    .from('media_assets')
+    .update({ created_at: new Date(Date.now() - 960000).toISOString() })
+    .eq('id', payload.assetId)
+    .throwOnError();
+  expect((await sweep()).ok).toBe(true);
+  await expectMissing(url);
+});
+
+it('sweeps a committed deletion when the database response is interrupted', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  const { url } = await (await post('confirm', payload, editor)).json();
+  await interruptMutation('delete', payload, editor, 'after commit');
+  expect((await fetch(url)).ok).toBe(true);
+  expect((await sweep()).ok).toBe(true);
+  await expectMissing(url);
+});
+
+it('reclaims the file when confirmation rolls back at the storage limit', async () => {
+  const editor = await session('editor');
+  const payload = await stage('gallery', 'image/png', editor);
+  // Leave exactly the one reserved byte for a PNG whose verified size is larger.
+  const reservations = Array.from({ length: 10 }, (_, i) => ({
+    wedding_id: weddingId,
+    storage_path: weddingId + '/quota/' + i,
+    bucket_id: 'wedding-media',
+    category: 'gallery',
+    mime_type: 'image/png',
+    size_bytes: i === 0 ? 5242879 : 5242880,
+  }));
+  await admin.from('media_assets').insert(reservations).throwOnError();
+  try {
+    const result = await post('confirm', payload, editor);
+    expect(result.status).toBe(409);
+    expect((await sweep()).ok).toBe(true);
+    await expectMissing(galleryUrl(payload.path));
+  } finally {
+    await admin
+      .from('media_assets')
+      .delete()
+      .eq('wedding_id', weddingId)
+      .in(
+        'storage_path',
+        reservations.map((row) => row.storage_path),
+      )
+      .throwOnError();
+  }
 });

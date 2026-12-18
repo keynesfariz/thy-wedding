@@ -8,17 +8,37 @@ import { createContext, useContext, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { deleteMedia, uploadMedia } from '@/lib/media/client';
-import { raster, maxRaster } from '@/lib/media/common';
+import { MediaPicker } from './media-picker';
+import { raster, maxRaster, type LibraryImage } from '@/lib/media/common';
 
-const Full = createContext(false);
+const Storage = createContext<{
+  full: boolean;
+  images: LibraryImage[];
+  removed: Set<string>;
+}>({
+  full: false,
+  images: [],
+  removed: new Set(),
+});
 export function StorageProvider({
   full,
+  images,
   children,
 }: {
   full: boolean;
+  images: LibraryImage[];
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const [previous, remember] = useState(images);
+  const [removed, setRemoved] = useState(new Set<string>());
+  if (previous !== images) {
+    remember(images);
+    const current = new Set(images.map((image) => image.id));
+    const missing = previous.filter((image) => !current.has(image.id));
+    if (missing.length)
+      setRemoved(new Set([...removed, ...missing.map((image) => image.id)]));
+  }
   useEffect(() => {
     const refresh = () => router.refresh();
     window.addEventListener('media-change', refresh);
@@ -28,23 +48,27 @@ export function StorageProvider({
       window.removeEventListener('focus', refresh);
     };
   }, [router]);
-  return <Full value={full}>{children}</Full>;
+  return <Storage value={{ full, images, removed }}>{children}</Storage>;
 }
 type Props = {
   weddingId: string;
   category: Parameters<typeof uploadMedia>[1];
   label: string;
   multiple?: boolean;
-  onUploaded?: (asset: Awaited<ReturnType<typeof uploadMedia>>) => void;
+  exclude?: string[];
+  onUploaded?: (asset: { id: string; url: string }) => void;
+  onPick?: (asset: LibraryImage) => void;
 };
 export function MediaUpload({
   weddingId,
   category,
   label,
   multiple,
-  onUploaded = () => {},
+  onUploaded,
+  onPick = onUploaded,
+  exclude,
 }: Props) {
-  const full = useContext(Full);
+  const { full, images } = useContext(Storage);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('Drop files here');
   async function upload(files: readonly File[]) {
@@ -63,7 +87,7 @@ export function MediaUpload({
           );
         progress(0);
         const asset = await uploadMedia(weddingId, category, file, progress);
-        onUploaded(asset);
+        onUploaded?.(asset);
         window.dispatchEvent(new Event('media-change'));
         if (!asset.remaining_bytes) {
           setMessage('Storage full');
@@ -78,36 +102,48 @@ export function MediaUpload({
     }
   }
   return (
-    <FileInput
-      value={[]}
-      disabled={busy || full}
-      accept={
-        category === 'logo'
-          ? ['image/svg+xml', 'image/webp', 'image/png']
-          : [...raster]
-      }
-      multiple={multiple}
-      maxSize={maxRaster}
-      onValueChange={upload}
-      onReject={() =>
-        setMessage('Check image format and size (5 MB maximum).')
-      }>
-      <FileInputDropzone className="flex flex-wrap items-center gap-3 border border-dashed p-4">
-        <FileInputTrigger
-          render={
-            <Button
-              type="button"
-              variant="outline"
-              className="h-auto min-h-10 max-w-full whitespace-normal"
-            />
-          }>
-          {label}
-        </FileInputTrigger>
-        <span role="status" className="text-muted-foreground text-sm">
-          {full ? 'Storage full' : message}
-        </span>
-      </FileInputDropzone>
-    </FileInput>
+    <div className="grid min-w-0 gap-2">
+      <FileInput
+        value={[]}
+        disabled={busy || full}
+        accept={
+          category === 'logo'
+            ? ['image/svg+xml', 'image/webp', 'image/png']
+            : [...raster]
+        }
+        multiple={multiple}
+        maxSize={maxRaster}
+        onValueChange={upload}
+        onReject={() =>
+          setMessage('Check image format and size (5 MB maximum).')
+        }>
+        <FileInputDropzone className="flex flex-wrap items-center gap-3 border border-dashed p-4">
+          <FileInputTrigger
+            render={
+              <Button
+                type="button"
+                variant="outline"
+                className="h-auto min-h-10 max-w-full whitespace-normal"
+              />
+            }>
+            {label}
+          </FileInputTrigger>
+          <span role="status" className="text-muted-foreground text-sm">
+            {full ? 'Storage full' : message}
+          </span>
+        </FileInputDropzone>
+      </FileInput>
+      {onPick && category !== 'ai_reference' && (
+        <MediaPicker
+          choose={onPick}
+          disabled={busy}
+          images={images}
+          label={label}
+          category={category}
+          exclude={exclude}
+        />
+      )}
+    </div>
   );
 }
 
@@ -115,33 +151,106 @@ export function DeleteMedia({
   weddingId,
   id,
   label,
-  onDeleted,
+  uses = [],
 }: {
   weddingId: string;
   id: string;
   label: string;
-  onDeleted?: () => void;
+  uses?: LibraryImage['uses'];
 }) {
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const warning = uses.length
+    ? ' This will also remove it from ' +
+      uses.map((use) => use.label).join(', ') +
+      '.'
+    : '';
   return (
     <>
       <Button
-        variant="outline"
+        disabled={busy}
+        variant="destructive"
+        data-agent-confirm={'Permanently deletes ' + label + '.' + warning}
         size="sm"
         type="button"
         className="h-auto min-h-9 max-w-full whitespace-normal"
         onClick={async () => {
-          if (!confirm('Delete this image from your wedding?')) return;
+          if (
+            !confirm(
+              'Permanently delete ' +
+                label +
+                '?' +
+                warning +
+                ' This cannot be undone.',
+            )
+          )
+            return;
+          setBusy(true);
           try {
-            await deleteMedia(weddingId, id);
-            onDeleted?.();
-          } catch {
-            setError(true);
+            await deleteMedia(
+              weddingId,
+              id,
+              uses.map((use) => use.id),
+            );
+          } catch (error) {
+            setError(
+              error instanceof Error ? error.message : 'Deletion failed',
+            );
+            setBusy(false);
+            window.dispatchEvent(new Event('media-change'));
           }
         }}>
         Delete {label}
       </Button>
-      {error && <span role="alert">Deletion failed</span>}
+      {error && <span role="alert">{error}</span>}
     </>
+  );
+}
+
+// Next keeps inactive editors mounted. Reconcile only assets removed from the
+// library so a refresh cannot wipe other drafts or a just-uploaded image.
+export function useMediaDraft<T>(
+  initial: T | (() => T),
+  prune: (value: T, removed: Set<string>) => T,
+) {
+  const { removed } = useContext(Storage);
+  const [previous, remember] = useState(removed);
+  const [value, set] = useState(initial);
+  if (previous !== removed) {
+    remember(removed);
+    set((current) => prune(current, removed));
+  }
+  return [value, set] as const;
+}
+
+// Cover and Settings edit the same column. Undefined follows the saved value,
+// while null is an explicit detach that must be submitted.
+export function useSharingImage(saved: string | null) {
+  const [draft, select] = useMediaDraft<string | null | undefined>(
+    undefined,
+    (id, removed) => (id && removed.has(id) ? undefined : id),
+  );
+  if (draft === saved) select(undefined);
+  return {
+    id: draft === undefined ? saved : draft,
+    select,
+    changes: draft === undefined ? {} : { og_image_media_id: draft },
+  };
+}
+
+export function usePhoto(initial: string | null) {
+  return useMediaDraft(initial, (id, removed) =>
+    id && removed.has(id) ? null : id,
+  );
+}
+
+export function prunePortraits<T extends { photo_media_id?: string | null }>(
+  rows: T[],
+  removed: Set<string>,
+) {
+  return rows.map((row) =>
+    row.photo_media_id && removed.has(row.photo_media_id)
+      ? { ...row, photo_media_id: null }
+      : row,
   );
 }

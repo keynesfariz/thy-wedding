@@ -79,7 +79,9 @@ export default async function WeddingLayout({
           </Button>
         </header>
         <PaymentBanner wedding={wedding} base={base} />
-        <StorageProvider full={usage.mb >= 50}>{children}</StorageProvider>
+        <StorageProvider images={usage.images} full={usage.mb >= 50}>
+          {children}
+        </StorageProvider>
       </main>
     </div>
   );

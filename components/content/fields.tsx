@@ -1,12 +1,11 @@
 'use client';
-import { useRef, useId, useState, useTransition } from 'react';
+import { useId, useState, useTransition } from 'react';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
-import { MediaUpload, DeleteMedia } from '@/components/media-upload';
-import { deleteMedia } from '@/lib/media/client';
+import { MediaUpload } from '@/components/media-upload';
 
 export function TextField({
   label,
@@ -123,46 +122,21 @@ export function Photo({
         category={category}
         label={'Upload ' + label}
         weddingId={media.weddingId}
-        onUploaded={(asset) => {
-          onChange(asset.id);
-        }}
+        onUploaded={
+          category === 'logo' ? undefined : (asset) => onChange(asset.id)
+        }
+        onPick={(asset) => onChange(asset.id)}
+        exclude={id ? [id] : []}
       />
       {id && (
-        <DeleteMedia
-          weddingId={media.weddingId}
-          id={id}
-          onDeleted={() => onChange(null)}
-          label={label}
-        />
+        <Button
+          type="button"
+          variant="outline"
+          className="h-auto min-h-10 whitespace-normal"
+          onClick={() => onChange(null)}>
+          Detach {label}
+        </Button>
       )}
     </div>
   );
-}
-type ImageId = string | null | undefined;
-export function useImages(weddingId: string, initial: ImageId[]) {
-  const baseline = useRef(new Set(initial));
-  function track(previous: ImageId, next: string | null) {
-    if (next) baseline.current.add(next);
-    else baseline.current.delete(previous);
-  }
-  async function save(persist: () => Promise<string | null>, after: ImageId[]) {
-    const before = [...baseline.current];
-    const error = await persist();
-    if (error) return error;
-    const removed = before.filter(
-      (id): id is string => Boolean(id) && !after.includes(id),
-    );
-    try {
-      await Promise.all(
-        removed.map(async (id) => {
-          await deleteMedia(weddingId, id);
-          baseline.current.delete(id);
-        }),
-      );
-    } catch {
-      return 'Saved. Check old images in Manage media.';
-    }
-    return null;
-  }
-  return { track, save };
 }

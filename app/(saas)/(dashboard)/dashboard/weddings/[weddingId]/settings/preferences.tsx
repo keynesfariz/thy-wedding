@@ -1,13 +1,8 @@
 'use client';
+import { useSharingImage } from '@/components/media-upload';
 import { useState } from 'react';
 import { Address } from '@/components/wedding/wedding-details';
-import {
-  Photo,
-  Save,
-  Toggle,
-  useImages,
-  type Media,
-} from '@/components/content/fields';
+import { Photo, Save, Toggle, type Media } from '@/components/content/fields';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -55,8 +50,7 @@ export function Preferences({
   const [pax, setPax] = useState(String(initial.default_max_pax));
   const [deadline, setDeadline] = useState(initial.rsvp_deadline);
   const [cover, setCover] = useState(initial.opening_cover_enabled);
-  const images = useImages(media.weddingId, [initial.og_image_media_id]);
-  const [image, setImage] = useState(initial.og_image_media_id);
+  const preview = useSharingImage(initial.og_image_media_id);
   function save() {
     return saveSettings(media.weddingId, {
       initial: initial.slug,
@@ -66,7 +60,7 @@ export function Preferences({
       default_max_pax: Number(pax),
       rsvp_deadline: deadline,
       opening_cover_enabled: cover,
-      og_image_media_id: image,
+      ...preview.changes,
     });
   }
   return (
@@ -151,21 +145,18 @@ export function Preferences({
           />
           <Field>
             <FieldDescription>
-              The sharing image appears in link previews. Deleting it takes
-              effect immediately.
+              The sharing image appears in link previews. Detached images stay
+              in the Wedding Media Library.
             </FieldDescription>
             <Photo
               media={media}
-              id={image}
+              id={preview.id}
               category="og_image"
               label="sharing image"
-              onChange={(next) => {
-                images.track(image, next);
-                setImage(next);
-              }}
+              onChange={preview.select}
             />
           </Field>
-          <Save label="settings" submit={() => images.save(save, [image])} />
+          <Save label="settings" submit={save} />
         </FieldGroup>
       </CardContent>
     </Card>

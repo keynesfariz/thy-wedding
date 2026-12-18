@@ -1,3 +1,4 @@
+import { recordApiResponse } from './diagnostics';
 import type { Database } from '../lib/supabase/database.types';
 import { existsSync } from 'node:fs';
 import { createServerClient } from '@supabase/ssr';
@@ -91,7 +92,7 @@ export async function authenticate(
   await expect
     .poll(async () => {
       const { messages } = await (
-        await request.get(mailpit + '/messages')
+        await request.get(mailpit + '/messages').then(recordApiResponse)
       ).json();
       id = messages.find(
         (m: { To: { Address: string }[] }) => m.To[0]?.Address === email,
@@ -99,7 +100,9 @@ export async function authenticate(
       return id;
     })
     .toBeTruthy();
-  const { HTML } = await (await request.get(mailpit + '/message/' + id)).json();
+  const { HTML } = await (
+    await request.get(mailpit + '/message/' + id).then(recordApiResponse)
+  ).json();
   const link = HTML.match(/href="([^"]+\/verify[^"]*)"/)[1].replaceAll(
     '&amp;',
     '&',
