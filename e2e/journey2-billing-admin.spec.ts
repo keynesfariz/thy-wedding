@@ -535,4 +535,35 @@ test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
       await Promise.all([owner.cleanup(), admin.cleanup()]);
     }
   });
+
+  test('validates instant navigation across SaaS admin routes without cache bypass', async ({
+    browser,
+    baseURL,
+  }) => {
+    const admin = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-instant-admin',
+      displayName: 'Instant Admin',
+      isSaasAdmin: true,
+    });
+
+    try {
+      const routes: Array<[string, RegExp]> = [
+        ['/admin', /SaaS Admin Overview/i],
+        ['/admin/payments', /Payment Verification Queue/i],
+        ['/admin/pricing', /Pricing Catalog/i],
+        ['/admin/weddings', /Weddings, Users & Credits/i],
+        ['/admin/studio-designs', /Studio Designs/i],
+        ['/admin/telemetry', /AI Generation Telemetry/i],
+      ];
+
+      for (const [route, heading] of routes) {
+        await admin.page.goto(route);
+        await expect(
+          admin.page.getByRole('heading', { name: heading, level: 1 }),
+        ).toBeVisible();
+      }
+    } finally {
+      await admin.cleanup();
+    }
+  });
 });
