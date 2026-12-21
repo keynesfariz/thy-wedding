@@ -1,7 +1,7 @@
 import type { Page } from '@/lib/invitation/model';
 
 export function previewLink(
-  weddingId: string,
+  weddingId: string | null,
   versionId: string,
   demo: boolean,
   page: Page,
@@ -11,5 +11,6 @@ export function previewLink(
     mode: demo ? 'demo' : 'full',
     page,
   });
+  if (!weddingId) return '/preview/canvas?' + params;
   return '/preview/weddings/' + encodeURIComponent(weddingId) + '?' + params;
 }

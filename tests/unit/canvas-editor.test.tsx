@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { afterEach, it, expect, vi } from 'vitest';
 import {
   act,
@@ -14,17 +15,17 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
-function edit() {
+function edit(tokens: Record<string, string> = {}, sanitizedCss = '') {
   const preview = vi.fn();
   render(
     <Editor
       designId="d"
       version={{
         id: 'v',
-        tokens: {},
+        tokens,
         googleFonts: [],
         rawCss: '',
-        sanitizedCss: '',
+        sanitizedCss,
       }}
       structure={{
         locale: 'en',
@@ -104,5 +105,51 @@ it.each(['Advanced CSS', 'External AI CSS'])(
         sanitizedCss: expect.stringContaining('z-index:40'),
       }),
     );
+  },
+);
+
+it.each<{
+  name: string;
+  tokens: Record<string, string>;
+  css: string;
+  bg: string;
+}>([
+  {
+    name: 'blank',
+    tokens: { background: '#ffffff', foreground: '#222222' },
+    css: '',
+    bg: '#ffffff',
+  },
+  {
+    name: 'Botanical Sage',
+    tokens: {
+      '--tw-logo-color': '#4a5d4e',
+      '--tw-background-color': '#f4f7f4',
+      '--tw-color': '#243026',
+      '--tw-font-family': "'Plus Jakarta Sans', sans-serif",
+    },
+    css: readFileSync('supabase/studio.sql', 'utf8').split('$css$')[1],
+    bg: '#f4f7f4',
+  },
+])(
+  'edits a $name onboarding Design and accepts paste-back before any generation',
+  ({ tokens, css, bg }) => {
+    vi.useFakeTimers();
+    const preview = edit(tokens, css);
+    fireEvent.change(screen.getByLabelText('Corner radius'), {
+      target: { value: '18px' },
+    });
+    const style = preview.mock.lastCall?.[0]?.sanitizedCss;
+    expect(style).toContain('--tw-bg:' + bg);
+    if (css) expect(style).toContain('.tw-hero-grid');
+    fireEvent.click(screen.getByRole('button', { name: 'BYO-AI Paste-Back' }));
+    fireEvent.change(screen.getByLabelText('External AI CSS'), {
+      target: { value: starterCss },
+    });
+    act(() => vi.advanceTimersByTime(310));
+    for (const name of ['Apply to preview', 'Save as New Version'])
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name }).disabled,
+      ).toBe(false);
   },
 );

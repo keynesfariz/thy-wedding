@@ -1450,7 +1450,11 @@ export type Database = {
       accept_wedding_invite: { Args: { p_raw_token: string }; Returns: string };
       complete_generation: {
         Args: { p_result: Json; p_run_id: string };
-        Returns: string;
+        Returns: {
+          listed: boolean;
+          replaced: string;
+          saved: string;
+        }[];
       };
       confirm_media_upload: {
         Args: {
@@ -1641,7 +1645,11 @@ export type Database = {
           p_parent_id: string;
           p_style: Json;
         };
-        Returns: string;
+        Returns: {
+          listed: boolean;
+          replaced: string;
+          saved: string;
+        }[];
       };
       studio_design_locked: { Args: { p_design_id: string }; Returns: boolean };
       submit_guest_rsvp: {

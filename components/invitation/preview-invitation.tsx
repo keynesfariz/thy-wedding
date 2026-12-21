@@ -16,18 +16,22 @@ type Props = {
   wedding: Wedding;
   page: Page;
   now: number;
+  nonce?: string;
   versionId?: string;
+  weddingId?: string | null;
   demo?: boolean;
 };
 export function PreviewInvitation({
   wedding,
   page,
   now,
+  nonce,
   versionId,
+  weddingId = wedding.id,
   demo = false,
 }: Props) {
   const link = (page: Page) =>
-    versionId ? previewLink(wedding.id, versionId, demo, page) : '#';
+    versionId ? previewLink(weddingId, versionId, demo, page) : '#';
   const guest = {
     name: '',
     query: '',
@@ -65,6 +69,7 @@ export function PreviewInvitation({
   const available = visiblePages(wedding).includes(page) && !needsOccasion;
   return (
     <InvitationShell
+      nonce={nonce}
       wedding={{ ...wedding, id: 'preview:' + versionId + ':' + demo }}
       guest={guest}
       page={page}

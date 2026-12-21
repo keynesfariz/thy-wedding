@@ -35,6 +35,7 @@ import { Composer } from './composer';
 import { useGeneration } from './generate';
 import { Toolbar } from './toolbar';
 import { History } from './history';
+import type { PreviewStyle } from './frame';
 import { PreviewControls, type View } from './controls';
 
 const Editor = dynamic(() => import('./editor').then((m) => m.Editor), {
@@ -110,7 +111,7 @@ function Workspace({
 export function Studio({ studio }: { studio: StudioModel }) {
   const [view, setView] = useState<View>({
     mobile: false,
-    demo: false,
+    demo: !studio.weddingId,
     page: 'home',
   });
   const [open, setOpen] = useState(false);
@@ -126,7 +127,11 @@ export function Studio({ studio }: { studio: StudioModel }) {
   const [pending, start] = useTransition();
   function select(id: string) {
     start(async () => {
-      const error = await switchVersion(studio.weddingId, studio.designId, id);
+      const error = await switchVersion({
+        weddingId: studio.weddingId,
+        designId: studio.designId,
+        versionId: id,
+      });
       if (error) {
         toast.error(error);
         return;
@@ -137,7 +142,11 @@ export function Studio({ studio }: { studio: StudioModel }) {
   }
   function inspect(id: string) {
     start(async () => {
-      const style = await previewVersion(studio.weddingId, studio.designId, id);
+      const style = await previewVersion({
+        weddingId: studio.weddingId,
+        designId: studio.designId,
+        versionId: id,
+      });
       if (!style) {
         toast.error('Could not preview this version.');
         return;
@@ -175,7 +184,7 @@ export function Studio({ studio }: { studio: StudioModel }) {
             weddingId={studio.weddingId}
             generation={generation}
             full={studio.versions.length >= 50}
-            credits={studio.starter + studio.wallet}
+            credits={studio.credits}
             usage={studio.usage}
           />
         </StorageProvider>
@@ -209,7 +218,11 @@ export function Studio({ studio }: { studio: StudioModel }) {
         pending={pending}
         select={select}
       />
-      <PreviewControls view={view} onChange={setView} />
+      <PreviewControls
+        demoOnly={!studio.weddingId}
+        view={view}
+        onChange={setView}
+      />
       <Workspace controls={controls} open={open} setOpen={setOpen}>
         <div className="bg-muted flex size-full flex-col items-center justify-center gap-2 lg:p-4">
           {preview && (
@@ -238,11 +251,12 @@ export function Studio({ studio }: { studio: StudioModel }) {
 }
 
 function usePreview(version: StudioModel['working']) {
-  const [draft, setDraft] = useState<{
-    id: string;
-    sanitizedCss: string;
-    googleFonts: string[];
-  } | null>(null);
+  const [draft, setDraft] = useState<
+    | ({
+        id: string;
+      } & PreviewStyle)
+    | null
+  >(null);
   const [working, remember] = useState(version.id);
   const [preview, setPreview] =
     useState<Awaited<ReturnType<typeof previewVersion>>>(null);
@@ -252,7 +266,7 @@ function usePreview(version: StudioModel['working']) {
     setDraft(null);
   }
   const update = useCallback(
-    (style: { sanitizedCss: string; googleFonts: string[] }) => {
+    (style: PreviewStyle) => {
       setPreview(null);
       setDraft({ ...style, id: working });
     },

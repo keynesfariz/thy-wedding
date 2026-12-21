@@ -1,3 +1,4 @@
+import { redactPrompt } from './privacy';
 import { z } from 'zod';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -97,11 +98,15 @@ export async function prepareBrief(request: Request, access: Access) {
   if (!parsed.success) return null;
   const { parentVersionId, referenceIds, ...creative } = parsed.data;
   const parent = parentVersionId ?? access.parent;
-  const [images, branch, structure] = await Promise.all([
+  const [images, branch, structure, prompt] = await Promise.all([
     references(access, referenceIds),
     history(access, parent),
     loadDesignStructure(access.weddingId),
+    redactPrompt(creative.prompt, access.weddingId, access.client),
   ]);
   if (!branch || !images) return null;
-  return { parent, brief: { creative, structure, images, ...branch } };
+  return {
+    parent,
+    brief: { creative: { ...creative, prompt }, structure, images, ...branch },
+  };
 }

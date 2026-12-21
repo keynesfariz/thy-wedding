@@ -1,3 +1,5 @@
+import { semanticHookManifest } from '@/lib/designs/prompt';
+import { PreviewInvitation } from '@/components/invitation/preview-invitation';
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CanvasFrame } from '@/components/canvas/frame';
@@ -25,6 +27,9 @@ it('isolates the live invitation and keeps raw HTML out of the stylesheet', () =
   expect(html).toContain('sandbox=""');
   expect(html).toContain('srcDoc="');
   expect(html).toContain('Content-Security-Policy');
+  expect(html.includes('unsafe-inline')).toBe(false);
+  expect(html.includes('style=&quot;--tw-hero-photo')).toBe(false);
+  expect(html).toContain('--tw-hero-photo:url(');
   expect(html).toContain('script-src &#x27;none&#x27;');
   expect(html).toContain('fonts.googleapis.com/css2');
   expect(html).toContain('Jane Doe');
@@ -53,4 +58,15 @@ it.each([
   );
   expect(html).toContain(expected);
   expect(html).not.toContain('href=&quot;/wedding/');
+});
+
+it.each([
+  ['rsvp', 'tw-rsvp'],
+  ['gifts', 'tw-cash-fund'],
+] as const)('renders the %s hook in the manifest', (page, hook) => {
+  expect(semanticHookManifest).toContain('#' + hook);
+  const html = renderToStaticMarkup(
+    <PreviewInvitation wedding={demoWedding} now={0} page={page} />,
+  );
+  expect(html.includes('id="' + hook + '"')).toBe(true);
 });

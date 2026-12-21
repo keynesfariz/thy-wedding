@@ -73,13 +73,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       "form-action 'none'",
       "frame-ancestors 'self'",
       `script-src 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      `style-src 'self' ${dev ? "'unsafe-inline'" : "'nonce-" + nonce + "'"} https://fonts.googleapis.com`,
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' https://tile.openstreetmap.org " +
         new URL(supabaseEnv.url).origin,
       'frame-src https://player.vimeo.com https://www.youtube.com',
       "connect-src 'self'" + (dev ? ' ws: wss:' : ''),
     ].join('; ');
+    request.headers.set('x-nonce', nonce);
     request.headers.set('Content-Security-Policy', csp);
     const response = await sessionResponse(request, supabaseEnv);
     response.headers.set('Content-Security-Policy', csp);

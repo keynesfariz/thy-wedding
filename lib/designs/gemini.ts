@@ -1,3 +1,4 @@
+import { withoutContacts } from './privacy';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { vibePresets } from './generation';
 import {
@@ -60,7 +61,7 @@ function requestData({ structure, parent, creative, lineage }: Brief) {
     ...styleContext(structure, parent),
     googleFonts: parent?.googleFonts.filter((f) => fontFamilies.includes(f)),
     creative: {
-      prompt: creative.prompt.replace(/(?:https?:\/\/|www\.)\S+|\S+@\S+/gi, ''),
+      prompt: withoutContacts(creative.prompt),
       vibes: creative.vibes,
       palette: creative.palette,
     },

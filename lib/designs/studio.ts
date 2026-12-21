@@ -1,9 +1,10 @@
+import { demoWedding } from './demo';
 import { readFile } from 'node:fs/promises';
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
-import { getWedding, getProfile, requireUser } from '@/lib/auth/session';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getWedding, getProfile } from '@/lib/auth/session';
+import { canvasClient } from './canvas-access';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { storage } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/storage';
 import { loadDesignStructure } from './structure';
@@ -24,99 +25,116 @@ async function structuralCss() {
   ].join('\n');
 }
 
-export const loadStudio = cache(async (weddingId: string, designId: string) => {
-  await requireUser();
-  if (!z.tuple([z.uuid(), z.uuid()]).safeParse([weddingId, designId]).success)
-    notFound();
-  const db = await createSupabaseServerClient();
-  const { data: design } = await db
-    .from('designs')
-    .select(
-      'name,current_version_id,weddings!designs_wedding_id_fkey(is_paid,starter_credits_remaining,published_design_version_id)',
-    )
-    .eq('wedding_id', weddingId)
-    .eq('id', designId)
-    .maybeSingle()
-    .throwOnError();
-  if (!design?.current_version_id || !design.weddings) notFound();
-  const [
-    profile,
-    membership,
-    wedding,
-    baseCss,
-    locked,
-    history,
-    selected,
-    run,
-    quota,
-    structure,
-  ] = await Promise.all([
+type WeddingState = {
+  is_paid: boolean;
+  starter_credits_remaining: number;
+  published_design_version_id: string | null;
+};
+async function weddingContext(
+  weddingId: string,
+  designId: string,
+  state: WeddingState | null,
+) {
+  if (!state) notFound();
+  const [profile, membership, wedding, quota, locked] = await Promise.all([
     getProfile(),
     getWedding(weddingId),
     draftWedding(weddingId),
-    structuralCss(),
+    storage(weddingId),
     createSupabaseAdminClient()
       .rpc('studio_design_locked', { p_design_id: designId })
       .throwOnError(),
-    db
-      .from('design_versions')
-      .select('id,version_number,parent_version_id,summary,source')
-      .eq('design_id', designId)
-      .order('version_number', { ascending: false })
-      .throwOnError(),
-    db
-      .from('design_versions')
-      .select('id,raw_css,sanitized_css,tokens_json,google_fonts_json')
-      .eq('id', design.current_version_id)
-      .eq('design_id', designId)
-      .maybeSingle()
-      .throwOnError(),
-    db
-      .from('generation_runs')
-      .select('id')
-      .eq('design_id', designId)
-      .eq('status', 'running')
-      .maybeSingle()
-      .throwOnError(),
-    storage(weddingId),
-    loadDesignStructure(weddingId),
   ]);
-  const version = history.data.find((v) => v.id === design.current_version_id);
-  if (!version || !selected.data) notFound();
-  const owner = membership.role === 'owner';
-  const { is_paid, starter_credits_remaining, published_design_version_id } =
-    design.weddings;
+  const publishGate =
+    membership.role !== 'owner'
+      ? ('owner' as const)
+      : !state.is_paid
+        ? ('payment' as const)
+        : locked.data
+          ? ('entitlement' as const)
+          : undefined;
   return {
-    weddingId,
-    designId,
     wedding,
-    baseCss,
-    structure,
-    activeRun: run.data,
     usage: quota.mb,
-    name: design.name,
-    starter: starter_credits_remaining,
+    starter: state.starter_credits_remaining,
     wallet: profile.wallet_credits_balance,
-    published: published_design_version_id,
-    publishGate: [
-      { blocked: !owner, label: 'Owner only' },
-      { blocked: !is_paid, label: 'Pay to Publish' },
-      { blocked: locked.data, label: 'Unlock Studio Design' },
-    ].find((rule) => rule.blocked)?.label,
-    versions: history.data,
-    working: {
-      ...version,
-      rawCss: selected.data.raw_css ?? '',
-      sanitizedCss: selected.data.sanitized_css,
-      tokens: z
-        .record(z.string(), z.string())
-        .catch({})
-        .parse(selected.data.tokens_json),
-      googleFonts: z
-        .array(z.string())
-        .catch([])
-        .parse(selected.data.google_fonts_json),
-    },
+    credits: state.starter_credits_remaining + profile.wallet_credits_balance,
+    published: state.published_design_version_id,
+    publishGate,
   };
-});
+}
+export const loadStudio = cache(
+  async (weddingId: string | null, designId: string) => {
+    const db = await canvasClient(weddingId, designId);
+    // Observe the working pointer and its active run in one PostgreSQL snapshot.
+    const { data: design } = await db
+      .from('designs')
+      .select(
+        'name,wedding_id,studio_published,current_version_id,generation_runs(id),weddings!designs_wedding_id_fkey(is_paid,starter_credits_remaining,published_design_version_id)',
+      )
+      .eq('generation_runs.status', 'running')
+      .eq('id', designId)
+      .maybeSingle()
+      .throwOnError();
+    if (!design?.current_version_id || design.wedding_id !== weddingId)
+      notFound();
+    const [context, baseCss, history, selected, structure] = await Promise.all([
+      weddingId
+        ? weddingContext(weddingId, designId, design.weddings)
+        : {
+            wedding: demoWedding,
+            usage: 0,
+            credits: null,
+            starter: null,
+            wallet: null,
+            publishGate: undefined,
+            published: design.studio_published
+              ? design.current_version_id
+              : null,
+          },
+      structuralCss(),
+      db
+        .from('design_versions')
+        .select('id,version_number,parent_version_id,summary,source')
+        .eq('design_id', designId)
+        .order('version_number', { ascending: false })
+        .throwOnError(),
+      db
+        .from('design_versions')
+        .select('id,raw_css,sanitized_css,tokens_json,google_fonts_json')
+        .eq('id', design.current_version_id)
+        .eq('design_id', designId)
+        .maybeSingle()
+        .throwOnError(),
+      loadDesignStructure(weddingId),
+    ]);
+    const version = history.data.find(
+      (v) => v.id === design.current_version_id,
+    );
+    if (!version || !selected.data) notFound();
+    return {
+      ...context,
+      weddingId,
+      designId,
+      baseCss,
+      structure,
+      activeRun: design.generation_runs.at(0) ?? null,
+      name: design.name,
+      versions: history.data,
+      working: {
+        ...version,
+        rawCss: selected.data.raw_css ?? '',
+        sanitizedCss: selected.data.sanitized_css,
+        tokens: z
+          .record(z.string(), z.string())
+          .catch({})
+          .parse(selected.data.tokens_json),
+        googleFonts: z
+          .array(z.string())
+          .catch([])
+          .parse(selected.data.google_fonts_json),
+      },
+    };
+  },
+);
 export type StudioModel = Awaited<ReturnType<typeof loadStudio>>;

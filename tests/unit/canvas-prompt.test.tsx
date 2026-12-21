@@ -62,3 +62,20 @@ it('offers free editing when starter and wallet credits run out', () => {
     'Version Rollback and free Remixes',
   );
 });
+
+it('allows Studio generation without a Wedding, reference uploads or wallet credits', () => {
+  const generate = vi.fn();
+  render(
+    <Composer
+      parent="v1"
+      weddingId={null}
+      usage={0}
+      credits={null}
+      full={false}
+      generation={{ message: '', busy: false, generate }}
+    />,
+  );
+  expect(screen.queryByText('Add reference')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Generate (Studio)' }));
+  expect(generate).toHaveBeenCalledOnce();
+});

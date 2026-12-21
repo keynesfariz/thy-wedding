@@ -72,6 +72,10 @@ test('authenticated Canvas and standalone Demo isolate styles, names and Guest a
 
 async function standalone(page: Page, href: string) {
   const response = await page.goto(href);
+  if (process.env.PLAYWRIGHT_MODE !== 'dev')
+    expect(response?.headers()['content-security-policy']).not.toMatch(
+      /unsafe-inline|unsafe-eval/,
+    );
   expect(response?.headers()['x-frame-options']).toBe('SAMEORIGIN');
   expect(response?.headers()['content-security-policy']).toContain(
     "frame-ancestors 'self'",
@@ -88,6 +92,10 @@ async function standalone(page: Page, href: string) {
   await page.locator('a.tw-nav-brand').click();
   await page.getByRole('button', { name: 'Open Invitation' }).click();
   await expect(page.locator('#tw-hero')).toContainText('Jane');
+  await expect(page.locator('.tw-invitation-root:visible')).toHaveCSS(
+    '--tw-hero-photo',
+    /demo-garden/,
+  );
   await page.getByRole('button', { name: 'Our garden' }).click();
   await expect(
     page.getByRole('dialog').getByRole('img', { name: 'Our garden' }),

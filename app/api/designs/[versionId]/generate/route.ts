@@ -11,7 +11,7 @@ export async function POST(
   if (access instanceof Response) return access;
   const input = await prepareBrief(request, access);
   if (!input) return failure(400, 'invalid_input');
-  const run = await reserve(designId, access.actor, input.parent);
+  const run = await reserve(access, input.parent);
   return run instanceof Response
     ? run
     : generationStream(run, designId, input.brief);

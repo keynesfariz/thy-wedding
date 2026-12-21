@@ -18,7 +18,7 @@ import { Swatch } from './swatch';
 import type { useGeneration } from './generate';
 
 type Props = {
-  weddingId: string;
+  weddingId: string | null;
   parent: string;
   usage: number;
   credits: number | null;
@@ -81,6 +81,7 @@ function References({
   images: Reference[];
   change: (images: Reference[]) => void;
 }) {
+  if (!weddingId) return null;
   return (
     <Field>
       <FieldTitle>Private references · {images.length} / 3</FieldTitle>
@@ -197,7 +198,9 @@ export function Composer({
         images={images}
         change={setImages}
       />
-      {credits === 0 && !generation.busy && <TopUp weddingId={weddingId} />}
+      {weddingId && credits === 0 && !generation.busy && (
+        <TopUp weddingId={weddingId} />
+      )}
       {full && <p>This Design has reached the 50-version limit.</p>}
       <Button
         data-agent-confirm="Sends prompt and references to Gemini to generate a new Design Version"

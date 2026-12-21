@@ -14,7 +14,7 @@ export async function GET(
   await createSupabaseAdminClient()
     .rpc('reclaim_stale_generation_runs', { p_design_id: designId })
     .throwOnError();
-  const event = await statusOf(designId, runId);
+  const event = await statusOf(access.client, designId, runId);
   return event
     ? Response.json(event, { headers: { 'Cache-Control': 'no-store' } })
     : failure(404, 'not_found');

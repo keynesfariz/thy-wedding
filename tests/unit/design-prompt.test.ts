@@ -87,3 +87,25 @@ it('shares a complete invitation hook vocabulary with the generation prompt', ()
   ])
     expect(semanticHookManifest).toContain(hook);
 });
+
+it('keeps safe spacing under its original responsive conditions', () => {
+  const prompt = buildExternalPrompt(
+    {
+      locale: 'en',
+      sections: [],
+      occasionCount: 1,
+      hasHeroPhoto: false,
+      hasVideoCover: false,
+      galleryPhotoCount: 0,
+    },
+    {
+      tokens: {},
+      sanitizedCss:
+        '#tw-hero{gap:10px}@media (max-width:640px){@container tw-page (width<500px){#tw-hero{padding:4px;gap:3px;content:"Darren"}}}@container Darren (width>100px){#tw-hero{padding:33px}}',
+    },
+  );
+  expect(prompt).toContain(
+    '#tw-hero{gap:10px}@media (max-width:640px){@container tw-page (width<500px){#tw-hero{padding:4px;gap:3px}}}',
+  );
+  expect(prompt).not.toMatch(/Darren|33px/);
+});

@@ -15,6 +15,8 @@ import { Publish } from './history';
 
 function Rename({ studio }: { studio: StudioModel }) {
   const [pending, start] = useTransition();
+  const { weddingId } = studio;
+  if (!weddingId) return <strong className="truncate">{studio.name}</strong>;
   return (
     <form
       className="flex min-w-28 flex-1 items-center gap-1 sm:max-w-60"
@@ -22,11 +24,7 @@ function Rename({ studio }: { studio: StudioModel }) {
         e.preventDefault();
         const name = String(new FormData(e.currentTarget).get('name'));
         start(async () => {
-          const error = await renameDesign(
-            studio.weddingId,
-            studio.designId,
-            name,
-          );
+          const error = await renameDesign(weddingId, studio.designId, name);
           if (error) toast.error(error);
           else toast.success('Design renamed');
         });
@@ -72,7 +70,13 @@ export function Toolbar({
         variant="ghost"
         size="icon-sm"
         render={
-          <Link href={'/dashboard/weddings/' + studio.weddingId + '/designs'} />
+          <Link
+            href={
+              studio.weddingId
+                ? '/dashboard/weddings/' + studio.weddingId + '/designs'
+                : '/admin/studio-designs'
+            }
+          />
         }>
         <ArrowLeft />
       </Button>
@@ -90,15 +94,19 @@ export function Toolbar({
         ))}
       </NativeSelect>
       <div className="ml-auto flex flex-wrap items-center justify-center gap-2 lg:gap-4">
-        <Tooltip>
-          <TooltipTrigger className="bg-muted rounded-full p-2 text-xs">
-            Starter: {studio.starter} • Wallet: {studio.wallet}
-          </TooltipTrigger>
-          <TooltipContent className="bg-popover text-popover-foreground max-w-64 border p-3 text-sm shadow-sm">
-            Each generation spends a Wedding starter credit first. Editors then
-            spend their own wallet credits.
-          </TooltipContent>
-        </Tooltip>
+        {studio.credits !== null ? (
+          <Tooltip>
+            <TooltipTrigger className="bg-muted rounded-full p-2 text-xs">
+              Starter: {studio.starter} • Wallet: {studio.wallet}
+            </TooltipTrigger>
+            <TooltipContent className="bg-popover text-popover-foreground max-w-64 border p-3 text-sm shadow-sm">
+              Once starter AI Credits run out, you spend your own wallet AI
+              Credits.
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          <span>Studio · 0 AI Credits</span>
+        )}
         <Button
           size="icon-sm"
           variant="outline"

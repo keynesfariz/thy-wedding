@@ -17,8 +17,8 @@ CREATE FUNCTION pg_temp.publish() RETURNS void LANGUAGE sql AS $$
 $$;
 SET LOCAL request.jwt.claim.sub='00000000-0000-0000-0000-000000000055';
 SET LOCAL ROLE authenticated;
-SELECT throws_ok($$UPDATE public.weddings SET published_design_version_id='30000000-0000-0000-0000-000000000054' WHERE slug='studio-test'$$,'42501',NULL,'Editor cannot bypass publish action');
-SELECT throws_ok($$UPDATE public.designs SET root_design_id=NULL WHERE name='Remix'$$,'42501',NULL,'Editor cannot remove paid Studio ancestry');
+SELECT throws_ok($$UPDATE public.weddings SET published_design_version_id='30000000-0000-0000-0000-000000000054' WHERE slug='studio-test'$$,'42501',NULL,'Collaborator cannot bypass publish action');
+SELECT throws_ok($$UPDATE public.designs SET root_design_id=NULL WHERE name='Remix'$$,'42501',NULL,'Collaborator cannot remove paid Studio ancestry');
 SELECT throws_ok($$UPDATE public.designs SET current_version_id='30000000-0000-0000-0000-000000000055' WHERE name='Remix'$$,'42501',NULL,'No cross-Design switching');
 SELECT throws_ok($$SELECT pg_temp.publish()$$,'42501',NULL,'JWT cannot call publish');
 SET LOCAL ROLE anon;

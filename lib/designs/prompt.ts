@@ -1,4 +1,4 @@
-import { find, generate, parse, walk, type CssNode } from 'css-tree';
+import { find, generate, parse, type CssNode, type Rule } from 'css-tree';
 import { declaration } from './css-policy';
 import { compileTokens, defaultTokens } from './tokens';
 
@@ -75,36 +75,55 @@ function privateValue(node: CssNode) {
 }
 
 // Copy style hints only. Authored comments, strings, names and arbitrary selectors are private.
-function styleHints(css: string) {
-  const rules: string[] = [];
-  walk(parse(css), {
-    visit: 'Rule',
-    enter(node) {
-      const selector = generate(node.prelude);
-      if (
-        !selector
-          .split(/[ ,]+/)
-          .every(
-            (part) => sections.includes(part) || hookSelectors.includes(part),
-          )
+function ruleHint(node: Rule) {
+  const selector = generate(node.prelude);
+  if (
+    !selector
+      .split(/[ ,]+/)
+      .every((part) => sections.includes(part) || hookSelectors.includes(part))
+  )
+    return '';
+  const props = node.block.children.toArray().flatMap((item) => {
+    if (
+      item.type !== 'Declaration' ||
+      !/^(?:color|background(?:-color)?|font-size|line-height|(?:padding|margin)(?:-(?:block|inline|top|bottom|left|right))?|(?:row-|column-)?gap|border(?:-radius)?|text-align|display)$/.test(
+        item.property,
       )
-        return;
-      const props = node.block.children.toArray().flatMap((item) => {
-        if (
-          item.type !== 'Declaration' ||
-          !/^(?:color|background(?:-color)?|font-size|line-height|padding|margin|border(?:-radius)?|text-align|display)$/.test(
-            item.property,
-          )
-        )
-          return [];
-        if (find(item.value, privateValue)) return [];
-        const value = declaration(item, []);
-        return value ? [value] : [];
-      });
-      if (props.length) rules.push(selector + '{' + props.join(';') + '}');
-    },
+    )
+      return [];
+    if (find(item.value, privateValue)) return [];
+    const value = declaration(item, []);
+    return value ? [value] : [];
   });
-  return rules.join('');
+
+  return props.length ? selector + '{' + props.join(';') + '}' : '';
+}
+const responsiveWords = new Set(
+  'screen print all and or not only tw-page min-width max-width min-height max-height width height orientation landscape portrait prefers-reduced-motion reduce no-preference px em rem cqi'.split(
+    ' ',
+  ),
+);
+function hint(node: CssNode): string {
+  if (node.type === 'Rule') return ruleHint(node);
+  if (node.type !== 'Atrule' || !node.block || !node.prelude) return '';
+  const prelude = generate(node.prelude);
+  const body = node.block.children.toArray().map(hint).join('');
+  if (!['media', 'container'].includes(node.name)) return '';
+  if (!/^[a-z0-9() .,<>=:-]+$/.test(prelude)) return '';
+  if (
+    !prelude
+      .split(/[^a-z-]+/)
+      .filter(Boolean)
+      .every((word) => responsiveWords.has(word))
+  )
+    return '';
+  return body ? '@' + node.name + ' ' + prelude + '{' + body + '}' : '';
+}
+function styleHints(css: string) {
+  const ast = parse(css);
+  return ast.type === 'StyleSheet'
+    ? ast.children.toArray().map(hint).join('')
+    : '';
 }
 
 export function styleContext(context: Structure, current?: Current) {

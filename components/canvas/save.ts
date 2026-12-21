@@ -1,4 +1,6 @@
 'use server';
+import { invalidateImmediate } from '@/lib/cache/tags';
+import { invalidateStudio } from '@/lib/designs/studio-tags';
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 import { authorizeDesign } from '@/lib/designs/access';
@@ -22,9 +24,8 @@ export async function saveManualVersion(input: z.infer<typeof manual>) {
   const result = sanitizeDesign(parsed.data);
   if (!result.ok) return result.message;
   const { tokens, googleFonts, sanitizedCss, sanitizerVersion } = result;
-  const { error } = await createSupabaseAdminClient().rpc(
-    'save_manual_version',
-    {
+  const { data, error } = await createSupabaseAdminClient()
+    .rpc('save_manual_version', {
       p_actor_id: access.actor,
       p_design_id: designId,
       p_parent_id: parentVersionId,
@@ -35,11 +36,17 @@ export async function saveManualVersion(input: z.infer<typeof manual>) {
         sanitizerVersion,
         rawCss: cssOverrides,
       },
-    },
-  );
+    })
+    .single();
   if (error?.code === '23514')
     return 'This Design has reached the 50-version limit.';
   if (error) return 'Could not save this Design Version.';
+  if (data.listed)
+    invalidateStudio(
+      designId,
+      [data.saved, data.replaced],
+      invalidateImmediate,
+    );
   refresh();
   return null;
 }

@@ -33,7 +33,7 @@ export function Gifts({ wedding }: Props) {
   const qr = photo(wedding, qris_media_id);
   return (
     <section id="tw-gifts" className="tw-section tw-gifts">
-      <div className="tw-container tw-gifts-chapters">
+      <div id="tw-cash-fund" className="tw-container tw-gifts-chapters">
         {accounts.length > 0 && (
           <section className="tw-gift-chapter">
             <h2 className="tw-section-title">{text.cash}</h2>

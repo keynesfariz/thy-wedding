@@ -14,9 +14,11 @@ const toggle =
   'flex h-9 items-center justify-center gap-2 px-2 text-sm hover:bg-muted data-pressed:bg-secondary data-pressed:text-secondary-foreground focus-visible:ring-2 focus-visible:ring-ring';
 export function PreviewControls({
   view,
+  demoOnly,
   onChange,
 }: {
   view: View;
+  demoOnly?: boolean;
   onChange: (next: View) => void;
 }) {
   return (
@@ -58,7 +60,7 @@ export function PreviewControls({
         onValueChange={([value]) =>
           onChange({ ...view, demo: value === 'demo' })
         }>
-        <Toggle className={toggle} value="real">
+        <Toggle disabled={demoOnly} className={toggle} value="real">
           My Wedding
         </Toggle>
         <Toggle className={toggle} value="demo">

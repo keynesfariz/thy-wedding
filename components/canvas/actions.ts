@@ -1,4 +1,5 @@
 'use server';
+import { invalidateStudio } from '@/lib/designs/studio-tags';
 import { refresh } from 'next/cache';
 import { getMemberships, requireUser } from '@/lib/auth/session';
 import {
@@ -10,41 +11,53 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { z } from 'zod';
 
-const ids = z.tuple([z.uuid(), z.uuid(), z.uuid()]);
+const ids = z.strictObject({
+  weddingId: z.uuid().nullable(),
+  designId: z.uuid(),
+  versionId: z.uuid(),
+});
+type Target = z.infer<typeof ids>;
 
-export async function switchVersion(
-  weddingId: string,
-  designId: string,
-  versionId: string,
-) {
-  await requireUser();
+export async function switchVersion(target: Target) {
+  const user = await requireUser();
   const failed = 'Could not switch working version.';
-  if (!ids.safeParse([weddingId, designId, versionId]).success) return failed;
+  const parsed = ids.safeParse(target);
+  if (!parsed.success) return failed;
+  const { weddingId, designId, versionId } = parsed.data;
+  if (!weddingId && user.app_metadata.is_saas_admin !== true) return failed;
   const db = await createSupabaseServerClient();
-  const { error } = await db
+  const query = db
     .from('designs')
     .update({ current_version_id: versionId })
-    .eq('id', designId)
-    .eq('wedding_id', weddingId)
-    .select('id')
+    .eq('id', designId);
+  const { data, error } = await (
+    weddingId ? query.eq('wedding_id', weddingId) : query.is('wedding_id', null)
+  )
+    .select(
+      'studio_published,design_versions!design_versions_design_id_fkey(id)',
+    )
     .single();
   if (error) return failed;
+  if (!weddingId && data.studio_published)
+    invalidateStudio(
+      designId,
+      data.design_versions.map((v) => v.id),
+      invalidateImmediate,
+    );
   refresh();
   return null;
 }
 
-export async function publishVersion(
-  weddingId: string,
-  designId: string,
-  versionId: string,
-) {
+export async function publishVersion(target: Target) {
   const actor = await requireUser();
+  const parsed = ids.safeParse(target);
+  if (!parsed.success || !parsed.data.weddingId) return 'Owner only';
+  const { weddingId, designId, versionId } = parsed.data;
   const owner = (await getMemberships()).some(
     (m) => m.wedding_id === weddingId && m.role === 'owner',
   );
   if (!owner) return 'Owner only';
   const failed = 'Could not publish this Design Version.';
-  if (!ids.safeParse([weddingId, designId, versionId]).success) return failed;
   const { data, error } = await createSupabaseAdminClient()
     .rpc('publish_design_version', {
       p_wedding_id: weddingId,
@@ -70,24 +83,22 @@ export async function publishVersion(
   return null;
 }
 
-export async function previewVersion(
-  weddingId: string,
-  designId: string,
-  versionId: string,
-) {
-  await requireUser();
-  if (!ids.safeParse([weddingId, designId, versionId]).success) return null;
+export async function previewVersion(target: Target) {
+  const user = await requireUser();
+  const parsed = ids.safeParse(target);
+  if (!parsed.success) return null;
+  const { weddingId, designId, versionId } = parsed.data;
+  if (!weddingId && user.app_metadata.is_saas_admin !== true) return null;
   const db = await createSupabaseServerClient();
   const { data } = await db
     .from('design_versions')
     .select(
       'id,version_number,sanitized_css,google_fonts_json,designs!design_versions_design_id_fkey!inner(wedding_id)',
     )
-    .eq('designs.wedding_id', weddingId)
     .eq('design_id', designId)
     .eq('id', versionId)
     .maybeSingle();
-  if (!data) return null;
+  if (data?.designs?.wedding_id !== weddingId) return null;
   return {
     id: data.id,
     version_number: data.version_number,

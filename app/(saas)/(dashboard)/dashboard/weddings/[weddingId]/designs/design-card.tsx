@@ -1,6 +1,11 @@
 'use client';
 import Link from 'next/link';
-import { useActionState, useState, useTransition } from 'react';
+import {
+  useLayoutEffect,
+  useActionState,
+  useState,
+  useTransition,
+} from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -73,6 +78,7 @@ type Props = {
 export function DesignCard({ id, weddingId, name, working, published }: Props) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  useLayoutEffect(() => () => setConfirming(false), []);
   const { pending, run } = useDesignAction();
   return (
     <Card size="sm">

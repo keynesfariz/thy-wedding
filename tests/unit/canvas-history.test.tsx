@@ -5,7 +5,7 @@ import { History } from '@/components/canvas/history';
 import type { StudioModel } from '@/lib/designs/studio';
 import { demoWedding } from '@/lib/designs/demo';
 
-it('distinguishes preview from switching, keeps ancestry and denies publishing to Editors', () => {
+it('distinguishes preview from switching, keeps ancestry and denies publishing to Collaborators', () => {
   const v1 = {
     id: 'one',
     version_number: 1,
@@ -18,7 +18,7 @@ it('distinguishes preview from switching, keeps ancestry and denies publishing t
     version_number: 3,
     parent_version_id: 'one',
     source: 'manual',
-    summary: 'Red',
+    summary: '',
   };
   const studio: StudioModel = {
     weddingId: 'w',
@@ -38,8 +38,9 @@ it('distinguishes preview from switching, keeps ancestry and denies publishing t
     name: 'Design',
     starter: 1,
     wallet: 2,
+    credits: 3,
     published: 'one',
-    publishGate: 'Owner only',
+    publishGate: 'owner',
     versions: [v3, v1],
     working: {
       ...v3,
@@ -60,6 +61,7 @@ it('distinguishes preview from switching, keeps ancestry and denies publishing t
     />,
   );
   expect(screen.getByText('Branched from v1')).toBeDefined();
+  expect(screen.getByText('Manual customization')).toBeDefined();
   for (const button of screen.getAllByRole('button', { name: 'Owner only' }))
     expect(button.hasAttribute('disabled')).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Preview v1' }));
@@ -69,7 +71,7 @@ it('distinguishes preview from switching, keeps ancestry and denies publishing t
   expect(select).toHaveBeenCalledWith('one');
   view.rerender(
     <History
-      studio={{ ...studio, publishGate: 'Unlock Studio Design' }}
+      studio={{ ...studio, publishGate: 'entitlement' }}
       pending={false}
       select={select}
       preview={preview}

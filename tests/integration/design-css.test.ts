@@ -196,11 +196,11 @@ it('requires authentication even for a Demo and denies cross-account access', as
   await login('stranger');
   await expect(loadPreview(weddingId, versionId, true)).rejects.toThrow('404');
   await expect(
-    switchVersion(weddingId, designId, versionId),
+    switchVersion({ weddingId, designId, versionId: versionId }),
   ).resolves.toBeTruthy();
-  await expect(publishVersion(weddingId, designId, versionId)).resolves.toBe(
-    'Owner only',
-  );
+  await expect(
+    publishVersion({ weddingId, designId, versionId: versionId }),
+  ).resolves.toBe('Owner only');
 });
 it('allows admin preview, but only of the requested Wedding’s versions', async () => {
   await login('admin');
@@ -211,30 +211,34 @@ it('allows admin preview, but only of the requested Wedding’s versions', async
   await expect(
     loadPreview(weddingId, '019c0000-0000-7000-8000-000000000101', false),
   ).rejects.toThrow('404');
-  await expect(publishVersion(weddingId, designId, versionId)).resolves.toBe(
-    'Owner only',
-  );
+  await expect(
+    publishVersion({ weddingId, designId, versionId: versionId }),
+  ).resolves.toBe('Owner only');
 });
-it('lets Editors switch the working version without changing publication', async () => {
+it('lets Collaborators switch the working version without changing publication', async () => {
   await admin
     .from('weddings')
     .update({ published_design_version_id: versionId })
     .eq('id', weddingId)
     .throwOnError();
   const db = await login('editor');
-  expect(await switchVersion(weddingId, designId, versionId)).toBeNull();
+  expect(
+    await switchVersion({ weddingId, designId, versionId: versionId }),
+  ).toBeNull();
   expect((await loadPreview(weddingId, undefined, true)).versionId).toBe(
     versionId,
   );
   const studio = await loadStudio(weddingId, designId);
-  expect(studio.publishGate).toBe('Owner only');
+  expect(studio.publishGate).toBe('owner');
   expect(studio.baseCss).toContain('.tw-invitation-root');
-  expect(await previewVersion(weddingId, designId, versionId)).toMatchObject({
+  expect(
+    await previewVersion({ weddingId, designId, versionId: versionId }),
+  ).toMatchObject({
     id: versionId,
   });
-  expect(await publishVersion(weddingId, designId, versionId)).toBe(
-    'Owner only',
-  );
+  expect(
+    await publishVersion({ weddingId, designId, versionId: versionId }),
+  ).toBe('Owner only');
   const { error } = await db
     .from('weddings')
     .update({ published_design_version_id: null })
@@ -268,7 +272,7 @@ it('publishes as a paid Owner and expires both versions and the gallery listing'
       sanitizer_version: '1',
     })
     .throwOnError();
-  expect(await publishVersion(weddingId, designId, next)).toBe(
+  expect(await publishVersion({ weddingId, designId, versionId: next })).toBe(
     'Pay to Publish',
   );
   await admin
@@ -276,7 +280,9 @@ it('publishes as a paid Owner and expires both versions and the gallery listing'
     .update({ is_paid: true })
     .eq('id', weddingId)
     .throwOnError();
-  expect(await publishVersion(weddingId, designId, next)).toBeNull();
+  expect(
+    await publishVersion({ weddingId, designId, versionId: next }),
+  ).toBeNull();
   expect(vi.mocked(updateTag).mock.calls.flat().sort()).toEqual(
     [
       'wedding:' + weddingId,
@@ -288,4 +294,38 @@ it('publishes as a paid Owner and expires both versions and the gallery listing'
   );
   expect(revalidateTag).toHaveBeenCalledWith('gallery', 'max');
   expect(await (await request(next)).text()).toContain('color:red');
+});
+
+it('expires the gallery entry and listing when renaming an Open Design', async () => {
+  await login('editor');
+  await admin
+    .from('designs')
+    .update({ tier: 'open', showcase_in_gallery: false })
+    .eq('id', designId)
+    .throwOnError();
+  vi.mocked(updateTag).mockClear();
+  vi.mocked(revalidateTag).mockClear();
+  expect(await renameDesign(weddingId, designId, 'Open Design')).toBeNull();
+  expect(updateTag).toHaveBeenCalledWith('gallery:' + designId);
+  expect(revalidateTag).toHaveBeenCalledWith('gallery', 'max');
+});
+
+it('mounts Studio Designs only for SaaS Admins with demo content and no wallet requirement', async () => {
+  const studio = '019c0000-0000-7000-8000-000000000001';
+  const saved = '019c0000-0000-7000-8000-000000000101';
+  await login('stranger');
+  await expect(loadStudio(null, studio)).rejects.toThrow('404');
+  await expect(loadPreview(null, saved, true)).rejects.toThrow('404');
+  await login('admin');
+  await expect(loadStudio(null, designId)).rejects.toThrow('404');
+  const model = await loadStudio(null, studio);
+  expect(model).toMatchObject({
+    weddingId: null,
+    credits: null,
+    working: { id: saved },
+    wedding: { id: 'gallery-demo' },
+  });
+  expect(
+    (await loadPreview(null, saved, true)).wedding.partners[0].nickname,
+  ).toBe('Jane');
 });

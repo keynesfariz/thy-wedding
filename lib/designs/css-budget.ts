@@ -7,6 +7,7 @@ import {
   type CssNode,
 } from 'css-tree';
 
+export class CssSyntaxError extends SyntaxError {}
 export class BudgetExceeded extends Error {}
 export function checkSize(css: string) {
   if (new TextEncoder().encode(css).length > 128 * 1024)
@@ -21,17 +22,29 @@ const pairs = new Map([
 ]);
 // CSS parsers auto-close truncated input at EOF. Reject incomplete drafts.
 export function checkBalance(css: string) {
+  function invalid(message: string, offset: number): never {
+    const lines = css.slice(0, offset).split(/\r\n?|\n/);
+    throw new CssSyntaxError(
+      message +
+        ' at line ' +
+        lines.length +
+        ', column ' +
+        (lines.at(-1)!.length + 1),
+    );
+  }
   const stack: number[] = [];
   const closers = new Set(pairs.values());
   tokenize(css, (kind, start, end) => {
     if (stack.length > 64) throw new BudgetExceeded();
     if (pairs.has(kind)) stack.push(pairs.get(kind)!);
-    if (closers.has(kind) && stack.pop() !== kind) throw SyntaxError();
+    if (closers.has(kind) && stack.pop() !== kind)
+      invalid('Mismatched closing delimiter', start);
     if (kind === t.Comment && css.slice(end - 2, end) !== '*/')
-      throw SyntaxError();
-    if (kind === t.String && css[start] !== css[end - 1]) throw SyntaxError();
+      invalid('Unclosed comment', start);
+    if (kind === t.String && css[start] !== css[end - 1])
+      invalid('Unclosed string', start);
   });
-  if (stack.length) throw SyntaxError();
+  if (stack.length) invalid('Missing closing delimiter', css.length);
 }
 
 const root = '.tw-invitation-root';

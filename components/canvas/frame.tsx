@@ -8,12 +8,13 @@ import type {
 } from '@/lib/invitation/model';
 import { PreviewInvitation } from '@/components/invitation/preview-invitation';
 
+export type PreviewStyle = { sanitizedCss: string; googleFonts: string[] };
 type FrameProps = {
   wedding: Wedding;
   demo: boolean;
   page: Page;
   baseCss: string;
-  style: { sanitizedCss: string; googleFonts: string[] };
+  style: PreviewStyle;
 };
 export function CanvasFrame({
   wedding,
@@ -33,7 +34,7 @@ export function CanvasFrame({
     "connect-src 'none'",
     "frame-src 'none'",
     "style-src 'nonce-" + nonce + "' https://fonts.googleapis.com",
-    "style-src-attr 'unsafe-inline'",
+    "style-src-attr 'none'",
     'font-src https://fonts.gstatic.com',
     "img-src 'self' " +
       (media
@@ -49,9 +50,9 @@ export function CanvasFrame({
       opening_cover_enabled: false,
     };
     return renderToStaticMarkup(
-      <PreviewInvitation wedding={data} page={page} now={now} />,
+      <PreviewInvitation nonce={nonce} wedding={data} page={page} now={now} />,
     );
-  }, [page, demo, wedding, now]);
+  }, [page, demo, wedding, now, nonce]);
   const html = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">${fonts ? '<link rel="stylesheet" href="' + fonts + '">' : ''}<style nonce="${nonce}">${css}</style></head><body inert>${body}</body></html>`;
   return (
     <iframe

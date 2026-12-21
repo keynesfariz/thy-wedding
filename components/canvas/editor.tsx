@@ -1,3 +1,4 @@
+import type { PreviewStyle } from './frame';
 import { saveManualVersion } from './save';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
@@ -11,7 +12,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { fontFamilies } from '@/components/invitation/fonts';
-import { defaultTokens } from '@/lib/designs/tokens';
+import { compileTokens, defaultTokens } from '@/lib/designs/tokens';
 import { sanitizeDesign } from '@/lib/designs/sanitize';
 import { starterCss } from '@/lib/designs/starter';
 import { buildExternalPrompt } from '@/lib/designs/prompt';
@@ -79,12 +80,10 @@ type Props = {
   version: {
     id: string;
     tokens: Record<string, string>;
-    googleFonts: string[];
     rawCss: string;
-    sanitizedCss: string;
-  };
+  } & PreviewStyle;
   structure: Parameters<typeof buildExternalPrompt>[0];
-  preview: (style: { sanitizedCss: string; googleFonts: string[] }) => void;
+  preview: (style: PreviewStyle) => void;
   full: boolean;
 };
 function useCss(css: string, tokens: Record<string, string>) {
@@ -213,9 +212,39 @@ function Save({
   );
 }
 
+function editableTokens({ tokens, googleFonts }: Props['version']) {
+  const aliases: Record<string, string> = {
+    background: '--tw-bg',
+    foreground: '--tw-ink',
+    '--tw-background-color': '--tw-bg',
+    '--tw-color': '--tw-ink',
+    '--tw-logo-color': '--tw-accent',
+  };
+  const draft: Record<string, string> = {};
+  for (const [key, value] of Object.entries(tokens)) {
+    if (Object.hasOwn(aliases, key)) draft[aliases[key]] = value;
+    if (Object.hasOwn(defaultTokens, key)) draft[key] = value;
+  }
+  if (tokens['--tw-font-family'])
+    draft['--tw-font-body'] = tokens['--tw-font-family']
+      .split(',')[0]
+      .replace(/['"]/g, '');
+  return compileTokens(draft, googleFonts, [])?.tokens ?? defaultTokens;
+}
+
+function editableCss({ rawCss, sanitizedCss }: Props['version']) {
+  if (rawCss) return rawCss;
+  if (!sanitizedCss) return starterCss;
+  return sanitizedCss
+    .replace(/\.tw-hero(?=\s*\{)/g, '#tw-hero')
+    .replaceAll('var(--tw-background-color)', 'var(--tw-bg)')
+    .replaceAll('var(--tw-color)', 'var(--tw-ink)')
+    .replaceAll('var(--tw-font-family)', 'var(--tw-font-body)');
+}
+
 function useDraft(version: Props['version'], preview: Props['preview']) {
-  const [tokens, setTokens] = useState({ ...defaultTokens, ...version.tokens });
-  const [css, setCss] = useState(version.rawCss || starterCss);
+  const [tokens, setTokens] = useState(() => editableTokens(version));
+  const [css, setCss] = useState(() => editableCss(version));
   const [external, paste] = useState<string | null>(null);
   const [edited, edit] = useState(false);
 

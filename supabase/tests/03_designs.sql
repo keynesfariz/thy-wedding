@@ -39,7 +39,7 @@ CREATE TEMP TABLE starter AS SELECT pg_temp.start_design(auth.uid()) AS id;
 SELECT ok((SELECT v.source='starter' AND v.version_number=1 AND v.created_by=auth.uid()
     AND v.sanitized_css='.safe{}' AND v.raw_css='.raw{}' AND w.starter_credits_remaining=5
   FROM public.designs d JOIN starter USING(id) JOIN public.weddings w ON d.wedding_id=w.id
-  JOIN public.design_versions v ON v.id=d.current_version_id AND v.design_id=d.id),'Editor creates free starter and working version');
+  JOIN public.design_versions v ON v.id=d.current_version_id AND v.design_id=d.id),'Collaborator creates free starter and working version');
 SELECT pg_temp.start_design(auth.uid()) FROM generate_series(3,10);
 SELECT throws_ok($$SELECT pg_temp.start_design(auth.uid())$$,'23514','Wedding design limit of 10 reached','cannot create an eleventh Design');
 SELECT lives_ok($$INSERT INTO public.designs(name,kind) SELECT 'Studio','studio' FROM generate_series(1,11)$$,'Studio Designs exempt');

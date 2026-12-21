@@ -327,6 +327,8 @@ it('forwards a fresh script nonce after refreshing a private preview session', a
     expect(response.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
     const policy = response.headers.get('Content-Security-Policy');
     expect(policy).toContain("script-src 'nonce-");
+    expect(policy).not.toContain('unsafe-inline');
+    expect(policy).toContain("style-src 'self' 'nonce-");
     expect(policy).toContain("frame-ancestors 'self'");
     expect(
       response.headers.get('x-middleware-request-content-security-policy'),

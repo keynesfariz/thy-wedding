@@ -19,7 +19,8 @@ export function Publish({
 }) {
   const [pending, start] = useTransition();
   const { publishGate, weddingId, designId } = studio;
-  if (publishGate === 'Owner only')
+  if (!weddingId) return null;
+  if (publishGate === 'owner')
     return (
       <Button size="sm" disabled>
         Owner only
@@ -32,7 +33,7 @@ export function Publish({
         render={
           <Link href={'/dashboard/weddings/' + weddingId + '/billing'} />
         }>
-        {publishGate}
+        {publishGate === 'payment' ? 'Pay to Publish' : 'Unlock Studio Design'}
       </Button>
     );
   return (
@@ -45,7 +46,11 @@ export function Publish({
       data-agent-confirm="Publishes this version for Guests"
       onClick={() =>
         start(async () => {
-          const error = await publishVersion(weddingId, designId, version.id);
+          const error = await publishVersion({
+            weddingId,
+            designId,
+            versionId: version.id,
+          });
           if (error) toast.error(error);
           else toast.success('Published v' + version.version_number);
         })
@@ -88,7 +93,10 @@ export function History({
                 {studio.published === version.id && <Badge>Published</Badge>}
               </div>
               <p className="text-sm wrap-anywhere">
-                {version.summary || 'Initial Design'}
+                {version.summary ||
+                  (version.source === 'manual'
+                    ? 'Manual customization'
+                    : 'Initial Design')}
               </p>
               {parent && (
                 <p className="text-muted-foreground text-xs">

@@ -204,6 +204,9 @@ async function customize(page: Page) {
   );
   const saved = await response.text();
   expect(saved).toContain('letter-spacing:3px');
+  await expect
+    .poll(() => frame(page).locator('head style').textContent())
+    .toContain(saved);
   expect(saved).not.toMatch(/@import|url\(|fixed|value\^/);
 }
 

@@ -1,9 +1,10 @@
 'use client';
 import { Button } from '@ui-sdk/react/button';
-import { useState, type ReactNode } from 'react';
+import { useState, useLayoutEffect, type ReactNode } from 'react';
 
 export function PreviewInteractions({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState('');
+  useLayoutEffect(() => () => setMessage(''), []);
   return (
     <div
       onSubmitCapture={(event) => {

@@ -1,3 +1,4 @@
+import { PreviewStyle } from './preview-style';
 import type { CSSProperties, ReactNode } from 'react';
 import type {
   WeddingInvitationViewModel as Wedding,
@@ -112,7 +113,7 @@ function Body({
   const hero = <PageHero wedding={wedding} page={page} />;
   if (page === 'rsvp')
     return (
-      <section className="tw-section tw-rsvp">
+      <section id="tw-rsvp" className="tw-section tw-rsvp">
         <div className="tw-container">
           <div className="tw-rsvp-split">
             {hero}
@@ -138,14 +139,23 @@ function bannerPhoto(wedding: Wedding, page: Page) {
   );
 }
 function mediaProperties(wedding: Wedding, page: Page) {
-  const hero = photo(wedding, wedding.hero_media_id);
-  const banner = bannerPhoto(wedding, page);
-  const logo = photo(wedding, wedding.logo_media_id);
+  const urls = {
+    '--tw-logo-url': photo(wedding, wedding.logo_media_id),
+    '--tw-hero-photo': photo(wedding, wedding.hero_media_id),
+    '--tw-banner-photo': bannerPhoto(wedding, page),
+  };
+  const entries = Object.entries(urls).flatMap(([key, src]) => {
+    if (!src) return [];
+    const url = src.replace(/["\\<>\r\n\f]/g, encodeURIComponent);
+    return [[key, 'url("' + url + '")']];
+  });
   return {
-    '--tw-logo-url': logo && `url("${logo}")`,
-    '--tw-hero-photo': hero && `url("${hero}")`,
-    '--tw-banner-photo': banner ? `url("${banner}")` : undefined,
-  } as CSSProperties;
+    style: Object.fromEntries(entries) as CSSProperties,
+    css:
+      '.tw-invitation-root{' +
+      entries.map((pair) => pair.join(':')).join(';') +
+      '}',
+  };
 }
 function Footer({ wedding }: { wedding: Wedding }) {
   const feature = wedding.features.footer;
@@ -173,21 +183,30 @@ export function InvitationShell({
   stylesheet,
   children,
   previewLink,
+  nonce,
 }: Context & {
+  nonce?: string;
   page: Page;
   previewLink?: (page: Page) => string;
   stylesheet: string;
   children: ReactNode;
 }) {
   const text = copy[wedding.locale];
-
+  const media = mediaProperties(wedding, page);
   return (
     <>
       {stylesheet && <Styles stylesheet={stylesheet} wedding={wedding} />}
       <div
         className="tw-invitation-root"
         lang={wedding.locale}
-        style={mediaProperties(wedding, page)}>
+        style={nonce ? undefined : media.style}>
+        {nonce && (
+          <PreviewStyle
+            nonce={nonce}
+            standalone={!!stylesheet}
+            css={media.css}
+          />
+        )}
         <div className="tw-portal-root">
           {page === 'home' && <Opening wedding={wedding} guest={guest} />}
         </div>

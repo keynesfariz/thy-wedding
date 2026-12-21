@@ -132,12 +132,13 @@ GRANT EXECUTE ON FUNCTION public.reserve_generation_credit(uuid,uuid,uuid) TO se
 
 -- The run, its immutable result and the working pointer commit together.
 CREATE FUNCTION public.complete_generation(p_run_id uuid, p_result jsonb)
-RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+RETURNS TABLE(saved uuid,replaced uuid,listed boolean) LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   r public.generation_runs;
   v_id uuid;
 BEGIN
-  PERFORM 1 FROM public.designs d JOIN public.generation_runs g ON g.design_id=d.id
+  SELECT d.current_version_id,d.kind='studio' AND d.studio_published INTO replaced,listed
+    FROM public.designs d JOIN public.generation_runs g ON g.design_id=d.id
     WHERE g.id=p_run_id FOR UPDATE OF d;
   SELECT * INTO STRICT r FROM public.generation_runs WHERE id=p_run_id AND status='running' FOR UPDATE;
   INSERT INTO public.design_versions(design_id,parent_version_id,created_by,source,summary,prompt_summary,
@@ -148,7 +149,8 @@ BEGIN
   UPDATE public.designs SET current_version_id=v_id,updated_at=now() WHERE id=r.design_id;
   UPDATE public.generation_runs SET status='succeeded',phase='completed',result_version_id=v_id,completed_at=now()
     WHERE id=r.id;
-  RETURN v_id;
+  saved := v_id;
+  RETURN NEXT;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.complete_generation(uuid,jsonb) FROM PUBLIC, anon, authenticated;

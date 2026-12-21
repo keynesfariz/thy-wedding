@@ -1,3 +1,5 @@
+import { invalidateRouteHandlerImmediate } from '@/lib/cache/tags';
+import { invalidateStudio } from './studio-tags';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { geminiModels, generateDesign } from './gemini';
 import type { GenerationEvent } from './generation';
@@ -29,8 +31,15 @@ function settlement(
       await update(stats);
       const { data } = await admin
         .rpc('complete_generation', { p_run_id: runId, p_result: result })
+        .single()
         .throwOnError();
-      send({ phase: 'completed', runId, versionId: data });
+      if (data.listed)
+        invalidateStudio(
+          designId,
+          [data.saved, data.replaced],
+          invalidateRouteHandlerImmediate,
+        );
+      send({ phase: 'completed', runId, versionId: data.saved });
     },
     async refund(code, stats) {
       await update(stats).catch(() => undefined);
@@ -39,7 +48,7 @@ function settlement(
         p_error_code: code,
       });
       // A lost completion response can still mean success. Trust committed state.
-      const event = await statusOf(designId, runId);
+      const event = await statusOf(admin, designId, runId);
       if (error && event?.phase !== 'completed') throw error;
       if (event) send(event);
     },

@@ -1,3 +1,5 @@
+import { previewVersion, switchVersion } from '@/components/canvas/actions';
+import { loadStudio } from '@/lib/designs/studio';
 import { execFileSync } from 'node:child_process';
 import { mockGemini } from '../mock-gemini';
 import { once } from 'node:events';
@@ -16,8 +18,14 @@ import { starterCss } from '@/lib/designs/starter';
 import { POST } from '@/app/api/designs/[versionId]/generate/route';
 import { GET } from '@/app/api/designs/[versionId]/runs/[runId]/route';
 
+import { updateTag, revalidateTag } from 'next/cache';
 import { saveManualVersion } from '@/components/canvas/save';
-vi.mock('next/cache', () => ({ refresh: vi.fn() }));
+vi.mock('next/cache', () => ({
+  io: vi.fn(),
+  refresh: vi.fn(),
+  updateTag: vi.fn(),
+  revalidateTag: vi.fn(),
+}));
 const cookies = vi.hoisted(() => vi.fn());
 vi.mock('next/headers', () => ({ cookies }));
 const local = JSON.parse(
@@ -156,14 +164,14 @@ it('serializes parallel attempts for the final starter credit', async () => {
     })
     .throwOnError();
 });
-function generate(input: object = {}) {
+function generate(input: object = {}, target = designId) {
   return POST(
-    new Request('http://localhost/api/designs/' + designId + '/generate', {
+    new Request('http://localhost/api/designs/' + target + '/generate', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(input),
     }),
-    { params: Promise.resolve({ versionId: designId }) },
+    { params: Promise.resolve({ versionId: target }) },
   );
 }
 function reconnect(runId: string) {
@@ -172,7 +180,7 @@ function reconnect(runId: string) {
     { params: Promise.resolve({ versionId: designId, runId }) },
   );
 }
-it('denies signed out and foreign users and returns the active run to the editor', async () => {
+it('denies signed out and foreign users and returns the active run to the Collaborator', async () => {
   cookies.mockResolvedValue({ getAll: () => [] });
   expect((await generate()).status).toBe(401);
   const actor = await login(true);
@@ -307,7 +315,7 @@ it('streams repair, stores an immutable result and refunds terminal failure befo
   expect(calls).toHaveLength(4);
 });
 
-it('commits stale Editor wallet recovery even if the next actor cannot afford a reservation', async () => {
+it('commits stale Collaborator wallet recovery even if the next actor cannot afford a reservation', async () => {
   const actor = await login(true);
   await admin
     .from('weddings')
@@ -357,7 +365,7 @@ async function seedVersion(target = designId) {
     .throwOnError();
   return parent;
 }
-it('branches twice from v1 as Editor and rechecks raw CSS and fonts without touching AI Credits', async () => {
+it('branches twice from v1 as Collaborator and rechecks raw CSS and fonts without touching AI Credits', async () => {
   const actor = await login(true);
   const parent = await seedVersion();
   const draft = {
@@ -491,7 +499,7 @@ it('stops at 50 immutable versions when two manual saves race for the last slot'
     .throwOnError();
   expect(data.designs?.current_version_id).toBe(data.id);
 });
-it('restricts Studio saves to SaaS Admins', async () => {
+it('restricts Studio editing to SaaS Admins and refreshes public CSS on each change', async () => {
   const studio = crypto.randomUUID();
   await admin
     .from('designs')
@@ -499,6 +507,11 @@ it('restricts Studio saves to SaaS Admins', async () => {
     .throwOnError();
   try {
     const { id } = await seedVersion(studio);
+    await admin
+      .from('designs')
+      .update({ current_version_id: id, studio_published: true })
+      .eq('id', studio)
+      .throwOnError();
     const draft = {
       designId: studio,
       parentVersionId: id,
@@ -507,10 +520,148 @@ it('restricts Studio saves to SaaS Admins', async () => {
       cssOverrides: starterCss,
     };
     await login(true);
+    const target = { weddingId: null, designId: studio, versionId: id };
+    expect(await previewVersion(target)).toBeNull();
+    expect(await switchVersion(target)).toBeTruthy();
     expect(await saveManualVersion(draft)).toBe('Design unavailable.');
     await login(false, true);
     expect(await saveManualVersion(draft)).toBeNull();
+    const { data: manual } = await admin
+      .from('design_versions')
+      .select('id')
+      .eq('design_id', studio)
+      .eq('source', 'manual')
+      .eq('version_number', 2)
+      .single()
+      .throwOnError();
+    for (const tag of [
+      'gallery:' + studio,
+      'design-version:' + id,
+      'design-version:' + manual.id,
+    ])
+      expect(updateTag).toHaveBeenCalledWith(tag);
+    expect(revalidateTag).toHaveBeenCalledWith('gallery', 'max');
+    vi.mocked(revalidateTag).mockClear();
+    const result = (await events(await generate({}, studio))).at(-1);
+    expect(result.phase).toBe('completed');
+    for (const tag of [
+      'gallery:' + studio,
+      'design-version:' + manual.id,
+      'design-version:' + result.versionId,
+    ])
+      expect(revalidateTag).toHaveBeenCalledWith(tag, { expire: 0 });
+    expect(revalidateTag).toHaveBeenCalledWith('gallery', 'max');
+    vi.mocked(updateTag).mockClear();
+    expect(await previewVersion(target)).toMatchObject({ id });
+    expect(await switchVersion(target)).toBeNull();
+    expect(updateTag).toHaveBeenCalledWith(
+      'design-version:' + result.versionId,
+    );
+    expect(updateTag).toHaveBeenCalledWith('design-version:' + id);
   } finally {
     await admin.from('designs').delete().eq('id', studio).throwOnError();
+  }
+});
+
+it('redacts known partner and Guest names, tokens and contacts on direct POST before either Gemini request', async () => {
+  await login(true);
+  await admin
+    .from('guests')
+    .insert({
+      wedding_id: weddingId,
+      display_name: 'Private GuestName',
+      rsvp_token: 'ABCdef123456',
+    })
+    .throwOnError();
+  const response = await events(
+    await generate({
+      prompt:
+        'Floral for CANARYpartner with GuestName +628125551212 ABCdef123456 #CanaryPartnerAndGuestName',
+    }),
+  );
+  expect(response.at(-1).phase).toBe('completed');
+  expect(calls.join('')).toContain('Floral');
+  expect(calls.join('')).not.toMatch(
+    /CanaryPartner|GuestName|628125551212|ABCdef123456/i,
+  );
+});
+
+it('denies polling when membership is revoked after admission and before the status read', async () => {
+  const actor = await login(true);
+  const { data } = await reserve(actor).throwOnError();
+  const call = globalThis.fetch;
+  const transport = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (request, options) => {
+      const result = await call(request, options);
+      if (
+        String(request).includes('/rest/v1/wedding_collaborators?') &&
+        options?.method === 'GET'
+      ) {
+        await admin
+          .from('wedding_collaborators')
+          .delete()
+          .eq('user_id', actor)
+          .throwOnError();
+      }
+      return result;
+    });
+  try {
+    expect((await reconnect(data.run_id)).status).toBe(404);
+  } finally {
+    transport.mockRestore();
+  }
+});
+
+it('can resume a run finishing during Canvas hydration and reads its new working pointer with one debit', async () => {
+  const actor = await login(true);
+  const parent = await seedVersion();
+  await admin
+    .from('designs')
+    .update({ current_version_id: parent.id })
+    .eq('id', designId)
+    .throwOnError();
+  const { data: run } = await reserve(actor).throwOnError();
+  const call = globalThis.fetch;
+  let finished = false;
+  const transport = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (request, options) => {
+      const result = await call(request, options);
+      if (!finished && String(request).includes('/rest/v1/designs?')) {
+        finished = true;
+        await admin
+          .rpc('complete_generation', {
+            p_run_id: run.run_id,
+            p_result: {
+              summary: 'Finished',
+              tokens_json: {},
+              google_fonts_json: [],
+              sanitized_css: starterCss,
+              raw_css: starterCss,
+              sanitizer_version: 'test',
+            },
+          })
+          .throwOnError();
+      }
+      return result;
+    });
+  try {
+    const snapshot = await loadStudio(weddingId, designId);
+    expect(finished).toBe(true);
+    const current = await loadStudio(weddingId, designId);
+    expect(current.working.summary).toBe('Finished');
+    const version = snapshot.activeRun
+      ? (await (await reconnect(snapshot.activeRun.id)).json()).versionId
+      : snapshot.working.id;
+    expect(version).toBe(current.working.id);
+    const { data } = await admin
+      .from('ai_credit_transactions')
+      .select('delta')
+      .eq('wedding_id', weddingId)
+      .throwOnError();
+    expect(data).toEqual([{ delta: -1 }]);
+  } finally {
+    transport.mockRestore();
   }
 });

@@ -3,6 +3,7 @@ import {
   checkSize,
   checkBalance,
   BudgetExceeded,
+  CssSyntaxError,
 } from './css-budget';
 import {
   parse,
@@ -120,7 +121,12 @@ export function sanitizeDesign(input: Input) {
     if (!compiled) return failure('css_parse_error', 'Invalid token value.');
     const ast = parse(input.cssOverrides, {
       onParseError(error) {
-        throw error;
+        const reason = /^[a-zA-Z ,]+ is expected$/.test(error.message)
+          ? error.message
+          : 'Unexpected input';
+        throw new CssSyntaxError(
+          reason + ' at line ' + error.line + ', column ' + error.column,
+        );
       },
       parseCustomProperty: true,
     });
@@ -150,6 +156,9 @@ export function sanitizeDesign(input: Input) {
         'budget_exceeded',
         'Use at most 128 KiB, 600 rules including tokens, and four selector levels.',
       );
-    return failure('css_parse_error', 'Check CSS syntax.');
+    return failure(
+      'css_parse_error',
+      error instanceof CssSyntaxError ? error.message : 'Check CSS syntax.',
+    );
   }
 }

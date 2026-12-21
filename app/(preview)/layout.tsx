@@ -15,6 +15,10 @@ export default function PreviewRootLayout({
 
   return (
     <html lang="en">
+      <head>
+        {/* Use UI SDK constructed stylesheets without tying this shared layout to a request. */}
+        <meta property="csp-nonce" />
+      </head>
       <body>{children}</body>
     </html>
   );

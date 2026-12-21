@@ -162,3 +162,36 @@ it('requests settlement of the same reservation when writing the version fails',
     expect.objectContaining({ estimated_cost_usd: 0.005125 }),
   );
 });
+
+it('reports the CSS parse reason and location without quoting input in the repair request', async () => {
+  const primary = new MockLanguageModelV4({
+    doGenerate: [
+      reply({ ...valid, cssOverrides: '\n#tw-hero{color Alice;}' }),
+      reply(valid),
+    ],
+  });
+  await generateDesign(brief, { primary, fallback: primary }, lifecycle());
+  const retry = JSON.stringify(primary.doGenerateCalls[1].prompt);
+  expect(retry).toContain('Colon is expected at line 2, column 16');
+  expect(retry).not.toContain('Alice');
+});
+
+it('keeps contact details from the creative prompt out of Gemini requests', async () => {
+  const primary = new MockLanguageModelV4({ doGenerate: reply(valid) });
+  await generateDesign(
+    {
+      ...brief,
+      creative: {
+        ...brief.creative,
+        prompt:
+          'quiet and floral #AliceAndBob #d3a04f +62 (812) 345-6789 alice@example.org https://private/photo.jpg',
+      },
+    },
+    { primary, fallback: primary },
+    lifecycle(),
+  );
+  const payload = JSON.stringify(primary.doGenerateCalls[0].prompt);
+  expect(payload).toContain('quiet and floral');
+  expect(payload).toContain('#d3a04f');
+  expect(payload).not.toMatch(/Alice|Bob|812|6789|example.org|private/);
+});

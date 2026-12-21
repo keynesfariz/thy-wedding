@@ -1,9 +1,14 @@
+import type { createSupabaseServerClient } from '@/lib/supabase/server';
+type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { GenerationEvent } from './generation';
 import { failure } from './access';
 export async function reserve(
-  designId: string,
-  actor: string,
+  {
+    designId,
+    actor,
+    client,
+  }: { designId: string; actor: string; client: Client },
   parent: string | null,
 ) {
   const admin = createSupabaseAdminClient();
@@ -20,7 +25,7 @@ export async function reserve(
     .single();
   if (!error) return data.run_id;
   if (error.code === '23505') {
-    const { data: active } = await admin
+    const { data: active } = await client
       .from('generation_runs')
       .select('id')
       .eq('design_id', designId)
@@ -36,9 +41,12 @@ export async function reserve(
   if (error.code === '42501') return failure(403, 'forbidden');
   return failure(500, 'reservation_failed');
 }
-export async function statusOf(designId: string, runId: string) {
-  const admin = createSupabaseAdminClient();
-  const { data } = await admin
+export async function statusOf(
+  client: Client,
+  designId: string,
+  runId: string,
+) {
+  const { data } = await client
     .from('generation_runs')
     .select('phase,result_version_id,error_code,credit_refunded_at')
     .eq('id', runId)

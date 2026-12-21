@@ -66,9 +66,9 @@ async function changeDesign(
     .eq('wedding_id', weddingId)
     .eq('id', designId)
     .eq('kind', 'community')
-    .select('id,showcase_in_gallery')
+    .select('id,showcase_in_gallery,tier')
     .single();
-  if (data?.showcase_in_gallery) {
+  if (data?.tier === 'open' || data?.showcase_in_gallery) {
     invalidateImmediate(cacheTags.galleryDesign(designId));
     invalidateSWR(cacheTags.gallery());
   }
