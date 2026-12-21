@@ -280,6 +280,14 @@ it('publishes as a paid Owner and expires both versions and the gallery listing'
     .update({ is_paid: true })
     .eq('id', weddingId)
     .throwOnError();
+  expect(await publishVersion({ weddingId, designId, versionId: next })).toBe(
+    'Pay Exclusive Design Upgrade',
+  );
+  await admin
+    .from('designs')
+    .update({ exclusive_billing_status: 'paid' })
+    .eq('id', designId)
+    .throwOnError();
   expect(
     await publishVersion({ weddingId, designId, versionId: next }),
   ).toBeNull();
