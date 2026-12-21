@@ -1529,11 +1529,19 @@ export type Database = {
       };
       invitation_public: { Args: { p_slug: string }; Returns: Json };
       invitation_wishes: {
-        Args: { p_id: string };
+        Args: {
+          p_before_created_at?: string;
+          p_before_id?: string;
+          p_id: string;
+          p_limit?: number;
+        };
         Returns: {
           author_name: string;
+          couple_replied_at: string;
           couple_reply: string;
+          created_at: string;
           id: string;
+          is_attending: boolean;
           message: string;
         }[];
       };
@@ -1574,6 +1582,10 @@ export type Database = {
       save_faqs: {
         Args: { p_before: Json; p_rows: Json; p_wedding_id: string };
         Returns: undefined;
+      };
+      submit_guest_rsvp: {
+        Args: { p_responses: Json; p_token: string; p_wedding_id: string };
+        Returns: Json;
       };
       transfer_wedding_ownership: {
         Args: { p_new_owner_id: string; p_wedding_id: string };

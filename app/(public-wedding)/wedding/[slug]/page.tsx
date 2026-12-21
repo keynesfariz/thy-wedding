@@ -31,9 +31,9 @@ export default function PublicWeddingHomePage(
   return (
     <Invitation {...props} page="home">
       {async ({ wedding, guest }) => {
-        const wishes = wedding.features.wishes
+        const wishesPage = wedding.features.wishes
           ? await getApprovedWishes(wedding.id)
-          : [];
+          : { items: [], nextCursor: null };
         const featured = wedding.occasions.length ? (
           <Suspense fallback={null}>
             <CurrentOccasion wedding={wedding} query={guest?.query} />
@@ -44,7 +44,8 @@ export default function PublicWeddingHomePage(
             featuredOccasion={featured}
             wedding={wedding}
             guest={guest}
-            wishes={wishes}
+            wishes={wishesPage.items}
+            wishesNextCursor={wishesPage.nextCursor}
           />
         );
       }}

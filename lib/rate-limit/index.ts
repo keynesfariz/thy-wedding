@@ -2,6 +2,7 @@ import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 import {
   checkInMemorySlidingWindow,
+  claimInMemoryDedupeKey,
   type RawRateLimitDecision,
 } from './memory-store';
 import { RATE_LIMIT_POLICIES, type RateLimitPolicyName } from './policies';
@@ -37,11 +38,25 @@ interface CheckRateLimitOptions {
   backend?: RateLimitBackend;
 }
 
+interface DedupeClaimResult {
+  claimed: boolean;
+  degraded?: boolean;
+}
+
+export interface DedupeBackend {
+  claim(key: string, ttlSeconds: number): Promise<boolean>;
+}
+
+interface ClaimDedupeOptions {
+  now?: () => number;
+  backend?: DedupeBackend;
+}
+
 let cachedUpstashKey: string | null = null;
 let cachedUpstashRedis: Redis | null = null;
 const cachedLimiters = new Map<RateLimitPolicyName, Ratelimit>();
 
-function getUpstashLimiter(policy: RateLimitPolicyName): Ratelimit | null {
+function getUpstashRedis(): Redis | null {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) {
@@ -55,11 +70,20 @@ function getUpstashLimiter(policy: RateLimitPolicyName): Ratelimit | null {
     cachedLimiters.clear();
   }
 
+  return cachedUpstashRedis;
+}
+
+function getUpstashLimiter(policy: RateLimitPolicyName): Ratelimit | null {
+  const redis = getUpstashRedis();
+  if (!redis) {
+    return null;
+  }
+
   let limiter = cachedLimiters.get(policy);
   if (!limiter) {
     const config = RATE_LIMIT_POLICIES[policy];
     limiter = new Ratelimit({
-      redis: cachedUpstashRedis,
+      redis,
       limiter: Ratelimit.slidingWindow(config.limit, config.window),
       prefix: config.prefix,
     });
@@ -156,4 +180,44 @@ export async function exhausted(policy: RateLimitPolicyName, key: string) {
   } catch (error) {
     return !failOpen(policy, now, error).success;
   }
+}
+
+function failOpenDedupe(error: unknown): DedupeClaimResult {
+  const errorMessage =
+    error instanceof Error ? error.message : 'Unknown dedupe error';
+  console.warn(
+    JSON.stringify({
+      event: 'dedupe_backend_error',
+      errorMessage,
+    }),
+  );
+  return { claimed: true, degraded: true };
+}
+
+export async function claimDedupeKey(
+  key: string,
+  ttlSeconds = 600,
+  options?: ClaimDedupeOptions,
+): Promise<DedupeClaimResult> {
+  if (options?.backend) {
+    try {
+      const claimed = await options.backend.claim(key, ttlSeconds);
+      return { claimed };
+    } catch (error) {
+      return failOpenDedupe(error);
+    }
+  }
+
+  const redis = getUpstashRedis();
+  if (redis) {
+    try {
+      const response = await redis.set(key, '1', { nx: true, ex: ttlSeconds });
+      return { claimed: response === 'OK' };
+    } catch (error) {
+      return failOpenDedupe(error);
+    }
+  }
+
+  const nowMs = options?.now ? options.now() : Date.now();
+  return { claimed: claimInMemoryDedupeKey(key, ttlSeconds, nowMs) };
 }

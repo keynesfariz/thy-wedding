@@ -5,8 +5,15 @@ import type { video } from '@/lib/content/video';
 export type Page = 'home' | 'events' | 'rsvp' | 'gifts' | 'faq';
 export type Wish = Pick<
   Tables<'wishes'>,
-  'id' | 'author_name' | 'message' | 'couple_reply'
->;
+  | 'id'
+  | 'author_name'
+  | 'message'
+  | 'couple_reply'
+  | 'couple_replied_at'
+  | 'created_at'
+> & {
+  is_attending: boolean;
+};
 type Feature = z.infer<typeof content.featureMetadata> & {
   feature_key: string;
 };
@@ -24,6 +31,8 @@ export type WeddingInvitationViewModel = Pick<
   | 'default_dress_code'
   | 'occasion_labels'
   | 'rsvp_deadline'
+  | 'wishes_token_only'
+  | 'wishes_require_approval'
 > & {
   locale: 'en' | 'id';
   published_design_version_id?: string;
@@ -43,16 +52,33 @@ export type WeddingInvitationViewModel = Pick<
     'id' | 'question' | 'answer' | 'occasion_id' | 'category' | 'sort_order'
   >[];
 };
+export type MealOption = {
+  id: string;
+  label: string;
+  description: string | null;
+  sort_order: number;
+};
+
+type MealSelection = {
+  meal_option_id: string;
+  quantity: number;
+};
+
+export type GuestOccasionRsvp = Pick<
+  Tables<'guest_occasion_rsvps'>,
+  'occasion_id' | 'status' | 'attending_pax' | 'max_pax'
+> & {
+  dietary_notes?: string | null;
+  responded_at?: string | null;
+  meal_selections?: MealSelection[];
+  meal_options?: MealOption[];
+};
+
 export type GuestPersonalizationContext = {
   name: string;
   invalid: boolean;
   query: string;
-  rsvps:
-    | Pick<
-        Tables<'guest_occasion_rsvps'>,
-        'occasion_id' | 'status' | 'attending_pax' | 'max_pax'
-      >[]
-    | null;
+  rsvps: GuestOccasionRsvp[] | null;
 };
 
 export type InvitationView = {

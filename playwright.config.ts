@@ -51,7 +51,11 @@ export default defineConfig({
         },
         {
           name: 'webkit',
-          testMatch: ['**/navigation.spec.ts', '**/invitation.spec.ts'],
+          testMatch: [
+            '**/navigation.spec.ts',
+            '**/invitation.spec.ts',
+            '**/rsvp-wishes.spec.ts',
+          ],
           use: { ...devices['Desktop Safari'], browserName: 'webkit' },
         },
       ],

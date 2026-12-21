@@ -13,7 +13,8 @@ returns jsonb language sql stable security invoker set search_path='' as $$
   select to_jsonb(projected) from (
     select w.id,w.slug,w.locale,w.default_timezone,w.hero_media_id,w.logo_media_id,w.og_image_media_id,
       w.opening_cover_enabled,w.logo_adapt_monochrome,w.default_dress_code,w.occasion_labels,
-      w.rsvp_deadline,w.published_design_version_id,w.partners,w.entourage,w.love_story_items,
+      w.rsvp_deadline,w.wishes_token_only,w.wishes_require_approval,w.published_design_version_id,
+      w.partners,w.entourage,w.love_story_items,
       w.gallery_items,w.quote,w.video_embed,d.google_fonts_json,
       case when 'cash_fund_registry'=any(a.features) then w.gifts_config end as gifts_config,
       (select coalesce(jsonb_agg(to_jsonb(metadata)),'[]') from (
@@ -35,7 +36,45 @@ returns jsonb language sql stable security invoker set search_path='' as $$
     where w.id=p_id and w.status='published' and w.published_design_version_id is not null
       and (p_token is null or g.id is not null)
   ), invitations as (
-    select r.occasion_id,r.status,r.attending_pax,r.max_pax from public.guest_occasion_rsvps r
+    select
+      r.occasion_id,
+      r.status,
+      r.attending_pax,
+      r.max_pax,
+      r.dietary_notes,
+      r.responded_at,
+      coalesce(
+        (
+          select jsonb_agg(
+            jsonb_build_object(
+              'meal_option_id', s.meal_option_id,
+              'quantity', s.quantity
+            )
+          )
+          from public.rsvp_meal_selections s
+          where s.guest_occasion_rsvp_id = r.id
+        ),
+        '[]'::jsonb
+      ) as meal_selections,
+      coalesce(
+        (
+          select jsonb_agg(
+            jsonb_build_object(
+              'id', m.id,
+              'label', m.label,
+              'description', m.description,
+              'sort_order', m.sort_order
+            )
+            order by m.sort_order, m.id
+          )
+          from public.occasion_meal_options m
+          where m.wedding_id = r.wedding_id
+            and m.occasion_id = r.occasion_id
+            and m.is_active
+        ),
+        '[]'::jsonb
+      ) as meal_options
+    from public.guest_occasion_rsvps r
       join visitor v on r.wedding_id=v.id and r.guest_id=v.guest_id
   ), events as (
     select o.* from public.occasions o join visitor v on v.id=o.wedding_id
@@ -72,12 +111,49 @@ returns table(id uuid,storage_path text) language sql stable security invoker se
     and m.id=any(p_assets) and m.bucket_id='wedding-media' and m.status='ready' and m.category<>'ai_reference'
 $$;
 
-create function public.invitation_wishes(p_id uuid)
-returns table(id uuid,author_name text,message text,couple_reply text)
+create function public.invitation_wishes(
+  p_id uuid,
+  p_before_created_at timestamptz default null,
+  p_before_id uuid default null,
+  p_limit integer default 15
+)
+returns table(
+  id uuid,
+  author_name text,
+  message text,
+  couple_reply text,
+  couple_replied_at timestamptz,
+  created_at timestamptz,
+  is_attending boolean
+)
 language sql stable security invoker set search_path='' as $$
-  select s.id,s.author_name,s.message,s.couple_reply from public.wishes s join public.weddings w on w.id=s.wedding_id
-  where w.id=p_id and w.status='published' and w.published_design_version_id is not null
-    and s.moderation_status='approved' order by s.created_at desc
+  select
+    s.id,
+    s.author_name,
+    s.message,
+    s.couple_reply,
+    s.couple_replied_at,
+    s.created_at,
+    exists(
+      select 1
+      from public.guest_occasion_rsvps r
+      where r.wedding_id = s.wedding_id
+        and r.guest_id = s.guest_id
+        and r.status = 'attending'
+    ) as is_attending
+  from public.wishes s
+  join public.weddings w on w.id = s.wedding_id
+  where w.id = p_id
+    and w.status = 'published'
+    and w.published_design_version_id is not null
+    and s.moderation_status = 'approved'
+    and (
+      p_before_created_at is null
+      or p_before_id is null
+      or (s.created_at, s.id) < (p_before_created_at, p_before_id)
+    )
+  order by s.created_at desc, s.id desc
+  limit least(greatest(coalesce(p_limit, 15), 1), 16)
 $$;
 
 create function public.invitation_css(p_version uuid)
@@ -91,9 +167,9 @@ $$;
 
 revoke execute on function public.invitation_availability(text),public.invitation_public(text),
   public.invitation_details(uuid,text),public.invitation_fingerprints(uuid,text),
-  public.invitation_media(uuid,uuid[]),public.invitation_wishes(uuid),public.invitation_css(uuid)
+  public.invitation_media(uuid,uuid[]),public.invitation_wishes(uuid,timestamptz,uuid,integer),public.invitation_css(uuid)
 from public,anon,authenticated;
 grant execute on function public.invitation_availability(text),public.invitation_public(text),
   public.invitation_details(uuid,text),public.invitation_fingerprints(uuid,text),
-  public.invitation_media(uuid,uuid[]),public.invitation_wishes(uuid),public.invitation_css(uuid)
+  public.invitation_media(uuid,uuid[]),public.invitation_wishes(uuid,timestamptz,uuid,integer),public.invitation_css(uuid)
 to service_role;

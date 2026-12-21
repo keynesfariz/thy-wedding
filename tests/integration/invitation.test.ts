@@ -171,14 +171,20 @@ it('separates approved wishes and couple replies from private guest references',
       })),
     )
     .throwOnError();
-  expect(await getApprovedWishes(wedding_id)).toEqual([
-    {
-      id: expect.any(String),
-      author_name: 'A',
-      message: 'approved',
-      couple_reply: 'Thanks',
-    },
-  ]);
+  expect(await getApprovedWishes(wedding_id)).toEqual({
+    items: [
+      {
+        id: expect.any(String),
+        author_name: 'A',
+        message: 'approved',
+        couple_reply: 'Thanks',
+        couple_replied_at: null,
+        created_at: expect.any(String),
+        is_attending: false,
+      },
+    ],
+    nextCursor: null,
+  });
   expect(cacheLife).toHaveBeenLastCalledWith('hours');
   expect(cacheTag).toHaveBeenLastCalledWith('wedding-wishes:' + wedding_id);
 });
@@ -191,7 +197,7 @@ it('keeps anonymous and name-only requests independent of invite credentials', a
   );
   expect(headers).not.toHaveBeenCalled();
 });
-it('charges only malformed, unknown and cross-wedding lookups, preserving legitimate shared IP access', async () => {
+it('charges only malformed, unknown and cross-wedding lookups, short-circuiting exhausted IPs without hitting Postgres', async () => {
   const wedding = (await getPublishedWeddingBySlug(slug))!;
   const headers = async () => new Headers({ 'x-real-ip': '192.0.2.1' });
   const ip = hashClientIp(await headers());
@@ -216,14 +222,19 @@ it('charges only malformed, unknown and cross-wedding lookups, preserving legiti
       ).toBe(true);
     }
     expect(
+      (await personalize(wedding, { invite, to: 'Sam' }, headers))?.guest
+        .invalid,
+    ).toBe(true);
+    expect(
       requests.mock.calls.filter(([url]) =>
-        /guests|invitation_details/.test(String(url)),
+        /guests|invitation_details|invitation_fingerprints/.test(String(url)),
       ),
     ).toHaveLength(0);
   } finally {
     requests.mockRestore();
   }
-  const view = await personalize(wedding, { invite, to: 'Sam' }, headers);
+  const cleanHeaders = async () => new Headers({ 'x-real-ip': '192.0.2.2' });
+  const view = await personalize(wedding, { invite, to: 'Sam' }, cleanHeaders);
   expect(view?.wedding.primary_countdown_occasion_id).toBe(occasions[1].id);
   expect(view?.guest.name).toBe('Guest Name');
   expect(view?.guest.rsvps).toHaveLength(2);
@@ -241,7 +252,7 @@ it('charges only malformed, unknown and cross-wedding lookups, preserving legiti
   );
   expect(JSON.stringify(wedding)).not.toContain('Private answer');
   expect(wedding.occasions).toHaveLength(1);
-  expect((await checkRateLimit('invalidInvitePerIp', ip)).remaining).toBe(10);
+  expect((await checkRateLimit('invalidInvitePerIp', ip)).remaining).toBe(9);
 });
 it('rejects missing weddings and closed pages before streaming while preserving privacy headers', async () => {
   for (const [path, status] of [
