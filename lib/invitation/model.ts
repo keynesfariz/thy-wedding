@@ -43,16 +43,33 @@ export type WeddingInvitationViewModel = Pick<
     'id' | 'question' | 'answer' | 'occasion_id' | 'category' | 'sort_order'
   >[];
 };
+export type MealOption = {
+  id: string;
+  label: string;
+  description: string | null;
+  sort_order: number;
+};
+
+type MealSelection = {
+  meal_option_id: string;
+  quantity: number;
+};
+
+export type GuestOccasionRsvp = Pick<
+  Tables<'guest_occasion_rsvps'>,
+  'occasion_id' | 'status' | 'attending_pax' | 'max_pax'
+> & {
+  dietary_notes?: string | null;
+  responded_at?: string | null;
+  meal_selections?: MealSelection[];
+  meal_options?: MealOption[];
+};
+
 export type GuestPersonalizationContext = {
   name: string;
   invalid: boolean;
   query: string;
-  rsvps:
-    | Pick<
-        Tables<'guest_occasion_rsvps'>,
-        'occasion_id' | 'status' | 'attending_pax' | 'max_pax'
-      >[]
-    | null;
+  rsvps: GuestOccasionRsvp[] | null;
 };
 
 export type InvitationView = {
