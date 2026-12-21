@@ -263,7 +263,12 @@ describe('root proxy security headers on published Wedding routes', () => {
 it.each([
   '/dashboard',
   '/onboarding?features=music',
-  '/admin/users',
+  '/admin',
+  '/admin/payments',
+  '/admin/pricing',
+  '/admin/weddings',
+  '/admin/studio-designs',
+  '/admin/telemetry',
   '/preview/canvas',
   '/preview/weddings/id',
 ])('requires login on %s', async (path) => {
