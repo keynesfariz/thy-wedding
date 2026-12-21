@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { PreviewInteractions } from '@/components/invitation/preview-interactions';
 import { expect, it } from 'vitest';
 import { Activity } from 'react';
 import { createAgent } from '@ui-sdk/react/agent';
@@ -61,5 +62,22 @@ it('dismisses an interactive cover only for this wedding in this session', () =>
   expect(screen.getByText('Open Invitation')).toBeDefined();
   page.rerender(cover('one'));
   expect(screen.queryByText('Open Invitation')).toBeNull();
+  page.unmount();
+});
+
+it('clears the standalone preview notice when returning via Back', () => {
+  const view = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <PreviewInteractions>
+        <form aria-label="Preview" />
+      </PreviewInteractions>
+    </Activity>
+  );
+  const page = render(view('visible'));
+  fireEvent.submit(screen.getByRole('form', { name: 'Preview' }));
+  expect(screen.getByText(/Preview only/)).toBeDefined();
+  page.rerender(view('hidden'));
+  page.rerender(view('visible'));
+  expect(screen.queryByText(/Preview only/)).toBeNull();
   page.unmount();
 });

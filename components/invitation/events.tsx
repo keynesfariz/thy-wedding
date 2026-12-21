@@ -71,10 +71,9 @@ function Attire({ event, wedding }: EventProps) {
       <div className="tw-dresscode-palette">
         {Array.from(new Set(code.color_palette)).map((color) => (
           <div className="tw-swatch" key={color}>
-            <span
-              className="tw-swatch-chip"
-              style={{ backgroundColor: color }}
-            />
+            <svg className="tw-swatch-chip" aria-hidden="true">
+              <rect width="100%" height="100%" fill={color} />
+            </svg>
             <span className="tw-swatch-label">{color}</span>
           </div>
         ))}

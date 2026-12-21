@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getOptionalSupabasePublicEnv } from '@/lib/supabase/env';
 
 const PUBLISHED_WEDDING_PATH = /^\/wedding\/[^/]+(?:\/.*)?$/;
+const PRIVATE_PREVIEW = /^\/preview\/(?:weddings|canvas)(?:\/|$)/;
 const SESSIONLESS_PATH = /^\/(?:preview\/gallery|api)(?:\/|$)/;
 
 function copyCookies(from: NextResponse, to: NextResponse) {
@@ -13,7 +14,10 @@ function copyCookies(from: NextResponse, to: NextResponse) {
 
 function signedOut(request: NextRequest, response = NextResponse.next()) {
   const { pathname, search } = request.nextUrl;
-  if (!/^\/(dashboard|onboarding|admin)(?:\/|$)/.test(pathname))
+  if (
+    !/^\/(dashboard|onboarding|admin)(?:\/|$)/.test(pathname) &&
+    !PRIVATE_PREVIEW.test(pathname)
+  )
     return response;
   const login = new URL('/login', request.url);
   login.searchParams.set('next', pathname + search);
@@ -60,6 +64,39 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return signedOut(request);
   }
 
+  if (PRIVATE_PREVIEW.test(pathname)) {
+    const nonce = crypto.randomUUID();
+    const dev = process.env.NODE_ENV === 'development';
+    const csp = [
+      "default-src 'none'",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "frame-ancestors 'self'",
+      `script-src 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
+      `style-src 'self' ${dev ? "'unsafe-inline'" : "'nonce-" + nonce + "'"} https://fonts.googleapis.com`,
+      "font-src 'self' https://fonts.gstatic.com",
+      "img-src 'self' https://tile.openstreetmap.org " +
+        new URL(supabaseEnv.url).origin,
+      'frame-src https://player.vimeo.com https://www.youtube.com',
+      "connect-src 'self'" + (dev ? ' ws: wss:' : ''),
+    ].join('; ');
+    request.headers.set('x-nonce', nonce);
+    request.headers.set('Content-Security-Policy', csp);
+    const response = await sessionResponse(request, supabaseEnv);
+    response.headers.set('Content-Security-Policy', csp);
+    response.headers.set('X-Frame-Options', 'SAMEORIGIN');
+    response.headers.set('Referrer-Policy', 'no-referrer');
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
+  }
+  return sessionResponse(request, supabaseEnv);
+}
+
+async function sessionResponse(
+  request: NextRequest,
+  supabaseEnv: { url: string; key: string },
+) {
+  const { pathname } = request.nextUrl;
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(supabaseEnv.url, supabaseEnv.key, {

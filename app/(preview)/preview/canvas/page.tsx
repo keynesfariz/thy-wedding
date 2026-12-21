@@ -1,12 +1,7 @@
-import { BarePageShell } from '@/components/bare-page-shell';
-
+import { showPreview } from '../show';
 export const instant = false;
-
-export default function PreviewCanvasPage() {
-  return (
-    <BarePageShell
-      title="AI Design Canvas Preview"
-      description="Isolated iframe document for live Design Version previews."
-    />
-  );
+export default async function PreviewCanvas({
+  searchParams,
+}: PageProps<'/preview/canvas'>) {
+  return showPreview(await searchParams);
 }

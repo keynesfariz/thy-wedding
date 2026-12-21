@@ -1448,6 +1448,14 @@ export type Database = {
     };
     Functions: {
       accept_wedding_invite: { Args: { p_raw_token: string }; Returns: string };
+      complete_generation: {
+        Args: { p_result: Json; p_run_id: string };
+        Returns: {
+          listed: boolean;
+          replaced: string;
+          saved: string;
+        }[];
+      };
       confirm_media_upload: {
         Args: {
           p_actual_mime_type: string;
@@ -1463,6 +1471,18 @@ export type Database = {
           storage_path: string;
           used_bytes: number;
         }[];
+      };
+      create_starter_design: {
+        Args: {
+          p_actor_id: string;
+          p_fonts: Json;
+          p_raw_css: string;
+          p_sanitized_css: string;
+          p_sanitizer_version: string;
+          p_tokens: Json;
+          p_wedding_id: string;
+        };
+        Returns: string;
       };
       create_wedding: {
         Args: {
@@ -1556,6 +1576,28 @@ export type Database = {
         Args: { p_removed_paths: string[] };
         Returns: undefined;
       };
+      publish_design_version: {
+        Args: {
+          p_actor_id: string;
+          p_design_id: string;
+          p_version_id: string;
+          p_wedding_id: string;
+        };
+        Returns: {
+          new_listing: string;
+          old_listing: string;
+          replaced: string;
+          wedding_slug: string;
+        }[];
+      };
+      reclaim_stale_generation_runs: {
+        Args: { p_design_id?: string };
+        Returns: number;
+      };
+      refund_generation_credit: {
+        Args: { p_error_code: string; p_run_id: string };
+        Returns: undefined;
+      };
       reorder_events: {
         Args: { p_ids: string[]; p_occasion_id?: string; p_wedding_id: string };
         Returns: undefined;
@@ -1563,6 +1605,19 @@ export type Database = {
       reorder_home: {
         Args: { p_keys: string[]; p_wedding_id: string };
         Returns: undefined;
+      };
+      reserve_generation_credit: {
+        Args: {
+          p_actor_user_id: string;
+          p_design_id: string;
+          p_parent_version_id?: string;
+        };
+        Returns: {
+          credit_source: string;
+          run_id: string;
+          starter_credits_remaining: number;
+          wallet_credits_balance: number;
+        }[];
       };
       reserve_media_upload: {
         Args: {
@@ -1583,6 +1638,20 @@ export type Database = {
         Args: { p_before: Json; p_rows: Json; p_wedding_id: string };
         Returns: undefined;
       };
+      save_manual_version: {
+        Args: {
+          p_actor_id: string;
+          p_design_id: string;
+          p_parent_id: string;
+          p_style: Json;
+        };
+        Returns: {
+          listed: boolean;
+          replaced: string;
+          saved: string;
+        }[];
+      };
+      studio_design_locked: { Args: { p_design_id: string }; Returns: boolean };
       submit_guest_rsvp: {
         Args: { p_responses: Json; p_token: string; p_wedding_id: string };
         Returns: Json;

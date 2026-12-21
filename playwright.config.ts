@@ -7,6 +7,7 @@ import {
 const port = Number(process.env.PLAYWRIGHT_PORT ?? 3100);
 const baseURL = `http://127.0.0.1:${port}`;
 
+const geminiPort = port + 10000;
 const dev = process.env.PLAYWRIGHT_MODE === 'dev';
 const mobile = process.env.PLAYWRIGHT_MODE === 'mobile';
 const reporters: ReporterDescription[] = process.env.CI
@@ -59,12 +60,23 @@ export default defineConfig({
           use: { ...devices['Desktop Safari'], browserName: 'webkit' },
         },
       ],
-  webServer: {
-    command: `bunx next ${dev ? 'dev --turbopack' : 'start'} -H 127.0.0.1 -p ${port}`,
-    // Next dev request logs include auth callbacks and invite tokens.
-    stdout: 'ignore',
-    url: baseURL,
-    reuseExistingServer: false,
-    timeout: 60_000,
-  },
+  webServer: [
+    {
+      command: `bun tests/mock-gemini.ts ${geminiPort}`,
+      url: `http://127.0.0.1:${geminiPort}`,
+      reuseExistingServer: false,
+    },
+    {
+      env: {
+        GOOGLE_GENERATIVE_AI_BASE_URL: `http://127.0.0.1:${geminiPort}/v1beta`,
+        GOOGLE_GENERATIVE_AI_API_KEY: 'local-mock',
+      },
+      command: `bunx next ${dev ? 'dev --turbopack' : 'start'} -H 127.0.0.1 -p ${port}`,
+      // Next dev request logs include auth callbacks and invite tokens.
+      stdout: 'ignore',
+      url: baseURL,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+  ],
 });

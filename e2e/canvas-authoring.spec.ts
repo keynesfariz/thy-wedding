@@ -1,0 +1,360 @@
+import { expect, type Page, type APIRequestContext } from '@playwright/test';
+import type { GenerationEvent } from '../lib/designs/generation';
+import { createSupabaseAdminClient } from '../lib/supabase/admin';
+import { test } from './runtime';
+import {
+  seedOwnerSession,
+  seedSlice5Wedding,
+  stubExternalNetwork,
+} from './slice5-fixture';
+
+const db = createSupabaseAdminClient();
+const button = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true });
+const working = (page: Page) =>
+  page.getByLabel('Working version', { exact: true });
+
+async function generate(page: Page, prompt: string) {
+  await page.getByRole('textbox', { name: 'Creative prompt' }).fill(prompt);
+  const submit = button(page, 'Generate (1 AI Credit)');
+  await submit.scrollIntoViewIfNeeded();
+  await expect(submit).toBeInViewport({ ratio: 0.95 });
+  const [response] = await Promise.all([
+    page.waitForResponse('**/generate'),
+    // Next's dev overlay can cover the desktop submit button. Exercise keyboard
+    // activation in the split pane and pointer activation in the mobile Drawer.
+    page.viewportSize()!.width === 390 ? submit.click() : submit.press('Enter'),
+  ]);
+  if (prompt === 'Rose garden') {
+    await expect(
+      page.getByRole('tabpanel').getByText('Generating', { exact: true }),
+    ).toBeVisible();
+    await expect(submit).toBeDisabled();
+  }
+  expect(response.status()).toBe(200);
+  const events: GenerationEvent[] = (await response.text())
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  return { phases: events.map((e) => e.phase), last: events.at(-1)! };
+}
+
+async function repair(page: Page) {
+  await page.getByRole('button', { name: /romantic/i }).click();
+  await page.getByRole('switch', { name: 'AI decides' }).click();
+  const color = page.getByRole('textbox', { name: 'Color 1' });
+  await color.fill('#862344');
+  await color.press('Enter');
+  const repaired = await generate(page, 'Rose garden');
+  expect(repaired.phases).toEqual([
+    'reserving_credit',
+    'generating',
+    'sanitizing',
+    'generating',
+    'sanitizing',
+    'completed',
+  ]);
+  await expect(working(page)).toHaveValue(repaired.last.versionId!);
+  await expect(working(page).locator('option:checked')).toHaveText('v2 · ai');
+  await expect(page.getByText('Starter: 0 • Wallet: 1')).toBeVisible();
+  const { data } = await db
+    .from('generation_runs')
+    .select('status,credit_source,repair_retry_triggered')
+    .eq('id', repaired.last.runId)
+    .single()
+    .throwOnError();
+  expect(data).toEqual({
+    status: 'succeeded',
+    credit_source: 'wedding_starter',
+    repair_retry_triggered: true,
+  });
+  return repaired.last.versionId!;
+}
+
+async function refund(page: Page, owner: string) {
+  const failed = await generate(page, 'Unusable CSS');
+  expect(failed.last).toMatchObject({
+    phase: 'failed',
+    refunded: true,
+    errorCode: 'invalid_output',
+  });
+  await expect(
+    page
+      .getByRole('tabpanel')
+      .getByText('Generation failed. 1 AI Credit refunded.'),
+  ).toBeVisible();
+  const { data: run } = await db
+    .from('generation_runs')
+    .select('status,credit_source,repair_retry_triggered')
+    .eq('id', failed.last.runId)
+    .single()
+    .throwOnError();
+  expect(run).toEqual({
+    status: 'failed',
+    credit_source: 'user_wallet',
+    repair_retry_triggered: true,
+  });
+  const { data: ledger } = await db
+    .from('ai_credit_transactions')
+    .select('delta,user_id,wedding_id')
+    .eq('generation_run_id', failed.last.runId)
+    .order('delta')
+    .throwOnError();
+  expect(ledger).toEqual(
+    [-1, 1].map((delta) => ({ delta, user_id: owner, wedding_id: null })),
+  );
+}
+
+async function previewMatrix(page: Page) {
+  const iframe = page.locator('iframe[title="Invitation preview"]');
+  await expect(iframe).toHaveAttribute('sandbox', '');
+  await expect(iframe).toHaveAttribute('srcdoc', /script-src 'none'/);
+  for (const viewport of ['Desktop', 'Mobile']) {
+    await button(page, viewport).click();
+    if (viewport === 'Desktop' && page.viewportSize()!.width > 390)
+      expect(await iframe.evaluate((el) => el.clientWidth)).toBeGreaterThan(
+        390,
+      );
+    else await expect(iframe).toHaveCSS('width', '390px');
+    await checkPages(page, 'My Wedding', /Ari.*Lee/, /\b(Jane|John)\b/);
+    await checkPages(page, 'Gallery Demo', /Jane.*John/, /\b(Ari|Lee)\b/);
+  }
+  await button(page, 'Home').click();
+}
+async function checkPages(
+  page: Page,
+  mode: string,
+  names: RegExp,
+  excluded: RegExp,
+) {
+  const pages = {
+    Home: '#tw-hero',
+    Events: '#tw-occasions',
+    RSVP: '.tw-rsvp',
+    Gifts: '#tw-gifts',
+    FAQ: '#tw-faq',
+  };
+  await button(page, mode).click();
+  await expect(frame(page).locator('.tw-nav-brand-text')).toContainText(names);
+  for (const [name, selector] of Object.entries(pages)) {
+    await button(page, name).click();
+    await expect(frame(page).locator(selector)).toBeVisible();
+    await expect(stage(page)).toHaveCSS('--tw-accent', '#862344');
+    const fits = await frame(page)
+      .locator('html')
+      .evaluate((el) => el.scrollWidth <= el.clientWidth);
+    expect(fits, [mode, name].join(' ')).toBe(true);
+    expect(await frame(page).locator('body').innerHTML()).not.toMatch(excluded);
+  }
+}
+
+const frame = (page: Page) =>
+  page.locator('iframe[title="Invitation preview"]').contentFrame();
+const stage = (page: Page) => frame(page).locator('.tw-invitation-root');
+
+async function customize(page: Page) {
+  await selectTab(page, 'Customize & CSS');
+  const color = page.getByRole('textbox', { name: 'Accent', exact: true });
+  await color.fill('#216135');
+  await color.press('Enter');
+  await expect(stage(page)).toHaveCSS('--tw-accent', '#216135');
+  const css = page.getByRole('textbox', { name: 'Advanced CSS' });
+  const raw = await css.inputValue();
+  await css.fill(raw + '#tw-hero {letter-spacing:2px}');
+  await expect(frame(page).locator('#tw-hero')).toHaveCSS(
+    'letter-spacing',
+    '2px',
+  );
+  await button(page, 'Save as New Version').click();
+  await expect(working(page).locator('option:checked')).toHaveText(
+    'v3 · manual',
+  );
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await button(page, 'Copy Prompt for External AI').click();
+  await expect(page.getByText('Prompt copied')).toBeVisible();
+  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  expect(prompt).toContain('Return pure CSS only');
+  expect(prompt).toContain('#216135');
+  expect(prompt).not.toMatch(/\b(Ari|Lee)\b/);
+  await button(page, 'BYO-AI Paste-Back').click();
+  await page
+    .getByRole('textbox', { name: 'External AI CSS' })
+    .fill(
+      '@import "https://example.com/evil";' +
+        raw +
+        '[value^="a"]{color:red}#tw-hero{position:fixed;background:url(https://example.com);letter-spacing:3px}',
+    );
+  for (const reason of ['selector', 'at-rule', 'declaration']) {
+    await expect(
+      page.getByText('Removed an invalid or unsafe ' + reason + '.'),
+    ).toBeVisible();
+  }
+  await button(page, 'Apply to preview').click();
+  await expect(frame(page).locator('#tw-hero')).toHaveCSS(
+    'letter-spacing',
+    '3px',
+  );
+  await button(page, 'Save as New Version').click();
+  await expect(working(page).locator('option:checked')).toHaveText(
+    'v4 · manual',
+  );
+  const response = await page.request.get(
+    '/api/designs/' + (await working(page).inputValue()) + '/style.css',
+  );
+  const saved = await response.text();
+  expect(saved).toContain('letter-spacing:3px');
+  await expect
+    .poll(() => frame(page).locator('head style').textContent())
+    .toContain(saved);
+  expect(saved).not.toMatch(/@import|url\(|fixed|value\^/);
+}
+
+async function selectTab(page: Page, name: string) {
+  await page.getByRole('tab', { name }).click();
+  const panel = page.getByRole('tabpanel', { name });
+  await expect(panel).toBeVisible();
+  expect(
+    await panel.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    name,
+  ).toBe(true);
+}
+
+async function branch(page: Page, parent: string, mobile: boolean) {
+  await selectTab(page, 'History');
+  await button(page, 'Switch to v2').click();
+  await expect(working(page)).toHaveValue(parent);
+  if (mobile) await button(page, 'Edit Design').click();
+  await selectTab(page, 'AI Prompt');
+  const revision = await generate(page, 'Navy border');
+  expect(revision.phases).toEqual([
+    'reserving_credit',
+    'generating',
+    'sanitizing',
+    'completed',
+  ]);
+  await expect(working(page).locator('option:checked')).toHaveText('v5 · ai');
+  await expect(stage(page)).toHaveCSS('--tw-accent', '#234567');
+  await selectTab(page, 'History');
+  const branch = page
+    .getByRole('listitem')
+    .filter({ has: button(page, 'Preview v5') });
+  await expect(branch).toContainText('Branched from v2');
+  const { data } = await db
+    .from('design_versions')
+    .select('parent_version_id')
+    .eq('id', revision.last.versionId!)
+    .single()
+    .throwOnError();
+  expect(data.parent_version_id).toBe(parent);
+}
+
+async function publish(
+  page: Page,
+  guest: APIRequestContext,
+  home: string,
+  version: string,
+) {
+  const css = '/api/designs/' + version + '/style.css';
+  expect((await guest.get(css)).status()).toBe(404);
+  const previous = await guest.get(home);
+  expect(previous.ok()).toBe(true);
+  expect(await previous.text()).not.toContain(css);
+  await button(page, 'Publish v2').click();
+  await expect(page.getByText('Published v2', { exact: true })).toBeVisible();
+  const publicCss = await guest.get(css);
+  expect(publicCss.headers()['cache-control']).toContain('immutable');
+  expect(await publicCss.text()).toContain('--tw-accent:#862344');
+  const live = await guest.get(home);
+  expect(await live.text()).toContain(css);
+}
+
+async function checkEditor(
+  page: Page,
+  editor: string,
+  weddingId: string,
+  canvasURL: string,
+) {
+  await db
+    .from('wedding_collaborators')
+    .insert({ wedding_id: weddingId, user_id: editor, role: 'editor' })
+    .throwOnError();
+  await page.goto(canvasURL);
+  await expect(button(page, 'Owner only')).toBeDisabled();
+  await expect(stage(page)).toHaveCSS('--tw-accent', '#234567');
+  if (page.viewportSize()!.width === 390)
+    await button(page, 'Edit Design').click();
+  await selectTab(page, 'Customize & CSS');
+  await page.getByRole('textbox', { name: 'Corner radius' }).fill('24px');
+  await expect(stage(page)).toHaveCSS('--tw-radius', '24px');
+  await button(page, 'Save as New Version').click();
+  await expect(working(page).locator('option:checked')).toHaveText(
+    'v6 · manual',
+  );
+}
+
+for (const width of [1280, 390]) {
+  test(
+    'Generate and publish from Canvas at ' + width + 'px',
+    async ({ page, baseURL, request, browser }) => {
+      const mobile = width === 390;
+      await page.setViewportSize({ width, height: mobile ? 844 : 800 });
+      await stubExternalNetwork(page);
+      const ownerUserId = await seedOwnerSession(page, baseURL!);
+      const guestEditor = await browser.newPage({
+        viewport: page.viewportSize(),
+      });
+      await stubExternalNetwork(guestEditor);
+      const editor = await seedOwnerSession(guestEditor, baseURL!);
+      const wedding = await seedSlice5Wedding({ ownerUserId });
+      try {
+        await db
+          .from('weddings')
+          .update({ starter_credits_remaining: 1 })
+          .eq('id', wedding.weddingId)
+          .throwOnError();
+        await db
+          .from('profiles')
+          .update({ wallet_credits_balance: 1 })
+          .eq('id', ownerUserId)
+          .throwOnError();
+        await page.goto(
+          '/dashboard/weddings/' + wedding.weddingId + '/designs',
+        );
+        await button(page, 'New Design from Scratch').click();
+        await page.getByRole('link', { name: 'Open AI Design Canvas' }).click();
+        await expect(working(page).locator('option:checked')).toHaveText(
+          'v1 · starter',
+        );
+        if (mobile) await button(page, 'Edit Design').click();
+        const version = await repair(page);
+        await refund(page, ownerUserId);
+        if (mobile) await button(page, 'Close controls').click();
+        await expect(page.getByText('Starter: 0 • Wallet: 1')).toBeVisible();
+        await previewMatrix(page);
+        if (mobile) await button(page, 'Edit Design').click();
+        await customize(page);
+        await expect(page.getByText('Starter: 0 • Wallet: 1')).toBeVisible();
+        const { data } = await db
+          .from('ai_credit_transactions')
+          .select('delta,bucket')
+          .eq('actor_user_id', ownerUserId)
+          .order('created_at')
+          .throwOnError();
+        expect(data).toEqual([
+          { delta: -1, bucket: 'wedding_starter' },
+          { delta: -1, bucket: 'user_wallet' },
+          { delta: 1, bucket: 'user_wallet' },
+        ]);
+        await branch(page, version, mobile);
+        await publish(page, request, wedding.home, version);
+        await checkEditor(guestEditor, editor, wedding.weddingId, page.url());
+      } finally {
+        await guestEditor.close();
+        await wedding.cleanup();
+        const { error } = await db.auth.admin.deleteUser(editor);
+        if (error) throw error;
+      }
+    },
+  );
+}

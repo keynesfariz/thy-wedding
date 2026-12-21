@@ -83,10 +83,12 @@ export function Venue({
 export function FeaturedOccasion({
   wedding,
   query,
+  href,
   now,
 }: {
   wedding: EventProps['wedding'];
   query: string;
+  href?: string;
   now: number;
 }) {
   const { event, count } = featured(wedding.occasions, now);
@@ -104,6 +106,7 @@ export function FeaturedOccasion({
           <Link
             className="tw-btn-primary tw-home-events-cta"
             href={
+              href ??
               '/wedding/' + encodeURIComponent(wedding.slug) + '/events' + query
             }>
             {id ? 'Lihat rincian acara' : 'View event details'}

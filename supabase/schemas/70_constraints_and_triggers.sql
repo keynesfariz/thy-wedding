@@ -9,8 +9,7 @@ ALTER TABLE public.weddings
 ALTER TABLE public.weddings
   ADD CONSTRAINT weddings_published_design_version_id_fkey
   FOREIGN KEY (published_design_version_id)
-  REFERENCES public.design_versions (id)
-  ON DELETE SET NULL;
+  REFERENCES public.design_versions (id);
 
 ALTER TABLE public.weddings
   ADD CONSTRAINT weddings_logo_media_id_fkey

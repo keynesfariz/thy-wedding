@@ -49,6 +49,12 @@ the production build, then desktop and responsive production tests. The copy
 is removed on exit. The local Supabase database and Storage are **shared**.
 Keep ports 3827 and 3100 free or set `PLAYWRIGHT_PORT` to change 3100.
 
+Playwright starts a local mock Gemini server on the app port plus 10000
+(default 13100). Magic Link tests use Mailpit on port 54324 by default and
+read `SUPABASE_LOCAL_SMTP_PORT` from the environment or `supabase/.env`.
+If you change `PLAYWRIGHT_PORT`, allow the new origin's `/auth/callback**`
+in your local Supabase redirect URLs before running the Magic Link tests.
+
 Failed browser tests attach `browser-diagnostics.json` with the browser,
 test name and failed request paths. Only known route segments are retained.
 Isolated runs save these files under `isolated-reports/`.
@@ -77,3 +83,18 @@ the row becomes eligible once it is a day old to allow for late uploads.
 A failed upload confirmation can mean the response was lost after commit.
 The sweep removes unconfirmed files only after their reservations expire. Check
 `cron.job_run_details` and the HTTP status in `net._http_response` separately. The endpoint returns 204 on success.
+
+## AI Design Canvas
+
+Set the server-only `GOOGLE_GENERATIVE_AI_API_KEY` for a paid-tier project.
+`GOOGLE_GENERATIVE_AI_MODEL` and `GOOGLE_GENERATIVE_AI_FALLBACK_MODEL` select
+the primary and fallback models. The defaults are Gemini 2.5 Pro and Flash.
+For local tests, point `GOOGLE_GENERATIVE_AI_BASE_URL` at a mock server
+including its API version path and use a dummy key. The automated suites
+supply their own mocks.
+
+Run `bun run eval:ai-canvas` manually to evaluate the four fixed briefs.
+This can incur charges for up to eight Gemini requests including retries.
+The estimates use a fixed budget of USD 1.25 input and 10 output per million
+tokens for Pro and USD 0.30 input and 2.50 output for Flash, even with custom
+model IDs. Actual billing can vary.
