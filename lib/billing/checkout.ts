@@ -1,4 +1,9 @@
-type BillingItemStatus = 'paid' | 'pending_verification' | 'unpaid';
+import type {
+  BillingItemStatus,
+  BillingStatus,
+  DesignTier,
+  ExclusiveBillingStatus,
+} from './types';
 
 export type CatalogPriceItem = {
   code: string;
@@ -13,7 +18,7 @@ type WeddingFeatureBillingInput = {
   featureKey: string;
   isPaidFeature: boolean;
   enabled: boolean;
-  billingStatus: 'free' | BillingItemStatus;
+  billingStatus: BillingStatus;
 };
 
 type StudioAncestorInput = {
@@ -26,14 +31,15 @@ type StudioAncestorInput = {
 type WeddingDesignBillingInput = {
   id: string;
   name: string;
-  tier: 'open' | 'exclusive';
-  exclusiveBillingStatus: 'none' | BillingItemStatus;
+  tier: DesignTier;
+  exclusiveBillingStatus: ExclusiveBillingStatus;
   studioAncestor?: StudioAncestorInput | null;
 };
 
 type WeddingCheckoutInput = {
   isPaid: boolean;
   hasPendingBaseOrder?: boolean;
+  activeDesignId?: string | null;
   catalog: CatalogPriceItem[];
   features: WeddingFeatureBillingInput[];
   designs: WeddingDesignBillingInput[];
@@ -127,47 +133,85 @@ function collectFeatureItems(
   }
 }
 
+function shouldIncludeDesignStatus(
+  designId: string,
+  status: BillingItemStatus,
+  activeDesignId: string | null | undefined,
+): boolean {
+  if (status !== 'unpaid' || activeDesignId === undefined) return true;
+  return designId === activeDesignId;
+}
+
+function collectExclusiveDesignItem(
+  design: WeddingDesignBillingInput,
+  activeDesignId: string | null | undefined,
+  catalogMap: Map<string, CatalogPriceItem>,
+  out: Collector,
+): void {
+  if (design.tier !== 'exclusive') return;
+  const exclusiveStatus: BillingItemStatus =
+    design.exclusiveBillingStatus === 'none'
+      ? 'unpaid'
+      : design.exclusiveBillingStatus;
+  if (!shouldIncludeDesignStatus(design.id, exclusiveStatus, activeDesignId)) {
+    return;
+  }
+  const entry = findCatalog(
+    catalogMap,
+    'exclusive_design_upgrade',
+    exclusiveStatus,
+    out.missing,
+  );
+  if (!entry) return;
+  out.items.push({
+    itemType: 'exclusive_upgrade',
+    status: exclusiveStatus,
+    catalogCode: entry.code,
+    designId: design.id,
+    label: `${entry.label} — ${design.name}`,
+    unitPriceIdr: entry.priceIdr,
+  });
+}
+
+function collectStudioDesignItem(
+  design: WeddingDesignBillingInput,
+  activeDesignId: string | null | undefined,
+  seenStudios: Set<string>,
+  out: Collector,
+): void {
+  const studio = design.studioAncestor;
+  if (!studio || studio.studioPriceIdr <= 0 || seenStudios.has(studio.id)) {
+    return;
+  }
+  if (
+    !shouldIncludeDesignStatus(
+      design.id,
+      studio.entitlementStatus,
+      activeDesignId,
+    )
+  ) {
+    return;
+  }
+  seenStudios.add(studio.id);
+  out.items.push({
+    itemType: 'studio_design',
+    status: studio.entitlementStatus,
+    designId: studio.id,
+    label: `Studio Design — ${studio.name}`,
+    unitPriceIdr: studio.studioPriceIdr,
+  });
+}
+
 function collectDesignItems(
   designs: WeddingDesignBillingInput[],
+  activeDesignId: string | null | undefined,
   catalogMap: Map<string, CatalogPriceItem>,
   out: Collector,
 ): void {
   const seenStudios = new Set<string>();
   for (const design of designs) {
-    if (
-      design.tier === 'exclusive' &&
-      design.exclusiveBillingStatus !== 'none'
-    ) {
-      const entry = findCatalog(
-        catalogMap,
-        'exclusive_design_upgrade',
-        design.exclusiveBillingStatus,
-        out.missing,
-      );
-      if (entry) {
-        out.items.push({
-          itemType: 'exclusive_upgrade',
-          status: design.exclusiveBillingStatus,
-          catalogCode: entry.code,
-          designId: design.id,
-          label: `${entry.label} — ${design.name}`,
-          unitPriceIdr: entry.priceIdr,
-        });
-      }
-    }
-
-    const studio = design.studioAncestor;
-    if (!studio || studio.studioPriceIdr <= 0 || seenStudios.has(studio.id)) {
-      continue;
-    }
-    seenStudios.add(studio.id);
-    out.items.push({
-      itemType: 'studio_design',
-      status: studio.entitlementStatus,
-      designId: studio.id,
-      label: `Studio Design — ${studio.name}`,
-      unitPriceIdr: studio.studioPriceIdr,
-    });
+    collectExclusiveDesignItem(design, activeDesignId, catalogMap, out);
+    collectStudioDesignItem(design, activeDesignId, seenStudios, out);
   }
 }
 
@@ -183,7 +227,7 @@ export function calculateWeddingCheckout(
 
   collectBaseItem(input, catalogMap, out);
   collectFeatureItems(input.features, catalogMap, out);
-  collectDesignItems(input.designs, catalogMap, out);
+  collectDesignItems(input.designs, input.activeDesignId, catalogMap, out);
 
   const paidItems = out.items.filter((i) => i.status === 'paid');
   const pendingItems = out.items.filter(

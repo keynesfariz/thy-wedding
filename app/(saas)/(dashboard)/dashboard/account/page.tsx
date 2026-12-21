@@ -12,6 +12,7 @@ import {
 import Link from 'next/link';
 import { signOut } from '@/lib/auth/actions';
 import { getProfile, requireUser } from '@/lib/auth/session';
+import { formatUtcTimestamp } from '@/lib/billing/format';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
   CreditTopupSection,
@@ -142,12 +143,7 @@ export default async function Account({
                     {row.delta > 0 ? '+' : ''}
                     {row.delta}
                   </TableCell>
-                  <TableCell>
-                    {new Date(row.created_at)
-                      .toISOString()
-                      .slice(0, 19)
-                      .replace('T', ' ')}
-                  </TableCell>
+                  <TableCell>{formatUtcTimestamp(row.created_at)}</TableCell>
                   <TableCell>{row.note ?? '—'}</TableCell>
                 </TableRow>
               ))}

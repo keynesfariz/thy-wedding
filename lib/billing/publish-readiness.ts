@@ -1,3 +1,5 @@
+import type { DesignTier, ExclusiveBillingStatus } from './types';
+
 type PublishBlockerCode =
   'base_unpaid' | 'missing_design' | 'exclusive_unpaid' | 'studio_unpaid';
 
@@ -12,8 +14,8 @@ type PublishReadinessInput = {
   isPaid: boolean;
   publishedDesignVersionId: string | null;
   publishedDesign: {
-    tier: 'open' | 'exclusive';
-    exclusiveBillingStatus: 'none' | 'unpaid' | 'pending_verification' | 'paid';
+    tier: DesignTier;
+    exclusiveBillingStatus: ExclusiveBillingStatus;
     studioDesignLocked: boolean;
   } | null;
 };

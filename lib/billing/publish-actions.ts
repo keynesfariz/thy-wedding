@@ -9,9 +9,13 @@ import {
   invalidateSWR,
   type CacheTag,
 } from '@/lib/cache/tags';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { evaluatePublishReadiness } from './publish-readiness';
+import {
+  loadPublishedDesignMeta,
+  loadPublishedDesignReadiness,
+  type PublishedDesignMeta,
+} from './wedding-data';
 
 const weddingIdSchema = z.object({ weddingId: z.uuid() });
 const transitionSchema = z.object({
@@ -24,36 +28,6 @@ async function isWeddingOwner(weddingId: string): Promise<boolean> {
   return (await getMemberships()).some(
     (m) => m.wedding_id === weddingId && m.role === 'owner',
   );
-}
-
-type PublishedDesignMeta = {
-  id: string;
-  tier: 'open' | 'exclusive';
-  exclusiveBillingStatus: 'none' | 'unpaid' | 'pending_verification' | 'paid';
-  showcaseInGallery: boolean;
-};
-
-async function loadPublishedDesignMeta(
-  db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  versionId: string | null,
-): Promise<PublishedDesignMeta | null> {
-  if (!versionId) return null;
-  const { data } = await db
-    .from('design_versions')
-    .select(
-      'id,designs!design_versions_design_id_fkey(id,tier,exclusive_billing_status,showcase_in_gallery)',
-    )
-    .eq('id', versionId)
-    .maybeSingle();
-  const design = data?.designs;
-  if (!design) return null;
-  return {
-    id: design.id,
-    tier: design.tier === 'exclusive' ? 'exclusive' : 'open',
-    exclusiveBillingStatus:
-      design.exclusive_billing_status as PublishedDesignMeta['exclusiveBillingStatus'],
-    showcaseInGallery: design.showcase_in_gallery,
-  };
 }
 
 function invalidatePublicationTags(
@@ -93,30 +67,15 @@ export async function publishWeddingLiveAction(input: {
     .maybeSingle();
   if (!wedding) return { error: 'Wedding not found.' };
 
-  const design = await loadPublishedDesignMeta(
+  const { design, publishedDesign } = await loadPublishedDesignReadiness(
     db,
     wedding.published_design_version_id,
   );
-  const studioLocked = design
-    ? Boolean(
-        (
-          await createSupabaseAdminClient().rpc('studio_design_locked', {
-            p_design_id: design.id,
-          })
-        ).data,
-      )
-    : false;
 
   const readiness = evaluatePublishReadiness({
     isPaid: wedding.is_paid,
     publishedDesignVersionId: wedding.published_design_version_id,
-    publishedDesign: design
-      ? {
-          tier: design.tier,
-          exclusiveBillingStatus: design.exclusiveBillingStatus,
-          studioDesignLocked: studioLocked,
-        }
-      : null,
+    publishedDesign,
   });
   if (!readiness.canPublish) {
     return { error: readiness.blockers[0].label };

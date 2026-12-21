@@ -1,4 +1,5 @@
 import { requireSaasAdminPage } from '@/lib/admin/auth';
+import { loadAuthEmailMap } from '@/lib/admin/auth-users';
 import { normalizeAdminOrder } from '@/lib/admin/payments';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { PaymentsQueue } from './payments-queue';
@@ -14,9 +15,10 @@ export default async function AdminPaymentsPage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   await requireSaasAdminPage();
-  const [{ tab }, supabase] = await Promise.all([
+  const [{ tab }, supabase, emailByUserId] = await Promise.all([
     searchParams,
     createSupabaseServerClient(),
+    loadAuthEmailMap(),
   ]);
 
   const { data } = await supabase
@@ -29,7 +31,7 @@ export default async function AdminPaymentsPage({
     .order('created_at', { ascending: true })
     .throwOnError();
 
-  const orders = data.map(normalizeAdminOrder);
+  const orders = data.map((row) => normalizeAdminOrder(row, emailByUserId));
 
   const pendingOrders = orders.filter(
     (order) => order.status === 'pending_verification',

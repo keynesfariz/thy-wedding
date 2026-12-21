@@ -59,7 +59,7 @@ SELECT ok(
   f || ' is blocked for anon and callable by authenticated'
 )
 FROM unnest(ARRAY[
-  'public.submit_billing_order(text,uuid,text,text,text)',
+  'public.submit_billing_order(text,uuid,text,text,text,uuid)',
   'public.mark_billing_order_paid(uuid,text,text,text,uuid)',
   'public.cancel_or_reject_billing_order(uuid,text)',
   'public.admin_record_payment_adjustment(text,bigint,text,text,uuid,uuid,text,boolean,boolean,uuid)',
@@ -640,6 +640,144 @@ SELECT is(
 SELECT is(
   (SELECT count(*)::integer FROM public.payment_histories WHERE payment_method = 'admin_credit_adjustment' AND entry_type = 'adjustment'),
   2, 'Each admin credit adjustment appends an audited payment_histories adjustment row'
+);
+
+-- -----------------------------------------------------------------------------
+-- 10. Regression tests for Slice 7 review fixes
+-- -----------------------------------------------------------------------------
+RESET ROLE;
+
+DO $$
+DECLARE
+  v_other_wedding uuid := (SELECT v FROM _s7_ids WHERE k = 'other_wedding');
+  v_outsider uuid := (SELECT v FROM _s7_ids WHERE k = 'outsider');
+  v_studio_paid uuid := (SELECT v FROM _s7_ids WHERE k = 'studio_paid');
+  v_dv_other uuid := (SELECT v FROM _s7_ids WHERE k = 'dv_other');
+  v_unused_draft uuid;
+  v_exclusive_none_design uuid;
+BEGIN
+  -- Set active published_design_version_id on other_wedding to its free Open design
+  UPDATE public.weddings
+    SET published_design_version_id = v_dv_other
+    WHERE id = v_other_wedding;
+
+  -- Add an unused draft design (exclusive + paid studio) that should NOT be force-billed
+  INSERT INTO public.designs (
+    wedding_id, creator_id, kind, name, tier, exclusive_billing_status, parent_design_id, root_design_id
+  )
+  VALUES (
+    v_other_wedding, v_outsider, 'community', 'Unused Draft Studio Exclusive',
+    'exclusive', 'none', v_studio_paid, v_studio_paid
+  )
+  RETURNING id INTO v_unused_draft;
+
+  -- Add a separate exclusive design with default exclusive_billing_status = 'none'
+  INSERT INTO public.designs (
+    wedding_id, creator_id, kind, name, tier, exclusive_billing_status
+  )
+  VALUES (
+    v_other_wedding, v_outsider, 'community', 'Exclusive Default None',
+    'exclusive', 'none'
+  )
+  RETURNING id INTO v_exclusive_none_design;
+
+  INSERT INTO _s7_ids (k, v) VALUES
+    ('unused_draft', v_unused_draft),
+    ('exclusive_none_design', v_exclusive_none_design);
+END;
+$$;
+
+RESET ROLE;
+SELECT pg_temp.set_actor((SELECT v FROM _s7_ids WHERE k = 'outsider'));
+
+-- Regression: unused draft designs are NOT force-billed when active design is free Open
+CREATE TEMP TABLE _s7_scope_order AS
+SELECT * FROM public.submit_billing_order(
+  'initial_publish',
+  (SELECT v FROM _s7_ids WHERE k = 'other_wedding'),
+  NULL,
+  'SCOPE-REF-01'
+);
+
+SELECT is((SELECT total_idr FROM _s7_scope_order), 199000::bigint, 'initial_publish bills only Base (current catalog 199,000) and ignores unused draft exclusive/studio designs');
+SELECT is((SELECT item_count FROM _s7_scope_order), 1, 'Unused draft designs add 0 line items');
+SELECT is(
+  (SELECT exclusive_billing_status FROM public.designs WHERE id = (SELECT v FROM _s7_ids WHERE k = 'unused_draft')),
+  'none',
+  'Unused draft design exclusive_billing_status remains untouched'
+);
+
+-- Approve other_wedding base order so we can test delta_upgrade with explicit p_design_id
+RESET ROLE;
+SELECT pg_temp.set_actor(
+  (SELECT v FROM _s7_ids WHERE k = 'real_admin'),
+  '{"is_saas_admin":true}'::jsonb
+);
+SELECT lives_ok(
+  $$SELECT * FROM public.mark_billing_order_paid((SELECT order_id FROM _s7_scope_order), 'bank_transfer')$$,
+  'SaaS Admin approves other_wedding base order'
+);
+
+RESET ROLE;
+SELECT pg_temp.set_actor((SELECT v FROM _s7_ids WHERE k = 'outsider'));
+
+-- Reject foreign p_design_id
+SELECT throws_ok(
+  $$SELECT * FROM public.submit_billing_order(
+    'delta_upgrade',
+    (SELECT v FROM _s7_ids WHERE k = 'other_wedding'),
+    NULL, NULL, NULL,
+    (SELECT v FROM _s7_ids WHERE k = 'design_main')
+  )$$,
+  '22023', 'Selected design not found for this wedding',
+  'submit_billing_order rejects foreign p_design_id'
+);
+
+-- Regression: Exclusive design with default exclusive_billing_status = 'none' can be billed (no deadlock)
+CREATE TEMP TABLE _s7_excl_none_order AS
+SELECT * FROM public.submit_billing_order(
+  'delta_upgrade',
+  (SELECT v FROM _s7_ids WHERE k = 'other_wedding'),
+  NULL,
+  'EXCL-NONE-01',
+  NULL,
+  (SELECT v FROM _s7_ids WHERE k = 'exclusive_none_design')
+);
+
+SELECT is((SELECT total_idr FROM _s7_excl_none_order), 149000::bigint, 'Exclusive design with default status none is billed (149,000) without deadlock');
+SELECT is((SELECT item_count FROM _s7_excl_none_order), 1, 'Explicit p_design_id bills only the selected design');
+SELECT is(
+  (SELECT exclusive_billing_status FROM public.designs WHERE id = (SELECT v FROM _s7_ids WHERE k = 'exclusive_none_design')),
+  'pending_verification',
+  'Exclusive design transitions from none to pending_verification'
+);
+
+-- Regression: mark_billing_order_paid enforces tier = 'exclusive' even if tier drifted to 'open' while pending
+RESET ROLE;
+SET LOCAL ROLE service_role;
+UPDATE public.designs
+  SET tier = 'open'
+  WHERE id = (SELECT v FROM _s7_ids WHERE k = 'exclusive_none_design');
+
+RESET ROLE;
+SELECT pg_temp.set_actor(
+  (SELECT v FROM _s7_ids WHERE k = 'real_admin'),
+  '{"is_saas_admin":true}'::jsonb
+);
+
+SELECT lives_ok(
+  $$SELECT * FROM public.mark_billing_order_paid((SELECT order_id FROM _s7_excl_none_order), 'qris')$$,
+  'SaaS Admin marks exclusive_upgrade order paid'
+);
+SELECT is(
+  (SELECT tier FROM public.designs WHERE id = (SELECT v FROM _s7_ids WHERE k = 'exclusive_none_design')),
+  'exclusive',
+  'mark_billing_order_paid enforces designs.tier = exclusive on exclusive_upgrade activation'
+);
+SELECT is(
+  (SELECT exclusive_billing_status FROM public.designs WHERE id = (SELECT v FROM _s7_ids WHERE k = 'exclusive_none_design')),
+  'paid',
+  'mark_billing_order_paid sets exclusive_billing_status = paid'
 );
 
 SELECT * FROM finish();

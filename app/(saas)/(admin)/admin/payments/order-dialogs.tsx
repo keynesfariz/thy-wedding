@@ -59,6 +59,7 @@ export interface AdminBillingOrder {
   updated_at: string;
   buyer_user_id: string | null;
   buyer_name: string | null;
+  buyer_email?: string | null;
   wedding_id: string | null;
   wedding_slug: string | null;
   items: AdminBillingOrderItem[];

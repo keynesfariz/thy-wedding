@@ -15,11 +15,15 @@ import { sanitizeDesign } from '@/lib/designs/sanitize';
 import { starterCss } from '@/lib/designs/starter';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
+import type { createSupabaseServerClient } from '@/lib/supabase/server';
+
+type AdminDb = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 type StudioDesignActionResult = { ok: true } | { ok: false; error: string };
 type CreateStudioDesignResult =
   { ok: true; designId: string } | { ok: false; error: string };
 
 async function seedStudioStarterVersion(
+  supabase: AdminDb,
   designId: string,
   userId: string,
 ): Promise<{ versionId: string } | { error: string }> {
@@ -51,10 +55,13 @@ async function seedStudioStarterVersion(
     };
   }
 
-  const { error: pointerError } = await adminDb
+  // Update designs.current_version_id via the authenticated SaaS Admin JWT (ADR 0002).
+  const { error: pointerError } = await supabase
     .from('designs')
     .update({ current_version_id: version.id })
-    .eq('id', designId);
+    .eq('id', designId)
+    .eq('kind', 'studio')
+    .is('wedding_id', null);
 
   if (pointerError) return { error: pointerError.message };
   return { versionId: version.id };
@@ -90,7 +97,7 @@ export async function createStudioDesignAction(input: {
       };
     }
 
-    const seeded = await seedStudioStarterVersion(design.id, user.id);
+    const seeded = await seedStudioStarterVersion(supabase, design.id, user.id);
     if ('error' in seeded) {
       await supabase.from('designs').delete().eq('id', design.id);
       return { ok: false, error: seeded.error };

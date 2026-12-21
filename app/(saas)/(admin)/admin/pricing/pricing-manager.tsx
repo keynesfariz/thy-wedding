@@ -70,7 +70,7 @@ const CATALOG_GROUPS = [
     type: 'exclusive_upgrade',
     title: 'Exclusive Design Upgrade',
     description:
-      'One-time fee to keep a Community Design private from the Shared Gallery.',
+      'One-time fee to lock a Community Design from remixing in the Shared Gallery.',
   },
   {
     type: 'credit_pack',

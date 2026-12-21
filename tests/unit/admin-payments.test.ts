@@ -28,6 +28,7 @@ import {
   rejectBillingOrderAction,
 } from '@/app/(saas)/(admin)/admin/payments/actions';
 import { collectOrderInvalidationTags } from '@/lib/admin/payment-tags';
+import { normalizeAdminOrder } from '@/lib/admin/payments';
 
 const ORDER_ID = '019c0000-0000-7000-8000-000000000101';
 const WEDDING_ID = '019c0000-0000-7000-8000-000000000202';
@@ -75,6 +76,36 @@ function createSupabaseMock({
     }),
   };
 }
+
+describe('normalizeAdminOrder', () => {
+  it('attaches buyer display name and resolved buyer email from auth email map', () => {
+    const buyerId = '019c0000-0000-7000-8000-000000000777';
+    const order = normalizeAdminOrder(
+      {
+        id: ORDER_ID,
+        order_kind: 'initial_publish',
+        status: 'pending_verification',
+        total_idr: 99000,
+        transfer_reference: 'BCA-01',
+        couple_note: null,
+        submitted_at: '2026-04-10T10:00:00Z',
+        paid_at: null,
+        created_at: '2026-04-10T10:00:00Z',
+        updated_at: '2026-04-10T10:00:00Z',
+        buyer_user_id: buyerId,
+        wedding_id: WEDDING_ID,
+        weddings: { slug: 'rina-budi' },
+        profiles: { display_name: 'Rina & Budi' },
+        billing_order_items: [],
+      },
+      new Map([[buyerId, 'rina@example.com']]),
+    );
+
+    expect(order.buyer_name).toBe('Rina & Budi');
+    expect(order.buyer_email).toBe('rina@example.com');
+    expect(order.wedding_slug).toBe('rina-budi');
+  });
+});
 
 describe('collectOrderInvalidationTags', () => {
   it('returns empty list for credit top-up orders without a wedding', () => {

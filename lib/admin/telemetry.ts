@@ -6,6 +6,7 @@ export interface TelemetryFilters {
   status: TelemetryStatusFilter;
   flag: TelemetryFlagFilter;
   range: TelemetryRangeFilter;
+  designId: string;
   page: number;
 }
 
@@ -24,6 +25,7 @@ export interface TelemetryRunMetrics {
 export interface TelemetryRunRow extends TelemetryRunMetrics {
   id: string;
   design_id: string;
+  designs?: { name: string } | null;
   wedding_id: string | null;
   phase: string;
   credit_source: string;
@@ -31,6 +33,11 @@ export interface TelemetryRunRow extends TelemetryRunMetrics {
   sanitizer_warnings_count: number;
   started_at: string;
   completed_at: string | null;
+}
+
+export interface TelemetryDesignOption {
+  id: string;
+  name: string;
 }
 
 export interface TelemetrySummary {
@@ -56,6 +63,8 @@ export const TELEMETRY_PAGE_SIZE = 25;
 const VALID_STATUSES = new Set<string>(['succeeded', 'failed', 'running']);
 const VALID_FLAGS = new Set<string>(['fallback', 'repair', 'refunded']);
 const VALID_RANGES = new Set<string>(['7d', '30d', '90d', 'all']);
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const RANGE_DAYS: Record<Exclude<TelemetryRangeFilter, 'all'>, number> = {
   '7d': 7,
@@ -71,6 +80,11 @@ function pickEnum<T extends string>(
   return value && allowed.has(value) ? (value as T) : fallback;
 }
 
+function parseDesignIdFilter(value: string | undefined): string {
+  const trimmed = value?.trim();
+  return trimmed && UUID_PATTERN.test(trimmed) ? trimmed : 'all';
+}
+
 export function rangeStartIso(range: TelemetryRangeFilter): string | null {
   if (range === 'all') return null;
   const ms = RANGE_DAYS[range] * 24 * 60 * 60 * 1000;
@@ -81,6 +95,7 @@ export function parseTelemetryFilters(params: {
   status?: string;
   flag?: string;
   range?: string;
+  designId?: string;
   page?: string;
 }): TelemetryFilters {
   const parsedPage = Number.parseInt(params.page ?? '1', 10);
@@ -92,8 +107,18 @@ export function parseTelemetryFilters(params: {
     ),
     flag: pickEnum<TelemetryFlagFilter>(params.flag, VALID_FLAGS, 'all'),
     range: pickEnum<TelemetryRangeFilter>(params.range, VALID_RANGES, '30d'),
+    designId: parseDesignIdFilter(params.designId),
     page: Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1,
   };
+}
+
+export function hasActiveTelemetryFilters(filters: TelemetryFilters): boolean {
+  return (
+    filters.status !== 'all' ||
+    filters.flag !== 'all' ||
+    filters.range !== '30d' ||
+    filters.designId !== 'all'
+  );
 }
 
 export function buildTelemetryHref(filters: TelemetryFilters): string {
@@ -102,6 +127,7 @@ export function buildTelemetryHref(filters: TelemetryFilters): string {
     ['status', filters.status, 'all'],
     ['flag', filters.flag, 'all'],
     ['range', filters.range, '30d'],
+    ['designId', filters.designId, 'all'],
     ['page', String(filters.page), '1'],
   ];
   for (const [key, value, defaultValue] of entries) {

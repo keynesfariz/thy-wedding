@@ -225,6 +225,66 @@ describe('calculateWeddingCheckout', () => {
     expect(summary.unpaidItems).toHaveLength(1);
     expect(summary.dueNowIdr).toBe(120000);
   });
+
+  it('bills Exclusive Designs whose exclusiveBillingStatus is default none without deadlock', () => {
+    const summary = calculateWeddingCheckout({
+      isPaid: false,
+      activeDesignId: '01900000-0000-7000-8000-000000000021',
+      catalog: CATALOG,
+      features: [],
+      designs: [
+        {
+          id: '01900000-0000-7000-8000-000000000021',
+          name: 'Default None Exclusive',
+          tier: 'exclusive',
+          exclusiveBillingStatus: 'none',
+        },
+      ],
+    });
+
+    expect(summary.unpaidItems.map((i) => i.itemType)).toEqual([
+      'base_wedding',
+      'exclusive_upgrade',
+    ]);
+    expect(summary.dueNowIdr).toBe(99000 + 149000);
+  });
+
+  it('scopes unpaid Exclusive and paid Studio Design billing to activeDesignId so unused drafts are not force-billed', () => {
+    const activeId = '01900000-0000-7000-8000-000000000031';
+    const unusedDraftId = '01900000-0000-7000-8000-000000000032';
+
+    const summary = calculateWeddingCheckout({
+      isPaid: false,
+      activeDesignId: activeId,
+      catalog: CATALOG,
+      features: [],
+      designs: [
+        {
+          id: activeId,
+          name: 'Active Open Free',
+          tier: 'open',
+          exclusiveBillingStatus: 'none',
+        },
+        {
+          id: unusedDraftId,
+          name: 'Unused Exclusive Studio Draft',
+          tier: 'exclusive',
+          exclusiveBillingStatus: 'none',
+          studioAncestor: {
+            id: '01900000-0000-7000-8000-000000000033',
+            name: 'Paid Studio Serif',
+            studioPriceIdr: 120000,
+            entitlementStatus: 'unpaid',
+          },
+        },
+      ],
+    });
+
+    expect(summary.unpaidItems.map((i) => i.itemType)).toEqual([
+      'base_wedding',
+    ]);
+    expect(summary.dueNowIdr).toBe(99000);
+  });
 });
 
 describe('billing & admin Zod schemas', () => {

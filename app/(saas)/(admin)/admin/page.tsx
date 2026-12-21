@@ -58,7 +58,7 @@ const OPERATIONAL_SECTIONS = [
   {
     href: '/admin/studio-designs',
     title: 'Studio Designs',
-    description: 'Author official themes, set IDR prices, and publish.',
+    description: 'Author official Studio Designs, set IDR prices, and publish.',
     icon: PaletteIcon,
   },
   {

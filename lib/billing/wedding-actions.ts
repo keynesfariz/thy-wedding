@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { getMemberships, requireUser } from '@/lib/auth/session';
 import { cacheTags, invalidateImmediate } from '@/lib/cache/tags';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { formatBillingRpcError } from './format';
 import { PAID_FEATURE_KEYS } from './payment-instructions';
 import {
   cancelOrRejectBillingOrderSchema,
@@ -30,18 +31,8 @@ async function requireWeddingOwner(weddingId: string) {
   return { slug: membership.weddings.slug };
 }
 
-function formatRpcError(
-  error: { code?: string; message?: string },
-  fallback: string,
-) {
-  if (error.code === '23505') {
-    return 'An order is already pending verification for this wedding.';
-  }
-  if (error.message && error.message.length <= 140) {
-    return error.message;
-  }
-  return fallback;
-}
+const DUPLICATE_WEDDING_ORDER_MSG =
+  'An order is already pending verification for this wedding.';
 
 export async function togglePaidFeatureAction(input: {
   weddingId: string;
@@ -95,7 +86,11 @@ export async function submitWeddingOrderAction(input: {
     .single();
   if (error) {
     return {
-      error: formatRpcError(error, 'Could not submit billing order.'),
+      error: formatBillingRpcError(
+        error,
+        DUPLICATE_WEDDING_ORDER_MSG,
+        'Could not submit billing order.',
+      ),
     };
   }
 
@@ -122,7 +117,11 @@ export async function cancelPendingWeddingOrderAction(input: {
     .single();
   if (error) {
     return {
-      error: formatRpcError(error, 'Could not cancel pending order.'),
+      error: formatBillingRpcError(
+        error,
+        DUPLICATE_WEDDING_ORDER_MSG,
+        'Could not cancel pending order.',
+      ),
     };
   }
 

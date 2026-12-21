@@ -23,6 +23,7 @@ import {
   parseTelemetryFilters,
   rangeStartIso,
   TELEMETRY_PAGE_SIZE,
+  type TelemetryDesignOption,
   type TelemetryFilters,
   type TelemetryRunRow,
   type TelemetrySummary,
@@ -133,11 +134,18 @@ function RunFlagBadges({
 
 function TelemetryRunTableRow({ run }: { run: TelemetryRunRow }) {
   const display = formatRunDisplay(run);
+  const designLabel = run.designs?.name ?? run.design_id.slice(0, 8);
 
   return (
     <TableRow>
       <TableCell className="text-muted-foreground text-xs whitespace-nowrap">
         {formatAdminTimestamp(run.started_at)}
+      </TableCell>
+      <TableCell className="text-xs">
+        <p className="font-medium">{designLabel}</p>
+        <p className="text-muted-foreground font-mono text-xs">
+          {run.design_id.slice(0, 8)}
+        </p>
       </TableCell>
       <TableCell>
         <Badge variant={statusBadgeVariant(run.status)}>{run.status}</Badge>
@@ -214,6 +222,9 @@ function applyLogFilters<
   if (filters.status !== 'all') {
     next = next.eq('status', filters.status);
   }
+  if (filters.designId !== 'all') {
+    next = next.eq('design_id', filters.designId);
+  }
   const flagApplicators: Record<TelemetryFilters['flag'], (q: T) => T> = {
     all: (q) => q,
     fallback: (q) => q.eq('fallback_triggered', true),
@@ -232,19 +243,22 @@ async function fetchTelemetryData(
   const from = (filters.page - 1) * TELEMETRY_PAGE_SIZE;
   const to = from + TELEMETRY_PAGE_SIZE - 1;
 
-  const baseMetrics = supabase
+  let metricsQuery = supabase
     .from('generation_runs')
     .select(
       'status, fallback_triggered, repair_retry_triggered, credit_refunded_at, error_code, latency_ms, input_tokens, output_tokens, estimated_cost_usd',
     );
-  const metricsQuery = sinceIso
-    ? baseMetrics.gte('started_at', sinceIso)
-    : baseMetrics;
+  if (sinceIso) {
+    metricsQuery = metricsQuery.gte('started_at', sinceIso);
+  }
+  if (filters.designId !== 'all') {
+    metricsQuery = metricsQuery.eq('design_id', filters.designId);
+  }
 
   const baseLogs = supabase
     .from('generation_runs')
     .select(
-      'id, design_id, wedding_id, status, phase, credit_source, credit_refunded_at, model_used, fallback_triggered, repair_retry_triggered, latency_ms, input_tokens, output_tokens, estimated_cost_usd, sanitizer_warnings_count, error_code, started_at, completed_at',
+      'id, design_id, designs(name), wedding_id, status, phase, credit_source, credit_refunded_at, model_used, fallback_triggered, repair_retry_triggered, latency_ms, input_tokens, output_tokens, estimated_cost_usd, sanitizer_warnings_count, error_code, started_at, completed_at',
       { count: 'exact' },
     )
     .order('started_at', { ascending: false })
@@ -252,14 +266,22 @@ async function fetchTelemetryData(
 
   const logQuery = applyLogFilters(baseLogs, filters, sinceIso);
 
-  const [{ data: metricRows }, { data: runRows, count }] = await Promise.all([
-    metricsQuery.throwOnError(),
-    logQuery.throwOnError(),
-  ]);
+  const [{ data: metricRows }, { data: runRows, count }, { data: designRows }] =
+    await Promise.all([
+      metricsQuery.throwOnError(),
+      logQuery.throwOnError(),
+      supabase
+        .from('designs')
+        .select('id, name')
+        .order('name', { ascending: true })
+        .limit(200)
+        .throwOnError(),
+    ]);
 
   return {
     summary: computeTelemetrySummary(metricRows),
     runs: runRows as TelemetryRunRow[],
+    designs: designRows as TelemetryDesignOption[],
     totalCount: count ?? runRows.length,
   };
 }
@@ -271,6 +293,7 @@ export default async function AdminTelemetryPage({
     status?: string;
     flag?: string;
     range?: string;
+    designId?: string;
     page?: string;
   }>;
 }) {
@@ -280,7 +303,7 @@ export default async function AdminTelemetryPage({
     createSupabaseServerClient(),
   ]);
   const filters = parseTelemetryFilters(rawParams);
-  const { summary, runs, totalCount } = await fetchTelemetryData(
+  const { summary, runs, designs, totalCount } = await fetchTelemetryData(
     supabase,
     filters,
   );
@@ -309,16 +332,17 @@ export default async function AdminTelemetryPage({
                 Page {filters.page} of {totalPages}
               </CardDescription>
             </div>
-            <TelemetryFilterBar filters={filters} />
+            <TelemetryFilterBar filters={filters} designs={designs} />
           </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <AdminDataTable
             isEmpty={runs.length === 0}
             emptyTitle="No generation runs match these filters"
-            emptyDescription="Broaden the date range or reset status and flag filters."
+            emptyDescription="Broaden the date range or reset status, design, and flag filters."
             headers={[
               { label: 'Started' },
+              { label: 'Design' },
               { label: 'Status' },
               { label: 'Credit Source' },
               { label: 'Model' },

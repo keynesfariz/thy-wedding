@@ -19,6 +19,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { toast } from '@/components/ui/toast';
+import { formatUtcTimestamp } from '@/lib/billing/format';
 import { formatIdr } from '@/lib/billing/idr';
 import { cancelPendingWeddingOrderAction } from '@/lib/billing/wedding-actions';
 import type {
@@ -38,11 +39,6 @@ const ORDER_BADGES: Record<
   cancelled: { label: 'Cancelled', variant: 'outline' },
   refunded: { label: 'Refunded', variant: 'destructive' },
 };
-
-function formatUtcTimestamp(iso: string | null): string {
-  if (!iso) return '—';
-  return new Date(iso).toISOString().slice(0, 19).replace('T', ' ');
-}
 
 function OrderCard({
   order,

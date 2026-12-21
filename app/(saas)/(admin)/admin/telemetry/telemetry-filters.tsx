@@ -8,10 +8,18 @@ import {
 } from '@/components/ui/native-select';
 import {
   buildTelemetryHref,
+  hasActiveTelemetryFilters,
+  type TelemetryDesignOption,
   type TelemetryFilters,
 } from '@/lib/admin/telemetry';
 
-export function TelemetryFilterBar({ filters }: { filters: TelemetryFilters }) {
+export function TelemetryFilterBar({
+  filters,
+  designs = [],
+}: {
+  filters: TelemetryFilters;
+  designs?: TelemetryDesignOption[];
+}) {
   const router = useRouter();
 
   function update(patch: Partial<TelemetryFilters>) {
@@ -24,10 +32,7 @@ export function TelemetryFilterBar({ filters }: { filters: TelemetryFilters }) {
     );
   }
 
-  const hasActiveFilters =
-    filters.status !== 'all' ||
-    filters.flag !== 'all' ||
-    filters.range !== '30d';
+  const hasActiveFilters = hasActiveTelemetryFilters(filters);
 
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -76,6 +81,19 @@ export function TelemetryFilterBar({ filters }: { filters: TelemetryFilters }) {
         </NativeSelectOption>
       </NativeSelect>
 
+      <NativeSelect
+        aria-label="Filter by design"
+        size="sm"
+        value={filters.designId}
+        onChange={(event) => update({ designId: event.target.value })}>
+        <NativeSelectOption value="all">All designs</NativeSelectOption>
+        {designs.map((design) => (
+          <NativeSelectOption key={design.id} value={design.id}>
+            {design.name}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+
       {hasActiveFilters && (
         <Button
           type="button"
@@ -87,6 +105,7 @@ export function TelemetryFilterBar({ filters }: { filters: TelemetryFilters }) {
                 status: 'all',
                 flag: 'all',
                 range: '30d',
+                designId: 'all',
                 page: 1,
               }),
             )

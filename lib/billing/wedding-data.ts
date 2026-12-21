@@ -7,8 +7,23 @@ import {
   getDashboardBanner,
   type PublishReadiness,
 } from './publish-readiness';
+import type {
+  BillingStatus,
+  DesignTier,
+  ExclusiveBillingStatus,
+  OrderKind,
+  OrderStatus,
+  WeddingStatus,
+} from './types';
 
-type BillingStatus = 'free' | 'unpaid' | 'pending_verification' | 'paid';
+type ServerDb = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+export type PublishedDesignMeta = {
+  id: string;
+  tier: DesignTier;
+  exclusiveBillingStatus: ExclusiveBillingStatus;
+  showcaseInGallery: boolean;
+};
 
 export type PaidFeatureRow = {
   featureKey: string;
@@ -21,8 +36,8 @@ export type PaidFeatureRow = {
 
 export type BillingOrderView = {
   id: string;
-  orderKind: string;
-  status: string;
+  orderKind: OrderKind;
+  status: OrderStatus;
   totalIdr: number;
   transferReference: string | null;
   coupleNote: string | null;
@@ -137,8 +152,8 @@ function mapBillingOrder(row: {
 }): BillingOrderView {
   return {
     id: row.id,
-    orderKind: row.order_kind,
-    status: row.status,
+    orderKind: row.order_kind as OrderKind,
+    status: row.status as OrderStatus,
     totalIdr: row.total_idr,
     transferReference: row.transfer_reference,
     coupleNote: row.couple_note,
@@ -180,8 +195,30 @@ async function fetchPaymentHistories(
   }));
 }
 
+async function resolveActiveDesignId(
+  db: ServerDb,
+  publishedDesignVersionId: string | null | undefined,
+  designs: { id: string }[],
+): Promise<string | null> {
+  if (publishedDesignVersionId) {
+    const { data } = await db
+      .from('design_versions')
+      .select('design_id')
+      .eq('id', publishedDesignVersionId)
+      .maybeSingle()
+      .throwOnError();
+    if (data?.design_id) return data.design_id;
+  }
+  return designs[0]?.id ?? null;
+}
+
 export async function loadWeddingBillingData(
-  wedding: { id: string; is_paid: boolean; status: string },
+  wedding: {
+    id: string;
+    is_paid: boolean;
+    status: WeddingStatus | string;
+    published_design_version_id?: string | null;
+  },
   role: string,
 ) {
   const db = await createSupabaseServerClient();
@@ -212,6 +249,9 @@ export async function loadWeddingBillingData(
       )
       .eq('wedding_id', wedding.id)
       .eq('kind', 'community')
+      .order('updated_at', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .throwOnError(),
     db
       .from('wedding_design_entitlements')
@@ -229,7 +269,10 @@ export async function loadWeddingBillingData(
     fetchPaymentHistories(db, wedding.id, role),
   ]);
 
-  const studioMap = await fetchStudioAncestors(designRows);
+  const [studioMap, activeDesignId] = await Promise.all([
+    fetchStudioAncestors(designRows),
+    resolveActiveDesignId(db, wedding.published_design_version_id, designRows),
+  ]);
   const entitlementMap = new Map(
     entitlementRows.map((row) => [
       row.studio_design_id,
@@ -262,6 +305,7 @@ export async function loadWeddingBillingData(
   const checkout = calculateWeddingCheckout({
     isPaid: wedding.is_paid,
     hasPendingBaseOrder,
+    activeDesignId,
     catalog,
     features: featureRows.map((row) => ({
       featureKey: row.feature_key,
@@ -273,8 +317,8 @@ export async function loadWeddingBillingData(
       id: d.id,
       name: d.name,
       tier: d.tier === 'exclusive' ? 'exclusive' : 'open',
-      exclusiveBillingStatus: d.exclusive_billing_status as
-        'none' | 'unpaid' | 'pending_verification' | 'paid',
+      exclusiveBillingStatus:
+        d.exclusive_billing_status as ExclusiveBillingStatus,
       studioAncestor: resolveStudioAncestor(d, studioMap, entitlementMap),
     })),
   });
@@ -297,29 +341,49 @@ export async function loadWeddingBillingData(
   };
 }
 
-async function loadPublishedDesignForReadiness(versionId: string) {
-  const db = await createSupabaseServerClient();
+export async function loadPublishedDesignMeta(
+  db: ServerDb,
+  versionId: string | null,
+): Promise<PublishedDesignMeta | null> {
+  if (!versionId) return null;
   const { data } = await db
     .from('design_versions')
     .select(
-      'id,designs!design_versions_design_id_fkey(id,tier,exclusive_billing_status)',
+      'id,designs!design_versions_design_id_fkey(id,tier,exclusive_billing_status,showcase_in_gallery)',
     )
     .eq('id', versionId)
-    .maybeSingle()
-    .throwOnError();
+    .maybeSingle();
 
-  if (!data?.designs) return null;
-  const design = data.designs;
-  const { data: studioLocked } = await createSupabaseAdminClient()
-    .rpc('studio_design_locked', { p_design_id: design.id })
-    .throwOnError();
+  const design = data?.designs;
+  if (!design) return null;
+  return {
+    id: design.id,
+    tier: design.tier === 'exclusive' ? 'exclusive' : 'open',
+    exclusiveBillingStatus:
+      design.exclusive_billing_status as ExclusiveBillingStatus,
+    showcaseInGallery: design.showcase_in_gallery,
+  };
+}
+
+export async function loadPublishedDesignReadiness(
+  db: ServerDb,
+  versionId: string | null,
+) {
+  const design = await loadPublishedDesignMeta(db, versionId);
+  if (!design) return { design: null, publishedDesign: null };
+
+  const { data: studioLocked } = await createSupabaseAdminClient().rpc(
+    'studio_design_locked',
+    { p_design_id: design.id },
+  );
 
   return {
-    tier:
-      design.tier === 'exclusive' ? ('exclusive' as const) : ('open' as const),
-    exclusiveBillingStatus: design.exclusive_billing_status as
-      'none' | 'unpaid' | 'pending_verification' | 'paid',
-    studioDesignLocked: Boolean(studioLocked),
+    design,
+    publishedDesign: {
+      tier: design.tier,
+      exclusiveBillingStatus: design.exclusiveBillingStatus,
+      studioDesignLocked: Boolean(studioLocked),
+    },
   };
 }
 
@@ -327,9 +391,11 @@ export async function loadWeddingPublishState(wedding: {
   is_paid: boolean;
   published_design_version_id: string | null;
 }): Promise<PublishReadiness> {
-  const publishedDesign = wedding.published_design_version_id
-    ? await loadPublishedDesignForReadiness(wedding.published_design_version_id)
-    : null;
+  const db = await createSupabaseServerClient();
+  const { publishedDesign } = await loadPublishedDesignReadiness(
+    db,
+    wedding.published_design_version_id,
+  );
   return evaluatePublishReadiness({
     isPaid: wedding.is_paid,
     publishedDesignVersionId: wedding.published_design_version_id,
@@ -338,21 +404,36 @@ export async function loadWeddingPublishState(wedding: {
 }
 
 async function countUnpaidDesignUpgrades(
-  db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  db: ServerDb,
   weddingId: string,
+  publishedDesignVersionId: string | null | undefined,
 ): Promise<number> {
   const { data: designs } = await db
     .from('designs')
     .select('id,tier,exclusive_billing_status,parent_design_id,root_design_id')
     .eq('wedding_id', weddingId)
     .eq('kind', 'community')
+    .order('updated_at', { ascending: false })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
     .throwOnError();
 
-  let count = designs.filter(
-    (d) => d.tier === 'exclusive' && d.exclusive_billing_status === 'unpaid',
-  ).length;
+  const activeDesignId = await resolveActiveDesignId(
+    db,
+    publishedDesignVersionId,
+    designs,
+  );
+  const activeDesign = designs.find((d) => d.id === activeDesignId);
+  if (!activeDesign) return 0;
 
-  const studioMap = await fetchStudioAncestors(designs);
+  let count =
+    activeDesign.tier === 'exclusive' &&
+    (activeDesign.exclusive_billing_status === 'none' ||
+      activeDesign.exclusive_billing_status === 'unpaid')
+      ? 1
+      : 0;
+
+  const studioMap = await fetchStudioAncestors([activeDesign]);
   if (!studioMap.size) return count;
 
   const { data: entitlements } = await db
@@ -370,7 +451,8 @@ async function countUnpaidDesignUpgrades(
 export async function loadWeddingBanner(wedding: {
   id: string;
   is_paid: boolean;
-  status: string;
+  status: WeddingStatus | string;
+  published_design_version_id?: string | null;
 }): Promise<string | null> {
   const db = await createSupabaseServerClient();
   const { data: pendingOrders } = await db
@@ -392,7 +474,11 @@ export async function loadWeddingBanner(wedding: {
         .eq('enabled', true)
         .eq('billing_status', 'unpaid')
         .throwOnError(),
-      countUnpaidDesignUpgrades(db, wedding.id),
+      countUnpaidDesignUpgrades(
+        db,
+        wedding.id,
+        wedding.published_design_version_id,
+      ),
     ]);
     unpaidDeltaCount = unpaidFeatures.length + unpaidDesigns;
   }

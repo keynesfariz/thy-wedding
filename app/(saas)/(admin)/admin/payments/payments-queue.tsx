@@ -46,8 +46,11 @@ const STATUS_BADGE_VARIANT: Record<
 };
 
 function formatBuyerLabel(order: AdminBillingOrder): string {
-  const trimmed = order.buyer_name?.trim();
-  if (trimmed) return trimmed;
+  const name = order.buyer_name?.trim();
+  const email = order.buyer_email?.trim();
+  if (name && email) return `${name} (${email})`;
+  if (name) return name;
+  if (email) return email;
   if (order.buyer_user_id) return `User ${order.buyer_user_id.slice(0, 8)}`;
   return 'Unknown buyer';
 }

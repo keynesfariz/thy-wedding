@@ -1,4 +1,5 @@
 import { requireSaasAdminPage } from '@/lib/admin/auth';
+import { loadAuthEmailMap } from '@/lib/admin/auth-users';
 import {
   mapAdminWeddingRow,
   type AdminCreditTxRow,
@@ -7,22 +8,8 @@ import {
   type AdminUserRecord,
   type AdminWeddingRecord,
 } from '@/lib/admin/weddings';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { WeddingsConsole } from './weddings-console';
-
-async function loadAuthEmailMap(): Promise<Map<string, string>> {
-  const adminClient = createSupabaseAdminClient();
-  const { data } = await adminClient.auth.admin.listUsers({
-    page: 1,
-    perPage: 1000,
-  });
-  return new Map(
-    (data?.users ?? []).flatMap((user) =>
-      user.email ? [[user.id, user.email] as const] : [],
-    ),
-  );
-}
 
 export default async function AdminWeddingsPage() {
   await requireSaasAdminPage();

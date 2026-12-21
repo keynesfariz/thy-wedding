@@ -5,6 +5,7 @@ import {
   formatTelemetryLatency,
   formatTelemetryPercent,
   formatTelemetryUsd,
+  hasActiveTelemetryFilters,
   parseTelemetryFilters,
   type TelemetryRunMetrics,
 } from '@/lib/admin/telemetry';
@@ -109,11 +110,14 @@ describe('computeTelemetrySummary', () => {
 });
 
 describe('parseTelemetryFilters', () => {
+  const validDesignId = '019c0000-0000-7000-8000-000000000401';
+
   it('applies safe defaults for missing or invalid search params', () => {
     expect(parseTelemetryFilters({})).toEqual({
       status: 'all',
       flag: 'all',
       range: '30d',
+      designId: 'all',
       page: 1,
     });
     expect(
@@ -121,34 +125,40 @@ describe('parseTelemetryFilters', () => {
         status: 'bogus',
         flag: 'invalid',
         range: '1y',
+        designId: 'not-a-uuid',
         page: '-3',
       }),
     ).toEqual({
       status: 'all',
       flag: 'all',
       range: '30d',
+      designId: 'all',
       page: 1,
     });
   });
 
-  it('preserves valid filter values', () => {
+  it('preserves valid filter values including designId', () => {
     expect(
       parseTelemetryFilters({
         status: 'failed',
         flag: 'refunded',
         range: '7d',
+        designId: validDesignId,
         page: '3',
       }),
     ).toEqual({
       status: 'failed',
       flag: 'refunded',
       range: '7d',
+      designId: validDesignId,
       page: 3,
     });
   });
 });
 
 describe('telemetry formatters', () => {
+  const validDesignId = '019c0000-0000-7000-8000-000000000401';
+
   it('formats percent, latency, and USD deterministically', () => {
     expect(formatTelemetryPercent(75.25)).toBe('75.3%');
     expect(formatTelemetryLatency(null)).toBe('—');
@@ -156,15 +166,42 @@ describe('telemetry formatters', () => {
     expect(formatTelemetryLatency(2450)).toBe('2.45 s');
     expect(formatTelemetryUsd(0.0425)).toBe('$0.0425');
     expect(
-      buildTelemetryHref({ status: 'all', flag: 'all', range: '30d', page: 1 }),
+      buildTelemetryHref({
+        status: 'all',
+        flag: 'all',
+        range: '30d',
+        designId: 'all',
+        page: 1,
+      }),
     ).toBe('/admin/telemetry');
     expect(
       buildTelemetryHref({
         status: 'failed',
         flag: 'refunded',
         range: '7d',
+        designId: validDesignId,
         page: 2,
       }),
-    ).toBe('/admin/telemetry?status=failed&flag=refunded&range=7d&page=2');
+    ).toBe(
+      `/admin/telemetry?status=failed&flag=refunded&range=7d&designId=${validDesignId}&page=2`,
+    );
+    expect(
+      hasActiveTelemetryFilters({
+        status: 'all',
+        flag: 'all',
+        range: '30d',
+        designId: 'all',
+        page: 1,
+      }),
+    ).toBe(false);
+    expect(
+      hasActiveTelemetryFilters({
+        status: 'all',
+        flag: 'all',
+        range: '30d',
+        designId: validDesignId,
+        page: 1,
+      }),
+    ).toBe(true);
   });
 });

@@ -5,7 +5,10 @@ import { z } from 'zod';
 import { requireSaasAdmin } from '@/lib/admin/auth';
 import { formatAdminActionError } from '@/lib/admin/format';
 import { collectOrderInvalidationTags } from '@/lib/admin/payment-tags';
-import type { AdminPaymentMethod } from '@/lib/admin/payments';
+import {
+  ADMIN_PAYMENT_METHOD_VALUES,
+  type AdminPaymentMethod,
+} from '@/lib/admin/payments';
 import {
   cancelOrRejectBillingOrderSchema,
   markBillingOrderPaidSchema,
@@ -15,11 +18,7 @@ import type { createSupabaseServerClient } from '@/lib/supabase/server';
 
 type AdminDb = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
-const adminPaymentMethodSchema = z.enum([
-  'bank_transfer',
-  'qris',
-  'manual_adjustment',
-]);
+const adminPaymentMethodSchema = z.enum(ADMIN_PAYMENT_METHOD_VALUES);
 
 interface MarkBillingOrderPaidInput {
   orderId: string;

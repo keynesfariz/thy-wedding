@@ -22,7 +22,8 @@ CREATE OR REPLACE FUNCTION public.submit_billing_order(
   p_wedding_id uuid DEFAULT NULL,
   p_credit_pack_code text DEFAULT NULL,
   p_transfer_reference text DEFAULT NULL,
-  p_couple_note text DEFAULT NULL
+  p_couple_note text DEFAULT NULL,
+  p_design_id uuid DEFAULT NULL
 )
 RETURNS TABLE (
   order_id uuid,
@@ -40,6 +41,7 @@ DECLARE
   v_feature RECORD;
   v_design RECORD;
   v_studio RECORD;
+  v_active_design_id uuid;
   v_order_id uuid;
   v_total bigint := 0;
   v_count integer := 0;
@@ -59,6 +61,11 @@ BEGIN
   IF p_order_kind = 'credit_topup' THEN
     IF p_wedding_id IS NOT NULL THEN
       RAISE EXCEPTION 'credit_topup orders must not specify a wedding_id'
+        USING ERRCODE = '22023';
+    END IF;
+
+    IF p_design_id IS NOT NULL THEN
+      RAISE EXCEPTION 'credit_topup orders must not specify a design_id'
         USING ERRCODE = '22023';
     END IF;
 
@@ -301,106 +308,141 @@ BEGIN
     v_count := v_count + 1;
   END LOOP;
 
-  -- 3. Unpaid Exclusive Design upgrades
-  FOR v_design IN
-    SELECT d.id, d.name
+  -- Resolve active/selected Design so unused draft designs are never force-billed
+  IF p_design_id IS NOT NULL THEN
+    SELECT d.id
+    INTO v_active_design_id
     FROM public.designs d
-    WHERE d.wedding_id = p_wedding_id
-      AND d.tier = 'exclusive'
-      AND d.exclusive_billing_status = 'unpaid'
-    ORDER BY d.id
-    FOR UPDATE
-  LOOP
-    SELECT *
-    INTO v_catalog
-    FROM public.pricing_catalog pc
-    WHERE pc.code = 'exclusive_design_upgrade'
-      AND pc.item_type = 'exclusive_upgrade'
-      AND pc.is_active = true;
+    WHERE d.id = p_design_id
+      AND d.wedding_id = p_wedding_id
+      AND d.kind = 'community';
 
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Active exclusive_design_upgrade pricing catalog item not found'
+      RAISE EXCEPTION 'Selected design not found for this wedding'
         USING ERRCODE = '22023';
     END IF;
-
-    INSERT INTO public.billing_order_items (
-      billing_order_id,
-      item_type,
-      catalog_code,
-      design_id,
-      label_snapshot,
-      unit_price_idr,
-      credits_granted
-    )
-    VALUES (
-      v_order_id,
-      'exclusive_upgrade',
-      v_catalog.code,
-      v_design.id,
-      v_catalog.label || ' — ' || v_design.name,
-      v_catalog.price_idr,
-      0
-    );
-
-    UPDATE public.designs
-    SET exclusive_billing_status = 'pending_verification'
-    WHERE id = v_design.id;
-
-    v_total := v_total + v_catalog.price_idr;
-    v_count := v_count + 1;
-  END LOOP;
-
-  -- 4. Unpaid paid Studio Design unlocks referenced by this Wedding's Designs
-  FOR v_studio IN
-    SELECT DISTINCT studio.id, studio.name, studio.studio_price_idr
+  ELSIF v_wedding.published_design_version_id IS NOT NULL THEN
+    SELECT dv.design_id
+    INTO v_active_design_id
+    FROM public.design_versions dv
+    JOIN public.designs d ON d.id = dv.design_id
+    WHERE dv.id = v_wedding.published_design_version_id
+      AND d.wedding_id = p_wedding_id
+      AND d.kind = 'community';
+  ELSE
+    SELECT d.id
+    INTO v_active_design_id
     FROM public.designs d
-    JOIN public.designs studio
-      ON studio.id IN (d.root_design_id, d.parent_design_id)
     WHERE d.wedding_id = p_wedding_id
-      AND studio.kind = 'studio'
-      AND studio.studio_price_idr > 0
-      AND NOT EXISTS (
-        SELECT 1
-        FROM public.wedding_design_entitlements e
-        WHERE e.wedding_id = p_wedding_id
-          AND e.studio_design_id = studio.id
-          AND e.billing_status IN ('pending_verification', 'paid')
+      AND d.kind = 'community'
+    ORDER BY d.updated_at DESC, d.created_at DESC, d.id DESC
+    LIMIT 1;
+  END IF;
+
+  -- 3. Unpaid Exclusive Design upgrade for the active/selected Design
+  IF v_active_design_id IS NOT NULL THEN
+    FOR v_design IN
+      SELECT d.id, d.name
+      FROM public.designs d
+      WHERE d.id = v_active_design_id
+        AND d.wedding_id = p_wedding_id
+        AND d.tier = 'exclusive'
+        AND d.exclusive_billing_status IN ('none', 'unpaid')
+      ORDER BY d.id
+      FOR UPDATE
+    LOOP
+      SELECT *
+      INTO v_catalog
+      FROM public.pricing_catalog pc
+      WHERE pc.code = 'exclusive_design_upgrade'
+        AND pc.item_type = 'exclusive_upgrade'
+        AND pc.is_active = true;
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'Active exclusive_design_upgrade pricing catalog item not found'
+          USING ERRCODE = '22023';
+      END IF;
+
+      INSERT INTO public.billing_order_items (
+        billing_order_id,
+        item_type,
+        catalog_code,
+        design_id,
+        label_snapshot,
+        unit_price_idr,
+        credits_granted
       )
-    ORDER BY studio.id
-  LOOP
-    INSERT INTO public.billing_order_items (
-      billing_order_id,
-      item_type,
-      design_id,
-      label_snapshot,
-      unit_price_idr,
-      credits_granted
-    )
-    VALUES (
-      v_order_id,
-      'studio_design',
-      v_studio.id,
-      'Studio Design — ' || v_studio.name,
-      v_studio.studio_price_idr,
-      0
-    );
+      VALUES (
+        v_order_id,
+        'exclusive_upgrade',
+        v_catalog.code,
+        v_design.id,
+        v_catalog.label || ' — ' || v_design.name,
+        v_catalog.price_idr,
+        0
+      );
 
-    INSERT INTO public.wedding_design_entitlements (
-      wedding_id,
-      studio_design_id,
-      billing_order_id,
-      billing_status
-    )
-    VALUES (
-      p_wedding_id,
-      v_studio.id,
-      v_order_id,
-      'pending_verification'
-    );
+      UPDATE public.designs
+      SET exclusive_billing_status = 'pending_verification'
+      WHERE id = v_design.id;
 
-    v_total := v_total + v_studio.studio_price_idr;
-    v_count := v_count + 1;
-  END LOOP;
+      v_total := v_total + v_catalog.price_idr;
+      v_count := v_count + 1;
+    END LOOP;
+
+    -- 4. Unpaid paid Studio Design unlocks referenced by the active/selected Design
+    FOR v_studio IN
+      SELECT DISTINCT studio.id, studio.name, studio.studio_price_idr
+      FROM public.designs d
+      JOIN public.designs studio
+        ON studio.id IN (d.root_design_id, d.parent_design_id)
+      WHERE d.id = v_active_design_id
+        AND d.wedding_id = p_wedding_id
+        AND studio.kind = 'studio'
+        AND studio.studio_price_idr > 0
+        AND NOT EXISTS (
+          SELECT 1
+          FROM public.wedding_design_entitlements e
+          WHERE e.wedding_id = p_wedding_id
+            AND e.studio_design_id = studio.id
+            AND e.billing_status IN ('pending_verification', 'paid')
+        )
+      ORDER BY studio.id
+    LOOP
+      INSERT INTO public.billing_order_items (
+        billing_order_id,
+        item_type,
+        design_id,
+        label_snapshot,
+        unit_price_idr,
+        credits_granted
+      )
+      VALUES (
+        v_order_id,
+        'studio_design',
+        v_studio.id,
+        'Studio Design — ' || v_studio.name,
+        v_studio.studio_price_idr,
+        0
+      );
+
+      INSERT INTO public.wedding_design_entitlements (
+        wedding_id,
+        studio_design_id,
+        billing_order_id,
+        billing_status
+      )
+      VALUES (
+        p_wedding_id,
+        v_studio.id,
+        v_order_id,
+        'pending_verification'
+      );
+
+      v_total := v_total + v_studio.studio_price_idr;
+      v_count := v_count + 1;
+    END LOOP;
+  END IF;
 
   IF v_count = 0 THEN
     RAISE EXCEPTION 'No unpaid items to submit'
@@ -419,8 +461,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.submit_billing_order(text, uuid, text, text, text) FROM PUBLIC, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.submit_billing_order(text, uuid, text, text, text) TO authenticated;
+REVOKE ALL ON FUNCTION public.submit_billing_order(text, uuid, text, text, text, uuid) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.submit_billing_order(text, uuid, text, text, text, uuid) TO authenticated;
 
 -- 2. mark_billing_order_paid
 CREATE OR REPLACE FUNCTION public.mark_billing_order_paid(
@@ -526,7 +568,8 @@ BEGIN
         AND public.wedding_features.feature_key = v_item.feature_key;
     ELSIF v_item.item_type = 'exclusive_upgrade' THEN
       UPDATE public.designs
-      SET exclusive_billing_status = 'paid'
+      SET tier = 'exclusive',
+          exclusive_billing_status = 'paid'
       WHERE id = v_item.design_id
         AND public.designs.wedding_id = v_order.wedding_id;
     ELSIF v_item.item_type = 'studio_design' THEN

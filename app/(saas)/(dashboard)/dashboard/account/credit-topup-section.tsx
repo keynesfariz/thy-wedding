@@ -37,6 +37,7 @@ import {
   cancelCreditTopupAction,
   submitCreditTopupAction,
 } from '@/lib/billing/account-actions';
+import { formatUtcTimestamp } from '@/lib/billing/format';
 import { formatIdr } from '@/lib/billing/idr';
 
 export type CreditPackOption = {
@@ -302,10 +303,7 @@ function TopupOrderHistoryCard({ orders }: { orders: CreditTopupOrderView[] }) {
                     </TableCell>
                     <TableCell>{order.transferReference ?? '—'}</TableCell>
                     <TableCell>
-                      {new Date(order.submittedAt ?? order.createdAt)
-                        .toISOString()
-                        .slice(0, 19)
-                        .replace('T', ' ')}
+                      {formatUtcTimestamp(order.submittedAt ?? order.createdAt)}
                     </TableCell>
                     <TableCell>
                       {order.status === 'pending_verification' ? (

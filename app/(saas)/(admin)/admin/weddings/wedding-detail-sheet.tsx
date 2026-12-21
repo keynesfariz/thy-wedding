@@ -26,6 +26,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import { formatAdminTimestamp } from '@/lib/admin/format';
+import { ADMIN_PAYMENT_METHODS } from '@/lib/admin/payments';
 import type {
   AdminCreditTxRow,
   AdminPaidOrderRef,
@@ -34,11 +35,11 @@ import type {
 } from '@/lib/admin/weddings';
 import { formatIdr } from '@/lib/billing/idr';
 import {
-  adminAdjustCreditsAction,
   adminOverrideWeddingSlugAction,
   adminRecordPaymentAdjustmentAction,
   adminUpdateWeddingLifecycleAction,
 } from './actions';
+import { CreditAdjustmentForm, CreditTransactionList } from './credit-controls';
 
 function SlugOverrideForm({ wedding }: { wedding: AdminWeddingRecord }) {
   const [newSlug, setNewSlug] = useState(wedding.slug);
@@ -128,89 +129,6 @@ function WeddingLifecycleSection({ wedding }: { wedding: AdminWeddingRecord }) {
   );
 }
 
-function StarterCreditForm({ wedding }: { wedding: AdminWeddingRecord }) {
-  const [delta, setDelta] = useState('5');
-  const [reason, setReason] = useState<'admin_grant' | 'admin_adjustment'>(
-    'admin_grant',
-  );
-  const [note, setNote] = useState('');
-  const [pending, start] = useTransition();
-
-  function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    start(async () => {
-      const result = await adminAdjustCreditsAction({
-        bucket: 'wedding_starter',
-        delta: Number.parseInt(delta, 10),
-        reason,
-        note,
-        weddingId: wedding.id,
-      });
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success(
-        `Starter credits adjusted. New balance: ${result.newBalance}.`,
-      );
-      setNote('');
-    });
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-      <h3 className="text-sm font-semibold">Adjust Wedding Starter Credits</h3>
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="starter-delta">Credit Delta</FieldLabel>
-          <Input
-            id="starter-delta"
-            type="number"
-            required
-            value={delta}
-            onChange={(event) => setDelta(event.target.value)}
-          />
-          <FieldDescription>
-            Positive to grant, negative to deduct (balance cannot go below 0).
-          </FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="starter-reason">Reason</FieldLabel>
-          <NativeSelect
-            id="starter-reason"
-            value={reason}
-            onChange={(event) =>
-              setReason(
-                event.target.value as 'admin_grant' | 'admin_adjustment',
-              )
-            }>
-            <NativeSelectOption value="admin_grant">
-              Admin Grant
-            </NativeSelectOption>
-            <NativeSelectOption value="admin_adjustment">
-              Admin Adjustment
-            </NativeSelectOption>
-          </NativeSelect>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="starter-note">Audit Note</FieldLabel>
-          <Input
-            id="starter-note"
-            required
-            maxLength={500}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="Reason for credit adjustment"
-          />
-        </Field>
-      </FieldGroup>
-      <Button type="submit" size="sm" disabled={pending}>
-        Apply Starter Credit Adjustment
-      </Button>
-    </form>
-  );
-}
-
 function PaymentAdjustmentForm({
   wedding,
   paidOrders,
@@ -296,13 +214,11 @@ function PaymentAdjustmentForm({
             id="adj-method"
             value={paymentMethod}
             onChange={(event) => setPaymentMethod(event.target.value)}>
-            <NativeSelectOption value="bank_transfer">
-              Bank Transfer
-            </NativeSelectOption>
-            <NativeSelectOption value="qris">QRIS</NativeSelectOption>
-            <NativeSelectOption value="manual_adjustment">
-              Manual Adjustment
-            </NativeSelectOption>
+            {ADMIN_PAYMENT_METHODS.map((method) => (
+              <NativeSelectOption key={method.value} value={method.value}>
+                {method.label}
+              </NativeSelectOption>
+            ))}
           </NativeSelect>
         </Field>
         {paidOrders.length > 0 && (
@@ -419,7 +335,16 @@ export function WeddingDetailSheet({
             <Separator />
             <WeddingLifecycleSection wedding={wedding} />
             <Separator />
-            <StarterCreditForm wedding={wedding} />
+            <CreditAdjustmentForm
+              bucket="wedding_starter"
+              targetId={wedding.id}
+              idPrefix="starter"
+              title="Adjust Wedding Starter Credits"
+              defaultDelta="5"
+              notePlaceholder="Reason for credit adjustment"
+              submitLabel="Apply Starter Credit Adjustment"
+              successPrefix="Starter credits adjusted."
+            />
             <Separator />
             <PaymentAdjustmentForm wedding={wedding} paidOrders={paidOrders} />
             <Separator />
@@ -461,34 +386,7 @@ export function WeddingDetailSheet({
               )}
             </div>
 
-            <div className="flex flex-col gap-2">
-              <h3 className="text-sm font-semibold">
-                AI Credit Transactions ({creditTransactions.length})
-              </h3>
-              {creditTransactions.length === 0 ? (
-                <p className="text-muted-foreground text-xs">
-                  No credit transactions yet.
-                </p>
-              ) : (
-                <ul className="divide-y rounded-md border">
-                  {creditTransactions.map((tx) => (
-                    <li key={tx.id} className="flex flex-col gap-1 p-3 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <Badge variant="secondary">{tx.reason}</Badge>
-                        <span className="font-medium tabular-nums">
-                          {tx.delta > 0 ? `+${tx.delta}` : tx.delta} (
-                          {tx.bucket})
-                        </span>
-                      </div>
-                      <span className="text-muted-foreground">
-                        {formatAdminTimestamp(tx.created_at)}
-                      </span>
-                      {tx.note && <p className="text-foreground">{tx.note}</p>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <CreditTransactionList transactions={creditTransactions} />
           </div>
         )}
       </SheetContent>

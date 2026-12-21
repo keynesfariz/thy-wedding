@@ -99,13 +99,17 @@ describe('Studio Designs Admin Server Actions', () => {
       }),
     }));
     const designUpdate = vi.fn(() => ({
-      eq: vi.fn().mockResolvedValue({ error: null }),
+      eq: vi.fn(() => ({
+        eq: vi.fn(() => ({
+          is: vi.fn().mockResolvedValue({ error: null }),
+        })),
+      })),
     }));
 
     const supabase = {
       from: vi.fn((table: string) => {
         if (table === 'designs') {
-          return { insert: designInsert };
+          return { insert: designInsert, update: designUpdate };
         }
         throw new Error(`Unexpected authenticated table: ${table}`);
       }),
@@ -114,9 +118,6 @@ describe('Studio Designs Admin Server Actions', () => {
       from: vi.fn((table: string) => {
         if (table === 'design_versions') {
           return { insert: versionInsert };
-        }
-        if (table === 'designs') {
-          return { update: designUpdate };
         }
         throw new Error(`Unexpected admin table: ${table}`);
       }),

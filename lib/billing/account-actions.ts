@@ -3,23 +3,14 @@
 import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { formatBillingRpcError } from './format';
 import {
   cancelOrRejectBillingOrderSchema,
   submitCreditTopupSchema,
 } from './schemas';
 
-function formatTopupError(
-  error: { code?: string; message?: string },
-  fallback: string,
-) {
-  if (error.code === '23505') {
-    return 'You already have a credit top-up order pending verification.';
-  }
-  if (error.message && error.message.length <= 140) {
-    return error.message;
-  }
-  return fallback;
-}
+const DUPLICATE_TOPUP_ORDER_MSG =
+  'You already have a credit top-up order pending verification.';
 
 export async function submitCreditTopupAction(input: {
   creditPackCode: string;
@@ -41,7 +32,11 @@ export async function submitCreditTopupAction(input: {
     .single();
   if (error) {
     return {
-      error: formatTopupError(error, 'Could not submit credit top-up order.'),
+      error: formatBillingRpcError(
+        error,
+        DUPLICATE_TOPUP_ORDER_MSG,
+        'Could not submit credit top-up order.',
+      ),
     };
   }
 
@@ -66,7 +61,11 @@ export async function cancelCreditTopupAction(input: {
     .single();
   if (error) {
     return {
-      error: formatTopupError(error, 'Could not cancel credit top-up order.'),
+      error: formatBillingRpcError(
+        error,
+        DUPLICATE_TOPUP_ORDER_MSG,
+        'Could not cancel credit top-up order.',
+      ),
     };
   }
 
