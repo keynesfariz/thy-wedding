@@ -96,6 +96,7 @@ describe('Dashboard Guests & RSVP RLS, CRUD, token regeneration & batch import i
     const { data: createdRows, error: weddingError } = await ownerClient.rpc(
       'create_wedding',
       {
+        p_display_name: 'Ayu',
         p_slug: `guests-test-${suffix}`,
         p_locale: 'en',
         p_default_timezone: 'Asia/Jakarta',
