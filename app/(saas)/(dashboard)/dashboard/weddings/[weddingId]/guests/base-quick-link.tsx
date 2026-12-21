@@ -81,7 +81,7 @@ export function BaseQuickLinkWorkspace({
     <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="font-heading text-3xl">Guests &amp; Quick Links</h1>
+          <h1 className="font-heading text-3xl">Guests &amp; RSVP</h1>
           <p className="text-muted-foreground text-sm">
             Create personalized <code>?to=</code> invitation links on the Base
             tier without storing a guest list.
