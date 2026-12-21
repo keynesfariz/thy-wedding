@@ -1,5 +1,6 @@
 import { useTransition } from 'react';
 import Link from 'next/link';
+import { publishStudioVersionAction } from '@/app/(saas)/(admin)/admin/studio-designs/actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
@@ -14,6 +15,60 @@ const GATE_LABELS = {
   entitlement: 'Unlock Studio Design',
 } as const;
 
+function StudioPublishControl({
+  studio,
+  version,
+  history,
+}: {
+  studio: StudioModel;
+  version: Version;
+  history: boolean;
+}) {
+  const [pending, start] = useTransition();
+  const isPublishedVersion = studio.published === version.id;
+  const nextPublished = !isPublishedVersion;
+  const label = history
+    ? isPublishedVersion
+      ? 'Unpublish'
+      : 'Publish'
+    : isPublishedVersion
+      ? 'Unpublish Studio'
+      : 'Publish Studio';
+  const ariaLabel = isPublishedVersion
+    ? `Unpublish v${version.version_number}`
+    : history
+      ? `Publish v${version.version_number}`
+      : 'Publish Studio Design';
+
+  return (
+    <Button
+      size="sm"
+      variant={isPublishedVersion ? 'outline' : 'default'}
+      disabled={pending}
+      aria-label={ariaLabel}
+      onClick={() =>
+        start(async () => {
+          const result = await publishStudioVersionAction({
+            designId: studio.designId,
+            versionId: version.id,
+            studioPublished: nextPublished,
+          });
+          if (!result.ok) {
+            toast.error(result.error);
+            return;
+          }
+          toast.success(
+            nextPublished
+              ? `Published Studio v${version.version_number}`
+              : 'Studio Design unpublished',
+          );
+        })
+      }>
+      {label}
+    </Button>
+  );
+}
+
 export function Publish({
   studio,
   version,
@@ -25,7 +80,15 @@ export function Publish({
 }) {
   const [pending, start] = useTransition();
   const { publishGate, weddingId, designId } = studio;
-  if (!weddingId) return null;
+  if (!weddingId) {
+    return (
+      <StudioPublishControl
+        studio={studio}
+        version={version}
+        history={history}
+      />
+    );
+  }
   if (publishGate === 'owner')
     return (
       <Button size="sm" disabled>

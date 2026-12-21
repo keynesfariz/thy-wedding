@@ -1,10 +1,19 @@
-import { SaasPagePlaceholder } from '@/components/saas-page-placeholder';
+import { Studio } from '@/components/canvas/studio';
+import { requireSaasAdminPage } from '@/lib/admin/auth';
+import { loadStudio } from '@/lib/designs/studio';
 
-export default function AdminStudioDesignEditorPage() {
+export const instant = false;
+
+export default async function AdminStudioDesignEditorPage({
+  params,
+}: PageProps<'/admin/studio-designs/[designId]'>) {
+  await requireSaasAdminPage();
+  const { designId } = await params;
+  const studio = await loadStudio(null, designId);
+
   return (
-    <SaasPagePlaceholder
-      title="Studio Design Editor"
-      description="Edit and publish versions for an official Studio Design."
-    />
+    <div className="-m-5 flex h-dvh flex-col overflow-hidden md:-m-8">
+      <Studio studio={studio} key={designId} />
+    </div>
   );
 }
