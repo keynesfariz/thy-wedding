@@ -1,12 +1,18 @@
 import { cacheTags, invalidateSWR } from '@/lib/cache/tags';
 import { logGuestAbuse } from '@/lib/invitation/abuse-log';
 import {
+  guestJsonResponse,
+  guestRateLimitResponse,
+  negotiateGuestLocale,
+} from '@/lib/invitation/http';
+import {
+  isInvalidTokenBucketExhausted,
   recordInvalidInvitationAttempt,
   resolveWeddingGuest,
 } from '@/lib/invitation/token';
 import {
   checkRateLimit,
-  createRateLimitResponse,
+  hashClientIp,
   hashRateLimitIdentifier,
 } from '@/lib/rate-limit';
 import {
@@ -24,38 +30,15 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
 const ROUTE_PATH = '/api/guest/rsvp';
 
-const PRIVACY_HEADERS: Record<string, string> = {
-  'Content-Type': 'application/json; charset=utf-8',
-  'Cache-Control': 'no-store',
-  'Referrer-Policy': 'no-referrer',
-  'X-Robots-Tag': 'noindex, nofollow',
-};
-
-function jsonResponse(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: PRIVACY_HEADERS,
-  });
-}
-
 function errorResponse(
   code: RsvpErrorCode,
   locale: RsvpLocale,
   status: number,
 ): Response {
-  return jsonResponse(
+  return guestJsonResponse(
     { error: { code, message: rsvpErrorMessage(code, locale) } },
     status,
   );
-}
-
-function requestLocale(
-  bodyLocale: RsvpLocale | undefined,
-  headers: Headers,
-): RsvpLocale {
-  if (bodyLocale === 'en' || bodyLocale === 'id') return bodyLocale;
-  const accept = headers.get('accept-language')?.toLowerCase() ?? '';
-  return accept.startsWith('en') ? 'en' : 'id';
 }
 
 interface ActiveRsvpWedding {
@@ -119,13 +102,7 @@ async function checkValidSubmissionLimits(
     path: ROUTE_PATH,
   });
 
-  const response = createRateLimitResponse({
-    retryAfterSec,
-    locale: wedding.locale,
-  });
-  response.headers.set('Referrer-Policy', 'no-referrer');
-  response.headers.set('X-Robots-Tag', 'noindex, nofollow');
-  return response;
+  return guestRateLimitResponse(retryAfterSec, wedding.locale);
 }
 
 function mapRpcError(
@@ -164,13 +141,13 @@ async function persistGuestRsvp(
   if (error) return mapRpcError(error.message, wedding.locale, reqLocale);
 
   invalidateSWR(cacheTags.weddingWishes(wedding.id));
-  return jsonResponse({ ok: true, rsvps: data }, 200);
+  return guestJsonResponse({ ok: true, rsvps: data }, 200);
 }
 
 export async function POST(request: Request): Promise<Response> {
   const rawBody = await request.json().catch(() => null);
   const envelope = rsvpEnvelopeSchema.safeParse(rawBody);
-  const reqLocale = requestLocale(
+  const reqLocale = negotiateGuestLocale(
     envelope.success ? envelope.data.locale : undefined,
     request.headers,
   );
@@ -179,6 +156,18 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const { slug, rsvpToken } = envelope.data;
+  const ipHash = hashClientIp(request.headers);
+  if (await isInvalidTokenBucketExhausted(ipHash, slug)) {
+    await recordInvalidInvitationAttempt({
+      slug,
+      headers: request.headers,
+      path: ROUTE_PATH,
+      weddingId: null,
+      wasBlocked: true,
+    });
+    return errorResponse('invalid_invitation', reqLocale, 400);
+  }
+
   const wedding = await findActiveRsvpWedding(slug);
   if (!wedding) {
     await recordInvalidInvitationAttempt({

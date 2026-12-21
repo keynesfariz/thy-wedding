@@ -97,6 +97,7 @@ async function regenerateAndVerifyRevocation(
       name: 'Regenerate RSVP Token for Budi Santoso & Family',
     })
     .click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
   await page.getByRole('button', { name: 'Regenerate Token' }).click();
 
   await expect
@@ -145,6 +146,7 @@ test('Dashboard Guests & RSVP (Smart RSVP ON): CRUD, CSV, revocation & mobile st
     await page.goto(guestsUrl);
     const darmaRow = page.getByRole('row', { name: /Darma Putra/ });
     await darmaRow.getByRole('button', { name: 'Delete Darma Putra' }).click();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
     await page.getByRole('button', { name: 'Delete Guest' }).click();
     await expect(page.getByRole('row', { name: /Darma Putra/ })).toHaveCount(0);
 

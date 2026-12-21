@@ -4,6 +4,7 @@ import type {
   GuestOccasionRsvp,
   InvitationView as Props,
 } from '@/lib/invitation/model';
+import { extractInviteToken } from '@/lib/invitation/query';
 import { isRsvpDeadlinePassed } from '@/lib/rsvp/deadline';
 import { guestName } from './chrome';
 import { copy } from './copy';
@@ -21,10 +22,6 @@ function formatDeadline(
     timeStyle: 'long',
     timeZone,
   }).format(new Date(iso));
-}
-
-function extractInviteToken(query: string): string {
-  return new URLSearchParams(query).get('invite') ?? '';
 }
 
 function ReadOnlySummary({

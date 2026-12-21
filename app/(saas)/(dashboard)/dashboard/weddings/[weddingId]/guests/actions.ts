@@ -230,7 +230,10 @@ export async function updateGuestAction(
       .single()
       .throwOnError();
     await syncGuestOccasions(db, weddingId, id, parsed.occasions);
-    invalidateImmediate(cacheTags.wedding(weddingId));
+    invalidateImmediate([
+      cacheTags.wedding(weddingId),
+      cacheTags.weddingWishes(weddingId),
+    ]);
     refresh();
     return {};
   } catch (error) {
@@ -254,7 +257,10 @@ export async function deleteGuestAction(
       .select('id')
       .single()
       .throwOnError();
-    invalidateImmediate(cacheTags.wedding(weddingId));
+    invalidateImmediate([
+      cacheTags.wedding(weddingId),
+      cacheTags.weddingWishes(weddingId),
+    ]);
     refresh();
     return {};
   } catch (error) {

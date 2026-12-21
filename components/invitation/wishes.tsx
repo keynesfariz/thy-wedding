@@ -6,6 +6,7 @@ import { Input } from '@ui-sdk/react/input';
 import { Textarea } from '@ui-sdk/react/textarea';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { GuestPersonalizationContext, Wish } from '@/lib/invitation/model';
+import { extractInviteToken } from '@/lib/invitation/query';
 import { wishesCopy } from './wishes-copy';
 
 interface WishesSectionProps {
@@ -28,11 +29,6 @@ type SubmitWishResult =
 
 const AUTHOR_MAX = 80;
 const MESSAGE_MAX = 500;
-
-function extractInviteToken(query: string | undefined): string {
-  if (!query) return '';
-  return new URLSearchParams(query).get('invite') ?? '';
-}
 
 function formatWishDate(iso: string, locale: 'en' | 'id'): string {
   const parsed = Date.parse(iso);

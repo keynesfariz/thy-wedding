@@ -1,12 +1,12 @@
 import { cacheTags, invalidateSWR } from '@/lib/cache/tags';
 import { logGuestAbuse } from '@/lib/invitation/abuse-log';
-import { resolveWeddingGuest } from '@/lib/invitation/token';
 import {
-  checkRateLimit,
-  claimDedupeKey,
-  createRateLimitResponse,
-  hashClientIp,
-} from '@/lib/rate-limit';
+  guestJsonResponse,
+  guestRateLimitResponse,
+  negotiateGuestLocale,
+} from '@/lib/invitation/http';
+import { resolveWeddingGuest } from '@/lib/invitation/token';
+import { checkRateLimit, claimDedupeKey, hashClientIp } from '@/lib/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import {
   WISH_AUTHOR_MAX_LENGTH,
@@ -14,11 +14,11 @@ import {
   WISH_MESSAGE_MAX_LENGTH,
   WISH_PAGE_SIZE,
   buildWishDedupeKey,
+  buildWishesPage,
   capWishAuthorName,
   containsBlockedLink,
   countWishCodePoints,
   decodeWishCursor,
-  encodeWishCursor,
   isValidDwellTime,
   postWishSchema,
   sanitizeWishAuthorName,
@@ -34,13 +34,6 @@ import type { z } from 'zod';
 
 const ROUTE_PATH = '/api/guest/wishes';
 
-const PRIVACY_HEADERS: Record<string, string> = {
-  'Content-Type': 'application/json; charset=utf-8',
-  'Cache-Control': 'no-store',
-  'Referrer-Policy': 'no-referrer',
-  'X-Robots-Tag': 'noindex, nofollow',
-};
-
 interface ActiveWishesWedding {
   id: string;
   slug: string;
@@ -51,31 +44,15 @@ interface ActiveWishesWedding {
 
 type PostWishInput = z.infer<typeof postWishSchema>;
 
-function jsonResponse(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: PRIVACY_HEADERS,
-  });
-}
-
 function errorResponse(
   code: WishErrorCode,
   locale: WishLocale,
   status: number,
 ): Response {
-  return jsonResponse(
+  return guestJsonResponse(
     { error: { code, message: wishErrorMessage(code, locale) } },
     status,
   );
-}
-
-function requestLocale(
-  bodyLocale: WishLocale | undefined,
-  headers: Headers,
-): WishLocale {
-  if (bodyLocale === 'en' || bodyLocale === 'id') return bodyLocale;
-  const accept = headers.get('accept-language')?.toLowerCase() ?? '';
-  return accept.startsWith('en') ? 'en' : 'id';
 }
 
 function isWishesFeatureActive(
@@ -131,7 +108,7 @@ function checkBotDefenses(
       path: ROUTE_PATH,
     });
     const fakeStatus = wedding.wishesRequireApproval ? 'pending' : 'approved';
-    return jsonResponse(
+    return guestJsonResponse(
       {
         ok: true,
         status: fakeStatus,
@@ -179,13 +156,7 @@ async function checkWishPostLimits(
     path: ROUTE_PATH,
   });
 
-  const response = createRateLimitResponse({
-    retryAfterSec,
-    locale: wedding.locale,
-  });
-  response.headers.set('Referrer-Policy', 'no-referrer');
-  response.headers.set('X-Robots-Tag', 'noindex, nofollow');
-  return response;
+  return guestRateLimitResponse(retryAfterSec, wedding.locale);
 }
 
 type ResolvedAuthor =
@@ -317,7 +288,7 @@ async function insertAndRespond(input: {
   }
 
   if (moderationStatus === 'pending') {
-    return jsonResponse(
+    return guestJsonResponse(
       {
         ok: true,
         status: 'pending',
@@ -329,7 +300,7 @@ async function insertAndRespond(input: {
 
   invalidateSWR(cacheTags.weddingWishes(wedding.id));
   const isAttending = await isGuestAttending(wedding.id, guestId);
-  return jsonResponse(
+  return guestJsonResponse(
     {
       ok: true,
       status: 'approved',
@@ -394,7 +365,7 @@ async function publishGuestWish(
 export async function POST(request: Request): Promise<Response> {
   const rawBody = await request.json().catch(() => null);
   const parsed = postWishSchema.safeParse(rawBody);
-  const reqLocale = requestLocale(
+  const reqLocale = negotiateGuestLocale(
     parsed.success ? parsed.data.locale : undefined,
     request.headers,
   );
@@ -424,18 +395,6 @@ function parseLimit(raw: string | null): number {
   return Math.min(parsed, WISH_PAGE_SIZE);
 }
 
-function buildWishesPage<T extends { created_at: string; id: string }>(
-  rows: T[],
-  limit: number,
-): { items: T[]; nextCursor: string | null } {
-  const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
-  const last = items[items.length - 1];
-  const nextCursor =
-    hasMore && last ? encodeWishCursor(last.created_at, last.id) : null;
-  return { items, nextCursor };
-}
-
 async function fetchWishesPageResponse(
   wedding: ActiveWishesWedding,
   cursor: { createdAt: string; id: string } | null,
@@ -453,13 +412,13 @@ async function fetchWishesPageResponse(
   if (error) {
     return errorResponse('server_error', wedding.locale, 500);
   }
-  return jsonResponse(buildWishesPage(data ?? [], limit), 200);
+  return guestJsonResponse(buildWishesPage(data ?? [], limit), 200);
 }
 
 export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const slug = url.searchParams.get('slug')?.trim() ?? '';
-  const reqLocale = requestLocale(undefined, request.headers);
+  const reqLocale = negotiateGuestLocale(undefined, request.headers);
   const wedding = slug ? await findActiveWishesWedding(slug) : null;
   if (!wedding) {
     return errorResponse('not_found', reqLocale, 404);

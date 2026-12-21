@@ -184,7 +184,7 @@ describe('WishesWorkspace UI', () => {
 
     // Delete with confirmation dialog
     fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
-    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /delete wish/i }));

@@ -350,13 +350,29 @@ describe('POST /api/guest/rsvp & unified token resolution (local Supabase)', () 
         .success,
     ).toBe(false);
 
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const throttledRes = await postRsvp(
+        {
+          slug: liveSlug,
+          rsvpToken: guestToken,
+          responses: [{ occasionId: ceremonyId, status: 'declined' }],
+        },
+        sharedIp,
+      );
+      expect(throttledRes.status).toBe(400);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+
     const validRes = await postRsvp(
       {
         slug: liveSlug,
         rsvpToken: guestToken,
         responses: [{ occasionId: ceremonyId, status: 'declined' }],
       },
-      sharedIp,
+      '198.51.100.56',
     );
     expect(validRes.status).toBe(200);
   });

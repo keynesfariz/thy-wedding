@@ -38,6 +38,11 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 };
+document.head.append(
+  Object.assign(document.createElement('style'), {
+    textContent: '[popover] { display: block !important }',
+  }),
+);
 
 const occasions: OccasionSummary[] = [
   {
@@ -138,6 +143,11 @@ describe('Guests & RSVP Dashboard UI', () => {
     expect(whatsappLinks[0]?.getAttribute('href')).toContain(
       'https://wa.me/628129999999?text=',
     );
+
+    const deleteButtons = screen.getAllByLabelText('Delete Budi Colleague');
+    fireEvent.click(deleteButtons[0]!);
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     const unlabeled = createAgent()
       .snapshot()

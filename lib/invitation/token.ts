@@ -1,39 +1,21 @@
-import { createHash } from 'node:crypto';
-import { cacheLife, cacheTag } from 'next/cache';
-import { cacheTags } from '@/lib/cache/tags';
-import {
-  checkRateLimit,
-  exhausted,
-  hashClientIp,
-  hashRateLimitIdentifier,
-} from '@/lib/rate-limit';
+import { RSVP_TOKEN_REGEX } from '@/lib/guests/token';
+import { checkRateLimit, exhausted, hashClientIp } from '@/lib/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { logGuestAbuse } from './abuse-log';
-
-const RSVP_TOKEN_REGEX = /^[A-Za-z0-9]{12}$/;
 
 function isValidRsvpTokenFormat(token: string): boolean {
   return RSVP_TOKEN_REGEX.test(token);
 }
 
-// Guest creation and token rotation must expire the wedding tag. Never
-// authorize with this hint: revocations are checked by the live scoped RPC.
-async function fingerprints(id: string, salt: string) {
-  'use cache: remote';
-  cacheLife('minutes');
-  cacheTag(cacheTags.wedding(id));
-  const { data } = await createSupabaseAdminClient()
-    .rpc('invitation_fingerprints', { p_id: id, p_salt: salt })
-    .throwOnError();
-  return new Set(data);
-}
-
-async function matchesFingerprint(weddingId: string, token: string) {
-  const salt = hashRateLimitIdentifier('invitation:' + weddingId);
-  const digest = createHash('sha256')
-    .update(salt + token)
-    .digest('hex');
-  return (await fingerprints(weddingId, salt)).has(digest);
+export async function isInvalidTokenBucketExhausted(
+  ipHash: string,
+  slug: string,
+): Promise<boolean> {
+  const [ipExhausted, slugExhausted] = await Promise.all([
+    exhausted('invalidInvitePerIp', ipHash),
+    exhausted('invalidInvitePerSlug', `${ipHash}:${slug}`),
+  ]);
+  return ipExhausted || slugExhausted;
 }
 
 export async function recordInvalidInvitationAttempt(input: {
@@ -83,23 +65,12 @@ export async function resolveScopedToken<T>(input: {
   lookup: () => Promise<T | null>;
 }): Promise<ScopedTokenResult<T>> {
   const ipHash = hashClientIp(input.headers);
-  let wasBlocked = false;
+  const wasBlocked = await isInvalidTokenBucketExhausted(ipHash, input.slug);
 
-  if (isValidRsvpTokenFormat(input.token)) {
-    const [ipExhausted, slugExhausted] = await Promise.all([
-      exhausted('invalidInvitePerIp', ipHash),
-      exhausted('invalidInvitePerSlug', `${ipHash}:${input.slug}`),
-    ]);
-    wasBlocked = ipExhausted || slugExhausted;
-
-    if (
-      !wasBlocked ||
-      (await matchesFingerprint(input.weddingId, input.token))
-    ) {
-      const value = await input.lookup();
-      if (value !== null) {
-        return { ok: true, value, ipHash };
-      }
+  if (!wasBlocked && isValidRsvpTokenFormat(input.token)) {
+    const value = await input.lookup();
+    if (value !== null) {
+      return { ok: true, value, ipHash };
     }
   }
 
