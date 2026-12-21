@@ -1,0 +1,89 @@
+import { it, expect } from 'vitest';
+import {
+  buildExternalPrompt,
+  semanticHookManifest,
+} from '@/lib/designs/prompt';
+import { starterCss } from '@/lib/designs/starter';
+import { sanitizeDesign } from '@/lib/designs/sanitize';
+it('starts with complete, scoped styles and no repairs or remote assets', () => {
+  const result = sanitizeDesign({ cssOverrides: starterCss });
+  expect(result).toMatchObject({ ok: true, warnings: [] });
+  if (!result.ok) throw Error(result.message);
+  expect(result.sanitizedCss).toContain('.tw-invitation-root #tw-hero{');
+  expect(result.sanitizedCss).not.toMatch(/https?:|url\(/i);
+});
+it('copies only structural context, validated tokens and styles for external AI', () => {
+  const context = {
+    locale: 'id',
+    sections: ['tw-hero', '#tw-story', 'Darren'],
+    occasionCount: 2,
+    hasHeroPhoto: true,
+    hasVideoCover: false,
+    galleryPhotoCount: 4,
+    partners: ['Darren', 'Lila'],
+    guests: [{ name: 'Elin' }],
+    photo: 'https://example.org/photo',
+  };
+  const prompt = buildExternalPrompt(context, {
+    tokens: { '--tw-ink': '#123456' },
+    sanitizedCss:
+      '/* Elin */#tw-hero{padding:4px;content:"Darren"}#tw-story{background:url(https://example.org/photo)}',
+  });
+  expect(prompt).not.toMatch(/Darren|Lila|Elin|example.org/);
+  for (const key of [
+    '"occasionCount":2',
+    '"locale":"id"',
+    '#tw-hero{padding:4px}',
+    '#123456',
+    '@container tw-page',
+    'var(--tw-hero-photo)',
+    '.tw-portal-root',
+    '#tw-cash-fund',
+    'pure CSS',
+    '10',
+    '600',
+    '128',
+  ])
+    expect(prompt).toContain(key);
+});
+it('keeps private identifiers in CSS calculations out of the external prompt', () => {
+  const current = sanitizeDesign({
+    cssOverrides:
+      starterCss + '#tw-hero{padding:8px;margin:calc(env(Darren,4px))}',
+  });
+  if (!current.ok) throw Error(current.message);
+  const prompt = buildExternalPrompt(
+    {
+      locale: 'en',
+      sections: [],
+      occasionCount: 1,
+      hasHeroPhoto: false,
+      hasVideoCover: false,
+      galleryPhotoCount: 0,
+    },
+    current,
+  );
+  expect(prompt).not.toContain('Darren');
+  expect(prompt).toContain('#tw-hero{padding:8px}');
+});
+it('shares a complete invitation hook vocabulary with the generation prompt', () => {
+  for (const hook of [
+    '.tw-invitation-root',
+    '.tw-portal-root',
+    '#tw-hero',
+    '#tw-story',
+    '#tw-countdown',
+    '#tw-occasions',
+    '#tw-gallery',
+    '#tw-rsvp',
+    '#tw-cash-fund',
+    '#tw-wishes',
+    '#tw-footer',
+    '#tw-cover',
+    '#tw-nav',
+    '@container tw-page',
+    'cqi',
+    'var(--tw-logo-url)',
+  ])
+    expect(semanticHookManifest).toContain(hook);
+});

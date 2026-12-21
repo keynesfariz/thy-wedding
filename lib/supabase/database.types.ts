@@ -1464,6 +1464,18 @@ export type Database = {
           used_bytes: number;
         }[];
       };
+      create_starter_design: {
+        Args: {
+          p_actor_id: string;
+          p_fonts: Json;
+          p_raw_css: string;
+          p_sanitized_css: string;
+          p_sanitizer_version: string;
+          p_tokens: Json;
+          p_wedding_id: string;
+        };
+        Returns: string;
+      };
       create_wedding: {
         Args: {
           p_default_timezone: string;

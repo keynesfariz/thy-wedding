@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "families": {
+    "Cormorant Garamond": ":ital,wght@0,400;0,500;0,600;1,400",
+    "DM Sans": ":wght@400;500;600",
+    "Inter": ":wght@400;500;600",
+    "Lato": ":ital,wght@0,300;0,400;0,700;1,400",
+    "Libre Baskerville": ":ital,wght@0,400;0,700;1,400",
+    "Lora": ":ital,wght@0,400;0,500;0,600;1,400",
+    "Montserrat": ":wght@400;500;600",
+    "Pinyon Script": "",
+    "Playfair Display": ":ital,wght@0,400;0,500;0,600;1,400",
+    "Plus Jakarta Sans": ":wght@400;500;600",
+    "Poppins": ":wght@400;500;600",
+    "Roboto": ":wght@400;500;600"
+  }
+}
