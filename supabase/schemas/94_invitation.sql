@@ -35,7 +35,45 @@ returns jsonb language sql stable security invoker set search_path='' as $$
     where w.id=p_id and w.status='published' and w.published_design_version_id is not null
       and (p_token is null or g.id is not null)
   ), invitations as (
-    select r.occasion_id,r.status,r.attending_pax,r.max_pax from public.guest_occasion_rsvps r
+    select
+      r.occasion_id,
+      r.status,
+      r.attending_pax,
+      r.max_pax,
+      r.dietary_notes,
+      r.responded_at,
+      coalesce(
+        (
+          select jsonb_agg(
+            jsonb_build_object(
+              'meal_option_id', s.meal_option_id,
+              'quantity', s.quantity
+            )
+          )
+          from public.rsvp_meal_selections s
+          where s.guest_occasion_rsvp_id = r.id
+        ),
+        '[]'::jsonb
+      ) as meal_selections,
+      coalesce(
+        (
+          select jsonb_agg(
+            jsonb_build_object(
+              'id', m.id,
+              'label', m.label,
+              'description', m.description,
+              'sort_order', m.sort_order
+            )
+            order by m.sort_order, m.id
+          )
+          from public.occasion_meal_options m
+          where m.wedding_id = r.wedding_id
+            and m.occasion_id = r.occasion_id
+            and m.is_active
+        ),
+        '[]'::jsonb
+      ) as meal_options
+    from public.guest_occasion_rsvps r
       join visitor v on r.wedding_id=v.id and r.guest_id=v.guest_id
   ), events as (
     select o.* from public.occasions o join visitor v on v.id=o.wedding_id

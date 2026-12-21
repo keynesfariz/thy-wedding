@@ -1575,6 +1575,10 @@ export type Database = {
         Args: { p_before: Json; p_rows: Json; p_wedding_id: string };
         Returns: undefined;
       };
+      submit_guest_rsvp: {
+        Args: { p_responses: Json; p_token: string; p_wedding_id: string };
+        Returns: Json;
+      };
       transfer_wedding_ownership: {
         Args: { p_new_owner_id: string; p_wedding_id: string };
         Returns: undefined;
