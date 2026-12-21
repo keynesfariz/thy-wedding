@@ -5,8 +5,15 @@ import type { video } from '@/lib/content/video';
 export type Page = 'home' | 'events' | 'rsvp' | 'gifts' | 'faq';
 export type Wish = Pick<
   Tables<'wishes'>,
-  'id' | 'author_name' | 'message' | 'couple_reply'
->;
+  | 'id'
+  | 'author_name'
+  | 'message'
+  | 'couple_reply'
+  | 'couple_replied_at'
+  | 'created_at'
+> & {
+  is_attending: boolean;
+};
 type Feature = z.infer<typeof content.featureMetadata> & {
   feature_key: string;
 };
@@ -24,6 +31,8 @@ export type WeddingInvitationViewModel = Pick<
   | 'default_dress_code'
   | 'occasion_labels'
   | 'rsvp_deadline'
+  | 'wishes_token_only'
+  | 'wishes_require_approval'
 > & {
   locale: 'en' | 'id';
   published_design_version_id?: string;

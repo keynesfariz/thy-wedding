@@ -4,12 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   RATE_LIMIT_POLICIES,
   checkRateLimit,
+  claimDedupeKey,
   createRateLimitResponse,
   extractClientIp,
   hashClientIp,
   hashRateLimitIdentifier,
   normalizeIp,
   resetInMemoryRateLimitStore,
+  type DedupeBackend,
   type RateLimitBackend,
   type RateLimitLocale,
   type RateLimitPolicyName,
@@ -418,4 +420,74 @@ it('limits Magic Links per normalized email and across addresses on one IP', asy
   const blocked = await attempt('other@site.com');
   expect(blocked?.status).toBe(429);
   expect(Number(blocked?.headers.get('Retry-After'))).toBeGreaterThan(890);
+});
+
+describe('claimDedupeKey (10-minute fail-open dedupe)', () => {
+  beforeEach(() => {
+    resetInMemoryRateLimitStore();
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  });
+
+  afterEach(() => {
+    if (ORIGINAL_UPSTASH_URL === undefined) {
+      delete process.env.UPSTASH_REDIS_REST_URL;
+    } else {
+      process.env.UPSTASH_REDIS_REST_URL = ORIGINAL_UPSTASH_URL;
+    }
+    if (ORIGINAL_UPSTASH_TOKEN === undefined) {
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    } else {
+      process.env.UPSTASH_REDIS_REST_TOKEN = ORIGINAL_UPSTASH_TOKEN;
+    }
+  });
+
+  it('claims once in memory, rejects duplicates within TTL, and allows re-claim after expiry', async () => {
+    let now = 1_700_000_000_000;
+    const clock = () => now;
+    const key = 'wish:dedupe:wedding-1:abc123';
+
+    expect(await claimDedupeKey(key, 600, { now: clock })).toEqual({
+      claimed: true,
+    });
+    expect(await claimDedupeKey(key, 600, { now: clock })).toEqual({
+      claimed: false,
+    });
+
+    now += 599_999;
+    expect(await claimDedupeKey(key, 600, { now: clock })).toEqual({
+      claimed: false,
+    });
+
+    now += 1;
+    expect(await claimDedupeKey(key, 600, { now: clock })).toEqual({
+      claimed: true,
+    });
+  });
+
+  it('fails open with degraded=true and non-PII warning when the dedupe backend throws', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const brokenBackend: DedupeBackend = {
+        claim: async () => {
+          throw new Error('Redis connection refused');
+        },
+      };
+      const result = await claimDedupeKey('wish:dedupe:w1:hash', 600, {
+        backend: brokenBackend,
+      });
+      expect(result).toEqual({ claimed: true, degraded: true });
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      const parsed = JSON.parse(String(warnSpy.mock.calls[0]?.[0])) as Record<
+        string,
+        unknown
+      >;
+      expect(parsed).toEqual({
+        event: 'dedupe_backend_error',
+        errorMessage: 'Redis connection refused',
+      });
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
 });
