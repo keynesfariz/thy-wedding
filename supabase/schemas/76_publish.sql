@@ -3,9 +3,8 @@ CREATE OR REPLACE FUNCTION private.guard_published_version()
 RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
 AS $$
 BEGIN
-  IF current_user = 'authenticated' AND
-    (NEW.published_design_version_id IS DISTINCT FROM OLD.published_design_version_id
-      OR (NEW.status='published' AND OLD.status<>'published' AND NEW.published_design_version_id IS NOT NULL))
+  IF current_user = 'authenticated'
+    AND NEW.published_design_version_id IS DISTINCT FROM OLD.published_design_version_id
   THEN RAISE insufficient_privilege; END IF;
   RETURN NEW;
 END;
@@ -59,16 +58,22 @@ LANGUAGE plpgsql SECURITY INVOKER SET search_path = ''
 AS $$
 DECLARE
   wedding public.weddings;
+  v_tier text;
+  v_exclusive_status text;
 BEGIN
   SELECT * INTO wedding FROM public.weddings WHERE id=p_wedding_id FOR UPDATE;
   PERFORM FROM public.wedding_collaborators
     WHERE wedding_id=p_wedding_id AND user_id=p_actor_id AND role='owner' FOR SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Owner only' USING ERRCODE='42501'; END IF;
 
-  PERFORM FROM public.designs d JOIN public.design_versions v ON v.design_id=d.id
+  SELECT d.tier, d.exclusive_billing_status INTO v_tier, v_exclusive_status
+    FROM public.designs d JOIN public.design_versions v ON v.design_id=d.id
     WHERE d.wedding_id=p_wedding_id AND d.id=p_design_id AND v.id=p_version_id FOR SHARE OF d;
   IF NOT FOUND THEN RAISE insufficient_privilege; END IF;
   IF NOT wedding.is_paid THEN RAISE EXCEPTION 'Pay to Publish' USING ERRCODE='42501'; END IF;
+  IF v_tier = 'exclusive' AND v_exclusive_status <> 'paid' THEN
+    RAISE EXCEPTION 'Pay Exclusive Design Upgrade' USING ERRCODE='42501';
+  END IF;
   IF public.studio_design_locked(p_design_id) THEN
     RAISE EXCEPTION 'Unlock Studio Design' USING ERRCODE='42501';
   END IF;

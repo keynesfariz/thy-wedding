@@ -4,16 +4,12 @@ import { Field, FieldLabel, FieldDescription } from '@/components/ui/field';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { formatIdr } from '@/lib/billing/idr';
 
 export type WeddingOptions = {
   catalog: { code: string; label: string; price_idr: number }[];
   designs: { id: string; label: string }[];
 };
-
-// Keep integer IDR prices identical across server and browser ICU versions.
-function formatIdr(amount: number) {
-  return `Rp\u00a0${String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
-}
 
 export function Features({ catalog }: Pick<WeddingOptions, 'catalog'>) {
   const query = useSearchParams();

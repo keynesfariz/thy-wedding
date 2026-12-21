@@ -57,7 +57,7 @@ export const getWedding = cache(async (weddingId: string) => {
   )
     .from('weddings')
     .select(
-      'id,slug,locale,default_timezone,published_at,status,is_paid,partners,primary_countdown_occasion_id,starter_credits_remaining',
+      'id,slug,locale,default_timezone,published_at,published_design_version_id,status,is_paid,partners,primary_countdown_occasion_id,starter_credits_remaining',
     )
     .eq('id', weddingId)
     .maybeSingle()

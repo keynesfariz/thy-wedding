@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 import { it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { History } from '@/components/canvas/history';
+
+const publishStudioVersionMock = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ ok: true }),
+);
+
+vi.mock('@/app/(saas)/(admin)/admin/studio-designs/actions', () => ({
+  publishStudioVersionAction: publishStudioVersionMock,
+}));
+
+import { History, Publish } from '@/components/canvas/history';
 import type { StudioModel } from '@/lib/designs/studio';
 import { demoWedding } from '@/lib/designs/demo';
 
@@ -82,4 +91,91 @@ it('distinguishes preview from switching, keeps ancestry and denies publishing t
       .getAllByRole('link', { name: 'Unlock Studio Design' })[0]
       .getAttribute('href'),
   ).toBe('/dashboard/weddings/w/billing');
+  view.rerender(
+    <History
+      studio={{ ...studio, publishGate: 'exclusive' }}
+      pending={false}
+      select={select}
+      preview={preview}
+    />,
+  );
+  expect(
+    screen
+      .getAllByRole('link', { name: 'Pay Exclusive Upgrade' })[0]
+      .getAttribute('href'),
+  ).toBe('/dashboard/weddings/w/billing');
+});
+
+it('supports publishing and unpublishing Studio Design versions in Admin mode (weddingId = null)', () => {
+  publishStudioVersionMock.mockClear();
+  const v1 = {
+    id: '019c0000-0000-7000-8000-000000000501',
+    version_number: 1,
+    parent_version_id: null,
+    source: 'studio_seed',
+    summary: 'Initial Studio Design',
+  };
+  const v2 = {
+    id: '019c0000-0000-7000-8000-000000000502',
+    version_number: 2,
+    parent_version_id: v1.id,
+    source: 'ai',
+    summary: 'Warm botanical palette',
+  };
+  const studio: StudioModel = {
+    weddingId: null,
+    designId: '019c0000-0000-7000-8000-000000000401',
+    wedding: demoWedding,
+    baseCss: '',
+    activeRun: null,
+    usage: 0,
+    structure: {
+      locale: 'en',
+      sections: [],
+      occasionCount: 0,
+      hasHeroPhoto: false,
+      hasVideoCover: false,
+      galleryPhotoCount: 0,
+    },
+    name: 'Botanical Sage',
+    starter: null,
+    wallet: null,
+    credits: null,
+    published: v1.id,
+    publishGate: undefined,
+    versions: [v2, v1],
+    working: {
+      ...v2,
+      rawCss: '',
+      sanitizedCss: '',
+      tokens: {},
+      googleFonts: [],
+    },
+  };
+
+  render(
+    <>
+      <Publish studio={studio} version={v2} />
+      <History
+        studio={studio}
+        pending={false}
+        select={vi.fn()}
+        preview={vi.fn()}
+      />
+    </>,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Publish v2' }));
+  expect(publishStudioVersionMock).toHaveBeenCalledWith({
+    designId: studio.designId,
+    versionId: v2.id,
+    studioPublished: true,
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Unpublish v1' }));
+  expect(publishStudioVersionMock).toHaveBeenCalledWith({
+    designId: studio.designId,
+    versionId: v1.id,
+    studioPublished: false,
+  });
 });

@@ -1,5 +1,6 @@
 import { useTransition } from 'react';
 import Link from 'next/link';
+import { publishStudioVersionAction } from '@/app/(saas)/(admin)/admin/studio-designs/actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
@@ -7,6 +8,66 @@ import type { StudioModel } from '@/lib/designs/studio';
 import { publishVersion } from './actions';
 
 type Version = StudioModel['versions'][number];
+
+const GATE_LABELS = {
+  payment: 'Pay to Publish',
+  exclusive: 'Pay Exclusive Upgrade',
+  entitlement: 'Unlock Studio Design',
+} as const;
+
+function StudioPublishControl({
+  studio,
+  version,
+  history,
+}: {
+  studio: StudioModel;
+  version: Version;
+  history: boolean;
+}) {
+  const [pending, start] = useTransition();
+  const isPublishedVersion = studio.published === version.id;
+  const nextPublished = !isPublishedVersion;
+  const label = history
+    ? isPublishedVersion
+      ? 'Unpublish'
+      : 'Publish'
+    : isPublishedVersion
+      ? 'Unpublish Studio'
+      : 'Publish Studio';
+  const ariaLabel = isPublishedVersion
+    ? `Unpublish v${version.version_number}`
+    : history
+      ? `Publish v${version.version_number}`
+      : 'Publish Studio Design';
+
+  return (
+    <Button
+      size="sm"
+      variant={isPublishedVersion ? 'outline' : 'default'}
+      disabled={pending}
+      aria-label={ariaLabel}
+      onClick={() =>
+        start(async () => {
+          const result = await publishStudioVersionAction({
+            designId: studio.designId,
+            versionId: version.id,
+            studioPublished: nextPublished,
+          });
+          if (!result.ok) {
+            toast.error(result.error);
+            return;
+          }
+          toast.success(
+            nextPublished
+              ? `Published Studio v${version.version_number}`
+              : 'Studio Design unpublished',
+          );
+        })
+      }>
+      {label}
+    </Button>
+  );
+}
 
 export function Publish({
   studio,
@@ -19,23 +80,32 @@ export function Publish({
 }) {
   const [pending, start] = useTransition();
   const { publishGate, weddingId, designId } = studio;
-  if (!weddingId) return null;
+  if (!weddingId) {
+    return (
+      <StudioPublishControl
+        studio={studio}
+        version={version}
+        history={history}
+      />
+    );
+  }
   if (publishGate === 'owner')
     return (
       <Button size="sm" disabled>
         Owner only
       </Button>
     );
-  if (publishGate)
+  if (publishGate) {
     return (
       <Button
         size="sm"
         render={
           <Link href={'/dashboard/weddings/' + weddingId + '/billing'} />
         }>
-        {publishGate === 'payment' ? 'Pay to Publish' : 'Unlock Studio Design'}
+        {GATE_LABELS[publishGate]}
       </Button>
     );
+  }
   return (
     <Button
       size="sm"

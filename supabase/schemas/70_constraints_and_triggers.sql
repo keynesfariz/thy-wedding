@@ -103,7 +103,64 @@ CREATE TRIGGER trg_profiles_guard_update
   FOR EACH ROW
   EXECUTE FUNCTION private.guard_profiles_update();
 
--- 3. Post-publish slug lock, server-managed column guard & owner-only status guard on public.weddings
+-- 3. Post-publish slug lock, server-managed column guard & full publish-gate guard on public.weddings
+CREATE OR REPLACE FUNCTION private.assert_wedding_publishable(
+  p_wedding_id uuid,
+  p_published_design_version_id uuid
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_design RECORD;
+BEGIN
+  IF p_published_design_version_id IS NULL THEN
+    RAISE EXCEPTION 'Cannot publish wedding without an active design version'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT d.id, d.tier, d.exclusive_billing_status, d.parent_design_id, d.root_design_id
+  INTO v_design
+  FROM public.design_versions dv
+  JOIN public.designs d ON d.id = dv.design_id
+  WHERE dv.id = p_published_design_version_id
+    AND d.wedding_id = p_wedding_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Cannot publish wedding with a design version not owned by this wedding'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF v_design.tier = 'exclusive' AND v_design.exclusive_billing_status <> 'paid' THEN
+    RAISE EXCEPTION 'Cannot publish wedding with an unpaid exclusive design'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.designs studio
+    WHERE studio.id IN (v_design.root_design_id, v_design.parent_design_id)
+      AND studio.kind = 'studio'
+      AND studio.studio_price_idr > 0
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.wedding_design_entitlements e
+        WHERE e.wedding_id = p_wedding_id
+          AND e.studio_design_id = studio.id
+          AND e.billing_status = 'paid'
+      )
+  ) THEN
+    RAISE EXCEPTION 'Cannot publish wedding with an unpaid studio design'
+      USING ERRCODE = '42501';
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.assert_wedding_publishable(uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION private.assert_wedding_publishable(uuid, uuid) TO authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION private.guard_weddings_update()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -137,10 +194,22 @@ BEGIN
         USING ERRCODE = '42501';
     END IF;
 
-    IF NEW.status = 'published' AND NOT OLD.is_paid THEN
-      RAISE EXCEPTION 'Cannot publish an unpaid wedding'
-        USING ERRCODE = '42501';
+    IF NEW.status = 'published'
+       AND (
+         OLD.status IS DISTINCT FROM 'published'
+         OR NEW.published_design_version_id IS DISTINCT FROM OLD.published_design_version_id
+       ) THEN
+      IF NOT OLD.is_paid THEN
+        RAISE EXCEPTION 'Cannot publish an unpaid wedding'
+          USING ERRCODE = '42501';
+      END IF;
+
+      PERFORM private.assert_wedding_publishable(OLD.id, NEW.published_design_version_id);
     END IF;
+  END IF;
+
+  IF NEW.status = 'published' AND NEW.published_at IS NULL THEN
+    NEW.published_at := COALESCE(OLD.published_at, now());
   END IF;
 
   NEW.updated_at := now();

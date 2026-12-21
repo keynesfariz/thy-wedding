@@ -1,5 +1,10 @@
-import { notFound } from 'next/navigation';
-import { requireUser } from '@/lib/auth/session';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { requireSaasAdminPage } from '@/lib/admin/auth';
+import { signOut } from '@/lib/auth/actions';
+import { AdminNavigation } from './navigation';
+
 export const instant = false;
 
 export default async function AdminLayout({
@@ -7,16 +12,24 @@ export default async function AdminLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const user = await requireUser();
-  if (user.app_metadata.is_saas_admin !== true) notFound();
+  await requireSaasAdminPage();
+
   return (
-    <div className="flex min-h-svh">
-      <aside className="border-sidebar-border bg-sidebar text-sidebar-foreground hidden w-60 border-r p-4 md:block">
-        <div className="font-heading text-sm font-semibold">
-          ThyWedding Admin
+    <div className="min-h-svh md:flex">
+      <aside className="border-sidebar-border bg-sidebar text-sidebar-foreground flex flex-col gap-5 border-b p-5 md:w-68 md:shrink-0 md:border-r md:border-b-0">
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-heading text-lg font-semibold">ThyWedding</p>
+          <Badge variant="secondary">SaaS Admin</Badge>
         </div>
+        <AdminNavigation />
+        <Separator className="mt-auto" />
+        <form action={signOut}>
+          <Button type="submit" variant="link" className="px-0">
+            Sign out
+          </Button>
+        </form>
       </aside>
-      <main className="flex-1">{children}</main>
+      <main className="min-w-0 flex-1 p-5 md:p-8">{children}</main>
     </div>
   );
 }

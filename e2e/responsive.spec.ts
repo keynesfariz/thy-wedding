@@ -1,11 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
+import { seedJourney2Wedding, seedUserSession } from './journey2-fixture';
 import { test } from './runtime';
 import { createWedding, seedSession } from './setup';
 
 async function checkLayout(page: Page) {
-  const cards = page.locator('[data-slot=card]:visible');
-  await expect(cards.first()).toBeVisible();
+  const surface = page.locator(
+    '[data-slot=card]:visible,[data-slot=empty]:visible',
+  );
+  await expect(surface.first()).toBeVisible();
   await expect.soft
     .poll(() =>
       page
@@ -26,6 +29,8 @@ async function checkLayout(page: Page) {
           }
           return nodes
             .filter((node) => {
+              if (hasOverflow(node)) return true;
+              if (node.closest('[data-slot=table-container]')) return false;
               const { left, right } = node.getBoundingClientRect();
               const card = node.closest('[role=dialog]')
                 ? undefined
@@ -34,8 +39,7 @@ async function checkLayout(page: Page) {
                     ?.getBoundingClientRect();
               return (
                 left < (card?.left ?? 0) - 1 ||
-                right > (card?.right ?? innerWidth) + 1 ||
-                hasOverflow(node)
+                right > (card?.right ?? innerWidth) + 1
               );
             })
             .map((node) => [
@@ -210,4 +214,38 @@ test('event editor and map fit the dashboard', async ({ page, baseURL }) => {
     .check();
   await page.getByRole('button', { name: 'Add color' }).click();
   await checkLayout(page);
+});
+
+test('billing, account top-up, and SaaS Admin pages fit the viewport', async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  const admin = await seedUserSession(browser, baseURL!, {
+    prefix: 'resp-admin',
+    displayName: 'Responsive Admin',
+    isSaasAdmin: true,
+    viewport: page.viewportSize(),
+  });
+  const wedding = await seedJourney2Wedding(admin.userId, { prefix: 'resp7' });
+
+  try {
+    const routes = [
+      `/dashboard/weddings/${wedding.weddingId}/billing`,
+      '/dashboard/account',
+      '/admin',
+      '/admin/payments',
+      '/admin/pricing',
+      '/admin/weddings',
+      '/admin/studio-designs',
+      '/admin/telemetry',
+    ];
+    for (const route of routes) {
+      await admin.page.goto(route);
+      await checkLayout(admin.page);
+    }
+  } finally {
+    await wedding.cleanup();
+    await admin.cleanup();
+  }
 });
