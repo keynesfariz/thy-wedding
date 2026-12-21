@@ -97,8 +97,6 @@ function EditCatalogDialog({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  useLayoutEffect(() => () => onClose(), [onClose]);
-
   const isCreditPack = item.item_type === 'credit_pack';
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -301,6 +299,8 @@ export function PricingCatalogManager({
     null,
   );
   const closeEditor = useCallback(() => setEditingItem(null), []);
+
+  useLayoutEffect(() => () => setEditingItem(null), []);
 
   return (
     <div className="flex flex-col gap-6">

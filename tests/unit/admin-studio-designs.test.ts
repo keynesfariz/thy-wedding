@@ -3,6 +3,7 @@ import { cacheTags } from '@/lib/cache/tags';
 
 const mocks = vi.hoisted(() => ({
   requireSaasAdmin: vi.fn(),
+  createSupabaseAdminClient: vi.fn(),
   invalidateImmediate: vi.fn(),
   refresh: vi.fn(),
 }));
@@ -13,6 +14,10 @@ vi.mock('next/cache', () => ({
 
 vi.mock('@/lib/admin/auth', () => ({
   requireSaasAdmin: mocks.requireSaasAdmin,
+}));
+
+vi.mock('@/lib/supabase/admin', () => ({
+  createSupabaseAdminClient: mocks.createSupabaseAdminClient,
 }));
 
 vi.mock('@/lib/cache/tags', async (importOriginal) => {
@@ -100,14 +105,23 @@ describe('Studio Designs Admin Server Actions', () => {
     const supabase = {
       from: vi.fn((table: string) => {
         if (table === 'designs') {
-          return { insert: designInsert, update: designUpdate };
+          return { insert: designInsert };
         }
+        throw new Error(`Unexpected authenticated table: ${table}`);
+      }),
+    };
+    const adminDb = {
+      from: vi.fn((table: string) => {
         if (table === 'design_versions') {
           return { insert: versionInsert };
         }
-        throw new Error(`Unexpected table: ${table}`);
+        if (table === 'designs') {
+          return { update: designUpdate };
+        }
+        throw new Error(`Unexpected admin table: ${table}`);
       }),
     };
+    mocks.createSupabaseAdminClient.mockReturnValue(adminDb);
 
     mocks.requireSaasAdmin.mockResolvedValue({
       user: { id: ADMIN_ID, app_metadata: { is_saas_admin: true } },

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from 'react';
 import {
   cleanup,
   fireEvent,
@@ -192,5 +193,49 @@ describe('PricingCatalogManager UI', () => {
         isActive: true,
       });
     });
+  });
+
+  it('keeps MarkPaidDialog, RejectOrderDialog, and EditCatalogDialog open in React StrictMode', () => {
+    render(
+      <StrictMode>
+        <PaymentsQueue
+          pendingOrders={[PENDING_ORDER]}
+          paidOrders={[]}
+          cancelledOrders={[]}
+        />
+        <PricingCatalogManager
+          items={[
+            {
+              id: 'cat-1',
+              code: 'credit_pack_10',
+              item_type: 'credit_pack',
+              label: '10 AI Credits',
+              description: 'Starter top-up pack',
+              price_idr: 49000,
+              credits_granted: 10,
+              is_active: true,
+              updated_at: '2026-04-12T10:00:00.000Z',
+            },
+          ]}
+        />
+      </StrictMode>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Paid' }));
+    expect(
+      screen.getByRole('dialog', { name: 'Mark Order Paid' }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reject / Cancel' }));
+    expect(
+      screen.getByRole('dialog', { name: 'Reject / Cancel Order' }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep Pending' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(
+      screen.getByRole('dialog', { name: 'Edit Catalog Item' }),
+    ).toBeTruthy();
   });
 });

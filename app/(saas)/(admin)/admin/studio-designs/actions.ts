@@ -13,21 +13,22 @@ import {
 import { invalidateImmediate } from '@/lib/cache/tags';
 import { sanitizeDesign } from '@/lib/designs/sanitize';
 import { starterCss } from '@/lib/designs/starter';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
 type StudioDesignActionResult = { ok: true } | { ok: false; error: string };
 type CreateStudioDesignResult =
   { ok: true; designId: string } | { ok: false; error: string };
-type AdminDb = Awaited<ReturnType<typeof requireSaasAdmin>>['supabase'];
 
 async function seedStudioStarterVersion(
-  supabase: AdminDb,
   designId: string,
   userId: string,
 ): Promise<{ versionId: string } | { error: string }> {
   const sanitized = sanitizeDesign({ cssOverrides: starterCss });
   if (!sanitized.ok) return { error: sanitized.message };
 
-  const { data: version, error: versionError } = await supabase
+  // design_versions is append-only and service_role-only for inserts (ADR 0001).
+  const adminDb = createSupabaseAdminClient();
+  const { data: version, error: versionError } = await adminDb
     .from('design_versions')
     .insert({
       design_id: designId,
@@ -50,7 +51,7 @@ async function seedStudioStarterVersion(
     };
   }
 
-  const { error: pointerError } = await supabase
+  const { error: pointerError } = await adminDb
     .from('designs')
     .update({ current_version_id: version.id })
     .eq('id', designId);
@@ -89,7 +90,7 @@ export async function createStudioDesignAction(input: {
       };
     }
 
-    const seeded = await seedStudioStarterVersion(supabase, design.id, user.id);
+    const seeded = await seedStudioStarterVersion(design.id, user.id);
     if ('error' in seeded) {
       await supabase.from('designs').delete().eq('id', design.id);
       return { ok: false, error: seeded.error };

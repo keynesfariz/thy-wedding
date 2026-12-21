@@ -42,13 +42,15 @@ function KpiCard({
   subtext: string;
 }) {
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader className="pb-2">
-        <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
+        <CardDescription className="wrap-anywhere">{label}</CardDescription>
+        <CardTitle className="text-2xl wrap-anywhere tabular-nums">
+          {value}
+        </CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="text-muted-foreground text-xs">{subtext}</p>
+        <p className="text-muted-foreground text-xs wrap-anywhere">{subtext}</p>
       </CardContent>
     </Card>
   );

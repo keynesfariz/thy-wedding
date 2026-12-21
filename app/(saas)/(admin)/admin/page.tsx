@@ -365,7 +365,7 @@ export default async function AdminOverviewPage() {
     supabase
       .from('generation_runs')
       .select('status, fallback_triggered')
-      .order('created_at', { ascending: false })
+      .order('started_at', { ascending: false })
       .limit(100)
       .throwOnError(),
   ]);

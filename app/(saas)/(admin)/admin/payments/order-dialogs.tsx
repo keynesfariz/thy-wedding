@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -78,8 +78,6 @@ export function MarkPaidDialog({
   });
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-
-  useLayoutEffect(() => () => onClose(), [onClose]);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -210,8 +208,6 @@ export function RejectOrderDialog({
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-
-  useLayoutEffect(() => () => onClose(), [onClose]);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

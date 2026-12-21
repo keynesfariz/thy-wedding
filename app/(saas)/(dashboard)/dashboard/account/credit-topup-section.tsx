@@ -225,7 +225,11 @@ function TopupCheckoutCard({
         </form>
       </CardContent>
       <CardFooter>
-        <Button type="submit" form="credit-topup-form" disabled={disabled}>
+        <Button
+          type="submit"
+          form="credit-topup-form"
+          className="h-auto max-w-full py-2.5 text-center whitespace-normal"
+          disabled={disabled}>
           {pending
             ? 'Submitting...'
             : `Submit Top-Up Order (${formatIdr(packToSubmit.priceIdr)})`}

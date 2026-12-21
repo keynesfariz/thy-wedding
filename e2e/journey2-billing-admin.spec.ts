@@ -1,0 +1,538 @@
+import { expect, type Page } from '@playwright/test';
+import type { GenerationEvent } from '../lib/designs/generation';
+import { createSupabaseAdminClient } from '../lib/supabase/admin';
+import {
+  seedJourney2Wedding,
+  seedUserSession,
+  type SeededUserSession,
+} from './journey2-fixture';
+import { test } from './runtime';
+
+const db = createSupabaseAdminClient();
+
+async function approvePendingOrder(adminPage: Page, transferRef: string) {
+  await adminPage.goto('/admin/payments');
+  const card = adminPage.locator('[data-slot="card"]', {
+    hasText: transferRef,
+  });
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Mark Paid' }).click();
+  const dialog = adminPage.getByRole('dialog', { name: 'Mark Order Paid' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Confirm Paid' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    adminPage.getByText('Order marked paid and entitlements unlocked.'),
+  ).toBeVisible();
+}
+
+async function verifyEditorReadOnlyGating(editorPage: Page, weddingId: string) {
+  await editorPage.goto(`/dashboard/weddings/${weddingId}/billing`);
+  await expect(
+    editorPage.getByText('Owner only', { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    editorPage.getByRole('switch', { name: 'Toggle Smart RSVP' }),
+  ).toBeDisabled();
+  await expect(
+    editorPage.getByRole('button', { name: /Submit Payment Confirmation/ }),
+  ).toBeDisabled();
+
+  await editorPage.goto(`/dashboard/weddings/${weddingId}`);
+  await expect(
+    editorPage.getByRole('button', { name: 'Publish Live' }),
+  ).toBeDisabled();
+  await expect(
+    editorPage.getByText('Owner only', { exact: true }),
+  ).toBeVisible();
+
+  await editorPage.goto(`/dashboard/weddings/${weddingId}/settings`);
+  await expect(
+    editorPage.getByRole('button', { name: 'Unpublish Wedding' }),
+  ).toBeDisabled();
+  await expect(
+    editorPage.getByRole('button', { name: 'Archive Wedding' }),
+  ).toBeDisabled();
+}
+
+async function verifyInitialCheckoutAndPublish(params: {
+  ownerPage: Page;
+  adminPage: Page;
+  weddingId: string;
+  slug: string;
+}) {
+  const { ownerPage, adminPage, weddingId, slug } = params;
+  const initialRef = `BCA-INIT-${weddingId.slice(0, 8).toUpperCase()}`;
+
+  await ownerPage.goto(`/dashboard/weddings/${weddingId}`);
+  await expect(
+    ownerPage.getByText('Draft · Payment required before publishing'),
+  ).toBeVisible();
+  await expect(
+    ownerPage.getByRole('button', { name: 'Publish Live' }),
+  ).toBeDisabled();
+
+  await ownerPage.goto(`/dashboard/weddings/${weddingId}/billing`);
+  await ownerPage.getByRole('switch', { name: /Toggle Smart RSVP/ }).click();
+  await expect(ownerPage.getByText(/Smart RSVP.*enabled\./)).toBeVisible();
+  await expect(
+    ownerPage.getByRole('button', {
+      name: /Submit Payment Confirmation \(Rp\s+178\.000\)/,
+    }),
+  ).toBeVisible();
+  await expect(
+    ownerPage.getByText('Manual Payment Instructions'),
+  ).toBeVisible();
+
+  await ownerPage.getByLabel('Transfer Reference').fill(initialRef);
+  await ownerPage
+    .getByLabel('Note for Admin (optional)')
+    .fill('Initial publish transfer');
+  await ownerPage
+    .getByRole('button', { name: /Submit Payment Confirmation/ })
+    .click();
+  await expect(
+    ownerPage.getByText(/Order submitted for verification/),
+  ).toBeVisible();
+
+  await adminPage.goto('/admin');
+  await expect(adminPage.getByText(`/${slug}`)).toBeVisible();
+  await adminPage.goto('/admin/payments');
+  const pendingCard = adminPage.locator('[data-slot="card"]', {
+    hasText: initialRef,
+  });
+  await expect(pendingCard).toContainText('Base Wedding');
+  await expect(pendingCard).toContainText('Smart RSVP');
+  await expect(pendingCard).toContainText(/Rp\s+178\.000/);
+  await approvePendingOrder(adminPage, initialRef);
+
+  await ownerPage.goto(`/dashboard/weddings/${weddingId}`);
+  const publishBtn = ownerPage.getByRole('button', { name: 'Publish Live' });
+  await expect(publishBtn).toBeEnabled();
+  await publishBtn.click();
+  await expect(ownerPage.getByText('Your wedding is now live!')).toBeVisible();
+
+  const liveRes = await ownerPage.request.get(`/wedding/${slug}`);
+  expect(liveRes.status()).toBe(200);
+  expect(await liveRes.text()).not.toContain('id="tw-wishes"');
+
+  await ownerPage.goto(`/dashboard/weddings/${weddingId}/settings`);
+  await expect(
+    ownerPage.getByRole('textbox', { name: 'Wedding URL' }),
+  ).not.toBeEditable();
+  await ownerPage.getByRole('button', { name: 'Unpublish Wedding' }).click();
+  await ownerPage
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Confirm Unpublish' })
+    .click();
+  await expect(
+    ownerPage.getByText('Wedding unpublished. Public link now returns 404.'),
+  ).toBeVisible();
+  expect((await ownerPage.request.get(`/wedding/${slug}`)).status()).toBe(404);
+
+  await ownerPage.goto(`/dashboard/weddings/${weddingId}`);
+  await ownerPage.getByRole('button', { name: 'Publish Live' }).click();
+  await expect(ownerPage.getByText('Your wedding is now live!')).toBeVisible();
+  expect((await ownerPage.request.get(`/wedding/${slug}`)).status()).toBe(200);
+}
+
+async function verifyNonRefundableDisableAndDeltaCheckout(params: {
+  ownerPage: Page;
+  adminPage: Page;
+  weddingId: string;
+  slug: string;
+}) {
+  const { ownerPage, adminPage, weddingId, slug } = params;
+  const deltaRef = `QRIS-DELTA-${weddingId.slice(0, 8).toUpperCase()}`;
+
+  await ownerPage.goto(`/dashboard/weddings/${weddingId}/billing`);
+  await ownerPage.getByRole('switch', { name: /Toggle Smart RSVP/ }).click();
+  const disableDialog = ownerPage.getByRole('alertdialog', {
+    name: /Disable Smart RSVP/,
+  });
+  await expect(disableDialog).toBeVisible();
+  await disableDialog
+    .getByRole('button', { name: 'Disable Feature (No Refund)' })
+    .click();
+  await expect(ownerPage.getByText('Paid (Hidden)')).toBeVisible();
+
+  await ownerPage
+    .getByRole('switch', { name: /Toggle Wedding Wishes/ })
+    .click();
+  await expect(ownerPage.getByText(/Wedding Wishes.*enabled\./)).toBeVisible();
+  await expect(
+    ownerPage.getByText(
+      'Your wedding is live! You have 1 unpaid add-on hidden until verified.',
+    ),
+  ).toBeVisible();
+
+  const stillLiveRes = await ownerPage.request.get(`/wedding/${slug}`);
+  expect(stillLiveRes.status()).toBe(200);
+  expect(await stillLiveRes.text()).not.toContain('id="tw-wishes"');
+
+  await expect(
+    ownerPage.getByText('Post-Payment Delta Checkout'),
+  ).toBeVisible();
+  await ownerPage.getByLabel('Transfer Reference').fill(deltaRef);
+  await ownerPage
+    .getByRole('button', {
+      name: /Submit Payment Confirmation \(Rp\s+29\.000\)/,
+    })
+    .click();
+  await expect(
+    ownerPage.getByText(/Order submitted for verification/),
+  ).toBeVisible();
+
+  await approvePendingOrder(adminPage, deltaRef);
+
+  const afterDeltaRes = await ownerPage.request.get(`/wedding/${slug}`);
+  expect(afterDeltaRes.status()).toBe(200);
+  expect(await afterDeltaRes.text()).toContain('id="tw-wishes"');
+}
+
+async function verifyPricingImmutability(params: {
+  adminPage: Page;
+  ownerPage: Page;
+  weddingId: string;
+  historicalRef: string;
+}) {
+  const { adminPage, ownerPage, weddingId, historicalRef } = params;
+  await adminPage.goto('/admin/pricing');
+  const videoRow = adminPage.locator('tr', { hasText: 'feature_video_embed' });
+  await videoRow.getByRole('button', { name: 'Edit' }).click();
+  const dialog = adminPage.getByRole('dialog', { name: 'Edit Catalog Item' });
+  await dialog.getByLabel('Price (IDR)').fill('35000');
+  await dialog.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(videoRow).toContainText(/Rp\s+35\.000/);
+
+  await adminPage.goto('/admin/payments');
+  await adminPage.getByRole('tab', { name: /^Paid/ }).click();
+  const paidCard = adminPage.locator('[data-slot="card"]', {
+    hasText: historicalRef,
+  });
+  await expect(paidCard).toContainText(/Rp\s+29\.000/);
+
+  await ownerPage.goto(`/dashboard/weddings/${weddingId}/billing`);
+  await ownerPage.getByRole('switch', { name: /Toggle Video/ }).click();
+  await expect(ownerPage.getByText(/Video.*enabled\./)).toBeVisible();
+  await expect(
+    ownerPage.getByRole('button', {
+      name: /Submit Payment Confirmation \(Rp\s+35\.000\)/,
+    }),
+  ).toBeVisible();
+}
+
+async function verifyWeddingsSupportAndSlugOverride(params: {
+  adminPage: Page;
+  owner: SeededUserSession;
+  oldSlug: string;
+}) {
+  const { adminPage, owner, oldSlug } = params;
+  const newSlug = `override-${oldSlug.slice(0, 12)}`;
+
+  await adminPage.goto('/admin/weddings');
+  await adminPage.getByRole('tab', { name: /^Users & Wallets/ }).click();
+  await adminPage.getByLabel('Search users').fill(owner.email);
+  const userRow = adminPage.locator('tr', { hasText: owner.email });
+  await userRow.getByRole('button', { name: 'Inspect' }).click();
+  const userSheet = adminPage.getByRole('dialog');
+  await userSheet.getByLabel('Credit Delta').fill('7');
+  await userSheet.getByLabel('Audit Note').fill('E2E support grant');
+  await userSheet
+    .getByRole('button', { name: 'Apply Wallet Credit Adjustment' })
+    .click();
+  await expect(userSheet.getByText('Wallet Balance: 7')).toBeVisible();
+  await expect(userSheet.getByText('E2E support grant')).toBeVisible();
+  await adminPage.keyboard.press('Escape');
+  await expect(userSheet).toBeHidden();
+
+  await adminPage.getByRole('tab', { name: /^Weddings/ }).click();
+  await adminPage.getByLabel('Search weddings').fill(oldSlug);
+  const weddingRow = adminPage.locator('tr', { hasText: oldSlug });
+  await weddingRow.getByRole('button', { name: 'Inspect' }).click();
+  const weddingSheet = adminPage.getByRole('dialog');
+  await weddingSheet.getByLabel('Wedding Slug').fill(newSlug);
+  await weddingSheet.getByRole('button', { name: 'Override Slug' }).click();
+  await expect(
+    adminPage.getByText(`Slug updated from "${oldSlug}" to "${newSlug}".`),
+  ).toBeVisible();
+  await adminPage.keyboard.press('Escape');
+
+  expect((await adminPage.request.get(`/wedding/${oldSlug}`)).status()).toBe(
+    404,
+  );
+  expect((await adminPage.request.get(`/wedding/${newSlug}`)).status()).toBe(
+    200,
+  );
+}
+
+async function verifyStudioDesignCanvasAndTelemetry(adminPage: Page) {
+  const designName = `E2E Studio ${crypto.randomUUID().slice(0, 6)}`;
+  await adminPage.goto('/admin/studio-designs');
+  await adminPage.getByRole('button', { name: 'Create Studio Design' }).click();
+  const createDialog = adminPage.getByRole('dialog', {
+    name: 'Create Studio Design',
+  });
+  await createDialog.getByLabel('Design Name').fill(designName);
+  await createDialog.getByLabel('Studio Price (IDR)').fill('49000');
+  await createDialog
+    .getByRole('button', { name: 'Create Studio Design' })
+    .click();
+  await expect(createDialog).toBeHidden();
+
+  const designRow = adminPage.locator('tr', { hasText: designName });
+  await expect(designRow).toContainText(/Rp\s+49\.000/);
+  await designRow.getByRole('link', { name: 'Open Canvas' }).click();
+  await expect(adminPage).toHaveURL(/\/admin\/studio-designs\/[a-f0-9-]{36}$/);
+  const designId = adminPage.url().split('/').at(-1)!;
+
+  try {
+    await expect(adminPage.getByText('Studio · 0 AI Credits')).toBeVisible();
+    await expect(
+      adminPage.getByRole('button', { name: 'My Wedding', exact: true }),
+    ).toBeDisabled();
+    const frame = adminPage.frameLocator('iframe[title="Invitation preview"]');
+    await expect(frame.locator('.tw-nav-brand-text')).toContainText(
+      /Jane.*John/,
+    );
+
+    await adminPage
+      .getByRole('textbox', { name: 'Creative prompt' })
+      .fill('Navy border');
+    const generateBtn = adminPage.getByRole('button', {
+      name: 'Generate (Studio)',
+      exact: true,
+    });
+    await generateBtn.scrollIntoViewIfNeeded();
+    const [response] = await Promise.all([
+      adminPage.waitForResponse('**/generate'),
+      generateBtn.press('Enter'),
+    ]);
+    expect(response.status()).toBe(200);
+    const events: GenerationEvent[] = (await response.text())
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    const last = events.at(-1)!;
+    expect(last.phase).toBe('completed');
+
+    const { data: run } = await db
+      .from('generation_runs')
+      .select('credit_source,status')
+      .eq('id', last.runId)
+      .single()
+      .throwOnError();
+    expect(run).toEqual({ credit_source: 'admin_bypass', status: 'succeeded' });
+
+    const { count: debitCount } = await db
+      .from('ai_credit_transactions')
+      .select('id', { count: 'exact', head: true })
+      .eq('generation_run_id', last.runId)
+      .throwOnError();
+    expect(debitCount).toBe(0);
+
+    await expect(
+      adminPage
+        .getByLabel('Working version', { exact: true })
+        .locator('option:checked'),
+    ).toHaveText('v2 · ai');
+
+    await adminPage
+      .getByRole('button', { name: 'Publish Studio Design', exact: true })
+      .click();
+    await expect(adminPage.getByText('Published Studio v2')).toBeVisible();
+
+    await adminPage.goto('/admin/telemetry');
+    await expect(
+      adminPage.getByRole('heading', { name: 'AI Generation Telemetry' }),
+    ).toBeVisible();
+    await expect(adminPage.getByText('admin_bypass').first()).toBeVisible();
+  } finally {
+    await db.from('designs').delete().eq('id', designId);
+  }
+}
+
+test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
+  test('enforces unauthenticated, non-admin, spoofed-metadata, and Editor read-only boundaries', async ({
+    browser,
+    baseURL,
+    request,
+  }) => {
+    const anonRes = await request.get('/admin', { maxRedirects: 0 });
+    expect(anonRes.status()).toBe(307);
+    expect(anonRes.headers()['location']).toContain('/login');
+
+    const owner = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-owner-acl',
+      displayName: 'ACL Owner',
+    });
+    const spoofed = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-spoof-acl',
+      displayName: 'Spoofed Admin',
+      spoofUserMetadataAdmin: true,
+    });
+    const editor = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-editor-acl',
+      displayName: 'Invited Editor',
+    });
+    const wedding = await seedJourney2Wedding(owner.userId, {
+      prefix: 'j2acl',
+      editorId: editor.userId,
+    });
+
+    try {
+      expect((await owner.page.request.get('/admin')).status()).toBe(403);
+      expect((await spoofed.page.request.get('/admin')).status()).toBe(403);
+      await verifyEditorReadOnlyGating(editor.page, wedding.weddingId);
+    } finally {
+      await wedding.cleanup();
+      await Promise.all([owner.cleanup(), spoofed.cleanup(), editor.cleanup()]);
+    }
+  });
+
+  test('completes pay-to-publish gate, admin approval, locked slug, unpublish/republish, non-refundable disable, and live delta checkout', async ({
+    browser,
+    baseURL,
+  }) => {
+    const owner = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-owner-pay',
+      displayName: 'Billing Owner',
+    });
+    const admin = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-admin-pay',
+      displayName: 'SaaS Admin',
+      isSaasAdmin: true,
+    });
+    const wedding = await seedJourney2Wedding(owner.userId, {
+      prefix: 'j2pay',
+    });
+
+    try {
+      await verifyInitialCheckoutAndPublish({
+        ownerPage: owner.page,
+        adminPage: admin.page,
+        weddingId: wedding.weddingId,
+        slug: wedding.slug,
+      });
+      await verifyNonRefundableDisableAndDeltaCheckout({
+        ownerPage: owner.page,
+        adminPage: admin.page,
+        weddingId: wedding.weddingId,
+        slug: wedding.slug,
+      });
+    } finally {
+      await wedding.cleanup();
+      await Promise.all([owner.cleanup(), admin.cleanup()]);
+    }
+  });
+
+  test('approves standalone AI credit top-up pack and updates account wallet ledger', async ({
+    browser,
+    baseURL,
+  }) => {
+    const user = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-topup-user',
+      displayName: 'Topup Buyer',
+    });
+    const admin = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-topup-admin',
+      displayName: 'Topup Admin',
+      isSaasAdmin: true,
+    });
+    const topupRef = `QRIS-TOPUP-${user.userId.slice(0, 8).toUpperCase()}`;
+
+    try {
+      await user.page.goto('/dashboard/account');
+      await expect(
+        user.page.getByRole('heading', { name: '0 wallet credits' }),
+      ).toBeVisible();
+      await user.page.getByLabel('Transfer Reference').fill(topupRef);
+      await user.page
+        .getByRole('button', { name: /Submit Top-Up Order \(Rp\s+49\.000\)/ })
+        .click();
+      await expect(user.page.getByText(/Top-up order submitted/)).toBeVisible();
+      await expect(user.page.getByText(topupRef)).toBeVisible();
+
+      await approvePendingOrder(admin.page, topupRef);
+
+      await user.page.reload();
+      await expect(
+        user.page.getByRole('heading', { name: '10 wallet credits' }),
+      ).toBeVisible();
+      await expect(user.page.getByText('topup purchase')).toBeVisible();
+      await expect(user.page.getByText('+10').first()).toBeVisible();
+    } finally {
+      await Promise.all([user.cleanup(), admin.cleanup()]);
+    }
+  });
+
+  test('verifies pricing snapshot immutability, weddings credit/slug override, studio design canvas parity, and AI telemetry', async ({
+    browser,
+    baseURL,
+  }) => {
+    const owner = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-ops-owner',
+      displayName: 'Ops Couple',
+    });
+    const admin = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-ops-admin',
+      displayName: 'Ops Admin',
+      isSaasAdmin: true,
+    });
+    const wedding = await seedJourney2Wedding(owner.userId, {
+      prefix: 'j2ops',
+      published: true,
+    });
+    const historicalRef = `HIST-${wedding.weddingId.slice(0, 8).toUpperCase()}`;
+    const { data: order } = await db
+      .from('billing_orders')
+      .insert({
+        wedding_id: wedding.weddingId,
+        buyer_user_id: owner.userId,
+        order_kind: 'delta_upgrade',
+        status: 'paid',
+        total_idr: 29000,
+        transfer_reference: historicalRef,
+        submitted_at: new Date().toISOString(),
+        paid_at: new Date().toISOString(),
+      })
+      .select('id')
+      .single()
+      .throwOnError();
+    await db
+      .from('billing_order_items')
+      .insert({
+        billing_order_id: order.id,
+        item_type: 'feature',
+        catalog_code: 'feature_video_embed',
+        feature_key: 'video_embed',
+        label_snapshot: 'Video Embed',
+        unit_price_idr: 29000,
+        credits_granted: 0,
+      })
+      .throwOnError();
+
+    try {
+      await verifyPricingImmutability({
+        adminPage: admin.page,
+        ownerPage: owner.page,
+        weddingId: wedding.weddingId,
+        historicalRef,
+      });
+      await verifyWeddingsSupportAndSlugOverride({
+        adminPage: admin.page,
+        owner,
+        oldSlug: wedding.slug,
+      });
+      await verifyStudioDesignCanvasAndTelemetry(admin.page);
+    } finally {
+      await db
+        .from('pricing_catalog')
+        .update({ price_idr: 29000 })
+        .eq('code', 'feature_video_embed');
+      await wedding.cleanup();
+      await Promise.all([owner.cleanup(), admin.cleanup()]);
+    }
+  });
+});

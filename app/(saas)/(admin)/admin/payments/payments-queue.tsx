@@ -1,7 +1,7 @@
 'use client';
 
 import { CheckCircle2Icon, XCircleIcon } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -243,6 +243,14 @@ export function PaymentsQueue({
 
   const closeApprove = useCallback(() => setApprovingOrder(null), []);
   const closeReject = useCallback(() => setRejectingOrder(null), []);
+
+  useLayoutEffect(
+    () => () => {
+      setApprovingOrder(null);
+      setRejectingOrder(null);
+    },
+    [],
+  );
 
   return (
     <>

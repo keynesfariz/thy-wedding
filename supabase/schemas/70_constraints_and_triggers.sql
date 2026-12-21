@@ -194,7 +194,11 @@ BEGIN
         USING ERRCODE = '42501';
     END IF;
 
-    IF NEW.status = 'published' THEN
+    IF NEW.status = 'published'
+       AND (
+         OLD.status IS DISTINCT FROM 'published'
+         OR NEW.published_design_version_id IS DISTINCT FROM OLD.published_design_version_id
+       ) THEN
       IF NOT OLD.is_paid THEN
         RAISE EXCEPTION 'Cannot publish an unpaid wedding'
           USING ERRCODE = '42501';

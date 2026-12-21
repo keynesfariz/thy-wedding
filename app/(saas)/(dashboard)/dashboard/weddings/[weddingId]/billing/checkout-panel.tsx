@@ -176,7 +176,10 @@ function CheckoutConfirmationForm({
         </Field>
       </FieldGroup>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={!canSubmit || pending}>
+        <Button
+          type="submit"
+          className="h-auto max-w-full py-2.5 text-center whitespace-normal"
+          disabled={!canSubmit || pending}>
           {pending
             ? 'Submitting...'
             : `Submit Payment Confirmation (${formatIdr(dueNowIdr)})`}

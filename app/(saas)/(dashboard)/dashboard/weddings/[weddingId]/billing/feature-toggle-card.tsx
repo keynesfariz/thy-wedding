@@ -94,8 +94,10 @@ export function FeatureToggleCard({
   return (
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <CardTitle className="text-base">{feature.label}</CardTitle>
+        <div className="flex min-w-0 flex-col gap-1">
+          <CardTitle className="text-base wrap-anywhere">
+            {feature.label}
+          </CardTitle>
           <CardDescription>
             {feature.description ?? 'Optional modular add-on for your wedding.'}
           </CardDescription>
