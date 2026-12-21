@@ -49,6 +49,12 @@ the production build, then desktop and responsive production tests. The copy
 is removed on exit. The local Supabase database and Storage are **shared**.
 Keep ports 3827 and 3100 free or set `PLAYWRIGHT_PORT` to change 3100.
 
+Playwright starts a local mock Gemini server on the app port plus 10000
+(default 13100). Magic Link tests use Mailpit on port 54324 by default and
+read `SUPABASE_LOCAL_SMTP_PORT` from the environment or `supabase/.env`.
+If you change `PLAYWRIGHT_PORT`, allow the new origin's `/auth/callback**`
+in your local Supabase redirect URLs before running the Magic Link tests.
+
 Failed browser tests attach `browser-diagnostics.json` with the browser,
 test name and failed request paths. Only known route segments are retained.
 Isolated runs save these files under `isolated-reports/`.

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createServer } from 'node:http';
+import { mockGemini } from '../mock-gemini';
 import { once } from 'node:events';
 import {
   afterAll,
@@ -65,30 +65,9 @@ async function login(member: boolean, isAdmin = false) {
   return id;
 }
 const calls: string[] = [];
-const mock = createServer(async (req, res) => {
-  let payload = '';
-  for await (const part of req) payload += part;
+const mock = mockGemini((payload) => {
   calls.push(payload);
-  const cssOverrides = calls.length === 2 ? starterCss : 'body{}';
-  const text = JSON.stringify({
-    summary: 'Rose',
-    tokens: {},
-    googleFonts: [],
-    cssOverrides,
-  });
-  res.setHeader('content-type', 'application/json');
-  res.end(
-    JSON.stringify({
-      candidates: [
-        { content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' },
-      ],
-      usageMetadata: {
-        promptTokenCount: 100,
-        candidatesTokenCount: 500,
-        totalTokenCount: 600,
-      },
-    }),
-  );
+  return { cssOverrides: calls.length === 2 ? starterCss : 'body{}' };
 });
 beforeAll(async () => {
   mock.listen(0, '127.0.0.1');

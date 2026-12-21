@@ -1,6 +1,7 @@
 import { recordApiResponse } from './diagnostics';
 import type { Database } from '../lib/supabase/database.types';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { createServerClient } from '@supabase/ssr';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { getSupabasePublicEnv } from '../lib/supabase/env';
@@ -87,7 +88,14 @@ export async function authenticate(
   await page.getByLabel('Email').fill(email, { timeout: 5000 });
   await page.getByRole('button', { name: 'Send magic link' }).click();
   await expect(page.getByText('Check your inbox')).toBeVisible();
-  const mailpit = 'http://127.0.0.1:54324/api/v1';
+  const local = existsSync('supabase/.env')
+    ? parseEnv(readFileSync('supabase/.env', 'utf8'))
+    : {};
+  const port =
+    process.env.SUPABASE_LOCAL_SMTP_PORT ??
+    local.SUPABASE_LOCAL_SMTP_PORT ??
+    '54324';
+  const mailpit = 'http://127.0.0.1:' + port + '/api/v1';
   let id: string | undefined;
   await expect
     .poll(async () => {
