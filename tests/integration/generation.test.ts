@@ -1,0 +1,367 @@
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import {
+  afterAll,
+  beforeAll,
+  afterEach,
+  beforeEach,
+  it,
+  expect,
+  vi,
+} from 'vitest';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { starterCss } from '@/lib/designs/starter';
+import { POST } from '@/app/api/designs/[versionId]/generate/route';
+import { GET } from '@/app/api/designs/[versionId]/runs/[runId]/route';
+
+const cookies = vi.hoisted(() => vi.fn());
+vi.mock('next/headers', () => ({ cookies }));
+const local = JSON.parse(
+  execFileSync('supabase', ['status', '-o', 'json'], { encoding: 'utf8' }),
+);
+Object.assign(process.env, {
+  NEXT_PUBLIC_SUPABASE_URL: local.API_URL,
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: local.PUBLISHABLE_KEY,
+  SUPABASE_SERVICE_ROLE_KEY: local.SERVICE_ROLE_KEY,
+});
+const admin = createSupabaseAdminClient();
+const weddingId = crypto.randomUUID();
+const designId = crypto.randomUUID();
+const users: string[] = [];
+async function login(member: boolean) {
+  const { data, error } = await admin.auth.admin.generateLink({
+    type: 'magiclink',
+    email: crypto.randomUUID() + '@example.com',
+  });
+  if (error) throw error;
+  const id = data.user.id;
+  users.push(id);
+  if (member)
+    await admin
+      .from('wedding_collaborators')
+      .insert({ user_id: id, wedding_id: weddingId, role: 'editor' })
+      .throwOnError();
+  const client = await createSupabaseServerClient({
+    getAll: () => [],
+    setAll: (items) => {
+      cookies.mockResolvedValue({ getAll: () => items });
+    },
+  });
+  const signed = await client.auth.verifyOtp({
+    type: 'email',
+    token_hash: data.properties.hashed_token,
+  });
+  if (signed.error) throw signed.error;
+  return id;
+}
+const calls: string[] = [];
+const mock = createServer(async (req, res) => {
+  let payload = '';
+  for await (const part of req) payload += part;
+  calls.push(payload);
+  const cssOverrides = calls.length === 2 ? starterCss : 'body{}';
+  const text = JSON.stringify({
+    summary: 'Rose',
+    tokens: {},
+    googleFonts: [],
+    cssOverrides,
+  });
+  res.setHeader('content-type', 'application/json');
+  res.end(
+    JSON.stringify({
+      candidates: [
+        { content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' },
+      ],
+      usageMetadata: {
+        promptTokenCount: 100,
+        candidatesTokenCount: 500,
+        totalTokenCount: 600,
+      },
+    }),
+  );
+});
+beforeAll(async () => {
+  mock.listen(0, '127.0.0.1');
+  await once(mock, 'listening');
+  const address = mock.address();
+  if (!address || typeof address === 'string')
+    throw Error('mock server unavailable');
+  vi.stubEnv(
+    'GOOGLE_GENERATIVE_AI_BASE_URL',
+    'http://127.0.0.1:' + address.port + '/v1beta',
+  );
+  vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'dummy');
+  vi.stubEnv('UPSTASH_REDIS_REST_URL', '');
+});
+afterAll(async () => {
+  mock.close();
+  vi.unstubAllEnvs();
+});
+beforeEach(async () => {
+  calls.length = 0;
+  await admin
+    .from('weddings')
+    .insert({
+      id: weddingId,
+      slug: 'generation-' + weddingId,
+      starter_credits_remaining: 1,
+      partners: [{ name: 'CanaryPartner' }],
+    })
+    .throwOnError();
+  await admin
+    .from('designs')
+    .insert({
+      id: designId,
+      wedding_id: weddingId,
+      kind: 'community',
+      name: 'Wedding',
+    })
+    .throwOnError();
+});
+afterEach(async () => {
+  const { data } = await admin
+    .from('generation_runs')
+    .select('id')
+    .eq('design_id', designId)
+    .eq('status', 'running');
+  for (const r of data ?? [])
+    await admin.rpc('refund_generation_credit', {
+      p_run_id: r.id,
+      p_error_code: 'test_cleanup',
+    });
+  await admin.from('weddings').delete().eq('id', weddingId).throwOnError();
+  for (const id of users.splice(0)) await admin.auth.admin.deleteUser(id);
+});
+function reserve(actor: string) {
+  return admin
+    .rpc('reserve_generation_credit', {
+      p_design_id: designId,
+      p_actor_user_id: actor,
+    })
+    .single();
+}
+it('serializes parallel attempts for the final starter credit', async () => {
+  const editor = await login(true);
+  const results = await Promise.all([
+    reserve(editor),
+    reserve(editor),
+    reserve(editor),
+  ]);
+  expect(results.filter((r) => r.error?.code === '23505')).toHaveLength(2);
+  const run = results.find((r) => r.data)?.data;
+  expect(run).toMatchObject({
+    starter_credits_remaining: 0,
+    wallet_credits_balance: 0,
+    credit_source: 'wedding_starter',
+  });
+  const { data } = await admin
+    .from('ai_credit_transactions')
+    .select('delta')
+    .eq('wedding_id', weddingId)
+    .throwOnError();
+  expect(data).toEqual([{ delta: -1 }]);
+  await admin
+    .rpc('refund_generation_credit', {
+      p_run_id: run!.run_id,
+      p_error_code: 'cancelled',
+    })
+    .throwOnError();
+});
+function generate(input: object = {}) {
+  return POST(
+    new Request('http://localhost/api/designs/' + designId + '/generate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    }),
+    { params: Promise.resolve({ versionId: designId }) },
+  );
+}
+function reconnect(runId: string) {
+  return GET(
+    new Request('http://localhost/api/designs/' + designId + '/runs/' + runId),
+    { params: Promise.resolve({ versionId: designId, runId }) },
+  );
+}
+it('denies signed out and foreign users and returns the active run to the editor', async () => {
+  cookies.mockResolvedValue({ getAll: () => [] });
+  expect((await generate()).status).toBe(401);
+  const actor = await login(true);
+  const { data } = await reserve(actor).throwOnError();
+  const response = await generate();
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({ runId: data.run_id });
+  expect(await (await reconnect(data.run_id)).json()).toMatchObject({
+    phase: 'reserving_credit',
+  });
+  await login(false);
+  expect((await generate()).status).toBe(404);
+  expect((await reconnect(data.run_id)).status).toBe(404);
+  await admin
+    .rpc('refund_generation_credit', {
+      p_run_id: data.run_id,
+      p_error_code: 'cancelled',
+    })
+    .throwOnError();
+});
+
+async function events(response: Response) {
+  expect(response.status).toBe(200);
+  return (await response.text())
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+}
+it('streams repair, stores an immutable result and refunds terminal failure before throttling', async () => {
+  const actor = await login(true);
+  await admin
+    .from('profiles')
+    .update({ wallet_credits_balance: 1 })
+    .eq('id', actor)
+    .throwOnError();
+  const { data: parent } = await admin
+    .from('design_versions')
+    .insert({
+      design_id: designId,
+      source: 'manual',
+      version_number: 1,
+      tokens_json: {},
+      sanitized_css: '#tw-hero{padding:6px}',
+      sanitizer_version: 'test',
+    })
+    .select('id')
+    .single()
+    .throwOnError();
+  const path = weddingId + '/' + crypto.randomUUID() + '.png';
+  const storage = admin.storage.from('design-references');
+  const upload = await storage.upload(path, Buffer.from('reference bytes'), {
+    contentType: 'image/png',
+  });
+  if (upload.error) throw upload.error;
+  const { data: reference } = await admin
+    .from('media_assets')
+    .insert({
+      wedding_id: weddingId,
+      bucket_id: 'design-references',
+      storage_path: path,
+      mime_type: 'image/png',
+      size_bytes: 15,
+      category: 'ai_reference',
+      status: 'ready',
+    })
+    .select('id')
+    .single()
+    .throwOnError();
+  const success = await events(
+    await generate({
+      parentVersionId: parent.id,
+      referenceIds: [reference.id],
+      vibes: ['romantic'],
+      prompt: 'Floral',
+    }),
+  );
+  await storage.remove([path]);
+  expect(calls[0]).toContain('cmVmZXJlbmNlIGJ5dGVz');
+  expect(calls[0]).not.toContain(path);
+  expect(success.map((e) => e.phase)).toEqual([
+    'reserving_credit',
+    'generating',
+    'sanitizing',
+    'generating',
+    'sanitizing',
+    'completed',
+  ]);
+  const { runId, versionId } = success.at(-1);
+  expect(await (await reconnect(runId)).json()).toEqual(success.at(-1));
+  const { data: version } = await admin
+    .from('design_versions')
+    .select(
+      'source,parent_version_id,raw_css,created_by,designs!design_versions_design_id_fkey(current_version_id)',
+    )
+    .eq('id', versionId)
+    .single()
+    .throwOnError();
+  expect(version).toMatchObject({
+    source: 'ai',
+    parent_version_id: parent.id,
+    raw_css: starterCss,
+    created_by: actor,
+    designs: { current_version_id: versionId },
+  });
+  const { data: run } = await admin
+    .from('generation_runs')
+    .select('*')
+    .eq('id', runId)
+    .single()
+    .throwOnError();
+  expect(run).toMatchObject({
+    repair_retry_triggered: true,
+    input_tokens: 200,
+    output_tokens: 1000,
+    status: 'succeeded',
+    credit_source: 'wedding_starter',
+  });
+  const failure = (
+    await events(await generate({ parentVersionId: versionId }))
+  ).at(-1);
+  expect(failure).toMatchObject({ phase: 'failed', refunded: true });
+  expect(await (await reconnect(failure.runId)).json()).toEqual(failure);
+  expect(
+    (
+      await admin
+        .from('profiles')
+        .select('wallet_credits_balance')
+        .eq('id', actor)
+        .single()
+    ).data?.wallet_credits_balance,
+  ).toBe(1);
+  expect(calls.join('')).not.toContain('CanaryPartner');
+  expect(calls[2]).toContain('romantic');
+  for (const body of [
+    { referenceIds: [crypto.randomUUID()] },
+    { prompt: 'x'.repeat(501) },
+    { palette: ['red'] },
+  ]) {
+    expect((await generate(body)).status).toBe(400);
+  }
+  const throttled = await generate();
+  expect(throttled.status).toBe(429);
+  expect(Number(throttled.headers.get('retry-after'))).toBeGreaterThan(0);
+  expect(calls).toHaveLength(4);
+});
+
+it('commits stale Editor wallet recovery even if the next actor cannot afford a reservation', async () => {
+  const actor = await login(true);
+  await admin
+    .from('weddings')
+    .update({ starter_credits_remaining: 0 })
+    .eq('id', weddingId)
+    .throwOnError();
+  await admin
+    .from('profiles')
+    .update({ wallet_credits_balance: 1 })
+    .eq('id', actor)
+    .throwOnError();
+  const { data: stale } = await reserve(actor).throwOnError();
+  await admin
+    .from('generation_runs')
+    .update({ started_at: new Date(Date.now() - 240000).toISOString() })
+    .eq('id', stale.run_id)
+    .throwOnError();
+  await login(true);
+  expect((await generate()).status).toBe(402);
+  const { data } = await admin
+    .from('ai_credit_transactions')
+    .select('delta,user_id,wedding_id')
+    .eq('generation_run_id', stale.run_id)
+    .eq('reason', 'generation_refund')
+    .throwOnError();
+  expect(data).toEqual([{ delta: 1, user_id: actor, wedding_id: null }]);
+  expect(await (await reconnect(stale.run_id)).json()).toMatchObject({
+    phase: 'failed',
+    refunded: true,
+    errorCode: 'stale_timeout',
+  });
+});

@@ -1448,6 +1448,10 @@ export type Database = {
     };
     Functions: {
       accept_wedding_invite: { Args: { p_raw_token: string }; Returns: string };
+      complete_generation: {
+        Args: { p_result: Json; p_run_id: string };
+        Returns: string;
+      };
       confirm_media_upload: {
         Args: {
           p_actual_mime_type: string;
@@ -1568,6 +1572,14 @@ export type Database = {
         Args: { p_removed_paths: string[] };
         Returns: undefined;
       };
+      reclaim_stale_generation_runs: {
+        Args: { p_design_id?: string };
+        Returns: number;
+      };
+      refund_generation_credit: {
+        Args: { p_error_code: string; p_run_id: string };
+        Returns: undefined;
+      };
       reorder_events: {
         Args: { p_ids: string[]; p_occasion_id?: string; p_wedding_id: string };
         Returns: undefined;
@@ -1575,6 +1587,19 @@ export type Database = {
       reorder_home: {
         Args: { p_keys: string[]; p_wedding_id: string };
         Returns: undefined;
+      };
+      reserve_generation_credit: {
+        Args: {
+          p_actor_user_id: string;
+          p_design_id: string;
+          p_parent_version_id?: string;
+        };
+        Returns: {
+          credit_source: string;
+          run_id: string;
+          starter_credits_remaining: number;
+          wallet_credits_balance: number;
+        }[];
       };
       reserve_media_upload: {
         Args: {
