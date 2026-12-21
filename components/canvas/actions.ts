@@ -1,0 +1,97 @@
+'use server';
+import { refresh } from 'next/cache';
+import { getMemberships, requireUser } from '@/lib/auth/session';
+import {
+  cacheTags,
+  invalidateImmediate,
+  invalidateSWR,
+} from '@/lib/cache/tags';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { z } from 'zod';
+
+const ids = z.tuple([z.uuid(), z.uuid(), z.uuid()]);
+
+export async function switchVersion(
+  weddingId: string,
+  designId: string,
+  versionId: string,
+) {
+  await requireUser();
+  const failed = 'Could not switch working version.';
+  if (!ids.safeParse([weddingId, designId, versionId]).success) return failed;
+  const db = await createSupabaseServerClient();
+  const { error } = await db
+    .from('designs')
+    .update({ current_version_id: versionId })
+    .eq('id', designId)
+    .eq('wedding_id', weddingId)
+    .select('id')
+    .single();
+  if (error) return failed;
+  refresh();
+  return null;
+}
+
+export async function publishVersion(
+  weddingId: string,
+  designId: string,
+  versionId: string,
+) {
+  const actor = await requireUser();
+  const owner = (await getMemberships()).some(
+    (m) => m.wedding_id === weddingId && m.role === 'owner',
+  );
+  if (!owner) return 'Owner only';
+  const failed = 'Could not publish this Design Version.';
+  if (!ids.safeParse([weddingId, designId, versionId]).success) return failed;
+  const { data, error } = await createSupabaseAdminClient()
+    .rpc('publish_design_version', {
+      p_wedding_id: weddingId,
+      p_design_id: designId,
+      p_version_id: versionId,
+      p_actor_id: actor.id,
+    })
+    .single();
+  if (error)
+    return ['Pay to Publish', 'Unlock Studio Design', 'Owner only'].includes(
+      error.message,
+    )
+      ? error.message
+      : failed;
+  const listings = [data.old_listing, data.new_listing].filter(Boolean);
+  invalidateImmediate([
+    cacheTags.wedding(weddingId),
+    cacheTags.weddingSlug(data.wedding_slug),
+    ...[versionId, data.replaced].filter(Boolean).map(cacheTags.designVersion),
+    ...listings.map(cacheTags.galleryDesign),
+  ]);
+  if (listings.length) invalidateSWR(cacheTags.gallery());
+  return null;
+}
+
+export async function previewVersion(
+  weddingId: string,
+  designId: string,
+  versionId: string,
+) {
+  await requireUser();
+  if (!ids.safeParse([weddingId, designId, versionId]).success) return null;
+  const db = await createSupabaseServerClient();
+  const { data } = await db
+    .from('design_versions')
+    .select(
+      'id,version_number,sanitized_css,google_fonts_json,designs!design_versions_design_id_fkey!inner(wedding_id)',
+    )
+    .eq('designs.wedding_id', weddingId)
+    .eq('design_id', designId)
+    .eq('id', versionId)
+    .maybeSingle();
+  if (!data) return null;
+  return {
+    id: data.id,
+    version_number: data.version_number,
+    sanitizedCss: data.sanitized_css,
+    googleFonts: z.array(z.string()).catch([]).parse(data.google_fonts_json),
+  };
+}

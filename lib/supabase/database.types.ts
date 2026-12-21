@@ -1568,6 +1568,20 @@ export type Database = {
         Args: { p_removed_paths: string[] };
         Returns: undefined;
       };
+      publish_design_version: {
+        Args: {
+          p_actor_id: string;
+          p_design_id: string;
+          p_version_id: string;
+          p_wedding_id: string;
+        };
+        Returns: {
+          new_listing: string;
+          old_listing: string;
+          replaced: string;
+          wedding_slug: string;
+        }[];
+      };
       reorder_events: {
         Args: { p_ids: string[]; p_occasion_id?: string; p_wedding_id: string };
         Returns: undefined;
@@ -1595,6 +1609,7 @@ export type Database = {
         Args: { p_before: Json; p_rows: Json; p_wedding_id: string };
         Returns: undefined;
       };
+      studio_design_locked: { Args: { p_design_id: string }; Returns: boolean };
       submit_guest_rsvp: {
         Args: { p_responses: Json; p_token: string; p_wedding_id: string };
         Returns: Json;

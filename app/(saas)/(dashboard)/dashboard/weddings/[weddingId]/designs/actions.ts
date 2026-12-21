@@ -55,7 +55,9 @@ async function changeDesign(
   designId: string,
   name?: string,
 ) {
-  await getWedding(weddingId);
+  const actor = await requireUser();
+  if (!name || actor.app_metadata.is_saas_admin !== true)
+    await getWedding(weddingId);
 
   const db = await createSupabaseServerClient();
   const designs = db.from('designs');

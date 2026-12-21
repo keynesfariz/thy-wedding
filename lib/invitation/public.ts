@@ -10,7 +10,7 @@ import { visibleDetails, eventPhotos, mediaUrls } from './details';
 import type { WeddingInvitationViewModel as Wedding, Wish } from './model';
 import type { Tables } from '@/lib/supabase/database.types';
 
-function home(
+export function home(
   row: Pick<
     Tables<'weddings'>,
     | 'partners'
@@ -44,7 +44,7 @@ function home(
   };
 }
 
-function referenced(w: Omit<Wedding, 'media'>) {
+export function referenced(w: Omit<Wedding, 'media'>) {
   return [
     w.hero_media_id,
     w.logo_media_id,

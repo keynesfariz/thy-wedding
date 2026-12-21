@@ -260,16 +260,19 @@ describe('root proxy security headers on published Wedding routes', () => {
   });
 });
 
-it.each(['/dashboard', '/onboarding?features=music', '/admin/users'])(
-  'requires login on %s',
-  async (path) => {
-    const url = new URL(path, 'https://example.org');
-    const response = await proxy(new NextRequest(url));
-    expect(response.headers.get('location')).toBe(
-      'https://example.org/login?' + new URLSearchParams({ next: path }),
-    );
-  },
-);
+it.each([
+  '/dashboard',
+  '/onboarding?features=music',
+  '/admin/users',
+  '/preview/canvas',
+  '/preview/weddings/id',
+])('requires login on %s', async (path) => {
+  const url = new URL(path, 'https://example.org');
+  const response = await proxy(new NextRequest(url));
+  expect(response.headers.get('location')).toBe(
+    'https://example.org/login?' + new URLSearchParams({ next: path }),
+  );
+});
 
 it.each([
   [false, 403],
@@ -303,3 +306,33 @@ it.each([
     }
   },
 );
+
+it('forwards a fresh script nonce after refreshing a private preview session', async () => {
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://storage.example.org');
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test');
+  try {
+    mockCreateServerClient.mockImplementation((_url, _key, options) => ({
+      auth: {
+        getClaims: async () => {
+          options.cookies.setAll([
+            { name: 'token', value: 'new', options: { path: '/' } },
+          ]);
+          return { data: { claims: { sub: 'creator' } } };
+        },
+      },
+    }));
+    const response = await proxy(
+      new NextRequest('https://example.org/preview/canvas'),
+    );
+    expect(response.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
+    const policy = response.headers.get('Content-Security-Policy');
+    expect(policy).toContain("script-src 'nonce-");
+    expect(policy).toContain("frame-ancestors 'self'");
+    expect(
+      response.headers.get('x-middleware-request-content-security-policy'),
+    ).toBe(policy);
+    expect(response.cookies.get('token')?.value).toBe('new');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

@@ -1,6 +1,14 @@
+import { renameDesign } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/designs/actions';
+import { loadStudio } from '@/lib/designs/studio';
 import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { cacheLife, cacheTag } from 'next/cache';
+import { loadPreview } from '@/lib/designs/preview';
+import {
+  publishVersion,
+  switchVersion,
+  previewVersion,
+} from '@/components/canvas/actions';
+import { cacheLife, cacheTag, updateTag, revalidateTag } from 'next/cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { GET } from '@/app/api/designs/[versionId]/style.css/route';
@@ -56,7 +64,14 @@ it('keeps the four scoped Studio Designs unchanged on reseeding', async () => {
 
 const cookies = vi.hoisted(() => vi.fn());
 vi.mock('next/headers', () => ({ cookies }));
-vi.mock('next/cache', () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock('next/cache', () => ({
+  cacheLife: vi.fn(),
+  cacheTag: vi.fn(),
+  io: vi.fn(),
+  refresh: vi.fn(),
+  updateTag: vi.fn(),
+  revalidateTag: vi.fn(),
+}));
 const weddingId = crypto.randomUUID();
 const designId = crypto.randomUUID();
 const versionId = crypto.randomUUID();
@@ -104,7 +119,7 @@ async function login(role: string) {
   });
   if (error) throw error;
   users.push(data.user.id);
-  if (role === 'editor')
+  if (role === 'editor' || role === 'owner')
     await admin
       .from('wedding_collaborators')
       .insert({ wedding_id: weddingId, user_id: data.user.id, role })
@@ -118,6 +133,7 @@ async function login(role: string) {
   const result = await client.auth.signInWithPassword({ email, password });
   if (result.error) throw result.error;
   cookies.mockResolvedValue({ getAll });
+  return client;
 }
 function request(id: string = versionId) {
   return GET(
@@ -170,4 +186,106 @@ it('serves Studio, exclusive live and gallery styles without cookies and hides u
     .throwOnError();
   cookies.mockResolvedValue({ getAll: () => [] });
   expect((await request()).status).toBe(404);
+});
+
+it('requires authentication even for a Demo and denies cross-account access', async () => {
+  cookies.mockResolvedValue({ getAll: () => [] });
+  await expect(loadPreview(weddingId, versionId, true)).rejects.toThrow(
+    'NEXT_REDIRECT',
+  );
+  await login('stranger');
+  await expect(loadPreview(weddingId, versionId, true)).rejects.toThrow('404');
+  await expect(
+    switchVersion(weddingId, designId, versionId),
+  ).resolves.toBeTruthy();
+  await expect(publishVersion(weddingId, designId, versionId)).resolves.toBe(
+    'Owner only',
+  );
+});
+it('allows admin preview, but only of the requested Wedding’s versions', async () => {
+  await login('admin');
+  expect(await renameDesign(weddingId, designId, 'Admin draft')).toBeNull();
+  expect((await loadPreview(weddingId, versionId, false)).wedding.id).toBe(
+    weddingId,
+  );
+  await expect(
+    loadPreview(weddingId, '019c0000-0000-7000-8000-000000000101', false),
+  ).rejects.toThrow('404');
+  await expect(publishVersion(weddingId, designId, versionId)).resolves.toBe(
+    'Owner only',
+  );
+});
+it('lets Editors switch the working version without changing publication', async () => {
+  await admin
+    .from('weddings')
+    .update({ published_design_version_id: versionId })
+    .eq('id', weddingId)
+    .throwOnError();
+  const db = await login('editor');
+  expect(await switchVersion(weddingId, designId, versionId)).toBeNull();
+  expect((await loadPreview(weddingId, undefined, true)).versionId).toBe(
+    versionId,
+  );
+  const studio = await loadStudio(weddingId, designId);
+  expect(studio.publishGate).toBe('Owner only');
+  expect(studio.baseCss).toContain('.tw-invitation-root');
+  expect(await previewVersion(weddingId, designId, versionId)).toMatchObject({
+    id: versionId,
+  });
+  expect(await publishVersion(weddingId, designId, versionId)).toBe(
+    'Owner only',
+  );
+  const { error } = await db
+    .from('weddings')
+    .update({ published_design_version_id: null })
+    .eq('id', weddingId);
+  expect(error?.code).toBe('42501');
+});
+it('publishes as a paid Owner and expires both versions and the gallery listing', async () => {
+  await admin
+    .from('weddings')
+    .update({ published_design_version_id: versionId })
+    .eq('id', weddingId)
+    .throwOnError();
+  await admin
+    .from('designs')
+    .update({ showcase_in_gallery: true })
+    .eq('id', designId)
+    .throwOnError();
+  await login('owner');
+  vi.mocked(updateTag).mockClear();
+  vi.mocked(revalidateTag).mockClear();
+  const next = crypto.randomUUID();
+  await admin
+    .from('design_versions')
+    .insert({
+      id: next,
+      design_id: designId,
+      version_number: 2,
+      source: 'manual',
+      tokens_json: {},
+      sanitized_css: '.tw-invitation-root{color:red}',
+      sanitizer_version: '1',
+    })
+    .throwOnError();
+  expect(await publishVersion(weddingId, designId, next)).toBe(
+    'Pay to Publish',
+  );
+  await admin
+    .from('weddings')
+    .update({ is_paid: true })
+    .eq('id', weddingId)
+    .throwOnError();
+  expect(await publishVersion(weddingId, designId, next)).toBeNull();
+  expect(vi.mocked(updateTag).mock.calls.flat().sort()).toEqual(
+    [
+      'wedding:' + weddingId,
+      'wedding-slug:css-' + weddingId,
+      'design-version:' + versionId,
+      'design-version:' + next,
+      'gallery:' + designId,
+    ].sort(),
+  );
+  expect(revalidateTag).toHaveBeenCalledWith('gallery', 'max');
+  expect(await (await request(next)).text()).toContain('color:red');
 });

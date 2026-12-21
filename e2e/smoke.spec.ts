@@ -83,8 +83,9 @@ test.describe('App shell and CSS isolation smoke tests', () => {
   test('Preview routes render with zero SaaS stylesheet bleed and zero runtime errors', async ({
     page,
   }) => {
+    await page.goto('/preview/canvas');
+    await expect(page).toHaveURL(/\/login\?/);
     await assertBareRoutesWithoutSaasBleed(page, [
-      '/preview/canvas',
       '/preview/gallery/demo-design',
     ]);
   });

@@ -172,12 +172,18 @@ export function InvitationShell({
   page,
   stylesheet,
   children,
-}: Context & { page: Page; stylesheet: string; children: ReactNode }) {
+  previewLink,
+}: Context & {
+  page: Page;
+  previewLink?: (page: Page) => string;
+  stylesheet: string;
+  children: ReactNode;
+}) {
   const text = copy[wedding.locale];
 
   return (
     <>
-      <Styles stylesheet={stylesheet} wedding={wedding} />
+      {stylesheet && <Styles stylesheet={stylesheet} wedding={wedding} />}
       <div
         className="tw-invitation-root"
         lang={wedding.locale}
@@ -185,7 +191,12 @@ export function InvitationShell({
         <div className="tw-portal-root">
           {page === 'home' && <Opening wedding={wedding} guest={guest} />}
         </div>
-        <PageNavigation wedding={wedding} guest={guest} page={page} />
+        <PageNavigation
+          wedding={wedding}
+          guest={guest}
+          page={page}
+          previewLink={previewLink}
+        />
         <main className="tw-page-main">
           {page !== 'rsvp' && guest?.invalid && (
             <p className="tw-invite-notice">{text.invalid}</p>
@@ -199,15 +210,25 @@ export function InvitationShell({
     </>
   );
 }
-function PageNavigation({ wedding, guest, page }: Context & { page: Page }) {
+function PageNavigation({
+  wedding,
+  guest,
+  page,
+  previewLink,
+}: Context & { page: Page; previewLink?: (page: Page) => string }) {
   const text = copy[wedding.locale];
   const query = guest?.query ?? '';
   const base = '/wedding/' + encodeURIComponent(wedding.slug);
-  const links = visiblePages(wedding).map((target) => ({
+  const pages = previewLink
+    ? (Object.keys(pageFeature) as Page[])
+    : visiblePages(wedding);
+  const links = pages.map((target) => ({
     page: target,
     active: target === page,
     label: wedding.features[pageFeature[target]]?.nav_label || text[target],
-    href: base + (target === 'home' ? '' : '/' + target) + query,
+    href:
+      previewLink?.(target) ??
+      base + (target === 'home' ? '' : '/' + target) + query,
   }));
   return (
     <Navigation locale={wedding.locale} links={links}>

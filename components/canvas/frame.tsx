@@ -1,0 +1,64 @@
+import { useState, useMemo } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.browser';
+import { fontStylesheet } from '@/components/invitation/fonts';
+import { demoWedding } from '@/lib/designs/demo';
+import type {
+  Page,
+  WeddingInvitationViewModel as Wedding,
+} from '@/lib/invitation/model';
+import { PreviewInvitation } from '@/components/invitation/preview-invitation';
+
+type FrameProps = {
+  wedding: Wedding;
+  demo: boolean;
+  page: Page;
+  baseCss: string;
+  style: { sanitizedCss: string; googleFonts: string[] };
+};
+export function CanvasFrame({
+  wedding,
+  demo,
+  page,
+  baseCss,
+  style,
+}: FrameProps) {
+  const [nonce] = useState(() => crypto.randomUUID());
+  const [now] = useState(Date.now);
+  const media = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const policy = [
+    "default-src 'none'",
+    "script-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "connect-src 'none'",
+    "frame-src 'none'",
+    "style-src 'nonce-" + nonce + "' https://fonts.googleapis.com",
+    "style-src-attr 'unsafe-inline'",
+    'font-src https://fonts.gstatic.com',
+    "img-src 'self' " +
+      (media
+        ? new URL(media).origin + '/storage/v1/object/public/wedding-media/'
+        : ''),
+  ].join('; ');
+  const fonts = fontStylesheet(style.googleFonts);
+  const css = [baseCss, style.sanitizedCss].join('\n').replaceAll('<', '\\3c ');
+  const body = useMemo(() => {
+    const data = {
+      ...(demo ? demoWedding : wedding),
+      video_embed: null,
+      opening_cover_enabled: false,
+    };
+    return renderToStaticMarkup(
+      <PreviewInvitation wedding={data} page={page} now={now} />,
+    );
+  }, [page, demo, wedding, now]);
+  const html = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">${fonts ? '<link rel="stylesheet" href="' + fonts + '">' : ''}<style nonce="${nonce}">${css}</style></head><body inert>${body}</body></html>`;
+  return (
+    <iframe
+      sandbox=""
+      title="Invitation preview"
+      className="size-full border-0"
+      srcDoc={html}
+    />
+  );
+}
