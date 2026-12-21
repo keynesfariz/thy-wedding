@@ -116,11 +116,106 @@ test('Dashboard Wishes: burst quarantine banner, moderation, reply & immediate l
       hasText: 'Burst Guest 21',
     });
     await hiddenCard.getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
     await page.getByRole('button', { name: 'Delete Wish' }).click();
     await expect(
       page.locator('[data-slot="toast-title"]', { hasText: 'Wish deleted.' }),
     ).toBeVisible();
     await expect(hiddenCard).toHaveCount(0);
+  } finally {
+    await page.close();
+    await fixture.cleanup();
+  }
+});
+
+test('Dashboard Wishes: wishes_require_approval and wishes_token_only toggles reflect immediately on published Wedding', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  await stubExternalNetwork(page);
+  const ownerUserId = await seedOwnerSession(page, baseURL!);
+  const fixture = await seedSlice5Wedding({
+    ownerUserId,
+    smartRsvpEnabled: true,
+    withGuest: true,
+  });
+
+  try {
+    const wishesUrl = `/dashboard/weddings/${fixture.weddingId}/wishes`;
+
+    // Warm the published Wedding page cache before toggling settings.
+    await page.goto(fixture.home);
+    const liveWishes = page.locator('.tw-wishes:visible');
+    await expect(liveWishes.locator('.tw-wishes-form')).toBeVisible();
+
+    // Enable wishes_require_approval in Dashboard and verify immediate pending behavior.
+    await page.goto(wishesUrl);
+    const approvalSwitch = page.getByRole('switch', {
+      name: /Require approval before publishing/i,
+    });
+    await approvalSwitch.click();
+    await expect(approvalSwitch).toHaveAttribute('aria-checked', 'true');
+    await expect(
+      page.locator('[data-slot="toast-title"]', {
+        hasText: 'Wishes settings updated.',
+      }),
+    ).toBeVisible();
+
+    const pendingPost = await request.post('/api/guest/wishes', {
+      headers: {
+        'content-type': 'application/json',
+        'x-forwarded-for': nextTestIp(),
+      },
+      data: {
+        slug: fixture.slug,
+        locale: 'en',
+        authorName: 'Moderated Guest',
+        message: 'Warm wishes awaiting couple approval!',
+        website: '',
+        clientMountedAtMs: Date.now() - 5000,
+      },
+    });
+    expect(pendingPost.status()).toBe(201);
+    expect(((await pendingPost.json()) as { status?: string }).status).toBe(
+      'pending',
+    );
+
+    await page.goto(fixture.home);
+    await expect(
+      page.locator('.tw-wishes:visible').getByText('Moderated Guest'),
+    ).toHaveCount(0);
+
+    await page.goto(wishesUrl);
+    await page.getByRole('tab', { name: /Pending Approval/ }).click();
+    await expect(
+      page.locator('[data-slot="card"]', { hasText: 'Moderated Guest' }),
+    ).toBeVisible();
+
+    // Enable wishes_token_only and verify immediate updateTag effect on published page.
+    const tokenOnlySwitch = page.getByRole('switch', {
+      name: /Require RSVP Token to post/i,
+    });
+    await tokenOnlySwitch.click();
+    await expect(tokenOnlySwitch).toHaveAttribute('aria-checked', 'true');
+    await expect(
+      page.locator('[data-slot="toast-title"]', {
+        hasText: 'Wishes settings updated.',
+      }),
+    ).toBeVisible();
+
+    await page.goto(fixture.home);
+    const gatedWishes = page.locator('.tw-wishes:visible');
+    await expect(gatedWishes.locator('.tw-wishes-token-notice')).toBeVisible();
+    await expect(gatedWishes.locator('.tw-wishes-form')).toHaveCount(0);
+
+    // Verified RSVP Token holder still sees the Wish composer.
+    await page.goto(`${fixture.home}?invite=${fixture.inviteToken}`);
+    const invitedWishes = page.locator('.tw-wishes:visible');
+    await expect(invitedWishes.locator('.tw-wishes-form')).toBeVisible();
+    await expect(invitedWishes.locator('input[name="authorName"]')).toHaveValue(
+      'Guest Ada',
+    );
   } finally {
     await page.close();
     await fixture.cleanup();

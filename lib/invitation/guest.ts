@@ -1,3 +1,4 @@
+import { sanitizeToName } from '@/lib/guests/links';
 import { visibleDetails, eventPhotos, mediaUrls } from './details';
 import { resolveScopedToken } from './token';
 import type {
@@ -9,12 +10,7 @@ function scalar(value: string | string[] | undefined) {
   return typeof value === 'string' ? value : '';
 }
 
-export function sanitizeName(value: string) {
-  return Array.from(value.replace(/[\p{Cc}\p{Cf}]/gu, '').trim())
-    .slice(0, 80)
-    .join('')
-    .trim();
-}
+export { sanitizeToName as sanitizeName };
 
 async function findGuest(wedding: Wedding, token: string, headers: Headers) {
   const result = await resolveScopedToken({
@@ -42,7 +38,7 @@ export async function personalize(
   headers: () => Promise<Headers>,
 ) {
   if (invite === undefined && to === undefined) return null;
-  const name = sanitizeName(scalar(to));
+  const name = sanitizeToName(scalar(to));
   const params = new URLSearchParams();
   if (typeof invite === 'string') params.set('invite', invite);
   if (name) params.set('to', name);

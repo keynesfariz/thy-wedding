@@ -107,3 +107,15 @@ export function decodeWishCursor(
     return null;
   }
 }
+
+export function buildWishesPage<T extends { created_at: string; id: string }>(
+  rows: T[],
+  limit = WISH_PAGE_SIZE,
+): { items: T[]; nextCursor: string | null } {
+  const hasMore = rows.length > limit;
+  const items = hasMore ? rows.slice(0, limit) : rows;
+  const last = items[items.length - 1];
+  const nextCursor =
+    hasMore && last ? encodeWishCursor(last.created_at, last.id) : null;
+  return { items, nextCursor };
+}

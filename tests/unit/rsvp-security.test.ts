@@ -349,4 +349,84 @@ describe('POST /api/guest/rsvp security & rate limiting', () => {
     expect(body.error.code).toBe('meal_sum_mismatch');
     expect(body.error.message).toMatch(/porsi|menu/i);
   });
+
+  it('short-circuits exhausted per-slug invalid-token bucket without hitting Postgres even for a valid token', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ip = '203.0.113.120';
+
+    for (let i = 0; i < 10; i++) {
+      setupSupabaseMocks({ guest: null });
+      const res = await POST(
+        buildRequest(
+          {
+            slug: 'demo-wedding',
+            rsvpToken: `BadToken00${String(i).padStart(2, '0')}`,
+            responses: [{ occasionId: OCCASION_ID, status: 'declined' }],
+          },
+          ip,
+        ),
+      );
+      expect(res.status).toBe(400);
+    }
+
+    vi.clearAllMocks();
+    setupSupabaseMocks();
+
+    const blocked = await POST(
+      buildRequest(
+        {
+          slug: 'demo-wedding',
+          rsvpToken: VALID_TOKEN,
+          responses: [{ occasionId: OCCASION_ID, status: 'declined' }],
+        },
+        ip,
+      ),
+    );
+
+    expect(blocked.status).toBe(400);
+    expect(blocked.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(fromMock).not.toHaveBeenCalled();
+    expect(rpcMock).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('"event":"invalid_token_throttled"'),
+    );
+  });
+
+  it('short-circuits exhausted per-IP invalid-token bucket before querying Postgres for unknown slugs', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ip = '203.0.113.121';
+
+    for (let i = 0; i < 25; i++) {
+      setupSupabaseMocks({ wedding: null });
+      const res = await POST(
+        buildRequest(
+          {
+            slug: `unknown-slug-${i}`,
+            rsvpToken: VALID_TOKEN,
+            responses: [{ occasionId: OCCASION_ID, status: 'declined' }],
+          },
+          ip,
+        ),
+      );
+      expect(res.status).toBe(400);
+    }
+
+    vi.clearAllMocks();
+    setupSupabaseMocks({ wedding: null });
+
+    const blocked = await POST(
+      buildRequest(
+        {
+          slug: 'brand-new-probed-slug',
+          rsvpToken: VALID_TOKEN,
+          responses: [{ occasionId: OCCASION_ID, status: 'declined' }],
+        },
+        ip,
+      ),
+    );
+
+    expect(blocked.status).toBe(400);
+    expect(fromMock).not.toHaveBeenCalled();
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
 });
