@@ -2,9 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
-import { getMemberships, getProfile, requireUser } from '@/lib/auth/session';
+import { getWedding, getProfile, requireUser } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { storage } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/storage';
+import { loadDesignStructure } from './structure';
 import { draftWedding } from '@/lib/invitation/draft';
 
 async function structuralCss() {
@@ -37,33 +39,51 @@ export const loadStudio = cache(async (weddingId: string, designId: string) => {
     .maybeSingle()
     .throwOnError();
   if (!design?.current_version_id || !design.weddings) notFound();
-  const [profile, memberships, wedding, baseCss, locked, history, selected] =
-    await Promise.all([
-      getProfile(),
-      getMemberships(),
-      draftWedding(weddingId),
-      structuralCss(),
-      createSupabaseAdminClient()
-        .rpc('studio_design_locked', { p_design_id: designId })
-        .throwOnError(),
-      db
-        .from('design_versions')
-        .select('id,version_number,parent_version_id,summary,source')
-        .eq('design_id', designId)
-        .order('version_number', { ascending: false })
-        .throwOnError(),
-      db
-        .from('design_versions')
-        .select('id,raw_css,sanitized_css,tokens_json,google_fonts_json')
-        .eq('id', design.current_version_id)
-        .eq('design_id', designId)
-        .maybeSingle()
-        .throwOnError(),
-    ]);
+  const [
+    profile,
+    membership,
+    wedding,
+    baseCss,
+    locked,
+    history,
+    selected,
+    run,
+    quota,
+    structure,
+  ] = await Promise.all([
+    getProfile(),
+    getWedding(weddingId),
+    draftWedding(weddingId),
+    structuralCss(),
+    createSupabaseAdminClient()
+      .rpc('studio_design_locked', { p_design_id: designId })
+      .throwOnError(),
+    db
+      .from('design_versions')
+      .select('id,version_number,parent_version_id,summary,source')
+      .eq('design_id', designId)
+      .order('version_number', { ascending: false })
+      .throwOnError(),
+    db
+      .from('design_versions')
+      .select('id,raw_css,sanitized_css,tokens_json,google_fonts_json')
+      .eq('id', design.current_version_id)
+      .eq('design_id', designId)
+      .maybeSingle()
+      .throwOnError(),
+    db
+      .from('generation_runs')
+      .select('id')
+      .eq('design_id', designId)
+      .eq('status', 'running')
+      .maybeSingle()
+      .throwOnError(),
+    storage(weddingId),
+    loadDesignStructure(weddingId),
+  ]);
   const version = history.data.find((v) => v.id === design.current_version_id);
   if (!version || !selected.data) notFound();
-  const owner =
-    memberships.find((m) => m.wedding_id === weddingId)?.role === 'owner';
+  const owner = membership.role === 'owner';
   const { is_paid, starter_credits_remaining, published_design_version_id } =
     design.weddings;
   return {
@@ -71,6 +91,9 @@ export const loadStudio = cache(async (weddingId: string, designId: string) => {
     designId,
     wedding,
     baseCss,
+    structure,
+    activeRun: run.data,
+    usage: quota.mb,
     name: design.name,
     starter: starter_credits_remaining,
     wallet: profile.wallet_credits_balance,

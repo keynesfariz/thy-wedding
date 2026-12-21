@@ -16,6 +16,8 @@ import { starterCss } from '@/lib/designs/starter';
 import { POST } from '@/app/api/designs/[versionId]/generate/route';
 import { GET } from '@/app/api/designs/[versionId]/runs/[runId]/route';
 
+import { saveManualVersion } from '@/components/canvas/save';
+vi.mock('next/cache', () => ({ refresh: vi.fn() }));
 const cookies = vi.hoisted(() => vi.fn());
 vi.mock('next/headers', () => ({ cookies }));
 const local = JSON.parse(
@@ -30,7 +32,7 @@ const admin = createSupabaseAdminClient();
 const weddingId = crypto.randomUUID();
 const designId = crypto.randomUUID();
 const users: string[] = [];
-async function login(member: boolean) {
+async function login(member: boolean, isAdmin = false) {
   const { data, error } = await admin.auth.admin.generateLink({
     type: 'magiclink',
     email: crypto.randomUUID() + '@example.com',
@@ -38,6 +40,12 @@ async function login(member: boolean) {
   if (error) throw error;
   const id = data.user.id;
   users.push(id);
+  if (isAdmin) {
+    const result = await admin.auth.admin.updateUserById(id, {
+      app_metadata: { is_saas_admin: true },
+    });
+    if (result.error) throw result.error;
+  }
   if (member)
     await admin
       .from('wedding_collaborators')
@@ -221,19 +229,7 @@ it('streams repair, stores an immutable result and refunds terminal failure befo
     .update({ wallet_credits_balance: 1 })
     .eq('id', actor)
     .throwOnError();
-  const { data: parent } = await admin
-    .from('design_versions')
-    .insert({
-      design_id: designId,
-      source: 'manual',
-      version_number: 1,
-      tokens_json: {},
-      sanitized_css: '#tw-hero{padding:6px}',
-      sanitizer_version: 'test',
-    })
-    .select('id')
-    .single()
-    .throwOnError();
+  const parent = await seedVersion();
   const path = weddingId + '/' + crypto.randomUUID() + '.png';
   const storage = admin.storage.from('design-references');
   const upload = await storage.upload(path, Buffer.from('reference bytes'), {
@@ -364,4 +360,178 @@ it('commits stale Editor wallet recovery even if the next actor cannot afford a 
     refunded: true,
     errorCode: 'stale_timeout',
   });
+});
+
+async function seedVersion(target = designId) {
+  const { data: parent } = await admin
+    .from('design_versions')
+    .insert({
+      design_id: target,
+      source: 'manual',
+      version_number: 1,
+      tokens_json: {},
+      sanitized_css: '#tw-hero{padding:6px}',
+      sanitizer_version: 'test',
+    })
+    .select('id')
+    .single()
+    .throwOnError();
+  return parent;
+}
+it('branches twice from v1 as Editor and rechecks raw CSS and fonts without touching AI Credits', async () => {
+  const actor = await login(true);
+  const parent = await seedVersion();
+  const draft = {
+    designId,
+    parentVersionId: parent.id,
+    tokens: { '--tw-accent': '#123456' },
+    googleFonts: ['Unknown'],
+    cssOverrides: starterCss + '#tw-hero{color:red;position:fixed}',
+  };
+  expect(await saveManualVersion(draft)).toBeNull();
+  expect(await saveManualVersion(draft)).toBeNull();
+  const { data: rows } = await admin
+    .from('design_versions')
+    .select(
+      '*, designs!design_versions_design_id_fkey(current_version_id,weddings!designs_wedding_id_fkey(starter_credits_remaining))',
+    )
+    .eq('design_id', designId)
+    .order('version_number')
+    .throwOnError();
+  expect(rows.map((v) => v.version_number)).toEqual([1, 2, 3]);
+  expect(rows[0].sanitized_css).toBe('#tw-hero{padding:6px}');
+  for (const row of rows.slice(1)) {
+    expect(row).toMatchObject({
+      created_by: actor,
+      source: 'manual',
+      parent_version_id: parent.id,
+      raw_css: draft.cssOverrides,
+      sanitizer_version: 'css-tree-v1',
+      tokens_json: draft.tokens,
+      designs: {
+        current_version_id: rows[2].id,
+        weddings: { starter_credits_remaining: 1 },
+      },
+    });
+    expect(row.sanitized_css).toContain('--tw-accent:#123456');
+    expect(row.sanitized_css).not.toContain('fixed');
+    expect(row.google_fonts_json).toContain('Cormorant Garamond');
+  }
+  expect(
+    (
+      await admin
+        .from('ai_credit_transactions')
+        .select('id')
+        .eq('actor_user_id', actor)
+        .throwOnError()
+    ).data,
+  ).toEqual([]);
+});
+
+it('rejects signed-out saves, other accounts, forged CSS, invalid parents and direct RPC calls', async () => {
+  const { id } = await seedVersion();
+  const draft = {
+    designId,
+    parentVersionId: id,
+    tokens: {},
+    googleFonts: [],
+    cssOverrides: starterCss,
+  };
+  cookies.mockResolvedValue({ getAll: () => [] });
+  expect(await saveManualVersion(draft)).toBe('Design unavailable.');
+  const stranger = await login(false);
+  expect(await saveManualVersion(draft)).toBe('Design unavailable.');
+  const args = {
+    p_actor_id: stranger,
+    p_parent_id: id,
+    p_design_id: designId,
+    p_style: {},
+  };
+  expect((await admin.rpc('save_manual_version', args)).error?.code).toBe(
+    '42501',
+  );
+  const actor = await login(true);
+  const db = await createSupabaseServerClient();
+  expect(
+    (await db.rpc('save_manual_version', { ...args, p_actor_id: actor })).error,
+  ).toBeTruthy();
+  expect(await saveManualVersion({ ...draft, cssOverrides: 'body{}' })).toMatch(
+    /ten valid/,
+  );
+  expect(
+    await saveManualVersion({ ...draft, parentVersionId: crypto.randomUUID() }),
+  ).toMatch(/Could not save/);
+  const forged = { ...draft, sanitizedCss: 'body{position:fixed}' };
+  expect(await saveManualVersion(forged)).toBe('Invalid Design Version.');
+  expect(
+    (
+      await admin
+        .from('design_versions')
+        .select('id')
+        .eq('design_id', designId)
+        .throwOnError()
+    ).data,
+  ).toEqual([{ id }]);
+});
+
+it('stops at 50 immutable versions when two manual saves race for the last slot', async () => {
+  await login(true);
+  const { id } = await seedVersion();
+  await admin
+    .from('design_versions')
+    .insert(
+      Array.from({ length: 48 }, (_, i) => ({
+        design_id: designId,
+        source: 'manual',
+        version_number: i + 2,
+        tokens_json: {},
+        sanitized_css: starterCss,
+        sanitizer_version: 'test',
+      })),
+    )
+    .throwOnError();
+  const draft = {
+    designId,
+    parentVersionId: id,
+    tokens: {},
+    googleFonts: [],
+    cssOverrides: starterCss,
+  };
+  const results = await Promise.all([
+    saveManualVersion(draft),
+    saveManualVersion(draft),
+  ]);
+  expect(results).toContain(null);
+  expect(results).toContain('This Design has reached the 50-version limit.');
+  const { data } = await admin
+    .from('design_versions')
+    .select('id,designs!design_versions_design_id_fkey(current_version_id)')
+    .eq('design_id', designId)
+    .eq('version_number', 50)
+    .single()
+    .throwOnError();
+  expect(data.designs?.current_version_id).toBe(data.id);
+});
+it('restricts Studio saves to SaaS Admins', async () => {
+  const studio = crypto.randomUUID();
+  await admin
+    .from('designs')
+    .insert({ id: studio, kind: 'studio', name: 'Studio' })
+    .throwOnError();
+  try {
+    const { id } = await seedVersion(studio);
+    const draft = {
+      designId: studio,
+      parentVersionId: id,
+      tokens: {},
+      googleFonts: [],
+      cssOverrides: starterCss,
+    };
+    await login(true);
+    expect(await saveManualVersion(draft)).toBe('Design unavailable.');
+    await login(false, true);
+    expect(await saveManualVersion(draft)).toBeNull();
+  } finally {
+    await admin.from('designs').delete().eq('id', studio).throwOnError();
+  }
 });

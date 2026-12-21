@@ -152,11 +152,13 @@ export function DeleteMedia({
   id,
   label,
   uses = [],
+  onDeleted,
 }: {
   weddingId: string;
   id: string;
   label: string;
   uses?: LibraryImage['uses'];
+  onDeleted?: () => void;
 }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -192,6 +194,7 @@ export function DeleteMedia({
               id,
               uses.map((use) => use.id),
             );
+            onDeleted?.();
           } catch (error) {
             setError(
               error instanceof Error ? error.message : 'Deletion failed',

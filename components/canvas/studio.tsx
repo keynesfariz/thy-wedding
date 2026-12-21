@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import {
   useState,
+  useCallback,
   useTransition,
   useSyncExternalStore,
   useLayoutEffect,
@@ -22,17 +23,23 @@ import {
   ResizableHandle,
 } from '@ui-sdk/react/resizable';
 import { X, GripVertical, SlidersHorizontal } from 'lucide-react';
-import { cn } from '@/lib/utils';
+
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
 import type { StudioModel } from '@/lib/designs/studio';
 import { previewLink } from '@/lib/designs/preview-link';
 import { previewVersion, switchVersion } from './actions';
+import { StorageProvider } from '@/components/media-upload';
+import { Composer } from './composer';
+import { useGeneration } from './generate';
 import { Toolbar } from './toolbar';
 import { History } from './history';
 import { PreviewControls, type View } from './controls';
 
+const Editor = dynamic(() => import('./editor').then((m) => m.Editor), {
+  ssr: false,
+});
 const Frame = dynamic(() => import('./frame').then((m) => m.CanvasFrame), {
   ssr: false,
 });
@@ -108,8 +115,14 @@ export function Studio({ studio }: { studio: StudioModel }) {
   });
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => () => setOpen(false), []);
-  const [preview, setPreview] =
-    useState<Awaited<ReturnType<typeof previewVersion>>>(null);
+  const generation = useGeneration(
+    studio.designId,
+    studio.activeRun?.id ?? null,
+  );
+  const [editing, setEditing] = useState(false);
+  const { preview, setPreview, update, style, working } = usePreview(
+    studio.working,
+  );
   const [pending, start] = useTransition();
   function select(id: string) {
     start(async () => {
@@ -133,20 +146,49 @@ export function Studio({ studio }: { studio: StudioModel }) {
       setOpen(false);
     });
   }
-  const style = preview ?? studio.working;
   const href = previewLink(studio.weddingId, style.id, view.demo, view.page);
   const controls = (
-    <Tabs defaultValue="history" aria-label="Design controls">
+    <Tabs
+      defaultValue="ai"
+      onValueChange={(value) => {
+        if (value === 'customize') {
+          setEditing(true);
+          setPreview(null);
+        }
+      }}
+      aria-label="Design controls">
       <TabsList aria-label="Design tools">
-        <TabsTrigger value="ai">AI Prompt</TabsTrigger>
-        <TabsTrigger value="customize">Customize &amp; CSS</TabsTrigger>
-        <TabsTrigger value="history">History</TabsTrigger>
+        <TabsTrigger className="px-2" value="ai">
+          AI Prompt
+        </TabsTrigger>
+        <TabsTrigger className="px-2" value="customize">
+          Customize &amp; CSS
+        </TabsTrigger>
+        <TabsTrigger className="px-2" value="history">
+          History
+        </TabsTrigger>
       </TabsList>
-      <TabsContent value="ai">
-        <p>Generate a new version from the working Design.</p>
+      <TabsContent value="ai" keepMounted>
+        <StorageProvider images={[]} full={studio.usage >= 50}>
+          <Composer
+            parent={working}
+            weddingId={studio.weddingId}
+            generation={generation}
+            full={studio.versions.length >= 50}
+            credits={studio.starter + studio.wallet}
+            usage={studio.usage}
+          />
+        </StorageProvider>
       </TabsContent>
-      <TabsContent value="customize">
-        <p>Customize the working version for 0 AI Credits.</p>
+      <TabsContent value="customize" keepMounted={editing}>
+        <Editor
+          key={working}
+          designId={studio.designId}
+          version={studio.working}
+          preview={update}
+          structure={studio.structure}
+          full={studio.versions.length >= 50}
+        />
       </TabsContent>
       <TabsContent value="history">
         <History
@@ -179,10 +221,8 @@ export function Studio({ studio }: { studio: StudioModel }) {
             </Button>
           )}
           <div
-            className={cn(
-              'bg-background min-h-0 w-full flex-1 shadow-sm',
-              view.mobile ? 'max-w-[390px]' : 'max-w-[1280px]',
-            )}>
+            data-mobile={view.mobile}
+            className="bg-background min-h-0 w-full max-w-[1280px] flex-1 shadow-sm data-[mobile=true]:max-w-[390px]">
             <Frame
               wedding={studio.wedding}
               style={style}
@@ -195,4 +235,29 @@ export function Studio({ studio }: { studio: StudioModel }) {
       </Workspace>
     </>
   );
+}
+
+function usePreview(version: StudioModel['working']) {
+  const [draft, setDraft] = useState<{
+    id: string;
+    sanitizedCss: string;
+    googleFonts: string[];
+  } | null>(null);
+  const [working, remember] = useState(version.id);
+  const [preview, setPreview] =
+    useState<Awaited<ReturnType<typeof previewVersion>>>(null);
+  if (working !== version.id) {
+    remember(version.id);
+    setPreview(null);
+    setDraft(null);
+  }
+  const update = useCallback(
+    (style: { sanitizedCss: string; googleFonts: string[] }) => {
+      setPreview(null);
+      setDraft({ ...style, id: working });
+    },
+    [working],
+  );
+  const style = preview ?? draft ?? version;
+  return { preview, setPreview, update, style, working };
 }
