@@ -1,0 +1,181 @@
+.tw-invitation-root .tw-rsvp-deadline {
+  margin: 0 0 1.25rem;
+  font-size: 0.86rem;
+  opacity: 0.85;
+}
+.tw-invitation-root .tw-rsvp-occasions {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+.tw-invitation-root .tw-rsvp-occasion-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.15rem;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.tw-invitation-root .tw-rsvp-occasion-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+.tw-invitation-root .tw-rsvp-toggle-group {
+  display: inline-flex;
+  gap: 0.45rem;
+}
+.tw-invitation-root .tw-toggle-btn {
+  padding: 0.55rem 0.95rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+}
+.tw-invitation-root .tw-toggle-btn[data-active='true'] {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  border-color: currentColor;
+  font-weight: 600;
+}
+.tw-invitation-root .tw-rsvp-attending-details {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+.tw-invitation-root .tw-rsvp-pax-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.tw-invitation-root .tw-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.tw-invitation-root .tw-stepper-btn {
+  width: 2.25rem;
+  height: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+}
+.tw-invitation-root .tw-stepper-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.tw-invitation-root .tw-stepper-value {
+  min-width: 1.5rem;
+  text-align: center;
+  font-weight: 600;
+}
+.tw-invitation-root .tw-rsvp-meals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.tw-invitation-root .tw-rsvp-meal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.tw-invitation-root .tw-rsvp-meal-hint,
+.tw-invitation-root .tw-rsvp-meal-status {
+  margin: 0;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+.tw-invitation-root .tw-rsvp-meal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.tw-invitation-root .tw-rsvp-meal-radio,
+.tw-invitation-root .tw-rsvp-meal-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+.tw-invitation-root .tw-rsvp-meal-radio {
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.tw-invitation-root .tw-rsvp-radio-control {
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.tw-invitation-root .tw-rsvp-radio-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: currentColor;
+}
+.tw-invitation-root .tw-rsvp-meal-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.88rem;
+}
+.tw-invitation-root .tw-rsvp-meal-copy span {
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+.tw-invitation-root .tw-rsvp-notes-field {
+  padding-top: 0.5rem;
+}
+.tw-invitation-root .tw-rsvp-notes-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.tw-invitation-root .tw-rsvp-char-count {
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+.tw-invitation-root .tw-rsvp-feedback {
+  margin: 0 0 1.15rem;
+  padding: 0.85rem 1rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+}
+.tw-invitation-root .tw-rsvp-readonly-status {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.tw-invitation-root .tw-rsvp-readonly-meta {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
