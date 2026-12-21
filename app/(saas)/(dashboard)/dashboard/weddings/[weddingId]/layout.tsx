@@ -7,7 +7,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
 import { storage } from './storage';
 import { Navigation, Breadcrumb, WeddingSwitcher } from './navigation';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { loadWeddingBanner } from '@/lib/billing/wedding-data';
 import Link from 'next/link';
 import { getWedding, getMemberships, requireUser } from '@/lib/auth/session';
 import { signOut } from '@/lib/auth/actions';
@@ -94,7 +94,7 @@ async function PaymentBanner({
   wedding: Awaited<ReturnType<typeof getWedding>>['wedding'];
   base: string;
 }) {
-  const banner = await paymentMessage(wedding);
+  const banner = await loadWeddingBanner(wedding);
   return (
     banner && (
       <Alert className="mb-6">
@@ -109,24 +109,6 @@ async function PaymentBanner({
       </Alert>
     )
   );
-}
-
-async function paymentMessage(
-  wedding: Awaited<ReturnType<typeof getWedding>>['wedding'],
-) {
-  const client = await createSupabaseServerClient();
-  const { data: orders } = await client
-    .from('billing_orders')
-    .select('id')
-    .eq('wedding_id', wedding.id)
-    .eq('status', 'pending_verification')
-    .limit(1)
-    .throwOnError();
-  return orders.length
-    ? 'Payment awaiting verification'
-    : !wedding.is_paid && wedding.status === 'draft'
-      ? 'Draft · Payment required before publishing'
-      : null;
 }
 
 const storageBadge = cva('tabular-nums', {

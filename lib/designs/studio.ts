@@ -30,10 +30,32 @@ type WeddingState = {
   starter_credits_remaining: number;
   published_design_version_id: string | null;
 };
+type DesignGateState = {
+  tier: string;
+  exclusive_billing_status: string;
+};
+function resolvePublishGate(
+  role: string,
+  isPaid: boolean,
+  designGate: DesignGateState,
+  studioLocked: boolean,
+) {
+  if (role !== 'owner') return 'owner' as const;
+  if (!isPaid) return 'payment' as const;
+  if (
+    designGate.tier === 'exclusive' &&
+    designGate.exclusive_billing_status !== 'paid'
+  ) {
+    return 'exclusive' as const;
+  }
+  if (studioLocked) return 'entitlement' as const;
+  return undefined;
+}
 async function weddingContext(
   weddingId: string,
   designId: string,
   state: WeddingState | null,
+  designGate: DesignGateState,
 ) {
   if (!state) notFound();
   const [profile, membership, wedding, quota, locked] = await Promise.all([
@@ -45,14 +67,12 @@ async function weddingContext(
       .rpc('studio_design_locked', { p_design_id: designId })
       .throwOnError(),
   ]);
-  const publishGate =
-    membership.role !== 'owner'
-      ? ('owner' as const)
-      : !state.is_paid
-        ? ('payment' as const)
-        : locked.data
-          ? ('entitlement' as const)
-          : undefined;
+  const publishGate = resolvePublishGate(
+    membership.role,
+    state.is_paid,
+    designGate,
+    Boolean(locked.data),
+  );
   return {
     wedding,
     usage: quota.mb,
@@ -70,7 +90,7 @@ export const loadStudio = cache(
     const { data: design } = await db
       .from('designs')
       .select(
-        'name,wedding_id,studio_published,current_version_id,generation_runs(id),weddings!designs_wedding_id_fkey(is_paid,starter_credits_remaining,published_design_version_id)',
+        'name,wedding_id,tier,exclusive_billing_status,studio_published,current_version_id,generation_runs(id),weddings!designs_wedding_id_fkey(is_paid,starter_credits_remaining,published_design_version_id)',
       )
       .eq('generation_runs.status', 'running')
       .eq('id', designId)
@@ -80,7 +100,10 @@ export const loadStudio = cache(
       notFound();
     const [context, baseCss, history, selected, structure] = await Promise.all([
       weddingId
-        ? weddingContext(weddingId, designId, design.weddings)
+        ? weddingContext(weddingId, designId, design.weddings, {
+            tier: design.tier,
+            exclusive_billing_status: design.exclusive_billing_status,
+          })
         : {
             wedding: demoWedding,
             usage: 0,

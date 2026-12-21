@@ -1,45 +1,33 @@
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardFooter,
-} from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { PublishReadinessCard } from '@/components/billing/publish-controls';
 import { getProfile, getWedding } from '@/lib/auth/session';
+import { loadWeddingPublishState } from '@/lib/billing/wedding-data';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { storage } from './storage';
 import { CopyLink } from './navigation';
-import { Button } from '@/components/ui/button';
+
 export default async function Overview({
   params,
 }: PageProps<'/dashboard/weddings/[weddingId]'>) {
   const { weddingId } = await params;
   const { wedding, role } = await getWedding(weddingId);
   const client = await createSupabaseServerClient();
-  const [profile, usage, { data: designs }, { data: features }] =
-    await Promise.all([
-      getProfile(),
-      storage(weddingId),
-      client
-        .from('designs')
-        .select('id')
-        .eq('wedding_id', weddingId)
-        .not('current_version_id', 'is', null)
-        .limit(1)
-        .throwOnError(),
-      client
-        .from('wedding_features')
-        .select('id')
-        .eq('wedding_id', weddingId)
-        .eq('enabled', true)
-        .throwOnError(),
-    ]);
+  const [profile, usage, readiness, { data: features }] = await Promise.all([
+    getProfile(),
+    storage(weddingId),
+    loadWeddingPublishState(wedding),
+    client
+      .from('wedding_features')
+      .select('id')
+      .eq('wedding_id', weddingId)
+      .eq('enabled', true)
+      .throwOnError(),
+  ]);
   const checks = {
     'Couple details':
       Array.isArray(wedding.partners) && wedding.partners.length === 2,
     'Primary Event': !!wedding.primary_countdown_occasion_id,
-    'Design selected': designs.length > 0,
+    'Published Design Version': !!wedding.published_design_version_id,
     'Payment verified': wedding.is_paid,
   };
   return (
@@ -67,33 +55,13 @@ export default async function Overview({
           </Card>
         ))}
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2 className="font-heading text-xl">Publish readiness</h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ul className="divide-y">
-            {Object.entries(checks).map(([name, done]) => (
-              <li className="flex justify-between py-3" key={name}>
-                {name}
-                <Badge variant={done ? 'default' : 'secondary'}>
-                  {done ? '✓ Ready' : 'Pending'}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-        <CardFooter className="flex-wrap gap-3">
-          <Button disabled>
-            {wedding.status === 'published' ? 'Unpublish' : 'Publish'}
-          </Button>{' '}
-          <span className="text-muted-foreground text-sm">
-            {role === 'editor' ? 'Owner only' : 'Publishing coming soon'}
-          </span>
-        </CardFooter>
-      </Card>
+      <PublishReadinessCard
+        weddingId={weddingId}
+        weddingStatus={wedding.status}
+        isOwner={role === 'owner'}
+        checks={checks}
+        readiness={readiness}
+      />
     </section>
   );
 }

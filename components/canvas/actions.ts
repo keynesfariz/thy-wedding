@@ -67,9 +67,12 @@ export async function publishVersion(target: Target) {
     })
     .single();
   if (error)
-    return ['Pay to Publish', 'Unlock Studio Design', 'Owner only'].includes(
-      error.message,
-    )
+    return [
+      'Pay to Publish',
+      'Pay Exclusive Design Upgrade',
+      'Unlock Studio Design',
+      'Owner only',
+    ].includes(error.message)
       ? error.message
       : failed;
   const listings = [data.old_listing, data.new_listing].filter(Boolean);

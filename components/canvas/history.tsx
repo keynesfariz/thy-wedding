@@ -8,6 +8,12 @@ import { publishVersion } from './actions';
 
 type Version = StudioModel['versions'][number];
 
+const GATE_LABELS = {
+  payment: 'Pay to Publish',
+  exclusive: 'Pay Exclusive Upgrade',
+  entitlement: 'Unlock Studio Design',
+} as const;
+
 export function Publish({
   studio,
   version,
@@ -26,16 +32,17 @@ export function Publish({
         Owner only
       </Button>
     );
-  if (publishGate)
+  if (publishGate) {
     return (
       <Button
         size="sm"
         render={
           <Link href={'/dashboard/weddings/' + weddingId + '/billing'} />
         }>
-        {publishGate === 'payment' ? 'Pay to Publish' : 'Unlock Studio Design'}
+        {GATE_LABELS[publishGate]}
       </Button>
     );
+  }
   return (
     <Button
       size="sm"

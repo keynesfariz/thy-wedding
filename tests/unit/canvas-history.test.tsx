@@ -82,4 +82,17 @@ it('distinguishes preview from switching, keeps ancestry and denies publishing t
       .getAllByRole('link', { name: 'Unlock Studio Design' })[0]
       .getAttribute('href'),
   ).toBe('/dashboard/weddings/w/billing');
+  view.rerender(
+    <History
+      studio={{ ...studio, publishGate: 'exclusive' }}
+      pending={false}
+      select={select}
+      preview={preview}
+    />,
+  );
+  expect(
+    screen
+      .getAllByRole('link', { name: 'Pay Exclusive Upgrade' })[0]
+      .getAttribute('href'),
+  ).toBe('/dashboard/weddings/w/billing');
 });

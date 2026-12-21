@@ -5,6 +5,7 @@ import { Preferences } from './preferences';
 import { getWedding, requireUser } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { Team } from './team';
+import { WeddingDangerZone } from '@/components/billing/publish-controls';
 
 export default async function Settings({
   params,
@@ -72,6 +73,11 @@ export default async function Settings({
             (m.user_id === user.id ? ' (you)' : ''),
           editor: m.role === 'editor',
         }))}
+      />
+      <WeddingDangerZone
+        weddingId={weddingId}
+        weddingStatus={wedding.status}
+        isOwner={role === 'owner'}
       />
     </section>
   );
