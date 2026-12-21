@@ -42,6 +42,17 @@ function hasUnexpectedDiagnostic(output: string) {
   return false;
 }
 
+function collectCacheBypassedRoutes(output: string): string[] {
+  const log = stripVTControlCharacters(output).replaceAll('[WebServer] ', '');
+  const routes = new Set<string>();
+  for (const match of log.matchAll(
+    /Route (\S+) is rendering with server caches disabled\. Next\.js skips Instant Navigation validation/g,
+  )) {
+    if (match[1]) routes.add(match[1]);
+  }
+  return [...routes];
+}
+
 export default class ServerReporter implements Reporter {
   private stdout = '';
   private stderr = '';
@@ -55,6 +66,15 @@ export default class ServerReporter implements Reporter {
   }
 
   async onEnd() {
+    const bypassed = new Set([
+      ...collectCacheBypassedRoutes(this.stdout),
+      ...collectCacheBypassedRoutes(this.stderr),
+    ]);
+    if (bypassed.size > 0) {
+      console.warn(
+        `[ServerReporter] Instant Navigation validation was skipped (server caches disabled, likely via page.route()) on: ${[...bypassed].sort().join(', ')}`,
+      );
+    }
     if ([this.stdout, this.stderr].some(hasUnexpectedDiagnostic)) {
       console.error(
         'Next.js reported an unexpected prerendering, uncached data, hydration or instant navigation error.',

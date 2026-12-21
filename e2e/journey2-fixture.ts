@@ -3,7 +3,6 @@ import { createServerClient } from '@supabase/ssr';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { getSupabasePublicEnv } from '../lib/supabase/env';
-import { stubExternalNetwork } from './slice5-fixture';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
 
@@ -97,7 +96,6 @@ export async function seedUserSession(
   if (verified.error) throw verified.error;
 
   const page = await context.newPage();
-  await stubExternalNetwork(page);
 
   return {
     context,
