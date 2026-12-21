@@ -1448,6 +1448,50 @@ export type Database = {
     };
     Functions: {
       accept_wedding_invite: { Args: { p_raw_token: string }; Returns: string };
+      admin_adjust_user_credits: {
+        Args: {
+          p_bucket: string;
+          p_delta: number;
+          p_note: string;
+          p_reason: string;
+          p_recorded_by?: string;
+          p_user_id?: string;
+          p_wedding_id?: string;
+        };
+        Returns: {
+          new_balance: number;
+          payment_history_id: string;
+          transaction_id: string;
+        }[];
+      };
+      admin_record_payment_adjustment: {
+        Args: {
+          p_admin_notes: string;
+          p_amount_idr: number;
+          p_billing_order_id?: string;
+          p_entry_type: string;
+          p_mark_order_refunded?: boolean;
+          p_payment_method: string;
+          p_recorded_by?: string;
+          p_reference_code?: string;
+          p_revert_wedding_unpaid?: boolean;
+          p_wedding_id?: string;
+        };
+        Returns: {
+          billing_order_id: string;
+          payment_history_id: string;
+          wedding_id: string;
+          wedding_slug: string;
+        }[];
+      };
+      cancel_or_reject_billing_order: {
+        Args: { p_order_id: string; p_reason?: string };
+        Returns: {
+          buyer_user_id: string;
+          order_id: string;
+          wedding_id: string;
+        }[];
+      };
       complete_generation: {
         Args: { p_result: Json; p_run_id: string };
         Returns: {
@@ -1565,6 +1609,23 @@ export type Database = {
           message: string;
         }[];
       };
+      mark_billing_order_paid: {
+        Args: {
+          p_admin_notes?: string;
+          p_order_id: string;
+          p_payment_method: string;
+          p_recorded_by?: string;
+          p_reference_code?: string;
+        };
+        Returns: {
+          buyer_user_id: string;
+          order_id: string;
+          payment_history_id: string;
+          total_idr: number;
+          wedding_id: string;
+          wedding_slug: string;
+        }[];
+      };
       media_cleanup_candidates: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -1652,6 +1713,20 @@ export type Database = {
         }[];
       };
       studio_design_locked: { Args: { p_design_id: string }; Returns: boolean };
+      submit_billing_order: {
+        Args: {
+          p_couple_note?: string;
+          p_credit_pack_code?: string;
+          p_order_kind: string;
+          p_transfer_reference?: string;
+          p_wedding_id?: string;
+        };
+        Returns: {
+          item_count: number;
+          order_id: string;
+          total_idr: number;
+        }[];
+      };
       submit_guest_rsvp: {
         Args: { p_responses: Json; p_token: string; p_wedding_id: string };
         Returns: Json;

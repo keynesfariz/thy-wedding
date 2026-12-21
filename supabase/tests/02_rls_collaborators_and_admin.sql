@@ -776,11 +776,15 @@ SELECT throws_ok(
   'Owner A cannot publish Wedding A while is_paid is false'
 );
 
--- Privileged server billing workflow marks Wedding A paid
+-- Privileged server billing workflow marks Wedding A paid and sets its live design version
 RESET ROLE;
 SET LOCAL ROLE service_role;
+UPDATE public.designs
+  SET exclusive_billing_status = 'paid'
+  WHERE id = (SELECT v FROM _s2_ids WHERE k = 'design_a');
 UPDATE public.weddings
-  SET is_paid = true
+  SET is_paid = true,
+      published_design_version_id = (SELECT v FROM _s2_ids WHERE k = 'dv_a')
   WHERE id = (SELECT v FROM _s2_ids WHERE k = 'wedding_a');
 
 RESET ROLE;
@@ -1024,6 +1028,11 @@ SELECT throws_ok(
   'design_versions rows are immutable and cannot be deleted directly',
   'design_versions rows cannot be directly deleted (immutable trigger)'
 );
+
+-- Unpoint live version before testing parent design cascade delete
+UPDATE public.weddings
+  SET published_design_version_id = NULL
+  WHERE id = (SELECT v FROM _s2_ids WHERE k = 'wedding_a');
 
 -- Deleting parent design row cascades cleanly to design_versions
 SELECT lives_ok(
