@@ -46,7 +46,7 @@ test('authenticated Canvas and standalone Demo isolate styles, names and Guest a
   await expect(page.getByRole('main')).toBeInViewport();
   expect(
     await page
-      .locator('main')
+      .getByRole('main')
       .evaluate((el) => el.scrollWidth <= el.clientWidth),
   ).toBe(true);
   await page.getByRole('button', { name: 'Edit Design' }).click();

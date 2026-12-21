@@ -1,0 +1,60 @@
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import type { GenerationEvent } from './generation';
+import { failure } from './access';
+export async function reserve(
+  designId: string,
+  actor: string,
+  parent: string | null,
+) {
+  const admin = createSupabaseAdminClient();
+  // Independent transaction so a rejected reservation cannot undo recovery.
+  await admin
+    .rpc('reclaim_stale_generation_runs', { p_design_id: designId })
+    .throwOnError();
+  const { data, error } = await admin
+    .rpc('reserve_generation_credit', {
+      p_design_id: designId,
+      p_actor_user_id: actor,
+      p_parent_version_id: parent ?? undefined,
+    })
+    .single();
+  if (!error) return data.run_id;
+  if (error.code === '23505') {
+    const { data: active } = await admin
+      .from('generation_runs')
+      .select('id')
+      .eq('design_id', designId)
+      .eq('status', 'running')
+      .maybeSingle();
+    return failure(409, 'generation_in_progress', active?.id);
+  }
+  if (error.message === 'version_limit_reached')
+    return failure(409, error.message);
+  if (error.message === 'insufficient_credits')
+    return failure(402, error.message);
+  if (error.message === 'invalid_parent') return failure(400, error.message);
+  if (error.code === '42501') return failure(403, 'forbidden');
+  return failure(500, 'reservation_failed');
+}
+export async function statusOf(designId: string, runId: string) {
+  const admin = createSupabaseAdminClient();
+  const { data } = await admin
+    .from('generation_runs')
+    .select('phase,result_version_id,error_code,credit_refunded_at')
+    .eq('id', runId)
+    .eq('design_id', designId)
+    .maybeSingle()
+    .throwOnError();
+  if (!data) return null;
+  const event: GenerationEvent = {
+    runId,
+    phase: data.phase as GenerationEvent['phase'],
+  };
+  if (data.result_version_id) event.versionId = data.result_version_id;
+  if (data.error_code)
+    Object.assign(event, {
+      errorCode: data.error_code,
+      refunded: !!data.credit_refunded_at,
+    });
+  return event;
+}
