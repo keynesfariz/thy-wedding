@@ -1,0 +1,501 @@
+'use client';
+
+import { useMemo, useState, useSyncExternalStore, useTransition } from 'react';
+import { DownloadIcon, PlusIcon, UploadIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from '@/components/ui/native-select';
+import { toast } from '@/components/ui/toast';
+import { buildGuestsExportCsv } from '@/lib/guests/csv';
+import { buildInviteUrl } from '@/lib/guests/links';
+import {
+  computeGuestKpis,
+  computeOccasionBreakdown,
+  filterGuests,
+} from '@/lib/guests/summary';
+import type {
+  GuestFilters,
+  GuestRecord,
+  MealOptionSummary,
+  OccasionSummary,
+} from '@/lib/guests/types';
+import {
+  deleteGuestAction,
+  regenerateTokenAction,
+  toggleInvitationSentAction,
+} from './actions';
+import { BreakdownSheet } from './breakdown-sheet';
+import { ConfirmDialog } from './confirm-dialog';
+import { CsvImportDialog } from './csv-import-dialog';
+import { GuestFormSheet } from './guest-form-sheet';
+import { GuestTable } from './guest-table';
+import { KpiStrip } from './kpi-strip';
+import { WhatsappTemplateCard } from './whatsapp-template-card';
+
+const noopSubscribe = () => () => {};
+const getClientOrigin = () => window.location.origin;
+const getServerOrigin = () => '';
+
+interface GuestsWeddingContext {
+  id: string;
+  slug: string;
+  locale: string;
+  coupleName: string;
+  defaultMaxPax: number;
+  initialTemplate: string;
+}
+
+interface GuestsWorkspaceProps {
+  wedding: GuestsWeddingContext;
+  occasions: OccasionSummary[];
+  mealOptions: MealOptionSummary[];
+  guests: GuestRecord[];
+}
+
+type ConfirmState = { kind: 'delete' | 'regenerate'; guest: GuestRecord };
+
+function confirmDialogCopy(state: ConfirmState | null) {
+  if (!state) {
+    return {
+      title: '',
+      description: '',
+      confirmLabel: '',
+      destructive: false,
+    };
+  }
+  if (state.kind === 'delete') {
+    return {
+      title: 'Delete Guest',
+      description: `Delete ${state.guest.display_name}? Their RSVP and meal selections will be removed, while any existing Wishes are preserved.`,
+      confirmLabel: 'Delete Guest',
+      destructive: true,
+    };
+  }
+  return {
+    title: 'Regenerate RSVP Token',
+    description: `Generate a new RSVP Token for ${state.guest.display_name}? Their previous invitation link will stop working immediately.`,
+    confirmLabel: 'Regenerate Token',
+    destructive: false,
+  };
+}
+
+function GuestFiltersToolbar({
+  filters,
+  groups,
+  occasions,
+  setFilters,
+}: {
+  filters: GuestFilters;
+  groups: string[];
+  occasions: OccasionSummary[];
+  setFilters: React.Dispatch<React.SetStateAction<GuestFilters>>;
+}) {
+  const onChange = (patch: Partial<GuestFilters>) =>
+    setFilters((prev) => ({ ...prev, ...patch }));
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Input
+        aria-label="Search guests by name or phone"
+        placeholder="Search name or phone…"
+        value={filters.search}
+        onChange={(e) => onChange({ search: e.target.value })}
+        className="min-w-48 flex-1"
+      />
+      <NativeSelect
+        aria-label="Filter by group"
+        value={filters.group}
+        onChange={(e) => onChange({ group: e.target.value })}>
+        <NativeSelectOption value="all">All groups</NativeSelectOption>
+        {groups.map((group) => (
+          <NativeSelectOption key={group} value={group}>
+            {group}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      <NativeSelect
+        aria-label="Filter by Occasion"
+        value={filters.occasionId}
+        onChange={(e) => onChange({ occasionId: e.target.value })}>
+        <NativeSelectOption value="all">All Occasions</NativeSelectOption>
+        {occasions.map((occ) => (
+          <NativeSelectOption key={occ.id} value={occ.id}>
+            {occ.title}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      <NativeSelect
+        aria-label="Filter by RSVP status"
+        value={filters.status}
+        onChange={(e) =>
+          onChange({ status: e.target.value as GuestFilters['status'] })
+        }>
+        <NativeSelectOption value="all">All statuses</NativeSelectOption>
+        <NativeSelectOption value="attending">Attending</NativeSelectOption>
+        <NativeSelectOption value="pending">Pending</NativeSelectOption>
+        <NativeSelectOption value="declined">Declined</NativeSelectOption>
+      </NativeSelect>
+      <NativeSelect
+        aria-label="Filter by invitation sent"
+        value={filters.sent}
+        onChange={(e) =>
+          onChange({ sent: e.target.value as GuestFilters['sent'] })
+        }>
+        <NativeSelectOption value="all">All sent states</NativeSelectOption>
+        <NativeSelectOption value="sent">Sent</NativeSelectOption>
+        <NativeSelectOption value="unsent">Not sent</NativeSelectOption>
+      </NativeSelect>
+    </div>
+  );
+}
+
+async function copyInviteLink(url: string) {
+  try {
+    await navigator.clipboard.writeText(url);
+    toast({ type: 'success', title: 'Invite link copied' });
+  } catch {
+    toast({ type: 'error', title: 'Could not copy link automatically' });
+  }
+}
+
+function downloadExportCsv(
+  slug: string,
+  guests: GuestRecord[],
+  occasions: OccasionSummary[],
+  mealOptions: MealOptionSummary[],
+) {
+  const csv = buildGuestsExportCsv(guests, occasions, mealOptions);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `${slug}-guests-rsvp.csv`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+  toast({ type: 'success', title: 'CSV exported' });
+}
+
+async function runConfirmMutation(
+  weddingId: string,
+  state: ConfirmState,
+): Promise<boolean> {
+  const { kind, guest } = state;
+  const result =
+    kind === 'delete'
+      ? await deleteGuestAction(weddingId, guest.id)
+      : await regenerateTokenAction(weddingId, guest.id);
+  if (result.error) {
+    toast({ type: 'error', title: result.error });
+    return false;
+  }
+  toast({
+    type: 'success',
+    title:
+      kind === 'delete'
+        ? `Deleted ${guest.display_name}`
+        : `Regenerated RSVP Token for ${guest.display_name}`,
+  });
+  return true;
+}
+
+async function runToggleSentMutation(
+  weddingId: string,
+  guest: GuestRecord,
+): Promise<void> {
+  const nextSent = guest.invitation_sent_at === null;
+  const result = await toggleInvitationSentAction(
+    weddingId,
+    guest.id,
+    nextSent,
+  );
+  if (result.error) {
+    toast({ type: 'error', title: result.error });
+    return;
+  }
+  toast({
+    type: 'success',
+    title: nextSent ? 'Marked invitation as sent' : 'Cleared sent status',
+  });
+}
+
+function extractGroups(guests: GuestRecord[]): string[] {
+  return Array.from(
+    new Set(guests.map((g) => g.group_label).filter(Boolean) as string[]),
+  ).sort();
+}
+
+function GuestsHeader({
+  canExport,
+  onOpenImport,
+  onExport,
+  onOpenAdd,
+}: {
+  canExport: boolean;
+  onOpenImport: () => void;
+  onExport: () => void;
+  onOpenAdd: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-1">
+        <h1 className="font-heading text-3xl">Guests &amp; RSVP</h1>
+        <p className="text-muted-foreground text-sm">
+          Manage invited Guests, unique RSVP Tokens, attendance, and WhatsApp
+          distribution.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onOpenImport}>
+          <UploadIcon data-icon="inline-start" aria-hidden="true" />
+          Import CSV
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!canExport}
+          onClick={onExport}>
+          <DownloadIcon data-icon="inline-start" aria-hidden="true" />
+          Export CSV
+        </Button>
+        <Button type="button" size="sm" onClick={onOpenAdd}>
+          <PlusIcon data-icon="inline-start" aria-hidden="true" />
+          Add Guest
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+type ActiveModal =
+  | { kind: 'none' }
+  | { kind: 'breakdown' }
+  | { kind: 'import' }
+  | { kind: 'form'; guest: GuestRecord | null }
+  | ConfirmState;
+
+function GuestsModals({
+  modal,
+  onClose,
+  weddingId,
+  slug,
+  defaultMaxPax,
+  occasions,
+  breakdown,
+  pending,
+  onConfirm,
+}: {
+  modal: ActiveModal;
+  onClose: () => void;
+  weddingId: string;
+  slug: string;
+  defaultMaxPax: number;
+  occasions: OccasionSummary[];
+  breakdown: ReturnType<typeof computeOccasionBreakdown>;
+  pending: boolean;
+  onConfirm: (state: ConfirmState) => void;
+}) {
+  const confirmState =
+    modal.kind === 'delete' || modal.kind === 'regenerate' ? modal : null;
+  const confirmCopy = confirmDialogCopy(confirmState);
+
+  return (
+    <>
+      <BreakdownSheet
+        open={modal.kind === 'breakdown'}
+        onOpenChange={(open) => !open && onClose()}
+        breakdown={breakdown}
+      />
+
+      {modal.kind === 'form' && (
+        <GuestFormSheet
+          key={modal.guest?.id ?? 'new'}
+          open
+          onOpenChange={(open) => !open && onClose()}
+          weddingId={weddingId}
+          defaultMaxPax={defaultMaxPax}
+          occasions={occasions}
+          guest={modal.guest}
+        />
+      )}
+
+      <CsvImportDialog
+        open={modal.kind === 'import'}
+        onOpenChange={(open) => !open && onClose()}
+        weddingId={weddingId}
+        slug={slug}
+        defaultMaxPax={defaultMaxPax}
+        occasions={occasions}
+      />
+
+      <ConfirmDialog
+        open={confirmState !== null}
+        onOpenChange={(open) => !open && onClose()}
+        title={confirmCopy.title}
+        description={confirmCopy.description}
+        confirmLabel={confirmCopy.confirmLabel}
+        destructive={confirmCopy.destructive}
+        pending={pending}
+        onConfirm={() => confirmState && onConfirm(confirmState)}
+      />
+    </>
+  );
+}
+
+function useGuestMetrics(
+  guests: GuestRecord[],
+  occasions: OccasionSummary[],
+  mealOptions: MealOptionSummary[],
+  filters: GuestFilters,
+) {
+  const groups = useMemo(() => extractGroups(guests), [guests]);
+  const kpis = useMemo(() => computeGuestKpis(guests), [guests]);
+  const breakdown = useMemo(
+    () => computeOccasionBreakdown(guests, occasions, mealOptions),
+    [guests, occasions, mealOptions],
+  );
+  const filteredGuests = useMemo(
+    () => filterGuests(guests, filters),
+    [guests, filters],
+  );
+  return { groups, kpis, breakdown, filteredGuests };
+}
+
+function useGuestActions(weddingId: string, closeModal: () => void) {
+  const [busyGuestId, setBusyGuestId] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function onToggleSent(guest: GuestRecord) {
+    setBusyGuestId(guest.id);
+    startTransition(async () => {
+      await runToggleSentMutation(weddingId, guest);
+      setBusyGuestId(null);
+    });
+  }
+
+  function onConfirm(state: ConfirmState) {
+    startTransition(async () => {
+      if (await runConfirmMutation(weddingId, state)) closeModal();
+    });
+  }
+
+  return { busyGuestId, pending, onToggleSent, onConfirm };
+}
+
+function createModalHandlers(
+  setModal: React.Dispatch<React.SetStateAction<ActiveModal>>,
+) {
+  return {
+    close: () => setModal({ kind: 'none' }),
+    openImport: () => setModal({ kind: 'import' }),
+    openAdd: () => setModal({ kind: 'form', guest: null }),
+    openBreakdown: () => setModal({ kind: 'breakdown' }),
+    editGuest: (guest: GuestRecord) => setModal({ kind: 'form', guest }),
+    regenerateGuest: (guest: GuestRecord) =>
+      setModal({ kind: 'regenerate', guest }),
+    deleteGuest: (guest: GuestRecord) => setModal({ kind: 'delete', guest }),
+  };
+}
+
+export function GuestsWorkspace({
+  wedding,
+  occasions,
+  mealOptions,
+  guests,
+}: GuestsWorkspaceProps) {
+  const [filters, setFilters] = useState<GuestFilters>({
+    search: '',
+    group: 'all',
+    occasionId: 'all',
+    status: 'all',
+    sent: 'all',
+  });
+  const [template, setTemplate] = useState(wedding.initialTemplate);
+  const [modal, setModal] = useState<ActiveModal>({ kind: 'none' });
+  const origin = useSyncExternalStore(
+    noopSubscribe,
+    getClientOrigin,
+    getServerOrigin,
+  );
+  const modals = createModalHandlers(setModal);
+  const { groups, kpis, breakdown, filteredGuests } = useGuestMetrics(
+    guests,
+    occasions,
+    mealOptions,
+    filters,
+  );
+  const { busyGuestId, pending, onToggleSent, onConfirm } = useGuestActions(
+    wedding.id,
+    modals.close,
+  );
+  const sampleLink = buildInviteUrl(
+    origin || 'https://thywedding.id',
+    wedding.slug,
+    'Ab12Cd34Ef56',
+  );
+
+  return (
+    <section className="flex flex-col gap-6">
+      <GuestsHeader
+        canExport={guests.length > 0}
+        onOpenImport={modals.openImport}
+        onExport={() =>
+          downloadExportCsv(wedding.slug, guests, occasions, mealOptions)
+        }
+        onOpenAdd={modals.openAdd}
+      />
+
+      <KpiStrip kpis={kpis} onOpenBreakdown={modals.openBreakdown} />
+
+      <GuestFiltersToolbar
+        filters={filters}
+        groups={groups}
+        occasions={occasions}
+        setFilters={setFilters}
+      />
+
+      <GuestTable
+        guests={filteredGuests}
+        occasions={occasions}
+        origin={origin}
+        slug={wedding.slug}
+        locale={wedding.locale}
+        coupleName={wedding.coupleName}
+        whatsappTemplate={template}
+        busyGuestId={busyGuestId}
+        onCopyLink={copyInviteLink}
+        onToggleSent={onToggleSent}
+        onEdit={modals.editGuest}
+        onRegenerate={modals.regenerateGuest}
+        onDelete={modals.deleteGuest}
+      />
+
+      <WhatsappTemplateCard
+        weddingId={wedding.id}
+        locale={wedding.locale}
+        coupleName={wedding.coupleName}
+        sampleLink={sampleLink}
+        template={template}
+        onTemplateChange={setTemplate}
+      />
+
+      <GuestsModals
+        modal={modal}
+        onClose={modals.close}
+        weddingId={wedding.id}
+        slug={wedding.slug}
+        defaultMaxPax={wedding.defaultMaxPax}
+        occasions={occasions}
+        breakdown={breakdown}
+        pending={pending}
+        onConfirm={onConfirm}
+      />
+    </section>
+  );
+}
