@@ -1,7 +1,11 @@
 type GuestAbuseEvent =
   | 'invalid_token_rate_limited'
   | 'invalid_token_throttled'
-  | 'rsvp_rate_limited';
+  | 'rsvp_rate_limited'
+  | 'wish_honeypot_triggered'
+  | 'wish_dwell_rejected'
+  | 'wish_rate_limited'
+  | 'wish_burst_quarantined';
 
 interface GuestAbuseLogEntry {
   event: GuestAbuseEvent;

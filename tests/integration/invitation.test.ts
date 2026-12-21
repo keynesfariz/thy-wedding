@@ -171,14 +171,20 @@ it('separates approved wishes and couple replies from private guest references',
       })),
     )
     .throwOnError();
-  expect(await getApprovedWishes(wedding_id)).toEqual([
-    {
-      id: expect.any(String),
-      author_name: 'A',
-      message: 'approved',
-      couple_reply: 'Thanks',
-    },
-  ]);
+  expect(await getApprovedWishes(wedding_id)).toEqual({
+    items: [
+      {
+        id: expect.any(String),
+        author_name: 'A',
+        message: 'approved',
+        couple_reply: 'Thanks',
+        couple_replied_at: null,
+        created_at: expect.any(String),
+        is_attending: false,
+      },
+    ],
+    nextCursor: null,
+  });
   expect(cacheLife).toHaveBeenLastCalledWith('hours');
   expect(cacheTag).toHaveBeenLastCalledWith('wedding-wishes:' + wedding_id);
 });

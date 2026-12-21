@@ -5,8 +5,9 @@ import { validSlug } from '@/lib/wedding/slug';
 import { photoIds } from '@/lib/events/schema';
 import * as content from '@/lib/content/schema';
 import { video } from '@/lib/content/video';
+import { WISH_PAGE_SIZE, encodeWishCursor } from '@/lib/wishes/guest';
 import { visibleDetails, eventPhotos, mediaUrls } from './details';
-import type { WeddingInvitationViewModel as Wedding } from './model';
+import type { WeddingInvitationViewModel as Wedding, Wish } from './model';
 import type { Tables } from '@/lib/supabase/database.types';
 
 function home(
@@ -122,12 +123,26 @@ export async function getPublishedWeddingBySlug(
   };
 }
 
-export async function getApprovedWishes(weddingId: string) {
+export async function getApprovedWishes(weddingId: string): Promise<{
+  items: Wish[];
+  nextCursor: string | null;
+}> {
   'use cache: remote';
   cacheTag(cacheTags.weddingWishes(weddingId));
   cacheLife('hours');
   const { data } = await createSupabaseAdminClient()
-    .rpc('invitation_wishes', { p_id: weddingId })
+    .rpc('invitation_wishes', {
+      p_id: weddingId,
+      p_limit: WISH_PAGE_SIZE + 1,
+    })
     .throwOnError();
-  return data;
+  const rows = data ?? [];
+  const hasMore = rows.length > WISH_PAGE_SIZE;
+  const items = hasMore ? rows.slice(0, WISH_PAGE_SIZE) : rows;
+  const last = items[items.length - 1];
+  return {
+    items,
+    nextCursor:
+      hasMore && last ? encodeWishCursor(last.created_at, last.id) : null,
+  };
 }

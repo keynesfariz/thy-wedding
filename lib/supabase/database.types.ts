@@ -1529,11 +1529,19 @@ export type Database = {
       };
       invitation_public: { Args: { p_slug: string }; Returns: Json };
       invitation_wishes: {
-        Args: { p_id: string };
+        Args: {
+          p_before_created_at?: string;
+          p_before_id?: string;
+          p_id: string;
+          p_limit?: number;
+        };
         Returns: {
           author_name: string;
+          couple_replied_at: string;
           couple_reply: string;
+          created_at: string;
           id: string;
+          is_attending: boolean;
           message: string;
         }[];
       };

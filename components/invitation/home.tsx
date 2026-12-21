@@ -9,6 +9,7 @@ import { orderedSections } from './sections';
 import { guestName, photo, couple, Logo, weddingDate } from './chrome';
 import { GalleryPhoto } from './overlays';
 import { Countdown } from './countdown';
+import { WishesSection } from './wishes';
 
 type SectionKey = ReturnType<typeof orderedSections>[number];
 
@@ -197,31 +198,6 @@ function gallery(wedding: Wedding) {
   );
 }
 
-function Wishes({
-  locale,
-  wishes,
-}: {
-  locale: Wedding['locale'];
-  wishes: Wish[];
-}) {
-  return (
-    <div className="tw-wishes-list">
-      {wishes.map((wish) => (
-        <article key={wish.id} className="tw-wish-card">
-          <h3 className="tw-wish-author">{wish.author_name}</h3>
-          <p className="tw-wish-message">{wish.message}</p>
-          {wish.couple_reply && (
-            <blockquote>
-              <strong>{copy[locale].reply}</strong>
-              <p>{wish.couple_reply}</p>
-            </blockquote>
-          )}
-        </article>
-      ))}
-    </div>
-  );
-}
-
 function Timer({ wedding }: { wedding: Wedding }) {
   const pin = wedding.primary_countdown_occasion_id;
   const starts = wedding.occasions
@@ -239,8 +215,13 @@ export function Home({
   wedding,
   guest,
   wishes,
+  wishesNextCursor = null,
   featuredOccasion,
-}: Context & { wishes: Wish[]; featuredOccasion?: ReactNode }) {
+}: Context & {
+  wishes: Wish[];
+  wishesNextCursor?: string | null;
+  featuredOccasion?: ReactNode;
+}) {
   const classes = {
     couple: 'tw-section tw-couple',
     entourage: 'tw-section tw-entourage',
@@ -286,7 +267,14 @@ export function Home({
       section(
         'wishes',
         'wishes',
-        <Wishes locale={wedding.locale} wishes={wishes} />,
+        <WishesSection
+          slug={wedding.slug}
+          locale={wedding.locale}
+          wishesTokenOnly={Boolean(wedding.wishes_token_only)}
+          guest={guest}
+          initialWishes={wishes}
+          initialNextCursor={wishesNextCursor}
+        />,
       ),
   };
   return (
