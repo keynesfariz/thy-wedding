@@ -41,13 +41,19 @@ function invalidatePublicationTags(
     cacheTags.weddingSlug(slug),
   ];
   if (versionId) tags.push(cacheTags.designVersion(versionId));
-  const inGallery = Boolean(
-    design?.showcaseInGallery && design.tier === 'open',
-  );
-  if (inGallery && design) tags.push(cacheTags.galleryDesign(design.id));
+  if (design) tags.push(cacheTags.galleryDesign(design.id));
+  if (design?.parentDesignId) {
+    tags.push(cacheTags.galleryDesign(design.parentDesignId));
+  }
 
+  const affectsGalleryList = Boolean(
+    design &&
+    (design.tier === 'open' ||
+      design.showcaseInGallery ||
+      design.parentDesignId),
+  );
   invalidateImmediate(tags);
-  if (inGallery) invalidateSWR(cacheTags.gallery());
+  if (affectsGalleryList) invalidateSWR(cacheTags.gallery());
 }
 
 export async function publishWeddingLiveAction(input: {
