@@ -69,7 +69,9 @@ for (const fixture of fixtures) {
         console.log(
           'PASS',
           stats.latency_ms,
-          'ms, estimated USD',
+          'ms, sanitizer warnings',
+          stats.sanitizer_warnings_count,
+          ', estimated USD',
           stats.estimated_cost_usd.toFixed(6),
         );
       },
@@ -78,7 +80,9 @@ for (const fixture of fixtures) {
           'FAIL',
           code,
           stats.latency_ms,
-          'ms, estimated USD',
+          'ms, sanitizer warnings',
+          stats.sanitizer_warnings_count,
+          ', estimated USD',
           stats.estimated_cost_usd.toFixed(6),
         );
         process.exitCode = 1;
