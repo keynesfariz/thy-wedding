@@ -159,10 +159,12 @@ describe('BillingWorkspace UI', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('tab', { name: /Checkout/i }));
     expect(
       screen.getByText(/Your live invitation remains online/i),
     ).toBeDefined();
 
+    fireEvent.click(screen.getByRole('tab', { name: /Features & Add-ons/i }));
     const paidSwitch = screen.getByRole('switch', {
       name: 'Toggle Smart RSVP & Guest Management',
     });
@@ -221,6 +223,7 @@ describe('BillingWorkspace UI', () => {
           sw.hasAttribute('disabled'),
       ).toBe(true);
     }
+    fireEvent.click(screen.getByRole('tab', { name: /Orders & History/i }));
     const cancelBtn = screen.getByRole('button', {
       name: 'Cancel Pending Order',
     });

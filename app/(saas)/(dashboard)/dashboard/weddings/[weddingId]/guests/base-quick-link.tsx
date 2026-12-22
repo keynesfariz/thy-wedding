@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { CopyIcon, MessageCircleIcon, SparklesIcon } from 'lucide-react';
+import { PageHeader } from '@/components/saas-page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -78,17 +79,12 @@ export function BaseQuickLinkWorkspace({
   }
 
   return (
-    <section className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="font-heading text-3xl">Guests &amp; RSVP</h1>
-          <p className="text-muted-foreground text-sm">
-            Create personalized <code>?to=</code> invitation links on the Base
-            tier without storing a guest list.
-          </p>
-        </div>
-        <Badge variant="secondary">Base Tier</Badge>
-      </div>
+    <section className="flex flex-col gap-5">
+      <PageHeader
+        title="Guests & RSVP"
+        badge={<Badge variant="secondary">Base Tier</Badge>}
+        description="Create personalized ?to= invitation links on the Base tier without storing a guest list."
+      />
 
       <Card>
         <CardHeader>

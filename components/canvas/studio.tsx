@@ -1,42 +1,42 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import {
-  useState,
-  useCallback,
-  useTransition,
-  useSyncExternalStore,
-  useLayoutEffect,
-  type ReactNode,
-} from 'react';
 import {
   Drawer,
   DrawerBackdrop,
-  DrawerTrigger,
+  DrawerClose,
   DrawerContent,
   DrawerTitle,
-  DrawerClose,
+  DrawerTrigger,
 } from '@ui-sdk/react/drawer';
 import {
   Resizable,
-  ResizablePanel,
   ResizableHandle,
+  ResizablePanel,
 } from '@ui-sdk/react/resizable';
-import { X, GripVertical, SlidersHorizontal } from 'lucide-react';
+import { GripVertical, SlidersHorizontal, X } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import {
+  useCallback,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  type ReactNode,
+} from 'react';
 
-import { Button } from '@/components/ui/button';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { toast } from '@/components/ui/toast';
-import type { StudioModel } from '@/lib/designs/studio';
-import { previewLink } from '@/lib/designs/preview-link';
-import { previewVersion, switchVersion } from './actions';
 import { StorageProvider } from '@/components/media-upload';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { toast } from '@/components/ui/toast';
+import { previewLink } from '@/lib/designs/preview-link';
+import type { StudioModel } from '@/lib/designs/studio';
+import { previewVersion, switchVersion } from './actions';
 import { Composer } from './composer';
-import { useGeneration } from './generate';
-import { Toolbar } from './toolbar';
-import { History } from './history';
-import type { PreviewStyle } from './frame';
 import { PreviewControls, type View } from './controls';
+import type { PreviewStyle } from './frame';
+import { useGeneration } from './generate';
+import { History } from './history';
+import { Toolbar } from './toolbar';
 
 const Editor = dynamic(() => import('./editor').then((m) => m.Editor), {
   ssr: false,
@@ -235,7 +235,7 @@ export function Studio({ studio }: { studio: StudioModel }) {
           )}
           <div
             data-mobile={view.mobile}
-            className="bg-background min-h-0 w-full max-w-[1280px] flex-1 shadow-sm data-[mobile=true]:max-w-[390px]">
+            className="bg-background min-h-0 w-full max-w-7xl flex-1 shadow-sm data-[mobile=true]:max-w-97.5">
             <Frame
               wedding={studio.wedding}
               style={style}

@@ -37,6 +37,15 @@ const eslintConfig = defineConfig([
     files: ['app/(saas)/**/*.{jsx,tsx}', 'components/**/*.{jsx,tsx}'],
     ignores: ['components/ui/**', 'components/bare-page-shell.tsx'],
     rules: {
+      'no-restricted-syntax': ['error', ...sharedUiRestrictedSyntax],
+    },
+  },
+  {
+    files: [
+      'app/(saas)/(dashboard)/**/*.{jsx,tsx}',
+      'app/(saas)/(admin)/**/*.{jsx,tsx}',
+    ],
+    rules: {
       'better-tailwindcss/no-restricted-classes': [
         'warn',
         {
@@ -55,15 +64,6 @@ const eslintConfig = defineConfig([
           ],
         },
       ],
-      'no-restricted-syntax': ['error', ...sharedUiRestrictedSyntax],
-    },
-  },
-  {
-    files: [
-      'app/(saas)/(dashboard)/**/*.{jsx,tsx}',
-      'app/(saas)/(admin)/**/*.{jsx,tsx}',
-    ],
-    rules: {
       'no-restricted-syntax': [
         'error',
         ...sharedUiRestrictedSyntax,
