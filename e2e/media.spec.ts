@@ -25,6 +25,7 @@ test('storage tracks uploaded and removed wedding logos', async ({
     })
     .then(recordApiResponse);
   expect(hostile.status()).toBe(400);
+  await page.getByRole('tab', { name: 'Upload Media' }).click();
   const choose = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Upload logo' }).click();
   await (
@@ -53,6 +54,7 @@ test('storage tracks uploaded and removed wedding logos', async ({
     .click();
   await expect(page.getByRole('button', { name: 'Detach logo' })).toBeVisible();
   await page.getByRole('link', { name: 'Manage media' }).click();
+  await page.getByRole('tab', { name: /^Saved Images/ }).click();
   await expect(
     page.getByRole('listitem').filter({ hasText: 'Wedding logo' }),
   ).toBeVisible();
@@ -87,14 +89,15 @@ test('full storage blocks uploads and shows category totals', async ({
     'gallery · 45.0 MB',
   );
   await expect(
-    page.getByRole('button', { name: 'Upload logo' }),
-  ).toBeDisabled();
-  await expect(
     page
       .getByRole('article')
       .filter({ hasText: 'private AI reference' })
       .getByRole('link'),
   ).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Upload Media' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Upload logo' }),
+  ).toBeDisabled();
   await page.goto(page.url().replace('/media', '/content'));
   await page
     .getByRole('button', { name: 'Choose hero photo from library' })
@@ -116,6 +119,7 @@ test('reuses one image across sections and confirms every placement before delet
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
   await page.goto(url + '/media');
+  await page.getByRole('tab', { name: 'Upload Media' }).click();
   const chooser = page.waitForEvent('filechooser');
   await button('Upload images').click();
   const { default: sharp } = await import('sharp');
@@ -127,6 +131,7 @@ test('reuses one image across sections and confirms every placement before delet
   await (
     await chooser
   ).setFiles({ name: 'green.png', mimeType: 'image/png', buffer });
+  await page.getByRole('tab', { name: /^Saved Images/ }).click();
   await expect(page.getByRole('article')).toContainText('Unused');
   await page.getByRole('link', { name: 'Content & Layout' }).click();
   for (const field of ['hero photo', 'social preview']) {

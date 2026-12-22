@@ -8,6 +8,7 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
   await page.goto(page.url() + '/content');
+  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
   const field = (name: string) => page.getByLabel(name, { exact: true });
@@ -40,6 +41,7 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   const [occasion] = await field('Audience').selectOption({ index: 1 });
   await save('FAQ');
   await page.reload();
+  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
   await expect(field('Audience')).toHaveValue(occasion);
   await page.getByText('Kitchen · Pot · Edit').click();
   await expect(field('Item name')).toHaveValue('Pot');
@@ -53,6 +55,7 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await button('Remove question').click();
   await save('FAQ');
   await page.reload();
+  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
   await expect(field('Video URL')).toHaveValue('');
   await expect(field('Question')).toHaveCount(0);
 });
@@ -64,6 +67,7 @@ test('resizes multiple gallery photos, saves order and keeps detached files', as
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
   await page.goto(page.url() + '/content');
+  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
   const image = await sharp(randomBytes(2200 * 180 * 3), {
     raw: { width: 2200, height: 180, channels: 3 },
   })
@@ -88,6 +92,7 @@ test('resizes multiple gallery photos, saves order and keeps detached files', as
   await page.getByRole('button', { name: 'Save Gallery' }).click();
   await expect(page.getByText('Gallery saved', { exact: true })).toBeVisible();
   await page.reload();
+  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
   const preview = page.getByRole('img', { name: 'View photo 1' });
   await preview.scrollIntoViewIfNeeded();
   await expect
@@ -108,6 +113,7 @@ test('resizes multiple gallery photos, saves order and keeps detached files', as
   await expect(page.getByText('Gallery saved', { exact: true })).toBeVisible();
   await expect(meter).not.toContainText('0.0 / 50 MB');
   await page.reload();
+  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
   await expect(
     page.getByRole('button', { name: 'Save Gallery' }),
   ).toBeVisible();
@@ -186,6 +192,7 @@ test('gallery shows file progress and stops when the first confirmation fills st
   await createWedding(page, 0, true);
   const id = page.url().split('/').at(-1)!;
   await page.goto(page.url() + '/content');
+  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
   let reservations = 0;
   await page.route('**/api/media/reserve', async (route) => {
     if (++reservations === 1) {

@@ -23,6 +23,7 @@ export type PublishedDesignMeta = {
   tier: DesignTier;
   exclusiveBillingStatus: ExclusiveBillingStatus;
   showcaseInGallery: boolean;
+  parentDesignId: string | null;
 };
 
 export type PaidFeatureRow = {
@@ -349,7 +350,7 @@ export async function loadPublishedDesignMeta(
   const { data } = await db
     .from('design_versions')
     .select(
-      'id,designs!design_versions_design_id_fkey(id,tier,exclusive_billing_status,showcase_in_gallery)',
+      'id,designs!design_versions_design_id_fkey(id,tier,exclusive_billing_status,showcase_in_gallery,parent_design_id)',
     )
     .eq('id', versionId)
     .maybeSingle();
@@ -362,6 +363,7 @@ export async function loadPublishedDesignMeta(
     exclusiveBillingStatus:
       design.exclusive_billing_status as ExclusiveBillingStatus,
     showcaseInGallery: design.showcase_in_gallery,
+    parentDesignId: design.parent_design_id,
   };
 }
 

@@ -35,7 +35,7 @@ const eslintConfig = defineConfig([
   },
   {
     files: ['app/(saas)/**/*.{jsx,tsx}', 'components/**/*.{jsx,tsx}'],
-    ignores: ['components/ui/**', 'components/bare-page-shell.tsx'],
+    ignores: ['components/ui/**'],
     rules: {
       'no-restricted-syntax': ['error', ...sharedUiRestrictedSyntax],
     },

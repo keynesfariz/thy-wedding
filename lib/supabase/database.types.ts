@@ -1541,6 +1541,22 @@ export type Database = {
           used_bytes: number;
         }[];
       };
+      create_remix_design: {
+        Args: {
+          p_actor_user_id?: string;
+          p_name?: string;
+          p_source_design_id: string;
+          p_target_wedding_id: string;
+        };
+        Returns: {
+          design_id: string;
+          design_version_id: string;
+          studio_design_id: string;
+          studio_price_idr: number;
+          studio_unlock_required: boolean;
+          wedding_id: string;
+        }[];
+      };
       create_starter_design: {
         Args: {
           p_actor_id: string;

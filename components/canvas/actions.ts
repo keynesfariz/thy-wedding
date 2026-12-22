@@ -75,7 +75,16 @@ export async function publishVersion(target: Target) {
     ].includes(error.message)
       ? error.message
       : failed;
-  const listings = [data.old_listing, data.new_listing].filter(Boolean);
+  const { data: designRow } = await createSupabaseAdminClient()
+    .from('designs')
+    .select('parent_design_id')
+    .eq('id', designId)
+    .maybeSingle();
+  const listings = [
+    data.old_listing,
+    data.new_listing,
+    designRow?.parent_design_id ?? null,
+  ].filter((id): id is string => Boolean(id));
   invalidateImmediate([
     cacheTags.wedding(weddingId),
     cacheTags.weddingSlug(data.wedding_slug),

@@ -422,7 +422,8 @@ describe('publish, unpublish, and archive actions', () => {
       `wedding:${WEDDING_ID}`,
       'wedding-slug:maya-alex',
       `design-version:${VERSION_ID}`,
+      `gallery:${DESIGN_ID}`,
     ]);
-    expect(invalidateSWRMock).not.toHaveBeenCalled();
+    expect(invalidateSWRMock).toHaveBeenCalledWith('gallery');
   });
 });
