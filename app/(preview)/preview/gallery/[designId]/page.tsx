@@ -1,10 +1,57 @@
-import { BarePageShell } from '@/components/bare-page-shell';
+import { headers } from 'next/headers';
+import { notFound } from 'next/navigation';
+import { PreviewInteractions } from '@/components/invitation/preview-interactions';
+import { PreviewInvitation } from '@/components/invitation/preview-invitation';
+import { demoWedding } from '@/lib/designs/demo';
+import { getPublicGalleryDesignDetail } from '@/lib/gallery/data';
+import {
+  galleryPreviewLink,
+  parseGalleryPreviewParams,
+} from '@/lib/gallery/query';
+import '../../feedback.css';
 
-export default function PreviewGalleryDesignPage() {
+export const instant = false;
+
+async function renderGalleryPreview(
+  designId: string,
+  rawQuery: Record<string, string | string[] | undefined>,
+) {
+  const { page, thumb } = parseGalleryPreviewParams(rawQuery);
+  const design = await getPublicGalleryDesignDetail(designId);
+  if (!design) notFound();
+
+  const nonce = (await headers()).get('x-nonce') ?? '';
+  const view = thumb
+    ? { page: 'home' as const, features: { hero: demoWedding.features.hero } }
+    : { page, features: demoWedding.features };
+  const wedding = {
+    ...demoWedding,
+    id: `gallery-preview:${design.designId}`,
+    fonts: design.googleFonts,
+    opening_cover_enabled: false,
+    features: view.features,
+  };
+
   return (
-    <BarePageShell
-      title="Shared Gallery Preview"
-      description="Isolated anonymized preview for Shared Gallery Designs."
-    />
+    <PreviewInteractions key={view.page}>
+      <PreviewInvitation
+        nonce={nonce}
+        wedding={wedding}
+        page={view.page}
+        now={Date.now()}
+        versionId={design.designVersionId}
+        weddingId={null}
+        demo
+        buildLink={(target) => galleryPreviewLink(design.designId, target)}
+      />
+    </PreviewInteractions>
   );
+}
+
+export default async function PreviewGalleryDesignPage({
+  params,
+  searchParams,
+}: PageProps<'/preview/gallery/[designId]'>) {
+  const { designId } = await params;
+  return renderGalleryPreview(designId, await searchParams);
 }

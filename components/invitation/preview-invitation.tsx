@@ -20,6 +20,7 @@ type Props = {
   versionId?: string;
   weddingId?: string | null;
   demo?: boolean;
+  buildLink?: (page: Page) => string;
 };
 export function PreviewInvitation({
   wedding,
@@ -29,9 +30,12 @@ export function PreviewInvitation({
   versionId,
   weddingId = wedding.id,
   demo = false,
+  buildLink,
 }: Props) {
-  const link = (page: Page) =>
-    versionId ? previewLink(weddingId, versionId, demo, page) : '#';
+  const link = (target: Page) => {
+    if (buildLink) return buildLink(target);
+    return versionId ? previewLink(weddingId, versionId, demo, target) : '#';
+  };
   const guest = {
     name: '',
     query: '',
