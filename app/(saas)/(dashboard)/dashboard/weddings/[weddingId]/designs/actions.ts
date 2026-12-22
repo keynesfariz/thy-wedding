@@ -7,6 +7,7 @@ import {
   cacheTags,
   invalidateImmediate,
   invalidateSWR,
+  type CacheTag,
 } from '@/lib/cache/tags';
 import { sanitizeDesign } from '@/lib/designs/sanitize';
 import { starterCss } from '@/lib/designs/starter';
@@ -87,4 +88,106 @@ export async function renameDesign(
 
 export async function deleteDesign(weddingId: string, designId: string) {
   return changeDesign(weddingId, designId);
+}
+
+const tierSchema = z.enum(['open', 'exclusive']);
+
+function invalidateDesignVisibility(
+  designId: string,
+  versionIds: (string | null | undefined)[],
+) {
+  const uniqueVersions = Array.from(
+    new Set(versionIds.filter((id): id is string => Boolean(id))),
+  );
+  const tags: CacheTag[] = [
+    cacheTags.galleryDesign(designId),
+    ...uniqueVersions.map(cacheTags.designVersion),
+  ];
+  invalidateImmediate(tags);
+  invalidateSWR(cacheTags.gallery());
+}
+
+export async function updateDesignTier(
+  weddingId: string,
+  designId: string,
+  nextTier: 'open' | 'exclusive',
+) {
+  const parsedTier = tierSchema.safeParse(nextTier);
+  if (!parsedTier.success) return 'Invalid Design tier.';
+
+  const { wedding, role } = await getWedding(weddingId);
+  if (role !== 'owner') return 'Owner only';
+
+  const db = await createSupabaseServerClient();
+  const { data: current, error: loadError } = await db
+    .from('designs')
+    .select('id,tier,exclusive_billing_status,current_version_id')
+    .eq('wedding_id', weddingId)
+    .eq('id', designId)
+    .eq('kind', 'community')
+    .maybeSingle();
+
+  if (loadError || !current) return 'Design not found.';
+
+  const tier = parsedTier.data;
+  const needsBillingInit =
+    tier === 'exclusive' && current.exclusive_billing_status === 'none';
+
+  const payload =
+    tier === 'open'
+      ? { tier: 'open' as const, showcase_in_gallery: false }
+      : needsBillingInit
+        ? {
+            tier: 'exclusive' as const,
+            exclusive_billing_status: 'unpaid' as const,
+          }
+        : { tier: 'exclusive' as const };
+
+  const writer = needsBillingInit ? createSupabaseAdminClient() : db;
+  const { error } = await writer
+    .from('designs')
+    .update(payload)
+    .eq('wedding_id', weddingId)
+    .eq('id', designId)
+    .eq('kind', 'community')
+    .select('id')
+    .single();
+
+  if (error) return finish(error);
+
+  invalidateDesignVisibility(designId, [
+    current.current_version_id,
+    wedding.published_design_version_id,
+  ]);
+  refresh();
+  return null;
+}
+
+export async function updateDesignShowcase(
+  weddingId: string,
+  designId: string,
+  showcase: boolean,
+) {
+  const { wedding, role } = await getWedding(weddingId);
+  if (role !== 'owner') return 'Owner only';
+
+  const db = await createSupabaseServerClient();
+  const { data, error } = await db
+    .from('designs')
+    .update({ showcase_in_gallery: showcase })
+    .eq('wedding_id', weddingId)
+    .eq('id', designId)
+    .eq('kind', 'community')
+    .eq('tier', 'exclusive')
+    .select('id,current_version_id')
+    .single();
+
+  if (error) return finish(error);
+
+  invalidateDesignVisibility(designId, [
+    data.current_version_id,
+    wedding.published_design_version_id,
+  ]);
+  refresh();
+  return null;
 }

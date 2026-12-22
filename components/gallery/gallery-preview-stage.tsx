@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { formatIdr } from '@/lib/billing/idr';
 import type { GalleryDesignDetail } from '@/lib/gallery/data';
 import { galleryPreviewLink } from '@/lib/gallery/query';
+import { buildGalleryRemixLoginUrl } from '@/lib/gallery/remix';
 import type { Page } from '@/lib/invitation/model';
 
 const PAGES: ReadonlyArray<{ value: Page; label: string }> = [
@@ -61,8 +62,7 @@ function DefaultRemixAction({ design }: { design: GalleryDesignDetail }) {
     );
   }
 
-  const nextUrl = `/gallery/${encodeURIComponent(design.designId)}?remix=1`;
-  const loginHref = `/login?next=${encodeURIComponent(nextUrl)}`;
+  const loginHref = buildGalleryRemixLoginUrl(design.designId);
 
   return (
     <div className="flex flex-col items-start gap-1 sm:items-end">

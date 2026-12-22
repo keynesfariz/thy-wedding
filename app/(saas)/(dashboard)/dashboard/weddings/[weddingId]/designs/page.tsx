@@ -12,16 +12,25 @@ import {
 } from '@/components/ui/empty';
 import { DesignCard, NewDesign } from './design-card';
 
+function formatWorkingLabel(
+  versions: { id: string; version_number: number }[],
+  currentVersionId: string | null,
+) {
+  const version = versions.find((v) => v.id === currentVersionId);
+  return version ? `Working v${version.version_number}` : 'No working version';
+}
+
 export default async function Page({
   params,
 }: PageProps<'/dashboard/weddings/[weddingId]/designs'>) {
   const { weddingId } = await params;
-  await getWedding(weddingId);
+  const { wedding, role } = await getWedding(weddingId);
+  const isOwner = role === 'owner';
   const db = await createSupabaseServerClient();
   const { data: designs } = await db
     .from('designs')
     .select(
-      'id,name,current_version_id,weddings!designs_wedding_id_fkey(published_design_version_id),versions:design_versions!design_versions_design_id_fkey(id,version_number)',
+      'id,name,tier,exclusive_billing_status,showcase_in_gallery,remix_count,current_version_id,weddings!designs_wedding_id_fkey(status,published_design_version_id),versions:design_versions!design_versions_design_id_fkey(id,version_number)',
     )
     .eq('wedding_id', weddingId)
     .eq('kind', 'community')
@@ -63,25 +72,28 @@ export default async function Page({
       )}
       <div className="grid gap-3 xl:grid-cols-2">
         {designs.map((design) => {
-          const version = design.versions.find(
-            (v) => v.id === design.current_version_id,
-          );
+          const publishedVersion = design.versions.find(
+            (v) => v.id === wedding.published_design_version_id,
+          )?.version_number;
           return (
             <DesignCard
               key={design.id}
               weddingId={weddingId}
               id={design.id}
               name={design.name}
-              working={
-                version
-                  ? 'Working v' + version.version_number
-                  : 'No working version'
+              working={formatWorkingLabel(
+                design.versions,
+                design.current_version_id,
+              )}
+              published={publishedVersion}
+              isLivePublished={
+                wedding.status === 'published' && Boolean(publishedVersion)
               }
-              published={
-                design.versions.find(
-                  (v) => v.id === design.weddings?.published_design_version_id,
-                )?.version_number
-              }
+              isOwner={isOwner}
+              tier={design.tier === 'exclusive' ? 'exclusive' : 'open'}
+              exclusiveBillingStatus={design.exclusive_billing_status}
+              showcaseInGallery={design.showcase_in_gallery}
+              remixCount={design.remix_count}
             />
           );
         })}
