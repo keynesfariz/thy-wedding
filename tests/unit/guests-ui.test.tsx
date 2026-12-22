@@ -152,7 +152,11 @@ describe('Guests & RSVP Dashboard UI', () => {
     const unlabeled = createAgent()
       .snapshot()
       .filter(
-        (entry) => !entry.offPage && entry.component !== 'more' && !entry.label,
+        (entry) =>
+          !entry.offPage &&
+          entry.component !== 'more' &&
+          entry.component !== 'closed' &&
+          !entry.label,
       );
     expect(unlabeled).toEqual([]);
   });
@@ -184,7 +188,11 @@ describe('Guests & RSVP Dashboard UI', () => {
     const unlabeled = createAgent()
       .snapshot()
       .filter(
-        (entry) => !entry.offPage && entry.component !== 'more' && !entry.label,
+        (entry) =>
+          !entry.offPage &&
+          entry.component !== 'more' &&
+          entry.component !== 'closed' &&
+          !entry.label,
       );
     expect(unlabeled).toEqual([]);
   });

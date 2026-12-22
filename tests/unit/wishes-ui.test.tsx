@@ -146,6 +146,7 @@ describe('WishesWorkspace UI', () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole('tab', { name: /moderation settings/i }));
     const tokenOnlySwitch = screen.getByRole('switch', {
       name: /rsvp token/i,
     });
@@ -234,6 +235,7 @@ describe('WishesWorkspace UI', () => {
       ok: false,
       error: 'Could not update.',
     });
+    fireEvent.click(screen.getByRole('tab', { name: /moderation settings/i }));
     const tokenSwitch = screen.getByRole('switch', { name: /rsvp token/i });
     await act(async () => {
       fireEvent.click(tokenSwitch);

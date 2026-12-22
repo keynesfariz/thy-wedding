@@ -1,4 +1,5 @@
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { PageHeader } from '@/components/saas-page-header';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -108,8 +109,7 @@ export default async function Account({
           </Button>
         </form>
       </header>
-      <h1 className="font-heading text-3xl">Account &amp; AI Wallet</h1>
-      <p>{user.email}</p>
+      <PageHeader title="Account & AI Wallet" description={user.email} />
       <Name name={profile.display_name} />
       <CreditTopupSection packs={packs} orders={topupOrders} />
       <Card>

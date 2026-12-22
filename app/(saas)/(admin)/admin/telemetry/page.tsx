@@ -10,6 +10,8 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { TableCell, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PageHeader } from '@/components/saas-page-header';
 import { requireSaasAdminPage } from '@/lib/admin/auth';
 import { formatAdminTimestamp } from '@/lib/admin/format';
 import {
@@ -310,56 +312,67 @@ export default async function AdminTelemetryPage({
   const totalPages = Math.max(1, Math.ceil(totalCount / TELEMETRY_PAGE_SIZE));
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="font-heading text-2xl font-semibold">
-          AI Generation Telemetry
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          Aggregated reliability, latency, token usage, and estimated USD spend
-          across generation runs. Zero couple PII is queried or displayed.
-        </p>
-      </header>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="AI Generation Telemetry"
+        description="Aggregated reliability, latency, token usage, and estimated USD spend across generation runs. Zero couple PII is queried or displayed."
+      />
 
-      <TelemetryKpiGrid summary={summary} />
+      <Tabs defaultValue="summary">
+        <TabsList aria-label="Telemetry sections">
+          <TabsTrigger value="summary">Summary Metrics</TabsTrigger>
+          <TabsTrigger value="runs">
+            Generation Run Log
+            <Badge variant="secondary" className="tabular-nums">
+              {totalCount}
+            </Badge>
+          </TabsTrigger>
+        </TabsList>
 
-      <Card>
-        <CardHeader className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle>Generation Run Log ({totalCount})</CardTitle>
-              <CardDescription>
-                Page {filters.page} of {totalPages}
-              </CardDescription>
-            </div>
-            <TelemetryFilterBar filters={filters} designs={designs} />
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <AdminDataTable
-            isEmpty={runs.length === 0}
-            emptyTitle="No generation runs match these filters"
-            emptyDescription="Broaden the date range or reset status, design, and flag filters."
-            headers={[
-              { label: 'Started' },
-              { label: 'Design' },
-              { label: 'Status' },
-              { label: 'Credit Source' },
-              { label: 'Model' },
-              { label: 'Flags' },
-              { label: 'Latency' },
-              { label: 'Tokens (In / Out)' },
-              { label: 'Est. USD' },
-              { label: 'Error' },
-            ]}>
-            {runs.map((run) => (
-              <TelemetryRunTableRow key={run.id} run={run} />
-            ))}
-          </AdminDataTable>
+        <TabsContent value="summary">
+          <TelemetryKpiGrid summary={summary} />
+        </TabsContent>
 
-          <TelemetryPagination filters={filters} totalPages={totalPages} />
-        </CardContent>
-      </Card>
+        <TabsContent value="runs">
+          <Card>
+            <CardHeader className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle>Generation Run Log ({totalCount})</CardTitle>
+                  <CardDescription>
+                    Page {filters.page} of {totalPages}
+                  </CardDescription>
+                </div>
+                <TelemetryFilterBar filters={filters} designs={designs} />
+              </div>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <AdminDataTable
+                isEmpty={runs.length === 0}
+                emptyTitle="No generation runs match these filters"
+                emptyDescription="Broaden the date range or reset status, design, and flag filters."
+                headers={[
+                  { label: 'Started' },
+                  { label: 'Design' },
+                  { label: 'Status' },
+                  { label: 'Credit Source' },
+                  { label: 'Model' },
+                  { label: 'Flags' },
+                  { label: 'Latency' },
+                  { label: 'Tokens (In / Out)' },
+                  { label: 'Est. USD' },
+                  { label: 'Error' },
+                ]}>
+                {runs.map((run) => (
+                  <TelemetryRunTableRow key={run.id} run={run} />
+                ))}
+              </AdminDataTable>
+
+              <TelemetryPagination filters={filters} totalPages={totalPages} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

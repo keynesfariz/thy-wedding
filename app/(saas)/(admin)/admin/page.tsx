@@ -30,6 +30,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PageHeader } from '@/components/saas-page-header';
 import { requireSaasAdminPage } from '@/lib/admin/auth';
 import {
   mapOverviewPendingOrder,
@@ -375,63 +377,86 @@ export default async function AdminOverviewPage() {
     generationRuns: recentRunsResult.data,
   });
 
+  const pendingCount = pendingCountResult.count ?? 0;
+  const pendingOrders = oldestPendingResult.data.map(mapOverviewPendingOrder);
+  const recentPayments = recentPaymentsResult.data.map(
+    mapOverviewRecentPayment,
+  );
+
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="font-heading text-2xl font-semibold">
-          SaaS Admin Overview
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          Daily operations snapshot across billing verifications, live Weddings,
-          verified IDR revenue, and AI Canvas generation health.
-        </p>
-      </header>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="SaaS Admin Overview"
+        description="Daily operations snapshot across billing verifications, live Weddings, verified IDR revenue, and AI Canvas generation health."
+      />
 
       <OverviewKpiGrid
-        pendingCount={pendingCountResult.count ?? 0}
+        pendingCount={pendingCount}
         publishedWeddingsCount={publishedWeddingsResult.count ?? 0}
         totalWeddingsCount={totalWeddingsResult.count ?? 0}
         summary={summary}
       />
 
-      <section
-        aria-label="Operational sections"
-        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {OPERATIONAL_SECTIONS.map(
-          ({ href, title, description, icon: Icon }) => (
-            <Card key={href} className="flex flex-col justify-between">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Icon className="size-4 shrink-0" aria-hidden="true" />
-                  {title}
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  {description}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full justify-between"
-                  render={<Link href={href} />}>
-                  Open
-                  <ArrowRightIcon data-icon="inline-end" aria-hidden="true" />
-                </Button>
-              </CardContent>
-            </Card>
-          ),
-        )}
-      </section>
+      <Tabs defaultValue="pending">
+        <TabsList aria-label="Admin overview sections">
+          <TabsTrigger value="pending">
+            Pending Orders
+            <Badge variant="secondary" className="tabular-nums">
+              {pendingCount}
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="payments">
+            Recent Payments
+            <Badge variant="secondary" className="tabular-nums">
+              {recentPayments.length}
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="sections">Operations</TabsTrigger>
+        </TabsList>
 
-      <div className="grid gap-6 xl:grid-cols-2">
-        <PendingOrdersCard
-          orders={oldestPendingResult.data.map(mapOverviewPendingOrder)}
-        />
-        <RecentPaymentsCard
-          entries={recentPaymentsResult.data.map(mapOverviewRecentPayment)}
-        />
-      </div>
+        <TabsContent value="pending">
+          <PendingOrdersCard orders={pendingOrders} />
+        </TabsContent>
+
+        <TabsContent value="payments">
+          <RecentPaymentsCard entries={recentPayments} />
+        </TabsContent>
+
+        <TabsContent value="sections">
+          <section
+            aria-label="Operational sections"
+            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {OPERATIONAL_SECTIONS.map(
+              ({ href, title, description, icon: Icon }) => (
+                <Card key={href} className="flex flex-col justify-between">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="flex items-center gap-2 text-sm">
+                      <Icon className="size-4 shrink-0" aria-hidden="true" />
+                      {title}
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      {description}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full justify-between"
+                      render={<Link href={href} />}>
+                      Open
+                      <ArrowRightIcon
+                        data-icon="inline-end"
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  </CardContent>
+                </Card>
+              ),
+            )}
+          </section>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { storage as weddingStorage } from '../storage';
 import { getWedding } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PageHeader } from '@/components/saas-page-header';
 import { Stories } from '@/components/content/stories';
 import { Sections } from '@/components/content/sections';
 import { Features } from '@/components/content/features';
@@ -43,32 +45,44 @@ export default async function Content({
   ]);
   const media = { weddingId, urls };
   return (
-    <section className="flex min-w-0 flex-col gap-6">
-      <h1 className="font-heading text-3xl">Content &amp; Layout</h1>
-      <p>
-        Save each section after editing. Logo changes take effect immediately.
-        Detached images stay in the Wedding Media Library.
-      </p>
-      <Stories
-        data={data}
-        media={media}
-        storyTitle={
-          items.some(
-            (item) =>
-              item.feature_key === 'love_story' &&
-              item.billing_status === 'paid',
-          )
-            ? 'Love Story'
-            : 'Love Story · Unpaid draft'
-        }
+    <section className="flex min-w-0 flex-col gap-5">
+      <PageHeader
+        title="Content & Layout"
+        description="Save each section after editing. Logo changes take effect immediately, and detached images remain in your Media Library."
       />
-      <Sections
-        data={data}
-        media={media}
-        questions={questions}
-        occasions={occasions}
-      />
-      <Features media={media} items={items} owner={role === 'owner'} />
+      <Tabs defaultValue="stories">
+        <TabsList aria-label="Content areas">
+          <TabsTrigger value="stories">Hero &amp; Story</TabsTrigger>
+          <TabsTrigger value="sections">Sections &amp; FAQ</TabsTrigger>
+          <TabsTrigger value="modules">Modules &amp; Order</TabsTrigger>
+        </TabsList>
+        <TabsContent value="stories">
+          <Stories
+            data={data}
+            media={media}
+            storyTitle={
+              items.some(
+                (item) =>
+                  item.feature_key === 'love_story' &&
+                  item.billing_status === 'paid',
+              )
+                ? 'Love Story'
+                : 'Love Story · Unpaid draft'
+            }
+          />
+        </TabsContent>
+        <TabsContent value="sections">
+          <Sections
+            data={data}
+            media={media}
+            questions={questions}
+            occasions={occasions}
+          />
+        </TabsContent>
+        <TabsContent value="modules">
+          <Features media={media} items={items} owner={role === 'owner'} />
+        </TabsContent>
+      </Tabs>
     </section>
   );
 }

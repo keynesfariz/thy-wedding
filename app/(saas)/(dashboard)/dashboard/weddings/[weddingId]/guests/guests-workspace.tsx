@@ -8,6 +8,8 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from '@/components/ui/native-select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PageHeader } from '@/components/saas-page-header';
 import { toast } from '@/components/ui/toast';
 import { buildGuestsExportCsv } from '@/lib/guests/csv';
 import { buildInviteUrl } from '@/lib/guests/links';
@@ -226,53 +228,6 @@ function extractGroups(guests: GuestRecord[]): string[] {
   ).sort();
 }
 
-function GuestsHeader({
-  canExport,
-  onOpenImport,
-  onExport,
-  onOpenAdd,
-}: {
-  canExport: boolean;
-  onOpenImport: () => void;
-  onExport: () => void;
-  onOpenAdd: () => void;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex flex-col gap-1">
-        <h1 className="font-heading text-3xl">Guests &amp; RSVP</h1>
-        <p className="text-muted-foreground text-sm">
-          Manage invited Guests, unique RSVP Tokens, attendance, and WhatsApp
-          distribution.
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onOpenImport}>
-          <UploadIcon data-icon="inline-start" aria-hidden="true" />
-          Import CSV
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!canExport}
-          onClick={onExport}>
-          <DownloadIcon data-icon="inline-start" aria-hidden="true" />
-          Export CSV
-        </Button>
-        <Button type="button" size="sm" onClick={onOpenAdd}>
-          <PlusIcon data-icon="inline-start" aria-hidden="true" />
-          Add Guest
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 type ActiveModal =
   | { kind: 'none' }
   | { kind: 'breakdown' }
@@ -441,49 +396,83 @@ export function GuestsWorkspace({
   );
 
   return (
-    <section className="flex flex-col gap-6">
-      <GuestsHeader
-        canExport={guests.length > 0}
-        onOpenImport={modals.openImport}
-        onExport={() =>
-          downloadExportCsv(wedding.slug, guests, occasions, mealOptions)
+    <section className="flex flex-col gap-5">
+      <PageHeader
+        title="Guests & RSVP"
+        description="Manage invited Guests, unique RSVP Tokens, attendance, and WhatsApp distribution."
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={modals.openImport}>
+              <UploadIcon data-icon="inline-start" aria-hidden="true" />
+              Import CSV
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={guests.length === 0}
+              onClick={() =>
+                downloadExportCsv(wedding.slug, guests, occasions, mealOptions)
+              }>
+              <DownloadIcon data-icon="inline-start" aria-hidden="true" />
+              Export CSV
+            </Button>
+            <Button type="button" size="sm" onClick={modals.openAdd}>
+              <PlusIcon data-icon="inline-start" aria-hidden="true" />
+              Add Guest
+            </Button>
+          </>
         }
-        onOpenAdd={modals.openAdd}
       />
 
       <KpiStrip kpis={kpis} onOpenBreakdown={modals.openBreakdown} />
 
-      <GuestFiltersToolbar
-        filters={filters}
-        groups={groups}
-        occasions={occasions}
-        setFilters={setFilters}
-      />
+      <Tabs defaultValue="guests">
+        <TabsList aria-label="Guest workspace sections">
+          <TabsTrigger value="guests">Guest List</TabsTrigger>
+          <TabsTrigger value="whatsapp">WhatsApp Template</TabsTrigger>
+        </TabsList>
 
-      <GuestTable
-        guests={filteredGuests}
-        occasions={occasions}
-        origin={origin}
-        slug={wedding.slug}
-        locale={wedding.locale}
-        coupleName={wedding.coupleName}
-        whatsappTemplate={template}
-        busyGuestId={busyGuestId}
-        onCopyLink={copyInviteLink}
-        onToggleSent={onToggleSent}
-        onEdit={modals.editGuest}
-        onRegenerate={modals.regenerateGuest}
-        onDelete={modals.deleteGuest}
-      />
+        <TabsContent value="guests" className="gap-4">
+          <GuestFiltersToolbar
+            filters={filters}
+            groups={groups}
+            occasions={occasions}
+            setFilters={setFilters}
+          />
 
-      <WhatsappTemplateCard
-        weddingId={wedding.id}
-        locale={wedding.locale}
-        coupleName={wedding.coupleName}
-        sampleLink={sampleLink}
-        template={template}
-        onTemplateChange={setTemplate}
-      />
+          <GuestTable
+            guests={filteredGuests}
+            occasions={occasions}
+            origin={origin}
+            slug={wedding.slug}
+            locale={wedding.locale}
+            coupleName={wedding.coupleName}
+            whatsappTemplate={template}
+            busyGuestId={busyGuestId}
+            onCopyLink={copyInviteLink}
+            onToggleSent={onToggleSent}
+            onEdit={modals.editGuest}
+            onRegenerate={modals.regenerateGuest}
+            onDelete={modals.deleteGuest}
+          />
+        </TabsContent>
+
+        <TabsContent value="whatsapp">
+          <WhatsappTemplateCard
+            weddingId={wedding.id}
+            locale={wedding.locale}
+            coupleName={wedding.coupleName}
+            sampleLink={sampleLink}
+            template={template}
+            onTemplateChange={setTemplate}
+          />
+        </TabsContent>
+      </Tabs>
 
       <GuestsModals
         modal={modal}

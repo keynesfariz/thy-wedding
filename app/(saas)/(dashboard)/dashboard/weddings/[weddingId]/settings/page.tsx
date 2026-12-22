@@ -4,6 +4,8 @@ import { zones } from '@/lib/wedding/settings';
 import { Preferences } from './preferences';
 import { getWedding, requireUser } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PageHeader } from '@/components/saas-page-header';
 import { Team } from './team';
 import { WeddingDangerZone } from '@/components/billing/publish-controls';
 
@@ -45,40 +47,56 @@ export default async function Settings({
         .toString({ smallestUnit: 'minute' })
     : '';
   return (
-    <section className="flex flex-col gap-6">
-      <h1 className="font-heading text-3xl">Settings &amp; Team</h1>
-      <Preferences
-        media={{ weddingId, urls }}
-        zones={zones}
-        initial={{
-          ...data,
-          rsvp_deadline: deadline,
-          locale: wedding.locale,
-          default_timezone: wedding.default_timezone,
-          slug: wedding.slug,
-        }}
-        locked={wedding.published_at !== null}
+    <section className="flex flex-col gap-5">
+      <PageHeader
+        title="Settings & Team"
+        description="Manage wedding preferences, collaborator access, and publishing controls."
       />
-      <Team
-        key={role}
-        id={weddingId}
-        owner={role === 'owner'}
-        invites={invites}
-        members={members.map((m) => ({
-          id: m.user_id,
-          name:
-            (m.profiles.display_name || 'Member') +
-            ' · ' +
-            m.user_id.slice(-8) +
-            (m.user_id === user.id ? ' (you)' : ''),
-          editor: m.role === 'editor',
-        }))}
-      />
-      <WeddingDangerZone
-        weddingId={weddingId}
-        weddingStatus={wedding.status}
-        isOwner={role === 'owner'}
-      />
+      <Tabs defaultValue="general">
+        <TabsList aria-label="Settings sections">
+          <TabsTrigger value="general">General</TabsTrigger>
+          <TabsTrigger value="team">Team</TabsTrigger>
+          <TabsTrigger value="danger">Danger Zone</TabsTrigger>
+        </TabsList>
+        <TabsContent value="general">
+          <Preferences
+            media={{ weddingId, urls }}
+            zones={zones}
+            initial={{
+              ...data,
+              rsvp_deadline: deadline,
+              locale: wedding.locale,
+              default_timezone: wedding.default_timezone,
+              slug: wedding.slug,
+            }}
+            locked={wedding.published_at !== null}
+          />
+        </TabsContent>
+        <TabsContent value="team">
+          <Team
+            key={role}
+            id={weddingId}
+            owner={role === 'owner'}
+            invites={invites}
+            members={members.map((m) => ({
+              id: m.user_id,
+              name:
+                (m.profiles.display_name || 'Member') +
+                ' · ' +
+                m.user_id.slice(-8) +
+                (m.user_id === user.id ? ' (you)' : ''),
+              editor: m.role === 'editor',
+            }))}
+          />
+        </TabsContent>
+        <TabsContent value="danger">
+          <WeddingDangerZone
+            weddingId={weddingId}
+            weddingStatus={wedding.status}
+            isOwner={role === 'owner'}
+          />
+        </TabsContent>
+      </Tabs>
     </section>
   );
 }

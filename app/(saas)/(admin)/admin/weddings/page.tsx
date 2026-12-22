@@ -9,6 +9,7 @@ import {
   type AdminWeddingRecord,
 } from '@/lib/admin/weddings';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { PageHeader } from '@/components/saas-page-header';
 import { WeddingsConsole } from './weddings-console';
 
 export default async function AdminWeddingsPage() {
@@ -102,17 +103,11 @@ export default async function AdminWeddingsPage() {
   const paidOrders: AdminPaidOrderRef[] = paidOrdersData;
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="font-heading text-2xl font-semibold">
-          Weddings, Users &amp; Credits
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          Search Weddings and user profiles, inspect payment and credit ledgers,
-          adjust AI Credits, record refunds or reverts, and override locked
-          slugs.
-        </p>
-      </header>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Weddings, Users & Credits"
+        description="Search Weddings and user profiles, inspect payment and credit ledgers, adjust AI Credits, record refunds or reverts, and override locked slugs."
+      />
       <WeddingsConsole
         weddings={weddings}
         users={users}

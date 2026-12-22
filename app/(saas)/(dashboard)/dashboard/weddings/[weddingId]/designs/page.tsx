@@ -3,6 +3,7 @@ import { getWedding } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/saas-page-header';
 import {
   Empty,
   EmptyHeader,
@@ -27,24 +28,28 @@ export default async function Page({
     .order('created_at', { ascending: false })
     .throwOnError();
   return (
-    <section className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-heading text-3xl">Designs</h1>
-          <Badge variant="secondary">{designs.length} / 10 Designs</Badge>
-        </div>
-        <p className="text-muted-foreground text-sm">
-          {designs.length >= 10
+    <section className="flex flex-col gap-5">
+      <PageHeader
+        title="Designs"
+        badge={
+          <Badge variant="secondary" className="tabular-nums">
+            {designs.length} / 10 Designs
+          </Badge>
+        }
+        description={
+          designs.length >= 10
             ? 'Delete a draft to make room for another Design.'
-            : 'Start with a free Design and customize it in the AI Design Canvas.'}
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <NewDesign weddingId={weddingId} full={designs.length >= 10} />
-        <Button variant="outline" render={<Link href="/gallery" />}>
-          Browse Shared Gallery
-        </Button>
-      </div>
+            : 'Start with a free Design and customize it in the AI Design Canvas.'
+        }
+        actions={
+          <>
+            <NewDesign weddingId={weddingId} full={designs.length >= 10} />
+            <Button variant="outline" render={<Link href="/gallery" />}>
+              Browse Shared Gallery
+            </Button>
+          </>
+        }
+      />
       {!designs.length && (
         <Empty className="border">
           <EmptyHeader>
@@ -56,7 +61,7 @@ export default async function Page({
           </EmptyHeader>
         </Empty>
       )}
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-3 xl:grid-cols-2">
         {designs.map((design) => {
           const version = design.versions.find(
             (v) => v.id === design.current_version_id,
