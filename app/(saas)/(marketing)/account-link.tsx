@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getOptionalSupabasePublicEnv } from '@/lib/supabase/env';
 
-const signedIn = cache(async () => {
+export const isSignedIn = cache(async () => {
   if (!getOptionalSupabasePublicEnv()) return false;
   await io();
   const client = await createSupabaseServerClient();
@@ -13,22 +13,40 @@ const signedIn = cache(async () => {
   return Boolean(data?.claims.sub);
 });
 
-async function Destination({ primary }: { primary: boolean }) {
-  const { href, label, action } = (await signedIn())
+async function Destination({
+  primary,
+  signedOutAction,
+}: {
+  primary: boolean;
+  signedOutAction: string;
+}) {
+  const { href, label, action } = (await isSignedIn())
     ? { href: '/dashboard', label: 'Dashboard', action: 'Open dashboard' }
-    : { href: '/login', label: 'Sign in', action: 'Start your Wedding' };
+    : { href: '/login', label: 'Sign in', action: signedOutAction };
   return primary ? (
-    <Button render={<Link href={href} />}>{action}</Button>
+    <Button size="lg" render={<Link href={href} />}>
+      {action}
+    </Button>
   ) : (
-    <Link href={href}>{label}</Link>
+    <Link href={href} className="hover:text-foreground transition-colors">
+      {label}
+    </Link>
   );
 }
 
-export function AccountLink({ primary = false }) {
+export function AccountLink({
+  primary = false,
+  signedOutAction = 'Start your Wedding',
+}: {
+  primary?: boolean;
+  signedOutAction?: string;
+}) {
   return (
     <Suspense
-      fallback={<span aria-hidden className={primary ? 'h-9 w-36' : 'w-16'} />}>
-      <Destination primary={primary} />
+      fallback={
+        <span aria-hidden className={primary ? 'h-10 w-40' : 'w-14'} />
+      }>
+      <Destination primary={primary} signedOutAction={signedOutAction} />
     </Suspense>
   );
 }
