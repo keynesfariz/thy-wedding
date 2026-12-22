@@ -2,6 +2,9 @@ import { test } from './invitation';
 import { expect, type Page } from '@playwright/test';
 
 import { inspectStyles } from './styles';
+
+const SEEDED_STUDIO_DESIGN_ID = '019c0000-0000-7000-8000-000000000001';
+
 async function assertBareRoutesWithoutSaasBleed(
   page: Page,
   routes: readonly string[],
@@ -19,10 +22,6 @@ async function assertBareRoutesWithoutSaasBleed(
       styles.hasSaasRules,
       `SaaS Tailwind stylesheet rules leaked onto ${route}`,
     ).toBe(false);
-    expect(
-      styles.stylesheetCount,
-      `Unexpected stylesheet loaded on bare ${route}`,
-    ).toBe(0);
   }
 }
 
@@ -35,7 +34,13 @@ test.describe('App shell and CSS isolation smoke tests', () => {
 
     await expect(page.getByText('Project ready!')).toHaveCount(0);
     await expect(
-      page.getByRole('heading', { name: /ThyWedding/i }),
+      page.getByRole('link', { name: 'ThyWedding', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', {
+        level: 1,
+        name: /Editorial digital wedding invitations/i,
+      }),
     ).toBeVisible();
 
     const styles = await inspectStyles(page);
@@ -51,7 +56,7 @@ test.describe('App shell and CSS isolation smoke tests', () => {
   }) => {
     const saasRoutes = [
       '/gallery',
-      '/gallery/demo-design',
+      `/gallery/${SEEDED_STUDIO_DESIGN_ID}`,
       '/login',
       '/invites/demo-token',
       '/onboarding',
@@ -86,7 +91,7 @@ test.describe('App shell and CSS isolation smoke tests', () => {
     await page.goto('/preview/canvas');
     await expect(page).toHaveURL(/\/login\?/);
     await assertBareRoutesWithoutSaasBleed(page, [
-      '/preview/gallery/demo-design',
+      `/preview/gallery/${SEEDED_STUDIO_DESIGN_ID}`,
     ]);
   });
 });

@@ -1,0 +1,54 @@
+import { NextRequest } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mockGetDetail = vi.hoisted(() => vi.fn());
+
+vi.mock('@/lib/gallery/data', () => ({
+  getPublicGalleryDesignDetail: mockGetDetail,
+}));
+
+import { GET } from '@/app/api/gallery-thumb/[designId]/route';
+
+describe('GET /api/gallery-thumb/[designId]', () => {
+  beforeEach(() => {
+    mockGetDetail.mockReset();
+  });
+
+  it('returns 404 when the design is not publicly previewable', async () => {
+    mockGetDetail.mockResolvedValue(null);
+    const response = await GET(
+      new NextRequest('http://localhost:3000/api/gallery-thumb/missing'),
+      { params: Promise.resolve({ designId: 'missing' }) },
+    );
+    expect(response.status).toBe(404);
+  });
+
+  it('returns script-free anonymized Jane & John Doe HTML with CSP nonce and design CSS', async () => {
+    mockGetDetail.mockResolvedValue({
+      designId: '01950000-0000-7000-8000-000000000001',
+      designVersionId: '01950000-0000-7000-8000-000000000010',
+      name: 'Silk Editorial',
+      googleFonts: ['Cormorant Garamond'],
+    });
+    const request = new NextRequest(
+      'http://localhost:3000/api/gallery-thumb/01950000-0000-7000-8000-000000000001',
+      { headers: { 'x-nonce': 'test-nonce-123' } },
+    );
+    const response = await GET(request, {
+      params: Promise.resolve({
+        designId: '01950000-0000-7000-8000-000000000001',
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/html');
+    const html = await response.text();
+    expect(html).toContain('Jane &amp; John');
+    expect(html).toContain('nonce="test-nonce-123"');
+    expect(html).toContain(
+      '/api/designs/01950000-0000-7000-8000-000000000010/style.css',
+    );
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('@import');
+  });
+});

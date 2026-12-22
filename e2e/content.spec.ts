@@ -8,6 +8,7 @@ test('reorders Home and edits feature metadata', async ({ page, baseURL }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
   await page.goto(page.url() + '/content');
+  await page.getByRole('tab', { name: 'Modules & Order' }).click();
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
   await button('Reorder Entourage').dragTo(
@@ -24,6 +25,7 @@ test('reorders Home and edits feature metadata', async ({ page, baseURL }) => {
   await button('Save Events').click();
   await expect(page.getByText('Events saved')).toBeVisible();
   await page.reload();
+  await page.getByRole('tab', { name: 'Modules & Order' }).click();
   await expect(button('Move Entourage up')).toBeDisabled();
   await page.getByText('Edit Events', { exact: true }).last().click();
   await expect(page.getByLabel('Events navigation label')).toHaveValue(
@@ -94,6 +96,7 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
   await createWedding(page, 0, true);
   const id = page.url().split('/').at(-1)!;
   await page.goto(page.url() + '/content');
+  await page.getByRole('tab', { name: 'Modules & Order' }).click();
   const paid = { name: 'Show Love Story', exact: true };
   const toggle = page.getByRole('switch', paid);
   await expect(toggle).not.toBeChecked();
@@ -107,6 +110,7 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
   await cover.click();
   await expect(cover).not.toBeChecked();
   await page.reload();
+  await page.getByRole('tab', { name: 'Modules & Order' }).click();
   await expect(toggle).toBeChecked();
   await expect(cover).not.toBeChecked();
   const editor = await browser.newPage();
@@ -118,6 +122,7 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
     .insert({ wedding_id: id, user_id: user.id, role: 'editor' })
     .throwOnError();
   await editor.goto(page.url());
+  await editor.getByRole('tab', { name: 'Modules & Order' }).click();
   await expect(editor.getByRole('switch', paid)).toBeDisabled();
   await expect(editor.getByText('Owner only').first()).toBeVisible();
   const response = await editor.request
@@ -132,6 +137,7 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
     .then(recordApiResponse);
   expect(await response.text()).toContain('Unable to save');
   await editor.reload();
+  await editor.getByRole('tab', { name: 'Modules & Order' }).click();
   await expect(editor.getByRole('switch', paid)).toBeChecked();
   await editor.close();
 });

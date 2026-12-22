@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from 'react';
 import {
   cleanup,
   fireEvent,
@@ -143,5 +144,19 @@ describe('RemixPickerDialog', () => {
     expect(
       await screen.findByText('Could not remix this Design.'),
     ).toBeTruthy();
+  });
+
+  it('keeps autoOpen dialog open under React StrictMode double-effect invocation', () => {
+    render(
+      <StrictMode>
+        <RemixPickerDialog
+          design={paidStudioDesign}
+          weddings={weddings}
+          autoOpen
+        />
+      </StrictMode>,
+    );
+
+    expect(screen.getByText('Choose Target Wedding')).toBeTruthy();
   });
 });

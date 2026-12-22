@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useState, useTransition } from 'react';
+import { useLayoutEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { Plus, Sparkles } from 'lucide-react';
 import { remixDesignAction } from '@/app/(saas)/(marketing)/gallery/[designId]/actions';
@@ -99,8 +99,17 @@ export function RemixPickerDialog({
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const mounted = useRef(false);
 
-  useLayoutEffect(() => () => setOpen(false), []);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      queueMicrotask(() => {
+        if (!mounted.current) setOpen(false);
+      });
+    };
+  }, []);
 
   const paidStudio = design.kind === 'studio' && design.studioPriceIdr > 0;
 

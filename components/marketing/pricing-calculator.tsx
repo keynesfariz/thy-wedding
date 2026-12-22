@@ -193,7 +193,7 @@ export function PricingCalculator({
         <CardFooter className="flex flex-col items-stretch gap-2">
           <Button
             size="lg"
-            className="w-full"
+            className="h-auto min-h-10 w-full py-2 text-center whitespace-normal"
             render={<Link href={handoffHref} />}>
             Start with these Features
             <ArrowRight data-icon="inline-end" aria-hidden="true" />

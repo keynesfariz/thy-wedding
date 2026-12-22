@@ -61,7 +61,7 @@ export function GalleryCard({ item }: { item: GalleryCardItem }) {
   const href = `/gallery/${encodeURIComponent(item.designId)}`;
 
   return (
-    <Card size="sm" className="gap-0 pt-0">
+    <Card size="sm" className="gap-0 overflow-hidden pt-0">
       <Link
         href={href}
         aria-label={`Preview ${item.name}`}
@@ -87,18 +87,20 @@ export function GalleryCard({ item }: { item: GalleryCardItem }) {
           )}
         </div>
       </Link>
-      <CardHeader className="gap-2 pt-4 pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <CardTitle className="min-w-0 truncate text-sm">
+      <CardHeader className="min-w-0 gap-2 pt-4 pb-3">
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <CardTitle className="min-w-0 flex-1 truncate text-sm">
             <Link
               href={href}
               className="hover:underline focus-visible:underline">
               {item.name}
             </Link>
           </CardTitle>
-          <Badge variant={badge.variant}>{badge.label}</Badge>
+          <Badge variant={badge.variant} className="shrink-0">
+            {badge.label}
+          </Badge>
         </div>
-        <div className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
+        <div className="text-muted-foreground flex min-w-0 items-center justify-between gap-2 text-xs">
           <span className="truncate">{creatorLabel(item)}</span>
           <span className="shrink-0 uppercase">
             {item.kind === 'studio' ? 'Studio' : 'Community'}

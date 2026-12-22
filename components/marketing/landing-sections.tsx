@@ -99,7 +99,7 @@ export function HeroVisualPeek() {
           sizes="(max-width: 1024px) 100vw, 480px"
           className="object-cover"
         />
-        <div className="bg-background/90 border-border absolute inset-x-4 bottom-4 flex flex-col gap-1 border p-4 backdrop-blur-xs">
+        <div className="bg-background/90 border-border absolute inset-x-3 bottom-3 flex min-w-0 flex-col gap-1 border p-3 backdrop-blur-xs sm:inset-x-4 sm:bottom-4 sm:p-4">
           <span className="text-muted-foreground text-xs font-medium tracking-widest uppercase">
             AI Design Canvas · Live Preview
           </span>
@@ -256,12 +256,19 @@ export function FinalCtaBand({
             transparent integer-IDR total only when you publish.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button size="lg" render={<Link href={ctaHref} />}>
+        <div className="flex max-w-full flex-wrap items-center gap-3">
+          <Button
+            size="lg"
+            className="h-auto min-h-10 max-w-full py-2 text-center whitespace-normal"
+            render={<Link href={ctaHref} />}>
             {ctaLabel}
             <ArrowRight data-icon="inline-end" aria-hidden="true" />
           </Button>
-          <Button variant="outline" size="lg" render={<Link href="/gallery" />}>
+          <Button
+            variant="outline"
+            size="lg"
+            className="h-auto min-h-10 max-w-full py-2 text-center whitespace-normal"
+            render={<Link href="/gallery" />}>
             Browse Shared Gallery
           </Button>
         </div>
