@@ -7,6 +7,8 @@
     "dev": "bun run db:check && bun --bun next dev",
     "db:check": "bun scripts/local-db.ts",
     "db:migrate": "bun scripts/local-db.ts migrate",
+    "verify:env": "bun scripts/verify-env.ts",
+    "verify:production": "bun scripts/verify-production.ts",
     "verify:isolated": "bash scripts/verify-isolated.sh",
     "verify:local": "bun install --frozen-lockfile && bun scripts/verify-local.ts",
     "build": "bun --bun next build",

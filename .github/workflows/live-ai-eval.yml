@@ -1,0 +1,130 @@
+name: Live AI Canvas Eval (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      google_generative_ai_model:
+        description: 'Optional primary Gemini model override (defaults to gemini-2.5-pro)'
+        required: false
+        type: string
+        default: 'gemini-2.5-pro'
+      google_generative_ai_fallback_model:
+        description: 'Optional fallback Gemini model override (defaults to gemini-2.5-flash)'
+        required: false
+        type: string
+        default: 'gemini-2.5-flash'
+
+concurrency:
+  group: live-ai-eval-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  live-ai-eval:
+    name: Paid-Tier Gemini AI Canvas Eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run paid-tier Gemini eval and publish non-PII summary
+        shell: bash
+        env:
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+          GOOGLE_GENERATIVE_AI_MODEL: ${{ inputs.google_generative_ai_model || 'gemini-2.5-pro' }}
+          GOOGLE_GENERATIVE_AI_FALLBACK_MODEL: ${{ inputs.google_generative_ai_fallback_model || 'gemini-2.5-flash' }}
+        run: |
+          set -uo pipefail
+
+          if [ -z "${GOOGLE_GENERATIVE_AI_API_KEY:-}" ]; then
+            echo "GOOGLE_GENERATIVE_AI_API_KEY repository secret is not configured." >&2
+            {
+              echo "## Live AI Canvas Eval Summary"
+              echo ""
+              echo "- **Status:** FAIL (missing \`GOOGLE_GENERATIVE_AI_API_KEY\` secret)"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          EVAL_LOG="$(mktemp)"
+          set +e
+          bun run eval:ai-canvas 2>&1 | tee "$EVAL_LOG"
+          EVAL_EXIT=${PIPESTATUS[0]}
+          set -e
+
+          PASS_COUNT=$(grep -cE '^PASS ' "$EVAL_LOG" || true)
+          FAIL_COUNT=$(grep -cE '^FAIL ' "$EVAL_LOG" || true)
+          TOTAL_CALLS=$(awk '/^Total Gemini calls / { print $4 }' "$EVAL_LOG" | tail -n1)
+          TOTAL_CALLS="${TOTAL_CALLS:-0}"
+
+          TOTAL_LATENCY_MS=$(awk '
+            /^PASS / { sum += $2 }
+            /^FAIL / { sum += $3 }
+            END { printf "%d", sum + 0 }
+          ' "$EVAL_LOG")
+
+          TOTAL_SANITIZER_WARNINGS=$(awk '
+            /sanitizer warnings / {
+              for (i = 1; i <= NF; i++) {
+                if ($i == "warnings" && $(i-1) == "sanitizer") {
+                  sum += $(i+1)
+                }
+              }
+            }
+            END { printf "%d", sum + 0 }
+          ' "$EVAL_LOG")
+
+          TOTAL_USD=$(awk '
+            /estimated USD / {
+              for (i = 1; i <= NF; i++) {
+                if ($i == "USD" && $(i-1) == "estimated") {
+                  sum += $(i+1)
+                }
+              }
+            }
+            END { printf "%.6f", sum + 0 }
+          ' "$EVAL_LOG")
+
+          OVERALL_STATUS="PASS"
+          if [ "$EVAL_EXIT" -ne 0 ] || [ "$FAIL_COUNT" -gt 0 ]; then
+            OVERALL_STATUS="FAIL"
+          fi
+
+          {
+            echo "## Live AI Canvas Eval Summary (Non-PII)"
+            echo ""
+            echo "| Metric | Value |"
+            echo "| --- | --- |"
+            echo "| Overall status | **${OVERALL_STATUS}** |"
+            echo "| Primary model | \`${GOOGLE_GENERATIVE_AI_MODEL}\` |"
+            echo "| Fallback model | \`${GOOGLE_GENERATIVE_AI_FALLBACK_MODEL}\` |"
+            echo "| Prompts passed | ${PASS_COUNT} / 4 |"
+            echo "| Prompts failed | ${FAIL_COUNT} |"
+            echo "| Total Gemini calls (cap 8) | ${TOTAL_CALLS} |"
+            echo "| Total sanitizer warnings | ${TOTAL_SANITIZER_WARNINGS} |"
+            echo "| Total latency (ms) | ${TOTAL_LATENCY_MS} |"
+            echo "| Estimated cost (USD) | \$${TOTAL_USD} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          rm -f "$EVAL_LOG"
+          exit "$EVAL_EXIT"
