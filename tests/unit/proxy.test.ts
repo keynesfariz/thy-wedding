@@ -343,3 +343,32 @@ it('forwards a fresh script nonce after refreshing a private preview session', a
     vi.unstubAllEnvs();
   }
 });
+
+it('applies strict SAMEORIGIN CSP headers to /preview/gallery/* without touching auth cookies', async () => {
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://storage.example.org');
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test');
+  mockCreateServerClient.mockReset();
+  try {
+    const response = await proxy(
+      new NextRequest(
+        'https://example.org/preview/gallery/design-1?page=home&thumb=1',
+      ),
+    );
+    expect(response.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
+    const policy = response.headers.get('Content-Security-Policy');
+    expect(policy).toContain("frame-ancestors 'self'");
+    expect(policy).toContain("form-action 'none'");
+    expect(policy).toContain("frame-src 'none'");
+    expect(policy).toContain("script-src 'nonce-");
+    expect(policy).toContain("style-src 'self' https://example.org 'nonce-");
+    expect(policy).toContain('https://fonts.googleapis.com');
+    expect(policy).toContain(
+      "font-src 'self' https://example.org https://fonts.gstatic.com",
+    );
+    expect(policy).toContain("img-src 'self' https://example.org");
+    expect(response.headers.get('x-middleware-request-x-nonce')).toBeTruthy();
+    expect(mockCreateServerClient).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
