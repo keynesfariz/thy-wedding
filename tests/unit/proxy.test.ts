@@ -367,6 +367,45 @@ it('applies strict SAMEORIGIN CSP headers to /preview/gallery/* without touching
     );
     expect(policy).toContain("img-src 'self' https://example.org");
     expect(response.headers.get('x-middleware-request-x-nonce')).toBeTruthy();
+    expect(response.headers.get('x-middleware-rewrite')).toBe(
+      'https://example.org/api/gallery-thumb/design-1',
+    );
+    expect(mockCreateServerClient).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('rewrites /preview/gallery/[designId]?thumb=true to /api/gallery-thumb/[designId] with strict CSP', async () => {
+  const response = await proxy(
+    new NextRequest(
+      'https://example.org/preview/gallery/design-2?page=home&thumb=true',
+    ),
+  );
+  expect(response.headers.get('x-middleware-rewrite')).toBe(
+    'https://example.org/api/gallery-thumb/design-2',
+  );
+  expect(response.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
+  expect(response.headers.get('Content-Security-Policy')).toContain(
+    "script-src 'nonce-",
+  );
+  expect(response.headers.get('x-middleware-request-x-nonce')).toBeTruthy();
+});
+
+it('applies strict SAMEORIGIN CSP headers to direct /api/gallery-thumb/* requests without touching auth cookies', async () => {
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://storage.example.org');
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test');
+  mockCreateServerClient.mockReset();
+  try {
+    const response = await proxy(
+      new NextRequest('https://example.org/api/gallery-thumb/design-1'),
+    );
+    expect(response.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
+    const policy = response.headers.get('Content-Security-Policy');
+    expect(policy).toContain("frame-ancestors 'self'");
+    expect(policy).toContain("script-src 'nonce-");
+    expect(policy).toContain("style-src 'self' https://example.org 'nonce-");
+    expect(response.headers.get('x-middleware-request-x-nonce')).toBeTruthy();
     expect(mockCreateServerClient).not.toHaveBeenCalled();
   } finally {
     vi.unstubAllEnvs();

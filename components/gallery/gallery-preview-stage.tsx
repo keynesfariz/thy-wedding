@@ -3,20 +3,13 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle';
-import {
-  ArrowLeft,
-  GitFork,
-  Lock,
-  Monitor,
-  Smartphone,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowLeft, GitFork, Monitor, Smartphone } from 'lucide-react';
+import { DefaultRemixCta } from '@/components/gallery/remix-cta';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { formatIdr } from '@/lib/billing/idr';
 import type { GalleryDesignDetail } from '@/lib/gallery/data';
+import { formatCreatorName, formatRemixCount } from '@/lib/gallery/format';
 import { galleryPreviewLink } from '@/lib/gallery/query';
-import { buildGalleryRemixLoginUrl } from '@/lib/gallery/remix';
 import type { Page } from '@/lib/invitation/model';
 
 const PAGES: ReadonlyArray<{ value: Page; label: string }> = [
@@ -47,39 +40,6 @@ function tierBadge(design: GalleryDesignDetail): {
   };
 }
 
-function DefaultRemixAction({ design }: { design: GalleryDesignDetail }) {
-  if (!design.canRemix) {
-    return (
-      <div className="flex flex-col items-start gap-1 sm:items-end">
-        <Button size="sm" variant="outline" disabled>
-          <Lock data-icon="inline-start" />
-          Remix This Design
-        </Button>
-        <span className="text-muted-foreground text-xs">
-          Exclusive design — inspiration preview only
-        </span>
-      </div>
-    );
-  }
-
-  const loginHref = buildGalleryRemixLoginUrl(design.designId);
-
-  return (
-    <div className="flex flex-col items-start gap-1 sm:items-end">
-      <Button size="sm" render={<Link href={loginHref} />}>
-        <Sparkles data-icon="inline-start" />
-        Remix This Design
-      </Button>
-      {design.kind === 'studio' && design.studioPriceIdr > 0 && (
-        <span className="text-muted-foreground text-xs">
-          Free to customize in draft — unlock {formatIdr(design.studioPriceIdr)}{' '}
-          before publishing
-        </span>
-      )}
-    </div>
-  );
-}
-
 export function GalleryPreviewStage({
   design,
   action,
@@ -91,11 +51,8 @@ export function GalleryPreviewStage({
   const [mobile, setMobile] = useState(false);
 
   const badge = tierBadge(design);
-  const creator =
-    design.creatorDisplayName ??
-    (design.kind === 'studio' ? 'ThyWedding Studio' : 'Community Creator');
-  const remixText =
-    design.remixCount === 1 ? '1 remix' : `${design.remixCount} remixes`;
+  const creator = formatCreatorName(design.creatorDisplayName, design.kind);
+  const remixText = formatRemixCount(design.remixCount);
 
   return (
     <div className="flex flex-col gap-6">
@@ -126,7 +83,7 @@ export function GalleryPreviewStage({
           </div>
         </div>
         <div className="shrink-0">
-          {action ?? <DefaultRemixAction design={design} />}
+          {action ?? <DefaultRemixCta design={design} />}
         </div>
       </div>
 

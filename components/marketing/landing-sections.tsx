@@ -138,9 +138,8 @@ export function VisualShowcaseSection() {
           From AI Design Canvas to a 5-Page Guest Experience
         </h2>
         <p className="text-muted-foreground text-sm/relaxed sm:text-base">
-          Every ThyWedding invitation is authored in a calm workspace and
-          published into a fast, zero-bloat multi-page site tailored for mobile
-          guests.
+          Author your Wedding in a calm studio and publish a fast, zero-bloat
+          multi-page invitation tailored for mobile Guests.
         </p>
       </header>
 

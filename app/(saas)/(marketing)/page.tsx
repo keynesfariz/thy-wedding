@@ -71,9 +71,9 @@ export default function MarketingHomePage() {
             Editorial digital wedding invitations, crafted in minutes.
           </h1>
           <p className="text-muted-foreground max-w-xl text-base/relaxed">
-            Style a bespoke 5-page wedding website in the AI Design Canvas or
-            remix curated Shared Gallery themes. Add modular features like Smart
-            RSVP and pay once when you publish.
+            Style a bespoke 5-page wedding invitation in the AI Design Canvas or
+            remix curated Shared Gallery Designs. Add modular Features like
+            Smart RSVP and pay once when you publish.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <AccountLink primary signedOutAction="Start Designing Free" />

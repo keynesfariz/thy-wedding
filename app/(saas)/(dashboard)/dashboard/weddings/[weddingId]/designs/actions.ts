@@ -69,9 +69,11 @@ async function changeDesign(
     .eq('kind', 'community')
     .select('id,showcase_in_gallery,tier')
     .single();
-  if (data?.tier === 'open' || data?.showcase_in_gallery) {
+  if (data) {
     invalidateImmediate(cacheTags.galleryDesign(designId));
-    invalidateSWR(cacheTags.gallery());
+    if (data.tier === 'open' || data.showcase_in_gallery) {
+      invalidateSWR(cacheTags.gallery());
+    }
   }
   return finish(error);
 }
@@ -107,6 +109,50 @@ function invalidateDesignVisibility(
   invalidateSWR(cacheTags.gallery());
 }
 
+const LIVE_UNPAID_EXCLUSIVE_ERROR =
+  'Unpublish your Wedding first before switching your live Design to Exclusive, or pay the Exclusive upgrade in Billing & Features.';
+
+async function isBlockedLiveExclusiveSwitch(
+  db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  wedding: { status: string; published_design_version_id: string | null },
+  design: { id: string; exclusive_billing_status: string },
+  tier: 'open' | 'exclusive',
+): Promise<boolean> {
+  if (
+    tier !== 'exclusive' ||
+    design.exclusive_billing_status === 'paid' ||
+    wedding.status !== 'published' ||
+    !wedding.published_design_version_id
+  ) {
+    return false;
+  }
+  const { data } = await db
+    .from('design_versions')
+    .select('design_id')
+    .eq('id', wedding.published_design_version_id)
+    .maybeSingle();
+  return data?.design_id === design.id;
+}
+
+function planTierUpdate(tier: 'open' | 'exclusive', billingStatus: string) {
+  if (tier === 'open') {
+    return {
+      payload: { tier: 'open' as const, showcase_in_gallery: false },
+      useAdmin: false,
+    };
+  }
+  if (billingStatus === 'none') {
+    return {
+      payload: {
+        tier: 'exclusive' as const,
+        exclusive_billing_status: 'unpaid' as const,
+      },
+      useAdmin: true,
+    };
+  }
+  return { payload: { tier: 'exclusive' as const }, useAdmin: false };
+}
+
 export async function updateDesignTier(
   weddingId: string,
   designId: string,
@@ -130,20 +176,15 @@ export async function updateDesignTier(
   if (loadError || !current) return 'Design not found.';
 
   const tier = parsedTier.data;
-  const needsBillingInit =
-    tier === 'exclusive' && current.exclusive_billing_status === 'none';
+  if (await isBlockedLiveExclusiveSwitch(db, wedding, current, tier)) {
+    return LIVE_UNPAID_EXCLUSIVE_ERROR;
+  }
 
-  const payload =
-    tier === 'open'
-      ? { tier: 'open' as const, showcase_in_gallery: false }
-      : needsBillingInit
-        ? {
-            tier: 'exclusive' as const,
-            exclusive_billing_status: 'unpaid' as const,
-          }
-        : { tier: 'exclusive' as const };
-
-  const writer = needsBillingInit ? createSupabaseAdminClient() : db;
+  const { payload, useAdmin } = planTierUpdate(
+    tier,
+    current.exclusive_billing_status,
+  );
+  const writer = useAdmin ? createSupabaseAdminClient() : db;
   const { error } = await writer
     .from('designs')
     .update(payload)

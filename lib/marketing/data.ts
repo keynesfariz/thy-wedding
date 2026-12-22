@@ -42,6 +42,7 @@ export async function getFeaturedGalleryDesigns(): Promise<GalleryCardItem[]> {
     sort: 'most_remixed',
     page: 1,
     pageSize: 6,
+    remixableOnly: true,
   });
-  return page.items.filter((item) => item.canRemix).slice(0, 6);
+  return page.items;
 }

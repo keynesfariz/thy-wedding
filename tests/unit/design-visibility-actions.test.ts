@@ -40,6 +40,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 import {
+  renameDesign,
   updateDesignShowcase,
   updateDesignTier,
 } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/designs/actions';
@@ -98,9 +99,13 @@ describe('Dashboard Designs visibility Server Actions', () => {
     expect(mockInvalidateImmediate).not.toHaveBeenCalled();
   });
 
-  it('sets exclusive_billing_status to unpaid when Owner switches an unpaid Open design to Exclusive and invalidates cache tags', async () => {
+  it('sets exclusive_billing_status to unpaid when Owner switches an unpaid Open design on a draft Wedding to Exclusive and invalidates cache tags', async () => {
     mockGetWedding.mockResolvedValue({
-      wedding: { id: WEDDING_ID, published_design_version_id: VERSION_ID },
+      wedding: {
+        id: WEDDING_ID,
+        status: 'draft',
+        published_design_version_id: VERSION_ID,
+      },
       role: 'owner',
     });
 
@@ -134,6 +139,143 @@ describe('Dashboard Designs visibility Server Actions', () => {
     ]);
     expect(mockInvalidateSWR).toHaveBeenCalledWith('gallery');
     expect(mockRefresh).toHaveBeenCalled();
+  });
+
+  it('rejects switching a live published Design to Exclusive while unpaid', async () => {
+    mockGetWedding.mockResolvedValue({
+      wedding: {
+        id: WEDDING_ID,
+        status: 'published',
+        published_design_version_id: VERSION_ID,
+      },
+      role: 'owner',
+    });
+
+    mockServerFrom.mockReturnValueOnce(
+      mockSelectChain({
+        data: {
+          id: DESIGN_ID,
+          tier: 'open',
+          exclusive_billing_status: 'none',
+          current_version_id: VERSION_ID,
+        },
+        error: null,
+      }),
+    );
+    mockServerFrom.mockReturnValueOnce(
+      mockSelectChain({
+        data: { design_id: DESIGN_ID },
+        error: null,
+      }),
+    );
+
+    const error = await updateDesignTier(WEDDING_ID, DESIGN_ID, 'exclusive');
+    expect(error).toContain('Unpublish your Wedding first');
+    expect(mockAdminFrom).not.toHaveBeenCalled();
+    expect(mockInvalidateImmediate).not.toHaveBeenCalled();
+    expect(mockInvalidateSWR).not.toHaveBeenCalled();
+  });
+
+  it('allows switching a live published Design to Exclusive when exclusive_billing_status is already paid', async () => {
+    mockGetWedding.mockResolvedValue({
+      wedding: {
+        id: WEDDING_ID,
+        status: 'published',
+        published_design_version_id: VERSION_ID,
+      },
+      role: 'owner',
+    });
+
+    mockServerFrom.mockReturnValueOnce(
+      mockSelectChain({
+        data: {
+          id: DESIGN_ID,
+          tier: 'open',
+          exclusive_billing_status: 'paid',
+          current_version_id: VERSION_ID,
+        },
+        error: null,
+      }),
+    );
+    const { chain: exclusiveUpdate, updatePayload } = mockUpdateChain({
+      data: { id: DESIGN_ID },
+      error: null,
+    });
+    mockServerFrom.mockReturnValueOnce(exclusiveUpdate);
+
+    expect(
+      await updateDesignTier(WEDDING_ID, DESIGN_ID, 'exclusive'),
+    ).toBeNull();
+    expect(updatePayload).toHaveBeenCalledWith({ tier: 'exclusive' });
+    expect(mockAdminFrom).not.toHaveBeenCalled();
+  });
+
+  it('allows switching an unpaid draft Design to Exclusive even while another Design is live published', async () => {
+    const OTHER_DESIGN_ID = '01950000-0000-7000-8000-000000000099';
+    mockGetWedding.mockResolvedValue({
+      wedding: {
+        id: WEDDING_ID,
+        status: 'published',
+        published_design_version_id: VERSION_ID,
+      },
+      role: 'owner',
+    });
+
+    mockServerFrom.mockReturnValueOnce(
+      mockSelectChain({
+        data: {
+          id: DESIGN_ID,
+          tier: 'open',
+          exclusive_billing_status: 'none',
+          current_version_id: '01950000-0000-7000-8000-000000000004',
+        },
+        error: null,
+      }),
+    );
+    mockServerFrom.mockReturnValueOnce(
+      mockSelectChain({
+        data: { design_id: OTHER_DESIGN_ID },
+        error: null,
+      }),
+    );
+    const { chain: adminUpdate, updatePayload } = mockUpdateChain({
+      data: { id: DESIGN_ID },
+      error: null,
+    });
+    mockAdminFrom.mockReturnValueOnce(adminUpdate);
+
+    expect(
+      await updateDesignTier(WEDDING_ID, DESIGN_ID, 'exclusive'),
+    ).toBeNull();
+    expect(updatePayload).toHaveBeenCalledWith({
+      tier: 'exclusive',
+      exclusive_billing_status: 'unpaid',
+    });
+  });
+
+  it('invalidates gallery:<designId> when renaming an unlisted Exclusive design', async () => {
+    mockGetWedding.mockResolvedValue({
+      wedding: {
+        id: WEDDING_ID,
+        status: 'published',
+        published_design_version_id: VERSION_ID,
+      },
+      role: 'owner',
+    });
+
+    const { chain: renameChain } = mockUpdateChain({
+      data: { id: DESIGN_ID, tier: 'exclusive', showcase_in_gallery: false },
+      error: null,
+    });
+    mockServerFrom.mockReturnValueOnce(renameChain);
+
+    expect(
+      await renameDesign(WEDDING_ID, DESIGN_ID, 'Updated Noir'),
+    ).toBeNull();
+    expect(mockInvalidateImmediate).toHaveBeenCalledWith(
+      `gallery:${DESIGN_ID}`,
+    );
+    expect(mockInvalidateSWR).not.toHaveBeenCalled();
   });
 
   it('preserves paid exclusive_billing_status when toggling Exclusive -> Open -> Exclusive', async () => {

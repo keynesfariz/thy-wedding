@@ -1,17 +1,15 @@
 import { io } from 'next/cache';
-import Link from 'next/link';
-import { Lock, Sparkles } from 'lucide-react';
+import {
+  LockedRemixCta,
+  SignedOutRemixCta,
+} from '@/components/gallery/remix-cta';
 import {
   RemixPickerDialog,
   type RemixTargetWedding,
 } from '@/components/gallery/remix-picker-dialog';
-import { Button } from '@/components/ui/button';
-import { formatIdr } from '@/lib/billing/idr';
 import type { GalleryDesignDetail } from '@/lib/gallery/data';
-import {
-  buildGalleryRemixLoginUrl,
-  isRemixTriggerParam,
-} from '@/lib/gallery/remix';
+import { isRemixTriggerParam } from '@/lib/gallery/remix';
+import { formatCoupleNames } from '@/lib/guests/links';
 import { getOptionalSupabasePublicEnv } from '@/lib/supabase/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -19,16 +17,6 @@ type SearchParamsInput = Promise<{
   remix?: string | string[];
   action?: string | string[];
 }>;
-
-function formatWeddingLabel(partners: unknown, slug: string): string {
-  if (!partners || typeof partners !== 'object') return slug;
-  const record = partners as Record<string, unknown>;
-  const names = [record.partner_a_name, record.partner_b_name]
-    .filter((value): value is string => typeof value === 'string')
-    .map((value) => value.trim())
-    .filter(Boolean);
-  return names.length > 0 ? names.join(' & ') : slug;
-}
 
 async function countCommunityDesigns(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
@@ -74,46 +62,13 @@ async function loadTargetWeddings(
       {
         id: wedding.id,
         slug: wedding.slug,
-        label: formatWeddingLabel(wedding.partners, wedding.slug),
+        label: formatCoupleNames(wedding.partners, wedding.slug),
         role: membership.role === 'owner' ? 'owner' : 'editor',
         designCount,
         isFull: designCount >= 10,
       },
     ];
   });
-}
-
-function LockedAction() {
-  return (
-    <div className="flex flex-col items-start gap-1 sm:items-end">
-      <Button size="sm" variant="outline" disabled>
-        <Lock data-icon="inline-start" />
-        Remix This Design
-      </Button>
-      <span className="text-muted-foreground text-xs">
-        Exclusive design — inspiration preview only
-      </span>
-    </div>
-  );
-}
-
-function SignedOutRemixAction({ design }: { design: GalleryDesignDetail }) {
-  return (
-    <div className="flex flex-col items-start gap-1 sm:items-end">
-      <Button
-        size="sm"
-        render={<Link href={buildGalleryRemixLoginUrl(design.designId)} />}>
-        <Sparkles data-icon="inline-start" />
-        Remix This Design
-      </Button>
-      {design.kind === 'studio' && design.studioPriceIdr > 0 && (
-        <span className="text-muted-foreground text-xs">
-          Free to customize in draft — unlock {formatIdr(design.studioPriceIdr)}{' '}
-          before publishing
-        </span>
-      )}
-    </div>
-  );
 }
 
 export async function GalleryRemixAction({
@@ -123,9 +78,9 @@ export async function GalleryRemixAction({
   design: GalleryDesignDetail;
   searchParams: SearchParamsInput;
 }) {
-  if (!design.canRemix) return <LockedAction />;
+  if (!design.canRemix) return <LockedRemixCta />;
   if (!getOptionalSupabasePublicEnv()) {
-    return <SignedOutRemixAction design={design} />;
+    return <SignedOutRemixCta design={design} />;
   }
 
   await io();
@@ -133,7 +88,7 @@ export async function GalleryRemixAction({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return <SignedOutRemixAction design={design} />;
+  if (!user) return <SignedOutRemixCta design={design} />;
 
   const [weddings, resolvedParams] = await Promise.all([
     loadTargetWeddings(user.id),

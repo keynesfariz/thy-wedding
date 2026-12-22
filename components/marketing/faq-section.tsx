@@ -14,7 +14,7 @@ const FAQ_ITEMS = [
     value: 'free-drafting',
     question: 'Can we draft and design our wedding invitation for free?',
     answer:
-      'Yes. Create your wedding workspace, enter couple details, upload photos, and style your theme in the AI Design Canvas for free. You only pay the one-time integer-IDR total when you are ready to publish your live link.',
+      'Yes. Create your Wedding, enter couple details, upload photos, and style your Design in the AI Design Canvas for free. You only pay the one-time integer-IDR total when you are ready to publish your live link.',
   },
   {
     value: 'modular-pricing',
@@ -26,7 +26,7 @@ const FAQ_ITEMS = [
     value: 'ai-credits',
     question: 'How do AI Credits work in the AI Design Canvas?',
     answer:
-      'Each wedding includes 5 starter AI Credits for generating and refining custom visual themes. You can top up personal wallet credits anytime, and you earn +1 AI Credit whenever another couple pays and publishes a Remix of your Open Community Design.',
+      'Each Wedding includes 5 starter AI Credits for generating and refining custom visual Designs. You can top up personal wallet credits anytime, and you earn +1 AI Credit whenever another couple pays and publishes a Remix of your Open Community Design.',
   },
   {
     value: 'open-vs-exclusive',

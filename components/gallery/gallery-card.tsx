@@ -8,6 +8,7 @@ import { Card, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatIdr } from '@/lib/billing/idr';
 import type { GalleryCardItem } from '@/lib/gallery/data';
+import { formatCreatorName, formatRemixCount } from '@/lib/gallery/format';
 import { galleryPreviewLink } from '@/lib/gallery/query';
 
 function cardBadge(item: GalleryCardItem): {
@@ -21,15 +22,6 @@ function cardBadge(item: GalleryCardItem): {
     return { label: 'Inspiration', variant: 'secondary' };
   }
   return { label: 'Free', variant: 'outline' };
-}
-
-function creatorLabel(item: GalleryCardItem): string {
-  if (item.creatorDisplayName) return item.creatorDisplayName;
-  return item.kind === 'studio' ? 'ThyWedding Studio' : 'Community Creator';
-}
-
-function remixLabel(count: number): string {
-  return count === 1 ? '1 remix' : `${count} remixes`;
 }
 
 export function GalleryCard({ item }: { item: GalleryCardItem }) {
@@ -101,7 +93,9 @@ export function GalleryCard({ item }: { item: GalleryCardItem }) {
           </Badge>
         </div>
         <div className="text-muted-foreground flex min-w-0 items-center justify-between gap-2 text-xs">
-          <span className="truncate">{creatorLabel(item)}</span>
+          <span className="truncate">
+            {formatCreatorName(item.creatorDisplayName, item.kind)}
+          </span>
           <span className="shrink-0 uppercase">
             {item.kind === 'studio' ? 'Studio' : 'Community'}
           </span>
@@ -110,7 +104,7 @@ export function GalleryCard({ item }: { item: GalleryCardItem }) {
       <CardFooter className="border-border text-muted-foreground justify-between border-t pt-3 text-xs">
         <span className="inline-flex items-center gap-1.5">
           <GitFork className="size-3.5" aria-hidden />
-          {remixLabel(item.remixCount)}
+          {formatRemixCount(item.remixCount)}
         </span>
         <Link
           href={href}
