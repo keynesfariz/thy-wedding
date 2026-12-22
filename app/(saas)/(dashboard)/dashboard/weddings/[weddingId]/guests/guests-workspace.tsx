@@ -62,9 +62,9 @@ type ConfirmState = { kind: 'delete' | 'regenerate'; guest: GuestRecord };
 function confirmDialogCopy(state: ConfirmState | null) {
   if (!state) {
     return {
-      title: '',
+      title: 'Confirm guest action',
       description: '',
-      confirmLabel: '',
+      confirmLabel: 'Confirm',
       destructive: false,
     };
   }
