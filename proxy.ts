@@ -5,7 +5,8 @@ import { getOptionalSupabasePublicEnv } from '@/lib/supabase/env';
 
 const PUBLISHED_WEDDING_PATH = /^\/wedding\/[^/]+(?:\/.*)?$/;
 const PRIVATE_PREVIEW = /^\/preview\/(?:weddings|canvas)(?:\/|$)/;
-const SESSIONLESS_PATH = /^\/(?:preview\/gallery|api)(?:\/|$)/;
+const GALLERY_PREVIEW_PATH = /^\/preview\/gallery(?:\/|$)/;
+const API_PATH = /^\/api(?:\/|$)/;
 
 function copyCookies(from: NextResponse, to: NextResponse) {
   for (const cookie of from.cookies.getAll()) to.cookies.set(cookie);
@@ -54,10 +55,66 @@ async function publishedWedding(request: NextRequest) {
   return response;
 }
 
+function galleryPreviewResponse(request: NextRequest) {
+  const nonce = crypto.randomUUID();
+  const dev = process.env.NODE_ENV === 'development';
+  const origin = request.nextUrl.origin;
+  const csp = [
+    "default-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+    `script-src 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
+    `style-src 'self' ${origin} ${dev ? "'unsafe-inline'" : `'nonce-${nonce}'`} https://fonts.googleapis.com`,
+    `font-src 'self' ${origin} https://fonts.gstatic.com`,
+    `img-src 'self' ${origin}`,
+    "frame-src 'none'",
+    "connect-src 'self'" + (dev ? ' ws: wss:' : ''),
+  ].join('; ');
+  request.headers.set('x-nonce', nonce);
+  request.headers.set('Content-Security-Policy', csp);
+  const response = NextResponse.next({ request });
+  response.headers.set('Content-Security-Policy', csp);
+  response.headers.set('X-Frame-Options', 'SAMEORIGIN');
+  return response;
+}
+
+async function privatePreviewResponse(
+  request: NextRequest,
+  supabaseEnv: { url: string; key: string },
+) {
+  const nonce = crypto.randomUUID();
+  const dev = process.env.NODE_ENV === 'development';
+  const csp = [
+    "default-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+    `script-src 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
+    `style-src 'self' ${dev ? "'unsafe-inline'" : "'nonce-" + nonce + "'"} https://fonts.googleapis.com`,
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' https://tile.openstreetmap.org " +
+      new URL(supabaseEnv.url).origin,
+    'frame-src https://player.vimeo.com https://www.youtube.com',
+    "connect-src 'self'" + (dev ? ' ws: wss:' : ''),
+  ].join('; ');
+  request.headers.set('x-nonce', nonce);
+  request.headers.set('Content-Security-Policy', csp);
+  const response = await sessionResponse(request, supabaseEnv);
+  response.headers.set('Content-Security-Policy', csp);
+  response.headers.set('X-Frame-Options', 'SAMEORIGIN');
+  response.headers.set('Referrer-Policy', 'no-referrer');
+  response.headers.set('Cache-Control', 'private, no-store');
+  return response;
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
   if (PUBLISHED_WEDDING_PATH.test(pathname)) return publishedWedding(request);
-  if (SESSIONLESS_PATH.test(pathname)) return NextResponse.next();
+  if (GALLERY_PREVIEW_PATH.test(pathname)) {
+    return galleryPreviewResponse(request);
+  }
+  if (API_PATH.test(pathname)) return NextResponse.next();
 
   const supabaseEnv = getOptionalSupabasePublicEnv();
   if (!supabaseEnv) {
@@ -65,29 +122,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   if (PRIVATE_PREVIEW.test(pathname)) {
-    const nonce = crypto.randomUUID();
-    const dev = process.env.NODE_ENV === 'development';
-    const csp = [
-      "default-src 'none'",
-      "base-uri 'none'",
-      "form-action 'none'",
-      "frame-ancestors 'self'",
-      `script-src 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
-      `style-src 'self' ${dev ? "'unsafe-inline'" : "'nonce-" + nonce + "'"} https://fonts.googleapis.com`,
-      "font-src 'self' https://fonts.gstatic.com",
-      "img-src 'self' https://tile.openstreetmap.org " +
-        new URL(supabaseEnv.url).origin,
-      'frame-src https://player.vimeo.com https://www.youtube.com',
-      "connect-src 'self'" + (dev ? ' ws: wss:' : ''),
-    ].join('; ');
-    request.headers.set('x-nonce', nonce);
-    request.headers.set('Content-Security-Policy', csp);
-    const response = await sessionResponse(request, supabaseEnv);
-    response.headers.set('Content-Security-Policy', csp);
-    response.headers.set('X-Frame-Options', 'SAMEORIGIN');
-    response.headers.set('Referrer-Policy', 'no-referrer');
-    response.headers.set('Cache-Control', 'private, no-store');
-    return response;
+    return privatePreviewResponse(request, supabaseEnv);
   }
   return sessionResponse(request, supabaseEnv);
 }
