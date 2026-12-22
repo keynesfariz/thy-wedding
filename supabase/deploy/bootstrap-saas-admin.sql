@@ -5,9 +5,11 @@
 -- specified founder email (per ADR 0002; never writes user-editable metadata).
 --
 -- Usage with psql:
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
---     -c "SELECT set_config('app.founder_email', 'founder@example.com', false);" \
---     -f supabase/deploy/bootstrap-saas-admin.sql
+--   {
+--     printf "SELECT set_config('app.founder_email', :'founder_email', false);\n"
+--     cat supabase/deploy/bootstrap-saas-admin.sql
+--   } | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+--       -v founder_email="founder@example.com" -f -
 --
 -- Usage in Supabase SQL Editor:
 --   1. Run: SELECT set_config('app.founder_email', 'founder@example.com', false);

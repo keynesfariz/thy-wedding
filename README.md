@@ -63,6 +63,31 @@ Isolated runs save these files under `isolated-reports/`.
 `main`. Use `--base <ref>` for another comparison. CI supplies the pull
 request base or previous push SHA. Staged audits compare to `HEAD`.
 
+## Production provisioning and verification
+
+Run the guided production provisioning wizard
+[`scripts/provision-production.sh`](scripts/provision-production.sh) to walk
+through all five launch stages (secret generation, Supabase Cloud setup,
+Upstash Redis and Paid-Tier Gemini, Vercel deployment, and final verification).
+The script saves progress outside Git and supports `--stage <1-5>`,
+`--from-stage <1-5>`, and `--reset`.
+
+Production-only SQL helpers live outside `supabase/schemas/` so local
+migrations stay zero-drift:
+
+- [`supabase/deploy/pg-cron-sweepers.sql`](supabase/deploy/pg-cron-sweepers.sql)
+  schedules the 5-minute media cleanup and stale AI generation reclamation jobs.
+- [`supabase/deploy/bootstrap-saas-admin.sql`](supabase/deploy/bootstrap-saas-admin.sql)
+  grants `raw_app_meta_data.is_saas_admin = true` to the founder account after
+  first Magic Link sign-in.
+
+Validate production configuration and live launch invariants with:
+
+```bash
+bun run verify:env
+bun run verify:production --base-url https://your-domain.example
+```
+
 ## Scheduled media cleanup
 
 Set a random 32-byte hex token as the server's `MEDIA_SWEEP_SECRET` and

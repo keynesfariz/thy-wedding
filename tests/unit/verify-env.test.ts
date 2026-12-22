@@ -4,7 +4,9 @@ import {
   validateProductionEnv,
 } from '../../scripts/verify-env';
 
-const VALID_HMAC_SECRET = 'a'.repeat(32) + '9f8e7d6c5b4a3210';
+const VALID_HMAC_SECRET = '9f8e7d6c5b4a3210fedcba9876543210abcdef0123456789';
+const VALID_MEDIA_SWEEP_SECRET =
+  '0123456789abcdef9876543210fedcba4b3c2d1e5f6a7b8c9d0e1f2a3b4c5d6e';
 
 function makeValidEnv(
   overrides: Record<string, string | undefined> = {},
@@ -20,7 +22,7 @@ function makeValidEnv(
     GOOGLE_GENERATIVE_AI_MODEL: 'gemini-2.5-pro',
     GOOGLE_GENERATIVE_AI_FALLBACK_MODEL: 'gemini-2.5-flash',
     NEXT_PUBLIC_APP_URL: 'https://thywedding.com',
-    MEDIA_SWEEP_SECRET: 'b'.repeat(64),
+    MEDIA_SWEEP_SECRET: VALID_MEDIA_SWEEP_SECRET,
     ...overrides,
   };
 }
@@ -272,5 +274,22 @@ describe('validateProductionEnv', () => {
         'NEXT_PUBLIC_MEDIA_SWEEP_SECRET',
       ]),
     );
+  });
+
+  it('rejects low-entropy secrets for RATE_LIMIT_HMAC_SECRET and MEDIA_SWEEP_SECRET', () => {
+    const repeatedChar = validateProductionEnv(
+      makeValidEnv({
+        RATE_LIMIT_HMAC_SECRET: 'a'.repeat(32),
+        MEDIA_SWEEP_SECRET: '01'.repeat(20),
+      }),
+    );
+
+    expect(repeatedChar.ok).toBe(false);
+    expect(repeatedChar.errors.map((e) => e.variable)).toEqual(
+      expect.arrayContaining(['RATE_LIMIT_HMAC_SECRET', 'MEDIA_SWEEP_SECRET']),
+    );
+    expect(
+      repeatedChar.errors.every((e) => e.message.includes('distinct')),
+    ).toBe(true);
   });
 });

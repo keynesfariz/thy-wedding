@@ -157,6 +157,10 @@ function validateAdminRedirectLocation(
   } catch {
     return `Invalid Location header: ${locationHeader}`;
   }
+  const expectedOrigin = new URL(baseUrl).origin;
+  if (target.origin !== expectedOrigin) {
+    return `Expected same-origin redirect (${expectedOrigin}), got ${target.origin}.`;
+  }
   if (target.pathname !== '/login') {
     return `Expected redirect to /login, got ${target.pathname}.`;
   }

@@ -12,12 +12,12 @@ const VALID_PROD_ENV: Record<string, string | undefined> = {
   SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_live_service_role_key_999',
   UPSTASH_REDIS_REST_URL: 'https://sg1-redis.upstash.io',
   UPSTASH_REDIS_REST_TOKEN: 'upstash_live_secret_token_999',
-  RATE_LIMIT_HMAC_SECRET: 'a'.repeat(48),
+  RATE_LIMIT_HMAC_SECRET: '9f8e7d6c5b4a3210fedcba9876543210abcdef0123456789',
   GOOGLE_GENERATIVE_AI_API_KEY: 'AIzaSyLiveProductionKey123456',
   GOOGLE_GENERATIVE_AI_MODEL: 'gemini-2.5-pro',
   GOOGLE_GENERATIVE_AI_FALLBACK_MODEL: 'gemini-2.5-flash',
   NEXT_PUBLIC_APP_URL: 'https://thywedding.com',
-  MEDIA_SWEEP_SECRET: 'b'.repeat(48),
+  MEDIA_SWEEP_SECRET: '0123456789abcdef9876543210fedcba4b3c2d1e5f6a7b8c',
 };
 
 const PASSING_DB_PROBE: ProductionDbProbe = {
@@ -81,10 +81,10 @@ const DEFAULT_MOCK_ROUTES: Record<string, MockHandler> = {
       '<html><body><h1>Jane &amp; John</h1><p>Jane Doe</p><p>John Doe</p></body></html>',
       { status: 200 },
     ),
-  '/admin': () =>
+  '/admin': (url) =>
     new Response(null, {
       status: 307,
-      headers: { Location: 'https://thywedding.com/login?next=%2Fadmin' },
+      headers: { Location: `${url.origin}/login?next=%2Fadmin` },
     }),
   [`/api/designs/${STUDIO_VERSION_ID}/style.css`]: (_url, init) => {
     const etag = `W/"${STUDIO_VERSION_ID}-s1"`;
@@ -297,6 +297,29 @@ describe('Public SaaS, Shared Gallery & SaaS Admin HTTP checks', () => {
     const check = report.checks.find((c) => c.id === 'http-admin-auth');
     expect(check?.status).toBe('fail');
     expect(check?.detail).toContain('200');
+  });
+
+  it('rejects off-origin /admin redirect Location headers', async () => {
+    const report = await runProductionVerification(
+      { baseUrl: 'https://thywedding.com', skipDb: true, allowLocal: false },
+      {
+        env: VALID_PROD_ENV,
+        fetchFn: createMockFetch({
+          '/admin': () =>
+            new Response(null, {
+              status: 307,
+              headers: {
+                Location: 'https://evil.example/login?next=%2Fadmin',
+              },
+            }),
+        }),
+      },
+    );
+
+    expect(report.ok).toBe(false);
+    const check = report.checks.find((c) => c.id === 'http-admin-auth');
+    expect(check?.status).toBe('fail');
+    expect(check?.detail).toContain('origin');
   });
 });
 

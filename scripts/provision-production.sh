@@ -300,6 +300,50 @@ _sync_vercel_env_var() {
   fi
 }
 
+_ensure_generated_secret() {
+  local var_name="$1"
+  local existing=""
+  existing=$(_existing "$var_name") || existing=""
+  if [[ -n "$existing" ]]; then
+    note "$var_name is already saved in $ENV_FILE (keeping existing secret)."
+    return 0
+  fi
+  local value=""
+  if confirm "Generate a fresh 32-byte $var_name with openssl rand -hex 32?"; then
+    value=$(openssl rand -hex 32)
+  else
+    ask_secret value "Paste $var_name (>= 32 chars):"
+  fi
+  write_env "$var_name" "$value"
+}
+
+_bootstrap_saas_admin() {
+  say "Founder SaaS Admin bootstrap (grants raw_app_meta_data.is_saas_admin = true):"
+  ask FOUNDER_EMAIL "Founder email to bootstrap as SaaS Admin (leave blank to run later):"
+  if [[ -z "${FOUNDER_EMAIL:-}" ]]; then
+    step "After first Magic Link sign-in, run supabase/deploy/bootstrap-saas-admin.sql with app.founder_email set."
+    SKIPPED+=("Apply supabase/deploy/bootstrap-saas-admin.sql")
+    return 0
+  fi
+  if ! command -v psql >/dev/null 2>&1; then
+    step "Install psql or run supabase/deploy/bootstrap-saas-admin.sql in the Supabase SQL Editor for $FOUNDER_EMAIL."
+    SKIPPED+=("Apply supabase/deploy/bootstrap-saas-admin.sql")
+    return 0
+  fi
+  if [[ -z "${DATABASE_URL:-}" ]]; then
+    ask_secret DATABASE_URL "Production Postgres DATABASE_URL for psql bootstrap (hidden, not saved to $ENV_FILE):"
+  fi
+  if [[ -n "${DATABASE_URL:-}" ]] && confirm "Run supabase/deploy/bootstrap-saas-admin.sql for $FOUNDER_EMAIL?"; then
+    {
+      printf "SELECT set_config('app.founder_email', :'founder_email', false);\n"
+      cat supabase/deploy/bootstrap-saas-admin.sql
+    } | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v founder_email="$FOUNDER_EMAIL" -f -
+  else
+    step "After first Magic Link sign-in, run supabase/deploy/bootstrap-saas-admin.sql with app.founder_email set."
+    SKIPPED+=("Apply supabase/deploy/bootstrap-saas-admin.sql")
+  fi
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --stage)
@@ -384,38 +428,15 @@ if _should_run 1; then
   fi
 
   if ! command -v psql >/dev/null 2>&1; then
-    note "Optional: install psql (PostgreSQL client) to apply SQL scripts directly from this wizard."
+    warn "psql (PostgreSQL client) not found — required for Stage 2 SQL helpers & Stage 5 pg_cron verification."
+  else
+    printf '  %s✓ found%s psql\n' "$GREEN" "$RESET"
   fi
 
   note "All sensitive credentials are read silently (never echoed to stdout or logs)."
 
-  local existing_hmac=""
-  existing_hmac=$(_existing RATE_LIMIT_HMAC_SECRET) || existing_hmac=""
-  if [[ -z "$existing_hmac" ]]; then
-    if confirm "Generate a fresh 32-byte RATE_LIMIT_HMAC_SECRET with openssl rand -hex 32?"; then
-      RATE_LIMIT_HMAC_SECRET=$(openssl rand -hex 32)
-      write_env RATE_LIMIT_HMAC_SECRET "$RATE_LIMIT_HMAC_SECRET"
-    else
-      ask_secret RATE_LIMIT_HMAC_SECRET "Paste RATE_LIMIT_HMAC_SECRET (>= 32 chars):"
-      write_env RATE_LIMIT_HMAC_SECRET "$RATE_LIMIT_HMAC_SECRET"
-    fi
-  else
-    note "RATE_LIMIT_HMAC_SECRET is already saved in $ENV_FILE (keeping existing secret)."
-  fi
-
-  local existing_sweep=""
-  existing_sweep=$(_existing MEDIA_SWEEP_SECRET) || existing_sweep=""
-  if [[ -z "$existing_sweep" ]]; then
-    if confirm "Generate a fresh 32-byte MEDIA_SWEEP_SECRET with openssl rand -hex 32?"; then
-      MEDIA_SWEEP_SECRET=$(openssl rand -hex 32)
-      write_env MEDIA_SWEEP_SECRET "$MEDIA_SWEEP_SECRET"
-    else
-      ask_secret MEDIA_SWEEP_SECRET "Paste MEDIA_SWEEP_SECRET (>= 32 chars):"
-      write_env MEDIA_SWEEP_SECRET "$MEDIA_SWEEP_SECRET"
-    fi
-  else
-    note "MEDIA_SWEEP_SECRET is already saved in $ENV_FILE (keeping existing secret)."
-  fi
+  _ensure_generated_secret RATE_LIMIT_HMAC_SECRET
+  _ensure_generated_secret MEDIA_SWEEP_SECRET
 
   _save_stage 1
 fi
@@ -486,18 +507,8 @@ if _should_run 2; then
     SKIPPED+=("supabase db advisors --type security --fail-on warn")
   fi
 
-  say "Founder SaaS Admin bootstrap (grants raw_app_meta_data.is_saas_admin = true):"
-  step "Sign in once via Magic Link with your founder email so the auth.users row exists."
-  ask FOUNDER_EMAIL "Founder email to bootstrap as SaaS Admin (leave blank to run later):"
-  if [[ -n "${FOUNDER_EMAIL:-}" ]] && command -v psql >/dev/null 2>&1 && [[ -n "${DATABASE_URL:-}" ]] && confirm "Run supabase/deploy/bootstrap-saas-admin.sql for $FOUNDER_EMAIL?"; then
-    psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
-      -v founder_email="$FOUNDER_EMAIL" \
-      -c "SELECT set_config('app.founder_email', :'founder_email', false);" \
-      -f supabase/deploy/bootstrap-saas-admin.sql
-  else
-    step "After first Magic Link sign-in, run supabase/deploy/bootstrap-saas-admin.sql with app.founder_email set."
-    SKIPPED+=("Apply supabase/deploy/bootstrap-saas-admin.sql")
-  fi
+  step "If your founder user already exists in auth.users, bootstrap SaaS Admin now; otherwise leave blank and run it in Stage 5 after Vercel deployment & first Magic Link sign-in."
+  _bootstrap_saas_admin
 
   _save_stage 2
 fi
@@ -600,7 +611,13 @@ if _should_run 5; then
     app_url="$NEXT_PUBLIC_APP_URL"
   fi
 
-  say "1. Paid-Tier Gemini Live Eval (4 fixed prompts, hard-capped at max 8 Gemini calls):"
+  say "1. Founder SaaS Admin Bootstrap (if deferred from Stage 2):"
+  step "If you have not bootstrapped your founder account yet, sign in once via Magic Link at ${app_url}/login first."
+  if confirm "Run Founder SaaS Admin bootstrap (supabase/deploy/bootstrap-saas-admin.sql) now?"; then
+    _bootstrap_saas_admin
+  fi
+
+  say "2. Paid-Tier Gemini Live Eval (4 fixed prompts, hard-capped at max 8 Gemini calls):"
   if confirm "Run 'bun run eval:ai-canvas' locally now? (Or choose N to run via GitHub Actions workflow_dispatch)"; then
     _run_with_env bun run eval:ai-canvas
   else
@@ -608,14 +625,17 @@ if _should_run 5; then
     SKIPPED+=("Live Gemini eval: bun run eval:ai-canvas or gh workflow run live-ai-eval.yml")
   fi
 
-  say "2. Automated Production Smoke Verifier (HTTP, immutable CSS, /admin boundary, Upstash PING, DB invariants):"
+  say "3. Automated Production Smoke Verifier (HTTP, immutable CSS, /admin boundary, Upstash PING, DB invariants):"
   if confirm "Run 'bun run verify:production --base-url $app_url' now?"; then
-    _run_with_env bun run verify:production --base-url "$app_url"
+    if [[ -z "${DATABASE_URL:-}" ]]; then
+      ask_secret DATABASE_URL "Production Postgres DATABASE_URL for pg_cron verification (hidden, not saved to $ENV_FILE):"
+    fi
+    DATABASE_URL="$DATABASE_URL" _run_with_env bun run verify:production --base-url "$app_url"
   else
     SKIPPED+=("bun run verify:production --base-url $app_url")
   fi
 
-  say "3. Founder End-to-End Smoke Walkthrough Checklist:"
+  say "4. Founder End-to-End Smoke Walkthrough Checklist:"
   step "Sign in via Magic Link at ${app_url}/login."
   step "Complete Onboarding to create a temporary smoke-test Wedding."
   step "Generate a style in the AI Design Canvas and verify preview rendering."

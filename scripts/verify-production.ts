@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { validateProductionEnv } from './verify-env';
+import { isLocalHost, validateProductionEnv } from './verify-env';
 import {
   createLiveProductionDbProbe,
   runDatabaseInvariantChecks,
@@ -54,19 +54,6 @@ export interface VerifyProductionDeps {
   readonly env?: Record<string, string | undefined>;
   readonly fetchFn?: FetchLike;
   readonly dbProbe?: ProductionDbProbe;
-}
-
-function isLocalHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  return (
-    host === 'localhost' ||
-    host === '127.0.0.1' ||
-    host === '::1' ||
-    host === '[::1]' ||
-    host === '0.0.0.0' ||
-    host.endsWith('.local') ||
-    host.endsWith('.localhost')
-  );
 }
 
 function readFlagValue(

@@ -12,6 +12,7 @@ interface EnvValidationResult {
 }
 
 const MIN_SECRET_LENGTH = 32;
+const MIN_SECRET_DISTINCT_CHARS = 8;
 
 const PLACEHOLDER_PATTERNS = [
   /^<.+>$/,
@@ -39,7 +40,7 @@ function isPlaceholder(value: string): boolean {
   return PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(value));
 }
 
-function isLocalHost(hostname: string): boolean {
+export function isLocalHost(hostname: string): boolean {
   const host = hostname.toLowerCase();
   return (
     host === 'localhost' ||
@@ -73,7 +74,7 @@ function parseProductionHttpsUrl(
   return { url: parsed };
 }
 
-function requireSecret(
+function requireEnvValue(
   env: Record<string, string | undefined>,
   variable: string,
   errors: EnvFinding[],
@@ -92,6 +93,16 @@ function requireSecret(
     errors.push({
       variable,
       message: `must be at least ${minLength} characters (received ${value.length}).`,
+    });
+    return undefined;
+  }
+  if (
+    minLength >= MIN_SECRET_LENGTH &&
+    new Set(value).size < MIN_SECRET_DISTINCT_CHARS
+  ) {
+    errors.push({
+      variable,
+      message: `has low entropy (must contain at least ${MIN_SECRET_DISTINCT_CHARS} distinct characters).`,
     });
     return undefined;
   }
@@ -212,7 +223,7 @@ function checkUpstashEnv(
       });
     }
   }
-  requireSecret(env, 'UPSTASH_REDIS_REST_TOKEN', errors);
+  requireEnvValue(env, 'UPSTASH_REDIS_REST_TOKEN', errors);
 }
 
 function checkRateLimitHmacEnv(
@@ -238,7 +249,7 @@ function checkRateLimitHmacEnv(
         'is a legacy name ignored at runtime; remove it and keep RATE_LIMIT_HMAC_SECRET.',
     });
   }
-  requireSecret(env, 'RATE_LIMIT_HMAC_SECRET', errors, MIN_SECRET_LENGTH);
+  requireEnvValue(env, 'RATE_LIMIT_HMAC_SECRET', errors, MIN_SECRET_LENGTH);
 }
 
 function checkGeminiModelEnv(
@@ -263,10 +274,10 @@ function checkGeminiModelEnv(
           'is ignored at runtime; remove it and keep GOOGLE_GENERATIVE_AI_MODEL.',
       });
     }
-    requireSecret(env, 'GOOGLE_GENERATIVE_AI_MODEL', errors);
+    requireEnvValue(env, 'GOOGLE_GENERATIVE_AI_MODEL', errors);
   }
 
-  const fallback = requireSecret(
+  const fallback = requireEnvValue(
     env,
     'GOOGLE_GENERATIVE_AI_FALLBACK_MODEL',
     errors,
@@ -362,7 +373,7 @@ function checkMediaSweepEnv(
     });
     return;
   }
-  requireSecret(env, 'MEDIA_SWEEP_SECRET', errors, MIN_SECRET_LENGTH);
+  requireEnvValue(env, 'MEDIA_SWEEP_SECRET', errors, MIN_SECRET_LENGTH);
 }
 
 export function validateProductionEnv(
@@ -374,7 +385,7 @@ export function validateProductionEnv(
   checkSupabaseEnv(env, errors);
   checkUpstashEnv(env, errors);
   checkRateLimitHmacEnv(env, errors, warnings);
-  requireSecret(env, 'GOOGLE_GENERATIVE_AI_API_KEY', errors);
+  requireEnvValue(env, 'GOOGLE_GENERATIVE_AI_API_KEY', errors);
   checkGeminiModelEnv(env, errors, warnings);
   checkGeminiBaseUrl(env, errors, warnings);
   checkAppUrlEnv(env, errors);

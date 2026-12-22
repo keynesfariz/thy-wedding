@@ -106,6 +106,15 @@ describe('Production provisioning wizard contract (scripts/provision-production.
     expect(script).not.toContain('RATE_LIMIT_IP_HMAC_SECRET');
     expect(script).not.toContain('GEMINI_CANVAS_MODEL');
   });
+
+  it("pipes founder_email via psql -f - (never -c with :'founder_email') and wires DATABASE_URL & SaaS Admin bootstrap into Stage 5", () => {
+    const script = readWizard();
+
+    expect(script).not.toMatch(/-c\s+["'][^"']*:'founder_email'/);
+    expect(script).toContain('-v founder_email="$FOUNDER_EMAIL" -f -');
+    expect(script).toContain('_bootstrap_saas_admin');
+    expect(script).toContain('DATABASE_URL="$DATABASE_URL"');
+  });
 });
 
 describe('Opt-in manual Paid-Tier Gemini eval workflow contract (.github/workflows/live-ai-eval.yml)', () => {
