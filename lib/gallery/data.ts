@@ -83,6 +83,7 @@ async function loadSharedGalleryPage(
   sort: GallerySort,
   page: number,
   pageSize: GalleryPageSize,
+  remixableOnly: boolean,
 ): Promise<SharedGalleryPageResult> {
   'use cache: remote';
   cacheTag(cacheTags.gallery());
@@ -94,6 +95,7 @@ async function loadSharedGalleryPage(
     .from('public_gallery_designs')
     .select(GALLERY_COLUMNS, { count: 'exact' });
 
+  if (remixableOnly) query = query.neq('tier', 'exclusive');
   if (kind !== 'all') query = query.eq('kind', kind);
   if (price === 'free') query = query.eq('studio_price_idr', 0);
   if (price === 'paid') {
@@ -125,7 +127,7 @@ async function loadSharedGalleryPage(
 }
 
 export async function getSharedGalleryPage(
-  query: Partial<GalleryQuery> = {},
+  query: Partial<GalleryQuery> & { remixableOnly?: boolean } = {},
 ): Promise<SharedGalleryPageResult> {
   const normalized: GalleryQuery = {
     ...DEFAULT_GALLERY_QUERY,
@@ -137,6 +139,7 @@ export async function getSharedGalleryPage(
     normalized.sort,
     normalized.page,
     normalized.pageSize,
+    Boolean(query.remixableOnly),
   );
 }
 

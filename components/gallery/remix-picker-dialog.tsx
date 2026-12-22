@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { Plus, Sparkles } from 'lucide-react';
 import { remixDesignAction } from '@/app/(saas)/(marketing)/gallery/[designId]/actions';
+import { PaidStudioUnlockHint } from '@/components/gallery/remix-cta';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,8 +17,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { formatIdr } from '@/lib/billing/idr';
 import type { GalleryDesignDetail } from '@/lib/gallery/data';
+import { formatPaidStudioUnlockNote } from '@/lib/gallery/format';
 import { buildNewWeddingRemixUrl } from '@/lib/gallery/remix';
 
 export type RemixTargetWedding = {
@@ -147,8 +148,7 @@ export function RemixPickerDialog({
           {paidStudio && (
             <Alert>
               <AlertDescription>
-                Free to customize in draft — unlock{' '}
-                {formatIdr(design.studioPriceIdr)} before publishing.
+                {formatPaidStudioUnlockNote(design.studioPriceIdr)}.
               </AlertDescription>
             </Alert>
           )}
@@ -178,12 +178,7 @@ export function RemixPickerDialog({
         </DialogContent>
       </Dialog>
 
-      {paidStudio && (
-        <span className="text-muted-foreground text-xs">
-          Free to customize in draft — unlock {formatIdr(design.studioPriceIdr)}{' '}
-          before publishing
-        </span>
-      )}
+      <PaidStudioUnlockHint design={design} />
     </div>
   );
 }

@@ -113,7 +113,7 @@ describe('getFeaturedGalleryDesigns', () => {
     vi.unstubAllEnvs();
   });
 
-  it('reuses getSharedGalleryPage and returns only remixable Studio and Open Community Designs', async () => {
+  it('reuses getSharedGalleryPage with remixableOnly=true so showcased Exclusive designs never crowd out featured cards', async () => {
     mockGetSharedGalleryPage.mockResolvedValue({
       items: [
         {
@@ -130,19 +130,6 @@ describe('getFeaturedGalleryDesigns', () => {
           canRemix: true,
         },
         {
-          designId: 'd-2',
-          designVersionId: 'v-2',
-          kind: 'community',
-          name: 'Private Gold',
-          tier: 'exclusive',
-          studioPriceIdr: 0,
-          remixCount: 0,
-          creatorDisplayName: 'Alya',
-          creatorAvatarUrl: null,
-          publishedAt: '2026-04-02T00:00:00Z',
-          canRemix: false,
-        },
-        {
           designId: 'd-3',
           designVersionId: 'v-3',
           kind: 'community',
@@ -156,7 +143,7 @@ describe('getFeaturedGalleryDesigns', () => {
           canRemix: true,
         },
       ],
-      totalCount: 3,
+      totalCount: 2,
       page: 1,
       pageSize: 6,
       totalPages: 1,
@@ -172,6 +159,7 @@ describe('getFeaturedGalleryDesigns', () => {
       sort: 'most_remixed',
       page: 1,
       pageSize: 6,
+      remixableOnly: true,
     });
     expect(items.map((item) => item.designId)).toEqual(['d-1', 'd-3']);
   });

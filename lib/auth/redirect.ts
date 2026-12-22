@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isRemixTriggerParam } from '@/lib/gallery/remix';
 
 const uuidSchema = z.uuid();
 const GALLERY_DETAIL_PATTERN = /^\/gallery\/([^/]+)$/;
@@ -9,9 +10,10 @@ function extractGalleryRemixDesignId(url: URL | null): string | null {
   if (!match) return null;
   const parsed = uuidSchema.safeParse(match[1]);
   if (!parsed.success) return null;
-  const hasTrigger =
-    url.searchParams.get('remix') === '1' ||
-    url.searchParams.get('action') === 'remix';
+  const hasTrigger = isRemixTriggerParam({
+    remix: url.searchParams.get('remix') ?? undefined,
+    action: url.searchParams.get('action') ?? undefined,
+  });
   return hasTrigger ? parsed.data.toLowerCase() : null;
 }
 

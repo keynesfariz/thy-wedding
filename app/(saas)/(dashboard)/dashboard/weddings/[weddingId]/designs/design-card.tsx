@@ -33,6 +33,7 @@ import {
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
 import { toast } from '@/components/ui/toast';
+import { formatRemixCount } from '@/lib/gallery/format';
 import {
   createDesign,
   renameDesign,
@@ -331,7 +332,7 @@ function DesignStatusBadges({
   tier: 'open' | 'exclusive';
   remixCount: number;
 }) {
-  const remixLabel = remixCount === 1 ? '1 remix' : `${remixCount} remixes`;
+  const remixLabel = formatRemixCount(remixCount);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Badge variant="secondary">{working}</Badge>

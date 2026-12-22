@@ -160,6 +160,42 @@ describe('getSharedGalleryPage', () => {
     });
     expect(calls).toContainEqual({ method: 'range', args: [0, 8] });
   });
+
+  it('excludes exclusive designs before range pagination when remixableOnly is true', async () => {
+    const calls: Array<{ method: string; args: unknown[] }> = [];
+    const builder = {
+      select: vi.fn(() => builder),
+      neq: vi.fn((...args: unknown[]) => {
+        calls.push({ method: 'neq', args });
+        return builder;
+      }),
+      eq: vi.fn(() => builder),
+      gt: vi.fn(() => builder),
+      order: vi.fn(() => builder),
+      range: vi.fn((...args: unknown[]) => {
+        calls.push({ method: 'range', args });
+        return builder;
+      }),
+      throwOnError: vi.fn(async () => ({ data: [], count: 0 })),
+    };
+    mockAdminClient.mockReturnValue({ from: vi.fn(() => builder) });
+
+    await getSharedGalleryPage({
+      page: 1,
+      pageSize: 6,
+      remixableOnly: true,
+    });
+
+    const neqIndex = calls.findIndex((call) => call.method === 'neq');
+    const rangeIndex = calls.findIndex((call) => call.method === 'range');
+    expect(calls[neqIndex]).toEqual({
+      method: 'neq',
+      args: ['tier', 'exclusive'],
+    });
+    expect(neqIndex).toBeGreaterThanOrEqual(0);
+    expect(neqIndex).toBeLessThan(rangeIndex);
+    expect(calls[rangeIndex]).toEqual({ method: 'range', args: [0, 5] });
+  });
 });
 
 function createDetailClient(tables: Record<string, unknown>) {

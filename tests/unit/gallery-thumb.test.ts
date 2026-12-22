@@ -42,6 +42,7 @@ describe('GET /api/gallery-thumb/[designId]', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/html');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
     const html = await response.text();
     expect(html).toContain('Jane &amp; John');
     expect(html).toContain('nonce="test-nonce-123"');
