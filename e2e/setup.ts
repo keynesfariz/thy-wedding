@@ -14,7 +14,7 @@ export async function createWedding(
 ) {
   if (i !== 0) {
     await page.getByRole('button', { name: 'Wedding Switcher' }).click();
-    await page.getByRole('link', { name: '+ New Wedding' }).click();
+    await page.getByRole('menuitem', { name: '+ New Wedding' }).click();
     await expect(page).toHaveURL(/dashboard\/new$/);
     await expect(page.getByLabel('Display name')).toBeHidden();
   }
@@ -65,7 +65,7 @@ export async function createWedding(
   await create.click();
   await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
   await expect(
-    page.getByText(/5 starter AI credits/i).filter({ visible: true }),
+    page.getByText(/5 starter · 0 wallet/i).filter({ visible: true }),
   ).toBeVisible();
 }
 

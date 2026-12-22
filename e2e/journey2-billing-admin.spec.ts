@@ -34,6 +34,7 @@ async function verifyEditorReadOnlyGating(editorPage: Page, weddingId: string) {
   await expect(
     editorPage.getByRole('switch', { name: 'Toggle Smart RSVP' }),
   ).toBeDisabled();
+  await editorPage.getByRole('tab', { name: /^Checkout/ }).click();
   await expect(
     editorPage.getByRole('button', { name: /Submit Payment Confirmation/ }),
   ).toBeDisabled();
@@ -47,6 +48,7 @@ async function verifyEditorReadOnlyGating(editorPage: Page, weddingId: string) {
   ).toBeVisible();
 
   await editorPage.goto(`/dashboard/weddings/${weddingId}/settings`);
+  await editorPage.getByRole('tab', { name: 'Danger Zone' }).click();
   await expect(
     editorPage.getByRole('button', { name: 'Unpublish Wedding' }),
   ).toBeDisabled();
@@ -66,7 +68,9 @@ async function verifyInitialCheckoutAndPublish(params: {
 
   await ownerPage.goto(`/dashboard/weddings/${weddingId}`);
   await expect(
-    ownerPage.getByText('Draft · Payment required before publishing'),
+    ownerPage.getByRole('link', {
+      name: /Draft · Payment required before publishing/,
+    }),
   ).toBeVisible();
   await expect(
     ownerPage.getByRole('button', { name: 'Publish Live' }),
@@ -75,6 +79,7 @@ async function verifyInitialCheckoutAndPublish(params: {
   await ownerPage.goto(`/dashboard/weddings/${weddingId}/billing`);
   await ownerPage.getByRole('switch', { name: /Toggle Smart RSVP/ }).click();
   await expect(ownerPage.getByText(/Smart RSVP.*enabled\./)).toBeVisible();
+  await ownerPage.getByRole('tab', { name: /^Checkout/ }).click();
   await expect(
     ownerPage.getByRole('button', {
       name: /Submit Payment Confirmation \(Rp\s+178\.000\)/,
@@ -120,6 +125,7 @@ async function verifyInitialCheckoutAndPublish(params: {
   await expect(
     ownerPage.getByRole('textbox', { name: 'Wedding URL' }),
   ).not.toBeEditable();
+  await ownerPage.getByRole('tab', { name: 'Danger Zone' }).click();
   await ownerPage.getByRole('button', { name: 'Unpublish Wedding' }).click();
   await ownerPage
     .getByRole('alertdialog')
@@ -161,15 +167,16 @@ async function verifyNonRefundableDisableAndDeltaCheckout(params: {
     .click();
   await expect(ownerPage.getByText(/Wedding Wishes.*enabled\./)).toBeVisible();
   await expect(
-    ownerPage.getByText(
-      'Your wedding is live! You have 1 unpaid add-on hidden until verified.',
-    ),
+    ownerPage.getByRole('link', {
+      name: /Your wedding is live! You have 1 unpaid add-on hidden until verified\./,
+    }),
   ).toBeVisible();
 
   const stillLiveRes = await ownerPage.request.get(`/wedding/${slug}`);
   expect(stillLiveRes.status()).toBe(200);
   expect(await stillLiveRes.text()).not.toContain('id="tw-wishes"');
 
+  await ownerPage.getByRole('tab', { name: /^Checkout/ }).click();
   await expect(
     ownerPage.getByText('Post-Payment Delta Checkout'),
   ).toBeVisible();
@@ -216,6 +223,7 @@ async function verifyPricingImmutability(params: {
   await ownerPage.goto(`/dashboard/weddings/${weddingId}/billing`);
   await ownerPage.getByRole('switch', { name: /Toggle Video/ }).click();
   await expect(ownerPage.getByText(/Video.*enabled\./)).toBeVisible();
+  await ownerPage.getByRole('tab', { name: /^Checkout/ }).click();
   await expect(
     ownerPage.getByRole('button', {
       name: /Submit Payment Confirmation \(Rp\s+35\.000\)/,
@@ -347,6 +355,7 @@ async function verifyStudioDesignCanvasAndTelemetry(adminPage: Page) {
     await expect(
       adminPage.getByRole('heading', { name: 'AI Generation Telemetry' }),
     ).toBeVisible();
+    await adminPage.getByRole('tab', { name: /^Generation Run Log/ }).click();
     await expect(adminPage.getByText('admin_bypass').first()).toBeVisible();
   } finally {
     await db.from('designs').delete().eq('id', designId);

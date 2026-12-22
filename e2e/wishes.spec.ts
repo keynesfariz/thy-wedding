@@ -151,6 +151,7 @@ test('Dashboard Wishes: wishes_require_approval and wishes_token_only toggles re
 
     // Enable wishes_require_approval in Dashboard and verify immediate pending behavior.
     await page.goto(wishesUrl);
+    await page.getByRole('tab', { name: 'Settings' }).click();
     const approvalSwitch = page.getByRole('switch', {
       name: /Require approval before publishing/i,
     });
@@ -193,6 +194,7 @@ test('Dashboard Wishes: wishes_require_approval and wishes_token_only toggles re
     ).toBeVisible();
 
     // Enable wishes_token_only and verify immediate updateTag effect on published page.
+    await page.getByRole('tab', { name: 'Settings' }).click();
     const tokenOnlySwitch = page.getByRole('switch', {
       name: /Require RSVP Token to post/i,
     });

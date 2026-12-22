@@ -12,6 +12,8 @@ import '../../feedback.css';
 
 export const instant = false;
 
+const DEMO_PREVIEW_NOW = Date.parse('2026-06-01T00:00:00Z');
+
 async function renderGalleryPreview(
   designId: string,
   rawQuery: Record<string, string | string[] | undefined>,
@@ -38,7 +40,7 @@ async function renderGalleryPreview(
         nonce={nonce}
         wedding={wedding}
         page={view.page}
-        now={Date.now()}
+        now={DEMO_PREVIEW_NOW}
         versionId={design.designVersionId}
         weddingId={null}
         demo

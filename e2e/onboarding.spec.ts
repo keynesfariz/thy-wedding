@@ -19,9 +19,7 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   const switcher = page.getByRole('button', { name: 'Wedding Switcher' });
   await switcher.click();
   await page
-    .locator('aside:visible')
-    .getByRole('link', { name: /Owner/i })
-    .filter({ visible: true })
+    .getByRole('menuitem', { name: /Owner/i })
     .and(page.locator('[href="' + new URL(weddings[0]).pathname + '"]'))
     .click();
   await expect(page).toHaveURL(weddings[0]);
@@ -56,7 +54,8 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   const menu = page.getByRole('button', { name: 'Menu', exact: true });
   await menu.click();
-  await page.getByRole('link', { name: 'Account & AI Wallet' }).click();
+  await page.getByRole('button', { name: 'Wedding Switcher' }).click();
+  await page.getByRole('menuitem', { name: 'Account & AI Wallet' }).click();
   await expect(page).toHaveURL(/dashboard\/account$/);
   await page.goBack();
   await expect(menu).toHaveAttribute('aria-expanded', 'false');
@@ -64,7 +63,7 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await page.goto('/dashboard');
   await expect(page).toHaveURL(weddings[0]);
   await switcher.click();
-  await page.getByRole('link', { name: 'Account & AI Wallet' }).click();
+  await page.getByRole('menuitem', { name: 'Account & AI Wallet' }).click();
   await expect(page.getByText('0 wallet credits')).toBeVisible();
   await expect(
     page

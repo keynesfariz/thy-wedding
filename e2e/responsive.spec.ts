@@ -6,7 +6,7 @@ import { createWedding, seedSession } from './setup';
 
 async function checkLayout(page: Page) {
   const surface = page.locator(
-    '[data-slot=card]:visible,[data-slot=empty]:visible',
+    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible',
   );
   await expect(surface.first()).toBeVisible();
   await expect.soft
@@ -105,6 +105,7 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
     await page.getByLabel('Maximum guests per invitation').fill('8');
     await page.getByRole('button', { name: 'Save settings' }).press('Enter');
     await expect(page.getByText('settings saved')).toBeVisible();
+    await page.getByRole('tab', { name: 'Team' }).press('Enter');
     const transfer = page.getByRole('button', { name: 'Transfer Ownership' });
     await expect(transfer).toBeEnabled();
     await checkLayout(page);
@@ -127,7 +128,8 @@ test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
   const url = page.url();
-  await page.getByRole('link', { name: 'Manage media' }).press('Enter');
+  await page.goto(url + '/media');
+  await page.getByRole('tab', { name: 'Upload Media' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Upload logo' })).toBeEnabled();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Upload images' }).press('Enter');
@@ -140,6 +142,7 @@ test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
   await (
     await chooser
   ).setFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer });
+  await page.getByRole('tab', { name: /^Saved Images/ }).press('Enter');
   await expect(page.getByRole('article')).toContainText('Unused');
   await checkLayout(page);
   await page.goto(url + '/content');
@@ -174,6 +177,7 @@ test('content controls fit and reorder by keyboard', async ({
   await checkLayout(page);
   await page.keyboard.press('Escape');
   await expect(picker).toBeFocused();
+  await page.getByRole('tab', { name: 'Sections & FAQ' }).press('Enter');
   for (const name of ['Add gift', 'Add account', 'Add question']) {
     await page.getByRole('button', { name, exact: true }).press('Enter');
   }
@@ -184,6 +188,7 @@ test('content controls fit and reorder by keyboard', async ({
   await page
     .getByLabel('Video URL', { exact: true })
     .fill('https://vimeo.com/123');
+  await page.getByRole('tab', { name: 'Modules & Order' }).press('Enter');
   const handle = page.getByRole('button', {
     name: 'Reorder Couple introduction',
   });
@@ -247,5 +252,38 @@ test('billing, account top-up, and SaaS Admin pages fit the viewport', async ({
   } finally {
     await wedding.cleanup();
     await admin.cleanup();
+  }
+});
+
+test('marketing landing, shared gallery, preview, and dashboard designs fit the viewport', async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  await page.goto('/');
+  await checkLayout(page);
+
+  await page.goto('/gallery');
+  await checkLayout(page);
+
+  await page.goto('/gallery/019c0000-0000-7000-8000-000000000001');
+  await checkLayout(page);
+
+  const owner = await seedUserSession(browser, baseURL!, {
+    prefix: 'resp-designs',
+    displayName: 'Responsive Designs Owner',
+    viewport: page.viewportSize(),
+  });
+  const wedding = await seedJourney2Wedding(owner.userId, {
+    prefix: 'resp8',
+    published: true,
+  });
+
+  try {
+    await owner.page.goto(`/dashboard/weddings/${wedding.weddingId}/designs`);
+    await checkLayout(owner.page);
+  } finally {
+    await wedding.cleanup();
+    await owner.cleanup();
   }
 });

@@ -12,7 +12,7 @@ test('repeated sidebar activation opens Content without interrupting the editor'
   await content.dblclick({ delay: 45 });
   await expect(content).toHaveAttribute('aria-current', 'page');
   await expect(
-    page.getByRole('button', { name: 'Save Home order' }),
+    page.getByRole('button', { name: 'Save Partners' }),
   ).toBeEnabled();
   await page
     .getByRole('link', { name: 'Overview', exact: true })
@@ -20,7 +20,7 @@ test('repeated sidebar activation opens Content without interrupting the editor'
   await expect(content).not.toHaveAttribute('aria-current', 'page');
   await content.press('Enter');
   await expect(
-    page.getByRole('button', { name: 'Save Home order' }),
+    page.getByRole('button', { name: 'Save Partners' }),
   ).toBeEnabled();
 });
 
@@ -37,7 +37,7 @@ test('browser history keeps the selected wedding and editor in sync', async ({
   const content = page.getByRole('link', { name: 'Content & Layout' });
   await content.click();
   await expect(
-    page.getByRole('button', { name: 'Save Home order' }),
+    page.getByRole('button', { name: 'Save Partners' }),
   ).toBeEnabled();
   await page.getByRole('link', { name: 'Settings & Team' }).press('Enter');
   await expect(
@@ -47,7 +47,7 @@ test('browser history keeps the selected wedding and editor in sync', async ({
   await expect(page).toHaveURL(wedding + '/content');
   await expect(current).toHaveText('Content & Layout');
   await expect(
-    page.getByRole('button', { name: 'Save Home order' }),
+    page.getByRole('button', { name: 'Save Partners' }),
   ).toBeEnabled();
   await page.goForward();
   await expect(page).toHaveURL(wedding + '/settings');

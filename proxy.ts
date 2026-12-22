@@ -73,7 +73,16 @@ function galleryPreviewResponse(request: NextRequest) {
   ].join('; ');
   request.headers.set('x-nonce', nonce);
   request.headers.set('Content-Security-Policy', csp);
-  const response = NextResponse.next({ request });
+  const thumbMatch =
+    request.nextUrl.searchParams.get('thumb') === '1'
+      ? /^\/preview\/gallery\/([^/]+)$/.exec(request.nextUrl.pathname)
+      : null;
+  const response = thumbMatch
+    ? NextResponse.rewrite(
+        new URL(`/api/gallery-thumb/${thumbMatch[1]}`, request.url),
+        { request },
+      )
+    : NextResponse.next({ request });
   response.headers.set('Content-Security-Policy', csp);
   response.headers.set('X-Frame-Options', 'SAMEORIGIN');
   return response;

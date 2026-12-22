@@ -24,7 +24,7 @@ async function addAndEditGuest(page: Page) {
 
   await row.getByRole('button', { name: 'Edit Budi Santoso' }).click();
   await page.getByLabel('Display Name').fill('Budi Santoso & Family');
-  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await page.getByRole('button', { name: 'Save Changes' }).press('Enter');
   await expect(
     page.getByRole('row', { name: /Budi Santoso & Family/ }),
   ).toBeVisible();
@@ -44,8 +44,8 @@ async function verifyShareAndMarkSent(page: Page, token: string) {
     .getByRole('button', {
       name: 'Copy invite link for Budi Santoso & Family',
     })
-    .click();
-  await row.getByRole('button', { name: 'Mark Sent' }).click();
+    .press('Enter');
+  await row.getByRole('button', { name: 'Mark Sent' }).press('Enter');
   await expect(row.getByRole('button', { name: 'Sent' })).toBeVisible();
 }
 
