@@ -6,50 +6,77 @@ import {
   CreditCardIcon,
   HeartIcon,
   LayoutDashboardIcon,
-  MenuIcon,
   PaletteIcon,
   TagIcon,
-  XIcon,
+  type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useLayoutEffect, useState } from 'react';
-import { cn } from 'cn';
+import { ShellBreadcrumb, SidebarNav } from '@/components/saas-shell-nav';
 import { Button } from '@/components/ui/button';
 
-const ADMIN_NAV_ITEMS = [
-  { href: '/admin', label: 'Overview', icon: LayoutDashboardIcon, exact: true },
+type AdminNavItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  exact: boolean;
+};
+
+const ADMIN_NAV_GROUPS: { label: string; items: AdminNavItem[] }[] = [
   {
-    href: '/admin/payments',
-    label: 'Verification Queue',
-    icon: CreditCardIcon,
-    exact: false,
+    label: 'Operations',
+    items: [
+      {
+        href: '/admin',
+        label: 'Overview',
+        icon: LayoutDashboardIcon,
+        exact: true,
+      },
+      {
+        href: '/admin/payments',
+        label: 'Verification Queue',
+        icon: CreditCardIcon,
+        exact: false,
+      },
+      {
+        href: '/admin/weddings',
+        label: 'Weddings & Credits',
+        icon: HeartIcon,
+        exact: false,
+      },
+    ],
   },
   {
-    href: '/admin/weddings',
-    label: 'Weddings & Credits',
-    icon: HeartIcon,
-    exact: false,
+    label: 'Catalog',
+    items: [
+      {
+        href: '/admin/studio-designs',
+        label: 'Studio Designs',
+        icon: PaletteIcon,
+        exact: false,
+      },
+      {
+        href: '/admin/pricing',
+        label: 'Pricing Catalog',
+        icon: TagIcon,
+        exact: false,
+      },
+    ],
   },
   {
-    href: '/admin/studio-designs',
-    label: 'Studio Designs',
-    icon: PaletteIcon,
-    exact: false,
+    label: 'Insights',
+    items: [
+      {
+        href: '/admin/telemetry',
+        label: 'AI Telemetry',
+        icon: ActivityIcon,
+        exact: false,
+      },
+    ],
   },
-  {
-    href: '/admin/pricing',
-    label: 'Pricing Catalog',
-    icon: TagIcon,
-    exact: false,
-  },
-  {
-    href: '/admin/telemetry',
-    label: 'AI Telemetry',
-    icon: ActivityIcon,
-    exact: false,
-  },
-] as const;
+];
+
+const ALL_ADMIN_ITEMS = ADMIN_NAV_GROUPS.flatMap((group) => group.items);
 
 function isActiveRoute(pathname: string, href: string, exact: boolean) {
   if (exact) return pathname === href;
@@ -58,61 +85,49 @@ function isActiveRoute(pathname: string, href: string, exact: boolean) {
 
 export function AdminNavigation() {
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
-
-  useLayoutEffect(() => () => setOpen(false), []);
+  const groups = ADMIN_NAV_GROUPS.map((group) => ({
+    label: group.label,
+    items: group.items.map(({ href, label, icon, exact }) => ({
+      href,
+      label,
+      icon,
+      active: isActiveRoute(pathname, href, exact),
+    })),
+  }));
 
   return (
-    <div className="flex flex-col gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="w-fit md:hidden"
-        aria-expanded={open}
-        aria-controls="admin-nav-links"
-        onClick={() => setOpen((prev) => !prev)}>
-        {open ? (
-          <XIcon data-icon="inline-start" aria-hidden="true" />
-        ) : (
-          <MenuIcon data-icon="inline-start" aria-hidden="true" />
-        )}
-        {open ? 'Close Menu' : 'Admin Menu'}
-      </Button>
-      <nav
-        id="admin-nav-links"
-        aria-label="SaaS Admin"
-        className={cn('hidden flex-col gap-1 md:flex', open && 'flex')}>
-        {ADMIN_NAV_ITEMS.map(({ href, label, icon: Icon, exact }) => {
-          const active = isActiveRoute(pathname, href, exact);
-          return (
-            <Button
-              key={href}
-              className="justify-start"
-              variant={active ? 'default' : 'ghost'}
-              render={
-                <Link
-                  href={href}
-                  aria-current={active ? 'page' : undefined}
-                  onNavigate={(event) => {
-                    if (active) event.preventDefault();
-                    setOpen(false);
-                  }}
-                />
-              }>
-              <Icon data-icon="inline-start" aria-hidden="true" />
-              {label}
-            </Button>
-          );
-        })}
+    <SidebarNav
+      ariaLabel="SaaS Admin"
+      menuLabel="Admin Menu"
+      closeMenuLabel="Close Menu"
+      navId="admin-nav-links"
+      groups={groups}
+      mobileFooter={(close) => (
         <Button
-          className="mt-2 justify-start"
-          variant="outline"
-          render={<Link href="/dashboard" onNavigate={() => setOpen(false)} />}>
-          <ArrowLeftIcon data-icon="inline-start" aria-hidden="true" />
-          Back to Dashboard
+          size="sm"
+          className="text-muted-foreground hover:bg-muted/60 hover:text-foreground h-8 w-full justify-start gap-2.5 px-2.5 text-sm font-medium"
+          variant="ghost"
+          render={<Link href="/dashboard" onNavigate={close} />}>
+          <ArrowLeftIcon className="size-4 shrink-0" aria-hidden="true" />
+          <span>Back to Dashboard</span>
         </Button>
-      </nav>
-    </div>
+      )}
+    />
+  );
+}
+
+export function AdminBreadcrumb() {
+  const pathname = usePathname();
+  const current =
+    ALL_ADMIN_ITEMS.find((item) =>
+      isActiveRoute(pathname, item.href, item.exact),
+    )?.label ?? 'Overview';
+
+  return (
+    <ShellBreadcrumb
+      rootHref="/admin"
+      rootLabel="Admin"
+      currentLabel={current}
+    />
   );
 }

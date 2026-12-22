@@ -70,7 +70,9 @@ export function WishesWorkspace({
   const router = useRouter();
   const [settings, setSettings] = useState(initialSettings);
   const [wishes, setWishes] = useState(initialWishes);
-  const [activeTab, setActiveTab] = useState<WishModerationStatus>('approved');
+  const [activeTab, setActiveTab] = useState<WishModerationStatus | 'settings'>(
+    'approved',
+  );
   const [deleteTarget, setDeleteTarget] = useState<DashboardWish | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -163,14 +165,7 @@ export function WishesWorkspace({
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <WishSettingsCard
-        settings={settings}
-        smartRsvpEnabled={smartRsvpEnabled}
-        pending={isPending}
-        onChange={handleSettingsChange}
-      />
-
+    <div className="flex flex-col gap-5">
       {showBurstBanner && (
         <BurstQuarantineBanner
           pendingCount={grouped.pending.length}
@@ -193,7 +188,8 @@ export function WishesWorkspace({
           if (
             value === 'approved' ||
             value === 'pending' ||
-            value === 'hidden'
+            value === 'hidden' ||
+            value === 'settings'
           ) {
             setActiveTab(value);
           }
@@ -201,11 +197,14 @@ export function WishesWorkspace({
         <TabsList aria-label="Wish moderation queues">
           <TabsTrigger value="approved">
             Published
-            <Badge variant="secondary">{grouped.approved.length}</Badge>
+            <Badge variant="secondary" className="tabular-nums">
+              {grouped.approved.length}
+            </Badge>
           </TabsTrigger>
           <TabsTrigger value="pending">
             Pending Approval
             <Badge
+              className="tabular-nums"
               variant={
                 grouped.pending.length > 0 ? 'destructive' : 'secondary'
               }>
@@ -214,8 +213,11 @@ export function WishesWorkspace({
           </TabsTrigger>
           <TabsTrigger value="hidden">
             Hidden
-            <Badge variant="secondary">{grouped.hidden.length}</Badge>
+            <Badge variant="secondary" className="tabular-nums">
+              {grouped.hidden.length}
+            </Badge>
           </TabsTrigger>
+          <TabsTrigger value="settings">Moderation Settings</TabsTrigger>
         </TabsList>
 
         {(['approved', 'pending', 'hidden'] as const).map((status) => (
@@ -233,7 +235,7 @@ export function WishesWorkspace({
                 </EmptyHeader>
               </Empty>
             ) : (
-              <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-3">
                 {grouped[status].map((wish) => (
                   <WishCard
                     key={wish.id}
@@ -249,6 +251,15 @@ export function WishesWorkspace({
             )}
           </TabsContent>
         ))}
+
+        <TabsContent value="settings">
+          <WishSettingsCard
+            settings={settings}
+            smartRsvpEnabled={smartRsvpEnabled}
+            pending={isPending}
+            onChange={handleSettingsChange}
+          />
+        </TabsContent>
       </Tabs>
 
       <DeleteWishDialog

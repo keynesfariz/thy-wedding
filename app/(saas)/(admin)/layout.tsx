@@ -1,9 +1,10 @@
+import { ArrowLeftIcon } from 'lucide-react';
+import Link from 'next/link';
+import { SaasShell } from '@/components/saas-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { requireSaasAdminPage } from '@/lib/admin/auth';
-import { signOut } from '@/lib/auth/actions';
-import { AdminNavigation } from './navigation';
+import { AdminBreadcrumb, AdminNavigation } from './navigation';
 
 export const instant = false;
 
@@ -15,21 +16,37 @@ export default async function AdminLayout({
   await requireSaasAdminPage();
 
   return (
-    <div className="min-h-svh md:flex">
-      <aside className="border-sidebar-border bg-sidebar text-sidebar-foreground flex flex-col gap-5 border-b p-5 md:w-68 md:shrink-0 md:border-r md:border-b-0">
-        <div className="flex items-center justify-between gap-2">
-          <p className="font-heading text-lg font-semibold">ThyWedding</p>
-          <Badge variant="secondary">SaaS Admin</Badge>
+    <SaasShell
+      sidebarHeader={
+        <div className="mb-3 flex items-center justify-between gap-2 px-1">
+          <Link
+            href="/admin"
+            className="font-heading text-foreground text-lg tracking-tight">
+            ThyWedding
+          </Link>
+          <Badge variant="secondary" className="text-xs font-medium">
+            SaaS Admin
+          </Badge>
         </div>
-        <AdminNavigation />
-        <Separator className="mt-auto" />
-        <form action={signOut}>
-          <Button type="submit" variant="link" className="px-0">
-            Sign out
-          </Button>
-        </form>
-      </aside>
-      <main className="min-w-0 flex-1 p-5 md:p-8">{children}</main>
-    </div>
+      }
+      sidebarNav={<AdminNavigation />}
+      sidebarFooterTop={
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground hover:bg-muted/60 hover:text-foreground h-8 w-full justify-start gap-2.5 px-2.5 text-sm font-medium"
+          render={<Link href="/dashboard" />}>
+          <ArrowLeftIcon className="size-4 shrink-0" aria-hidden="true" />
+          <span>Back to Dashboard</span>
+        </Button>
+      }
+      headerLeft={<AdminBreadcrumb />}
+      headerRight={
+        <Badge variant="secondary" className="text-xs font-medium">
+          SaaS Admin
+        </Badge>
+      }>
+      {children}
+    </SaasShell>
   );
 }

@@ -1,4 +1,5 @@
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
+import { PageHeader } from '@/components/saas-page-header';
 import { PublishReadinessCard } from '@/components/billing/publish-controls';
 import { getProfile, getWedding } from '@/lib/auth/session';
 import { loadWeddingPublishState } from '@/lib/billing/wedding-data';
@@ -30,28 +31,46 @@ export default async function Overview({
     'Published Design Version': !!wedding.published_design_version_id,
     'Payment verified': wedding.is_paid,
   };
+  const metrics = [
+    {
+      title: 'AI Credits',
+      value: wedding.starter_credits_remaining + profile.wallet_credits_balance,
+      detail: `${wedding.starter_credits_remaining} starter · ${profile.wallet_credits_balance} wallet`,
+    },
+    {
+      title: 'Storage',
+      value: usage.label,
+      detail: '50 MB wedding quota',
+    },
+    {
+      title: 'Enabled features',
+      value: features.length,
+      detail: 'Active invitation modules',
+    },
+  ];
   return (
-    <section className="flex flex-col gap-6">
-      <h1 className="font-heading text-3xl">Overview</h1>
-      <CopyLink path={'/wedding/' + wedding.slug} />
-      <div className="grid gap-4 lg:grid-cols-3">
-        {Object.entries({
-          'AI Credits': (
-            <>
-              {wedding.starter_credits_remaining} starter AI credits ·{' '}
-              {profile.wallet_credits_balance} personal wallet credits
-            </>
-          ),
-          Storage: usage.label,
-          'Enabled features': features.length,
-        }).map(([title, value]) => (
-          <Card key={title}>
-            <CardHeader>
-              <CardTitle>
-                <h2 className="text-muted-foreground text-sm">{title}</h2>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>{value}</CardContent>
+    <section className="flex flex-col gap-5">
+      <PageHeader
+        title="Overview"
+        description="Share your link, monitor limits, and check publish readiness."
+        actions={
+          <div className="w-full sm:w-auto sm:max-w-sm">
+            <CopyLink path={'/wedding/' + wedding.slug} />
+          </div>
+        }
+      />
+      <div className="grid gap-3 sm:grid-cols-3">
+        {metrics.map(({ title, value, detail }) => (
+          <Card key={title} className="gap-0 py-0">
+            <CardContent className="p-4">
+              <p className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
+                {title}
+              </p>
+              <p className="text-foreground mt-1 text-2xl font-semibold tracking-tight tabular-nums">
+                {value}
+              </p>
+              <p className="text-muted-foreground mt-0.5 text-xs">{detail}</p>
+            </CardContent>
           </Card>
         ))}
       </div>

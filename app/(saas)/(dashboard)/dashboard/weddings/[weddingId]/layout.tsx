@@ -1,16 +1,25 @@
-import { cva } from 'class-variance-authority';
 import { StorageProvider } from '@/components/media-upload';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Progress, ProgressLabel } from '@/components/ui/progress';
+import { SaasShell } from '@/components/saas-shell';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Separator } from '@/components/ui/separator';
-import { storage } from './storage';
-import { Navigation, Breadcrumb, WeddingSwitcher } from './navigation';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu';
+import { Progress, ProgressLabel } from '@/components/ui/progress';
+import { getMemberships, getWedding, requireUser } from '@/lib/auth/session';
 import { loadWeddingBanner } from '@/lib/billing/wedding-data';
+import { cva } from 'class-variance-authority';
+import { ExternalLink, Images } from 'lucide-react';
 import Link from 'next/link';
-import { getWedding, getMemberships, requireUser } from '@/lib/auth/session';
-import { signOut } from '@/lib/auth/actions';
+import {
+  Breadcrumb,
+  Navigation,
+  WeddingStatusBadge,
+  WeddingSwitcher,
+} from './navigation';
+import { storage } from './storage';
 
 // Resolve tenant access before showing the shell. Each page streams its own data.
 export const instant = false;
@@ -26,48 +35,75 @@ export default async function WeddingLayout({
     requireUser(),
   ]);
   const base = '/dashboard/weddings/' + weddingId;
-  const usage = await storage(weddingId);
+  const [usage, banner] = await Promise.all([
+    storage(weddingId),
+    loadWeddingBanner(wedding),
+  ]);
   return (
-    <div className="min-h-svh md:flex">
-      <aside className="bg-sidebar p-5 md:w-72">
-        <p className="font-heading text-xl">ThyWedding</p>
+    <SaasShell
+      sidebarHeader={
+        <div className="flex items-center justify-between px-1">
+          <Link
+            href={base}
+            className="font-heading text-foreground text-lg tracking-tight">
+            ThyWedding
+          </Link>
+          <Badge variant="secondary" className="text-xs font-medium md:hidden">
+            {wedding.status === 'published' ? 'Live' : wedding.status}
+          </Badge>
+        </div>
+      }
+      sidebarTop={
         <WeddingSwitcher slug={wedding.slug}>
           <nav
             aria-label="Wedding choices"
-            className="mt-3 grid max-h-80 gap-3 overflow-auto text-sm">
+            className="grid max-h-72 overflow-auto">
             {members.map((m) => (
-              <Link
+              <DropdownMenuItem
                 key={m.id}
-                className="flex justify-between gap-1 hover:underline"
-                href={'/dashboard/weddings/' + m.wedding_id}>
+                className="justify-between py-2 text-sm font-medium tracking-normal normal-case"
+                render={<Link href={'/dashboard/weddings/' + m.wedding_id} />}>
                 <span className="truncate">{m.weddings.slug}</span>
-                <Badge variant="secondary">{m.role}</Badge>
-              </Link>
+                <Badge variant="secondary" className="text-xs">
+                  {m.role}
+                </Badge>
+              </DropdownMenuItem>
             ))}
-            <Link href="/dashboard/new">+ New Wedding</Link>
-            <Link href="/dashboard/account">Account &amp; AI Wallet</Link>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="py-2 text-sm font-medium tracking-normal normal-case"
+              render={<Link href="/dashboard/new" />}>
+              + New Wedding
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="text-muted-foreground py-2 text-sm font-medium tracking-normal normal-case"
+              render={<Link href="/dashboard/account" />}>
+              Account &amp; AI Wallet
+            </DropdownMenuItem>
             {user.app_metadata.is_saas_admin === true && (
-              <Link href="/admin">SaaS Admin</Link>
+              <DropdownMenuItem
+                className="text-muted-foreground py-2 text-sm font-medium tracking-normal normal-case"
+                render={<Link href="/admin" />}>
+                SaaS Admin
+              </DropdownMenuItem>
             )}
           </nav>
         </WeddingSwitcher>
-        <Navigation base={base} />
-        <Separator className="my-5" />
-        <StorageMeter usage={usage} base={base} />
-        <form action={signOut}>
-          <Button type="submit" variant="link" className="mt-3">
-            Sign out
-          </Button>
-        </form>
-      </aside>
-      <main className="min-w-0 flex-1 p-5 md:p-8">
-        <header className="mb-5 flex flex-wrap items-center gap-4 border-b pb-4 text-sm">
-          <Breadcrumb base={base} slug={wedding.slug} />
-          <Badge variant="secondary">
-            {wedding.status === 'published' ? 'Live' : wedding.status}
-          </Badge>
+      }
+      sidebarNav={<Navigation base={base} />}
+      sidebarFooterTop={<StorageMeter usage={usage} base={base} />}
+      headerLeft={<Breadcrumb base={base} slug={wedding.slug} />}
+      headerRight={
+        <>
+          <WeddingStatusBadge
+            status={wedding.status}
+            banner={banner}
+            billingHref={base + '/billing'}
+          />
           <Button
             variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 px-3 text-xs"
             render={
               <a
                 target="_blank"
@@ -75,47 +111,23 @@ export default async function WeddingLayout({
                 href={'/preview/canvas?weddingId=' + weddingId + '&mode=full'}
               />
             }>
-            Preview
+            <span>Preview</span>
+            <ExternalLink className="size-3.5" aria-hidden="true" />
           </Button>
-        </header>
-        <PaymentBanner wedding={wedding} base={base} />
-        <StorageProvider images={usage.images} full={usage.mb >= 50}>
-          {children}
-        </StorageProvider>
-      </main>
-    </div>
+        </>
+      }>
+      <StorageProvider images={usage.images} full={usage.mb >= 50}>
+        {children}
+      </StorageProvider>
+    </SaasShell>
   );
 }
 
-async function PaymentBanner({
-  wedding,
-  base,
-}: {
-  wedding: Awaited<ReturnType<typeof getWedding>>['wedding'];
-  base: string;
-}) {
-  const banner = await loadWeddingBanner(wedding);
-  return (
-    banner && (
-      <Alert className="mb-6">
-        <AlertDescription>
-          <p>
-            {banner} ·{' '}
-            <Link href={base + '/billing'} className="underline">
-              Billing &amp; Features
-            </Link>
-          </p>
-        </AlertDescription>
-      </Alert>
-    )
-  );
-}
-
-const storageBadge = cva('tabular-nums', {
+const storageBadge = cva('tabular-nums text-xs', {
   variants: {
     warning: {
-      true: 'bg-amber-100 text-amber-950',
-      false: 'text-secondary-foreground',
+      true: 'bg-destructive/15 text-destructive',
+      false: 'text-muted-foreground',
     },
   },
 });
@@ -128,31 +140,42 @@ function StorageMeter({
 }) {
   const warning = usage.mb >= 40;
   return (
-    <>
+    <div className="space-y-1.5 px-1">
       <Progress
         aria-label="Storage in MB"
         max={50}
         value={Math.min(50, usage.mb)}>
-        <ProgressLabel>Storage</ProgressLabel>
-        <Badge variant="secondary" className={storageBadge({ warning })}>
-          {usage.label}
-        </Badge>
+        <div className="flex items-center justify-between gap-2 pb-1">
+          <ProgressLabel className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
+            Storage
+          </ProgressLabel>
+          <Badge variant="secondary" className={storageBadge({ warning })}>
+            {usage.label}
+          </Badge>
+        </div>
       </Progress>
-      <Link className="text-sm underline" href={base + '/media'}>
-        {warning ? 'Clean up media' : 'Manage media'}
-      </Link>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="text-muted-foreground hover:bg-muted/60 hover:text-foreground mt-1 h-8 w-full justify-start gap-2.5 px-2.5 text-sm font-medium"
+        render={<Link href={base + '/media'} />}>
+        <Images className="size-4 shrink-0" aria-hidden="true" />
+        <span>{warning ? 'Clean up media' : 'Manage media'}</span>
+      </Button>
       {usage.mb >= 50 && (
-        <Alert>
-          <AlertDescription>
-            <p>Storage full. Delete files to upload more.</p>
+        <Alert className="mt-2 py-2">
+          <AlertDescription className="text-xs">
+            <p className="font-medium">
+              Storage full. Delete files to upload more.
+            </p>
             {Object.entries(usage.categories).map(([name, size]) => (
-              <p key={name}>
+              <p key={name} className="text-muted-foreground tabular-nums">
                 {name.replaceAll('_', ' ')} · {(size / 1048576).toFixed(1)} MB
               </p>
             ))}
           </AlertDescription>
         </Alert>
       )}
-    </>
+    </div>
   );
 }

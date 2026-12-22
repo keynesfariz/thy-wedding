@@ -1,5 +1,6 @@
 import { requireSaasAdminPage } from '@/lib/admin/auth';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { PageHeader } from '@/components/saas-page-header';
 import { PricingCatalogManager } from './pricing-manager';
 
 export default async function AdminPricingPage() {
@@ -16,14 +17,11 @@ export default async function AdminPricingPage() {
     .throwOnError();
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="font-heading text-2xl font-semibold">Pricing Catalog</h1>
-        <p className="text-muted-foreground text-sm">
-          Manage active integer-IDR prices, descriptions, AI Credit pack grants,
-          and availability flags.
-        </p>
-      </header>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Pricing Catalog"
+        description="Manage active integer-IDR prices, descriptions, AI Credit pack grants, and availability flags."
+      />
       <PricingCatalogManager items={data} />
     </div>
   );

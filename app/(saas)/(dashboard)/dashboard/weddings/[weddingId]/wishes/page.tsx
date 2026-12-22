@@ -4,6 +4,7 @@ import type {
   DashboardWish,
   WishModerationStatus,
 } from '@/lib/wishes/moderation';
+import { PageHeader } from '@/components/saas-page-header';
 import { WishesWorkspace } from './wishes-workspace';
 
 export default async function WishesPage({
@@ -51,14 +52,11 @@ export default async function WishesPage({
   }));
 
   return (
-    <section className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="font-heading text-3xl">Wishes</h1>
-        <p className="text-muted-foreground text-sm">
-          Moderate congratulatory Wishes, reply as a couple, and manage posting
-          safeguards.
-        </p>
-      </div>
+    <section className="flex flex-col gap-5">
+      <PageHeader
+        title="Wishes"
+        description="Moderate congratulatory Wishes, reply as a couple, and manage posting safeguards."
+      />
       <WishesWorkspace
         weddingId={weddingId}
         timezone={wedding.default_timezone}

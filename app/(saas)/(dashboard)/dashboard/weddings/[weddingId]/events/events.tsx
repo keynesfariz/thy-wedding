@@ -3,6 +3,7 @@ import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { PageHeader } from '@/components/saas-page-header';
 import { ReorderList } from '@/components/reorder-list';
 import type { Tables } from '@/lib/supabase/database.types';
 import type { Occasion, Save } from './types';
@@ -27,8 +28,54 @@ type Props = {
   defaults: Pick<Tables<'weddings'>, 'default_dress_code' | 'occasion_labels'>;
   urls: Record<string, string>;
 };
+function EventRowActions({
+  row,
+  isSelected,
+  isPinned,
+  onSelect,
+  onSave,
+}: {
+  row: Occasion;
+  isSelected: boolean;
+  isPinned: boolean;
+  onSelect: (id: string) => void;
+  onSave: Save;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Badge variant="secondary">
+        {row.visibility === 'public' ? 'Public' : 'Invite only'}
+      </Badge>
+      <Button
+        size="sm"
+        aria-label={row.title}
+        variant={isSelected ? 'default' : 'outline'}
+        onClick={() => onSelect(row.id)}>
+        Edit
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() =>
+          onSave({ kind: 'pin', event: isPinned ? undefined : row.id })
+        }>
+        {isPinned ? 'Clear countdown' : 'Pin countdown'}
+      </Button>
+      <Button
+        size="sm"
+        variant="destructive"
+        onClick={() => {
+          if (confirm('Delete this event, its meals and RSVPs?'))
+            onSave({ kind: 'delete', event: row.id });
+        }}>
+        Delete
+      </Button>
+    </div>
+  );
+}
+
 export function Events(props: Props) {
-  const { events, zone, locale, id, pinned } = props;
+  const { events, locale, id, pinned } = props;
   const [selected, select] = useState('');
   const [pending, start] = useTransition();
   const [message, report] = useState('');
@@ -49,25 +96,50 @@ export function Events(props: Props) {
     });
   };
   return (
-    <fieldset disabled={pending} className="flex min-w-0 flex-col gap-6">
-      <h1 className="font-heading text-3xl">Events</h1>
+    <fieldset disabled={pending} className="flex min-w-0 flex-col gap-5">
+      <PageHeader
+        title="Events"
+        description="Reorder occasions, pin the primary countdown, and edit venue or meal details."
+        actions={
+          <>
+            <span
+              role="status"
+              className={
+                message
+                  ? 'text-muted-foreground text-xs font-medium'
+                  : 'sr-only'
+              }>
+              {message}
+            </span>
+            <Button size="sm" onClick={() => select('new')}>
+              Add event
+            </Button>
+          </>
+        }
+      />
       <Collapsible>
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <CollapsibleTrigger render={<Button variant="outline" />}>
+        <Card className="gap-0 py-0">
+          <CardHeader className="flex flex-row items-center justify-between gap-3 px-4 py-3">
+            <div>
+              <CardTitle className="text-sm font-medium">
                 Wedding defaults
-              </CollapsibleTrigger>
-            </CardTitle>
+              </CardTitle>
+              <p className="text-muted-foreground text-xs">
+                Shared occasion labels and default dress code across all events.
+              </p>
+            </div>
+            <CollapsibleTrigger render={<Button size="sm" variant="outline" />}>
+              Wedding defaults
+            </CollapsibleTrigger>
           </CardHeader>
           <CollapsibleContent>
-            <CardContent className="flex flex-col gap-6">
+            <CardContent className="flex flex-col gap-5 border-t p-4">
               <Labels
                 locale={locale}
                 save={save}
                 initial={props.defaults.occasion_labels}
               />
-              <h3>Default dress code</h3>
+              <h3 className="text-sm font-medium">Default dress code</h3>
               <Attire
                 initial={props.defaults.default_dress_code}
                 save={save}
@@ -78,73 +150,71 @@ export function Events(props: Props) {
           </CollapsibleContent>
         </Card>
       </Collapsible>
-      <Card>
-        <CardHeader>
-          <CardTitle>Schedule</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <ReorderList
-            title="Wedding events"
-            items={events}
-            label={(row) => row.title}
-            onChange={(rows) =>
-              save({ kind: 'order', ids: rows.map((r) => r.id) })
-            }>
-            {(row) => (
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary">
-                  {row.visibility === 'public' ? 'Public' : 'Invite only'}
-                </Badge>
-                <Button
-                  aria-label={row.title}
-                  variant={current === row ? 'default' : 'outline'}
-                  onClick={() => select(row.id)}>
-                  Edit
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    save({
-                      kind: 'pin',
-                      event: pinned === row.id ? undefined : row.id,
-                    })
-                  }>
-                  {pinned === row.id ? 'Clear countdown' : 'Pin countdown'}
-                </Button>
-                <Button
-                  variant="destructive"
-                  onClick={() => {
-                    if (confirm('Delete this event, its meals and RSVPs?'))
-                      save({ kind: 'delete', event: row.id });
-                  }}>
-                  Delete
-                </Button>
-              </div>
-            )}
-          </ReorderList>
-          <Button variant="outline" onClick={() => select('new')}>
-            Add event
-          </Button>
-        </CardContent>
-      </Card>
-      {selected && (
-        <Card key={selected}>
-          <CardHeader>
-            <CardTitle className="wrap-anywhere">
-              {current ? current.title : 'New event'}
-            </CardTitle>
+      <div
+        className={
+          selected ? 'grid gap-4 xl:grid-cols-2 xl:items-start' : 'grid gap-4'
+        }>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Schedule</CardTitle>
           </CardHeader>
-          <CardContent>
-            {current ? (
-              <Details {...props} save={save} event={current} />
-            ) : (
-              <Core zone={zone} save={save} locale={locale} />
-            )}
+          <CardContent className="flex flex-col gap-4">
+            <ReorderList
+              title="Wedding events"
+              items={events}
+              label={(row) => row.title}
+              onChange={(rows) =>
+                save({ kind: 'order', ids: rows.map((r) => r.id) })
+              }>
+              {(row) => (
+                <EventRowActions
+                  row={row}
+                  isSelected={current === row}
+                  isPinned={pinned === row.id}
+                  onSelect={select}
+                  onSave={save}
+                />
+              )}
+            </ReorderList>
           </CardContent>
         </Card>
-      )}
-      <span role="status">{message}</span>
+        {selected && (
+          <EventEditorCard
+            key={selected}
+            props={props}
+            current={current}
+            save={save}
+          />
+        )}
+      </div>
     </fieldset>
+  );
+}
+
+function EventEditorCard({
+  props,
+  current,
+  save,
+}: {
+  props: Props;
+  current: Occasion | undefined;
+  save: Save;
+}) {
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base wrap-anywhere">
+          {current ? current.title : 'New event'}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {current ? (
+          <Details {...props} save={save} event={current} />
+        ) : (
+          <Core zone={props.zone} save={save} locale={props.locale} />
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

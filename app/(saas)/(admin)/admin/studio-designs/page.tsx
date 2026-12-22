@@ -1,6 +1,7 @@
 import { requireSaasAdminPage } from '@/lib/admin/auth';
 import type { AdminStudioDesignItem } from '@/lib/admin/studio-designs';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { PageHeader } from '@/components/saas-page-header';
 import { StudioDesignsManager } from './studio-designs-manager';
 
 export default async function AdminStudioDesignsPage() {
@@ -47,14 +48,11 @@ export default async function AdminStudioDesignsPage() {
   }));
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="font-heading text-2xl font-semibold">Studio Designs</h1>
-        <p className="text-muted-foreground text-sm">
-          Create, price in integer IDR, publish, and author official Studio
-          Designs in the shared AI Design Canvas at 0 AI Credits.
-        </p>
-      </header>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Studio Designs"
+        description="Create, price in integer IDR, publish, and author official Studio Designs in the shared AI Design Canvas at 0 AI Credits."
+      />
       <StudioDesignsManager designs={items} />
     </div>
   );
