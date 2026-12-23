@@ -45,6 +45,8 @@ document.head.append(
   }),
 );
 
+const agent = createAgent();
+
 const occasions: OccasionSummary[] = [
   {
     id: 'occ-1',
@@ -110,7 +112,7 @@ const guests: GuestRecord[] = [
   },
 ];
 
-function renderWorkspace(searchParams = '') {
+function renderWorkspace(searchParams = '', rows = guests) {
   render(
     <GuestsWorkspace
       wedding={{
@@ -123,34 +125,82 @@ function renderWorkspace(searchParams = '') {
       }}
       occasions={occasions}
       mealOptions={mealOptions}
-      guests={guests}
+      guests={rows}
     />,
     { wrapper: withNuqsTestingAdapter({ searchParams, hasMemory: true }) },
   );
 }
 
 describe('Guests & RSVP Dashboard UI', () => {
-  it('loads all five filters from a shared URL and combines them', () => {
+  it('filters a group literally named all independently of All groups', () => {
+    renderWorkspace('?group=all', [
+      { ...guests[0]!, group_label: 'all' },
+      guests[1]!,
+    ]);
+    expect(screen.getAllByText('Ayu Family').length).toBeGreaterThan(0);
+    expect(screen.queryAllByText('Budi Colleague')).toHaveLength(0);
+  });
+
+  it('lets an agent find and change each guest filter', async () => {
+    renderWorkspace();
+    const inputs = [
+      ['Search guests by name or phone', 'Budi'],
+      ['Filter by group', 'Office'],
+      ['Filter by Occasion', 'Reception'],
+      ['Filter by RSVP status', 'Pending'],
+      ['Filter by invitation sent', 'Sent'],
+    ] as const;
+    const labels = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage)
+      .map((entry) => entry.label);
+    for (const [ref] of inputs) expect(labels).toContain(ref);
+    const result = await agent.act({
+      steps: inputs.map(([ref, value]) => ({
+        ref,
+        action: 'setValue',
+        args: [value],
+      })),
+    });
+    expect(result.ok, result.error?.message).toBe(true);
+    expect(screen.getByDisplayValue('Budi')).toBeTruthy();
+    for (const [ref, value] of inputs.slice(1)) {
+      expect(screen.getByRole('combobox', { name: ref }).textContent).toBe(
+        value,
+      );
+    }
+    expect(screen.queryAllByText('Ayu Family')).toHaveLength(0);
+    expect(screen.getAllByText('Budi Colleague').length).toBeGreaterThan(0);
+  });
+
+  it('loads all five filters from a shared URL and combines them', async () => {
     renderWorkspace(
       '?query=Budi+Colleague&group=Office&occasionId=occ-2&status=pending&sent=sent',
     );
     expect(screen.getByDisplayValue('Budi Colleague')).toBeTruthy();
     for (const [label, value] of [
       ['group', 'Office'],
-      ['Occasion', 'occ-2'],
-      ['RSVP status', 'pending'],
-      ['invitation sent', 'sent'],
+      ['Occasion', 'Reception'],
+      ['RSVP status', 'Pending'],
+      ['invitation sent', 'Sent'],
     ]) {
-      expect(screen.getByLabelText('Filter by ' + label)).toHaveProperty(
-        'value',
-        value,
-      );
+      expect(
+        screen.getByRole('combobox', { name: 'Filter by ' + label })
+          .textContent,
+      ).toBe(value);
     }
     expect(screen.queryAllByText('Ayu Family')).toHaveLength(0);
     expect(screen.getAllByText('Budi Colleague').length).toBeGreaterThan(0);
-    fireEvent.change(screen.getByLabelText('Filter by RSVP status'), {
-      target: { value: 'attending' },
+    const result = await agent.act({
+      steps: [
+        {
+          ref: 'Filter by RSVP status',
+          action: 'setValue',
+          args: ['Attending'],
+        },
+      ],
     });
+    expect(result.ok, result.error?.message).toBe(true);
     expect(screen.queryAllByText('Budi Colleague')).toHaveLength(0);
   });
 
@@ -158,9 +208,14 @@ describe('Guests & RSVP Dashboard UI', () => {
     renderWorkspace(
       '?group=Unknown&occasionId=foreign&status=unknown&sent=maybe',
     );
-    for (const filter of screen.getAllByLabelText(/^Filter by /)) {
-      expect(filter).toHaveProperty('value', 'all');
-    }
+    expect(
+      screen.getAllByRole('combobox').map((filter) => filter.textContent),
+    ).toEqual([
+      'All groups',
+      'All Occasions',
+      'All statuses',
+      'All sent states',
+    ]);
     expect(screen.getAllByText('Ayu Family').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Budi Colleague').length).toBeGreaterThan(0);
   });
@@ -190,7 +245,7 @@ describe('Guests & RSVP Dashboard UI', () => {
     expect(screen.getByRole('alertdialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    const unlabeled = createAgent()
+    const unlabeled = agent
       .snapshot()
       .filter(
         (entry) =>
@@ -226,7 +281,7 @@ describe('Guests & RSVP Dashboard UI', () => {
       '/dashboard/weddings/wed-1/billing',
     );
 
-    const unlabeled = createAgent()
+    const unlabeled = agent
       .snapshot()
       .filter(
         (entry) =>

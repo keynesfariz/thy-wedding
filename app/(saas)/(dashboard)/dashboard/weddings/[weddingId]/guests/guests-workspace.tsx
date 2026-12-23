@@ -5,10 +5,14 @@ import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { DownloadIcon, PlusIcon, UploadIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { FieldSet } from '@/components/ui/field';
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@/components/ui/native-select';
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/saas-page-header';
 import { toast } from '@/components/ui/toast';
@@ -19,6 +23,7 @@ import {
   computeOccasionBreakdown,
   filterGuests,
 } from '@/lib/guests/summary';
+import { rsvpStatusOptions, invitationSentOptions } from '@/lib/guests/types';
 import type {
   GuestFilters,
   GuestRecord,
@@ -87,15 +92,14 @@ function confirmDialogCopy(state: ConfirmState | null) {
 
 const guestFilterParams = {
   search: parseAsString.withDefault(''),
-  group: parseAsString.withDefault('all'),
+  group: parseAsString.withDefault(''),
   occasionId: parseAsString.withDefault('all'),
-  status: parseAsStringLiteral([
-    'all',
-    'attending',
-    'pending',
-    'declined',
-  ]).withDefault('all'),
-  sent: parseAsStringLiteral(['all', 'sent', 'unsent']).withDefault('all'),
+  status: parseAsStringLiteral(
+    rsvpStatusOptions.map((o) => o.value),
+  ).withDefault('all'),
+  sent: parseAsStringLiteral(
+    invitationSentOptions.map((o) => o.value),
+  ).withDefault('all'),
 };
 
 function useGuestFilters(guests: GuestRecord[], occasions: OccasionSummary[]) {
@@ -107,7 +111,7 @@ function useGuestFilters(guests: GuestRecord[], occasions: OccasionSummary[]) {
   const filters = useMemo<GuestFilters>(
     () => ({
       ...params,
-      group: groups.includes(params.group) ? params.group : 'all',
+      group: groups.includes(params.group) ? params.group : '',
       occasionId: occasions.some((o) => o.id === params.occasionId)
         ? params.occasionId
         : 'all',
@@ -115,6 +119,38 @@ function useGuestFilters(guests: GuestRecord[], occasions: OccasionSummary[]) {
     [params, groups, occasions],
   );
   return { groups, filters, setFilters };
+}
+
+function GuestFilterSelect<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <Select<T>
+      value={value}
+      items={[...options]}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next);
+      }}>
+      <SelectTrigger aria-label={label} className="max-w-full">
+        <SelectValue className="min-w-0 truncate" />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 }
 
 function GuestFiltersToolbar({
@@ -131,10 +167,10 @@ function GuestFiltersToolbar({
   disabled: boolean;
 }) {
   return (
-    <fieldset
+    <FieldSet
       aria-label="Guest filters"
       disabled={disabled}
-      className="flex min-w-0 flex-wrap items-center gap-3">
+      className="min-w-0 flex-row flex-wrap items-center gap-3">
       <Input
         aria-label="Search guests by name or phone"
         placeholder="Search name or phone…"
@@ -142,50 +178,37 @@ function GuestFiltersToolbar({
         onChange={(e) => onChange({ search: e.target.value })}
         className="min-w-48 flex-1"
       />
-      <NativeSelect
-        aria-label="Filter by group"
+      <GuestFilterSelect
+        label="Filter by group"
         value={filters.group}
-        onChange={(e) => onChange({ group: e.target.value })}>
-        <NativeSelectOption value="all">All groups</NativeSelectOption>
-        {groups.map((group) => (
-          <NativeSelectOption key={group} value={group}>
-            {group}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-      <NativeSelect
-        aria-label="Filter by Occasion"
+        options={[
+          { value: '', label: 'All groups' },
+          ...groups.map((value) => ({ value, label: value })),
+        ]}
+        onChange={(group) => onChange({ group })}
+      />
+      <GuestFilterSelect
+        label="Filter by Occasion"
         value={filters.occasionId}
-        onChange={(e) => onChange({ occasionId: e.target.value })}>
-        <NativeSelectOption value="all">All Occasions</NativeSelectOption>
-        {occasions.map((occ) => (
-          <NativeSelectOption key={occ.id} value={occ.id}>
-            {occ.title}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-      <NativeSelect
-        aria-label="Filter by RSVP status"
+        options={[
+          { value: 'all', label: 'All Occasions' },
+          ...occasions.map((o) => ({ value: o.id, label: o.title })),
+        ]}
+        onChange={(occasionId) => onChange({ occasionId })}
+      />
+      <GuestFilterSelect
+        label="Filter by RSVP status"
         value={filters.status}
-        onChange={(e) =>
-          onChange({ status: e.target.value as GuestFilters['status'] })
-        }>
-        <NativeSelectOption value="all">All statuses</NativeSelectOption>
-        <NativeSelectOption value="attending">Attending</NativeSelectOption>
-        <NativeSelectOption value="pending">Pending</NativeSelectOption>
-        <NativeSelectOption value="declined">Declined</NativeSelectOption>
-      </NativeSelect>
-      <NativeSelect
-        aria-label="Filter by invitation sent"
+        options={rsvpStatusOptions}
+        onChange={(status) => onChange({ status })}
+      />
+      <GuestFilterSelect
+        label="Filter by invitation sent"
         value={filters.sent}
-        onChange={(e) =>
-          onChange({ sent: e.target.value as GuestFilters['sent'] })
-        }>
-        <NativeSelectOption value="all">All sent states</NativeSelectOption>
-        <NativeSelectOption value="sent">Sent</NativeSelectOption>
-        <NativeSelectOption value="unsent">Not sent</NativeSelectOption>
-      </NativeSelect>
-    </fieldset>
+        options={invitationSentOptions}
+        onChange={(sent) => onChange({ sent })}
+      />
+    </FieldSet>
   );
 }
 

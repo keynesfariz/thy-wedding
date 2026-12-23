@@ -54,7 +54,7 @@ async function importCsv(page: Page) {
   const csv = [
     'display_name,phone,group_label,Ceremony,Secret dinner',
     'Siti Rahma,081211122233,Office,2,yes',
-    'Darma Putra,081244455566,College,1,',
+    'Darma Putra,081244455566,all,1,',
     ',081299900000,Invalid,1,',
   ].join('\n');
 
@@ -233,17 +233,24 @@ test('Guest filters survive reload and clear independently in the URL', async ({
     await page.goto(
       '/dashboard/weddings/' + fixture.weddingId + '/guests?source=shared',
     );
-    await importCsv(page);
     const search = page.getByLabel('Search guests by name or phone');
+    await expect(search).toBeEnabled();
+    await importCsv(page);
     const selectors = [
-      ['group', 'Office'],
-      ['Occasion', fixture.dinnerId],
-      ['RSVP status', 'pending'],
-      ['invitation sent', 'unsent'],
+      ['group', 'Office', 'All groups'],
+      ['Occasion', 'Secret dinner', 'All Occasions'],
+      ['RSVP status', 'Pending', 'All statuses'],
+      ['invitation sent', 'Not sent', 'All sent states'],
     ] as const;
+    const filter = (label: string) =>
+      page.getByRole('combobox', { name: 'Filter by ' + label });
+    const choose = async (label: string, option: string) => {
+      await filter(label).click();
+      await page.getByRole('option', { name: option, exact: true }).click();
+    };
     await search.fill('Siti Rahma');
-    for (const [label, value] of selectors) {
-      await page.getByLabel('Filter by ' + label).selectOption(value);
+    for (const [label, option] of selectors) {
+      await choose(label, option);
     }
     const params = () => Object.fromEntries(new URL(page.url()).searchParams);
     await expect.poll(params).toEqual({
@@ -257,7 +264,7 @@ test('Guest filters survive reload and clear independently in the URL', async ({
     await page.reload();
     await expect(search).toHaveValue('Siti Rahma');
     for (const [label, value] of selectors) {
-      await expect(page.getByLabel('Filter by ' + label)).toHaveValue(value);
+      await expect(filter(label)).toHaveText(value);
     }
     await expect(page.getByRole('row', { name: /Siti Rahma/ })).toBeVisible();
     await expect(page.getByRole('row', { name: /Darma Putra/ })).toHaveCount(0);
@@ -269,11 +276,20 @@ test('Guest filters survive reload and clear independently in the URL', async ({
       status: 'pending',
       sent: 'unsent',
     });
-    for (const [label] of selectors) {
-      await page.getByLabel('Filter by ' + label).selectOption('all');
+    for (const [label, , reset] of selectors) {
+      await choose(label, reset);
     }
     await expect.poll(params).toEqual({ source: 'shared' });
     await expect(page.getByRole('row', { name: /Darma Putra/ })).toBeVisible();
+    await choose('group', 'all');
+    await expect.poll(params).toEqual({ source: 'shared', group: 'all' });
+    await page.reload();
+    await expect(filter('group')).toHaveText('all');
+    await expect(page.getByRole('row', { name: /Darma Putra/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Siti Rahma/ })).toHaveCount(0);
+    await choose('group', 'All groups');
+    await expect.poll(params).toEqual({ source: 'shared' });
+    await expect(page.getByRole('row', { name: /Siti Rahma/ })).toBeVisible();
   } finally {
     await fixture.cleanup();
   }

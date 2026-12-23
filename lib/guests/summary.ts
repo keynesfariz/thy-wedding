@@ -170,10 +170,7 @@ export function filterGuests(
   const search = filters.search.trim();
   return guests.filter((guest) => {
     if (!matchesSearch(guest, search)) return false;
-    if (
-      filters.group !== 'all' &&
-      (guest.group_label ?? '') !== filters.group
-    ) {
+    if (filters.group && guest.group_label !== filters.group) {
       return false;
     }
     if (!matchesSent(guest, filters.sent)) return false;

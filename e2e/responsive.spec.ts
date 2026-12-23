@@ -308,10 +308,18 @@ test('guest filters fit the dashboard and keep the linked occasion', async ({
     );
     const search = page.getByLabel('Search guests by name or phone');
     await expect(search).toHaveValue('Ada');
-    await expect(page.getByLabel('Filter by Occasion')).toHaveValue(
-      fixture.ceremonyId,
-    );
-    await page.getByLabel('Filter by invitation sent').selectOption('unsent');
+    await expect(
+      page.getByRole('combobox', { name: 'Filter by Occasion' }),
+    ).toHaveText('Ceremony');
+    const sent = page.getByRole('combobox', {
+      name: 'Filter by invitation sent',
+    });
+    await expect(sent).toBeEnabled();
+    await sent.press('Enter');
+    await expect(page.getByRole('option', { name: 'Not sent' })).toBeVisible();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await expect(sent).toHaveText('Not sent');
     await expect(page).toHaveURL(
       (url) =>
         url.searchParams.get('sent') === 'unsent' &&
