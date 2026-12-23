@@ -13,7 +13,7 @@ import {
   PopoverTitle,
 } from '@/components/ui/popover';
 import { Control } from './controls';
-import type { Details } from './sample';
+import { validDate, type Details } from './sample';
 
 type Value = { value: string; change: (v: string) => void; error?: string };
 export function EventDate({
@@ -24,7 +24,9 @@ export function EventDate({
   from,
 }: Value & { label: string; from?: string }) {
   const id = useId();
-  const [open, show] = useState(false);
+  const [open, show] = useState<'input' | 'calendar' | null>(null);
+  const selected = validDate(value) ? value : null;
+  const minimum = validDate(from) ? from : undefined;
   return (
     <Field className="min-w-0 gap-1.5" data-invalid={!!error}>
       <FieldLabel htmlFor={id}>{label} *</FieldLabel>
@@ -32,15 +34,27 @@ export function EventDate({
         <Input
           id={id}
           required
-          type="date"
+          type="text"
+          placeholder="YYYY-MM-DD"
+          autoComplete="off"
           value={value}
-          min={from}
           onChange={(e) => change(e.target.value)}
-          className="pr-11 [&::-webkit-calendar-picker-indicator]:hidden"
+          onPointerDown={(event) => {
+            if (event.pointerType === 'touch') event.preventDefault();
+          }}
+          onClick={() => show('input')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') show(null);
+            if (e.altKey && e.key === 'ArrowDown') show('calendar');
+          }}
+          aria-haspopup="dialog"
+          className="pr-11"
           aria-invalid={!!error}
           aria-describedby={error ? id + '-error' : undefined}
         />
-        <Popover open={open} onOpenChange={show}>
+        <Popover
+          open={!!open}
+          onOpenChange={(next) => show(next ? 'calendar' : null)}>
           <PopoverTrigger
             render={
               <Button
@@ -54,16 +68,17 @@ export function EventDate({
           </PopoverTrigger>
           <PopoverContent
             align="end"
+            initialFocus={open === 'input' ? 'none' : undefined}
             className="w-auto max-w-full gap-0 overflow-y-auto p-0">
             <PopoverTitle className="sr-only">{label}</PopoverTitle>
             <Calendar
               captionLayout="dropdown"
-              min={from || undefined}
-              value={value || null}
-              defaultMonth={(value || from)?.slice(0, 7)}
+              min={minimum}
+              value={selected}
+              defaultMonth={(selected || minimum)?.slice(0, 7)}
               onValueChange={(date) => {
                 if (typeof date === 'string') change(date);
-                show(false);
+                show(null);
               }}
             />
           </PopoverContent>

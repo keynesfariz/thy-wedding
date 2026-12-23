@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { FieldGroup } from '@/components/ui/field';
 import { coordinates } from '@/lib/events/schema';
 import { Control, Commit, focusOn } from './controls';
-import { instant, zone, type Details } from './sample';
+import { instant, zone, validDate, type Details } from './sample';
 
 const zones = [
   '',
@@ -21,6 +21,8 @@ type Errors = Partial<Details>;
 function validateEnd(d: Details, start: number): Errors {
   if (!['Same day', 'Later date'].includes(d.ending)) return {};
   const later = d.ending === 'Later date';
+  if (later && !validDate(d.later))
+    return { later: 'Choose an end date or enter YYYY-MM-DD.' };
   if (later && d.later <= d.date)
     return { later: 'Choose a date after the start date.' };
   const end = instant(later ? d.later : d.date, d.end, d.timezone);
@@ -36,8 +38,9 @@ function validate(d: Details) {
   const errors: Errors = {};
   const start = instant(d.date, d.start, d.timezone);
   if (!d.title.trim()) errors.title = 'Enter an event title.';
-  if (!d.date) errors.date = 'Choose a start date.';
-  if (!Number.isFinite(start))
+  if (!validDate(d.date))
+    errors.date = 'Choose a start date or enter YYYY-MM-DD.';
+  else if (!Number.isFinite(start))
     errors.start = 'Choose a valid time that occurs once in this time zone.';
   if (!coordinates.safeParse(d.coordinates).success)
     errors.coordinates = 'Enter latitude, longitude.';

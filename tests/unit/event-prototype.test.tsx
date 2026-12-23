@@ -103,3 +103,34 @@ it('keeps invite-only visibility, a multiline venue and a moved item after savin
     'Welcome speech',
   );
 });
+
+it.each(['Start date', 'End date'])(
+  'opens only the shared calendar from the %s field',
+  async (label) => {
+    history.replaceState(null, '', '?variant=D');
+    render(<Prototype />);
+    await click('Edit After party');
+    const field = await screen.findByLabelText(label + ' *');
+    fireEvent.click(field);
+    expect(field.matches('input[type="date"]')).toBe(false);
+    const trigger = screen.getByRole('button', {
+      name: 'Choose ' + label.toLowerCase(),
+    });
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    // JSDOM treats popovers as hidden even when open.
+    expect(await screen.findByRole('grid', { hidden: true })).toBeTruthy();
+  },
+);
+
+it('flags impossible typed dates before saving event details', async () => {
+  history.replaceState(null, '', '?variant=D');
+  render(<Prototype />);
+  await click('Edit After party');
+  const start = await screen.findByLabelText('Start date *');
+  const end = screen.getByLabelText('End date *');
+  fireEvent.change(start, { target: { value: '2027-02-29' } });
+  fireEvent.change(end, { target: { value: '2027-06-31' } });
+  await click('Save details');
+  expect(start.getAttribute('aria-invalid')).toBe('true');
+  expect(end.getAttribute('aria-invalid')).toBe('true');
+});

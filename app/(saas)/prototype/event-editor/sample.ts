@@ -1,6 +1,11 @@
+import { z } from 'zod';
 import { Temporal } from '@js-temporal/polyfill';
 import { eventLabels } from '@/components/invitation/occasion';
 
+const dateSchema = z.iso.date();
+export function validDate(value: unknown): value is string {
+  return dateSchema.safeParse(value).success;
+}
 export const zone = 'Asia/Jakarta';
 export const blank = {
   title: '',
