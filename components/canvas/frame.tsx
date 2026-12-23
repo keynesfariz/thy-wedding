@@ -46,11 +46,16 @@ export function CanvasFrame({
   const body = useMemo(() => {
     const data = {
       ...(demo ? demoWedding : wedding),
-      video_embed: null,
       opening_cover_enabled: false,
     };
     return renderToStaticMarkup(
-      <PreviewInvitation nonce={nonce} wedding={data} page={page} now={now} />,
+      <PreviewInvitation
+        nonce={nonce}
+        wedding={data}
+        page={page}
+        now={now}
+        staticVideoPreview
+      />,
     );
   }, [page, demo, wedding, now, nonce]);
   const html = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">${fonts ? '<link rel="stylesheet" href="' + fonts + '">' : ''}<style nonce="${nonce}">${css}</style></head><body inert>${body}</body></html>`;

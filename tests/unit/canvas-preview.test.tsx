@@ -70,3 +70,53 @@ it.each([
   );
   expect(html.includes('id="' + hook + '"')).toBe(true);
 });
+
+it('renders a safe static video preview in the Canvas without relaxing sandbox or frame-src', () => {
+  const weddingWithVideo = {
+    ...demoWedding,
+    features: {
+      ...demoWedding.features,
+      video_embed: {
+        feature_key: 'video_embed',
+        sort_order: 5,
+        display_title: 'Wedding Film',
+        subtitle: null,
+        nav_label: null,
+        show_banner: false,
+        banner_media_id: null,
+      },
+    },
+    video_embed: {
+      provider: 'youtube' as const,
+      url: 'https://www.youtube.com/embed/jNQXAC9IVRw',
+      placement: 'both' as const,
+    },
+  };
+  const html = renderToStaticMarkup(
+    <CanvasFrame
+      wedding={weddingWithVideo}
+      demo={false}
+      page="home"
+      baseCss="body{margin:0}"
+      style={{ sanitizedCss: '', googleFonts: [] }}
+    />,
+  );
+  expect(html).toContain('sandbox=""');
+  expect(html).toContain('frame-src &#x27;none&#x27;');
+  expect(html).toContain('id=&quot;tw-video&quot;');
+  expect(html).toContain('tw-video-preview');
+  expect(html).toContain('YouTube');
+  expect(html).not.toContain('tw-hero-img');
+  expect(html).not.toContain('&lt;iframe');
+
+  const demoHtml = renderToStaticMarkup(
+    <CanvasFrame
+      wedding={weddingWithVideo}
+      demo
+      page="home"
+      baseCss="body{margin:0}"
+      style={{ sanitizedCss: '', googleFonts: [] }}
+    />,
+  );
+  expect(demoHtml).not.toContain('tw-video-preview');
+});

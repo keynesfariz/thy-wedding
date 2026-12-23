@@ -23,7 +23,7 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await expect(
     page.getByText('Enter an HTTPS link to a YouTube or Vimeo video.'),
   ).toBeVisible();
-  await field('Video URL').fill('https://vimeo.com/123');
+  await field('Video URL').fill('  https://vimeo.com/123/ab12cd34ef  ');
   await field('Placement').selectOption('both');
   await save('Video');
   await button('Add account').click();
@@ -46,12 +46,12 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await page.getByText('Kitchen · Pot · Edit').click();
   await expect(field('Item name')).toHaveValue('Pot');
   await expect(field('Video URL')).toHaveValue(
-    'https://player.vimeo.com/video/123',
+    'https://player.vimeo.com/video/123?h=ab12cd34ef',
   );
   await expect(field('Placement')).toHaveValue('both');
   await expect(field('Account number')).toHaveValue('00123');
   await button('Clear video').click();
-  await save('Video');
+  await expect(page.getByText('Video cleared', { exact: true })).toBeVisible();
   await button('Remove question').click();
   await save('FAQ');
   await page.reload();

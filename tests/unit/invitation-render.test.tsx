@@ -64,3 +64,63 @@ it('uses the main photo for missing banners and bypasses the cover on subpages',
   expect(html).toContain('src="https://example.org/hero.jpg"');
   expect(html).not.toContain('tw-cover');
 });
+
+it('sets YouTube-compatible referrerPolicy and allow attributes on video embeds and replaces hero media when placement is hero', () => {
+  const withHeroVideo = {
+    ...wedding,
+    features: { ...wedding.features, video_embed: { sort_order: 2 } },
+    video_embed: {
+      provider: 'youtube',
+      url: 'https://www.youtube.com/embed/jNQXAC9IVRw',
+      placement: 'hero',
+    },
+  } as unknown as Wedding;
+
+  const heroHtml = renderToStaticMarkup(
+    <Home wedding={withHeroVideo} guest={guest} wishes={[]} />,
+  );
+  expect(heroHtml).not.toContain('tw-hero-img');
+  expect(heroHtml).not.toContain('id="tw-video"');
+  expect(heroHtml).toMatch(
+    /<div class="tw-hero-grid">[\s\S]*<div class="tw-hero-media[^"]*"><div class="tw-hero-frame"><iframe[^>]*class="tw-video-frame"[^>]*>[\s\S]*<\/div><\/div><\/div>/,
+  );
+  const iframe = heroHtml.match(/<iframe[^>]*>/)?.[0] ?? '';
+  expect(iframe).toContain('referrerPolicy="strict-origin-when-cross-origin"');
+  expect(iframe).toContain(
+    'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"',
+  );
+
+  const withSectionVideo = {
+    ...withHeroVideo,
+    video_embed: {
+      provider: 'vimeo',
+      url: 'https://player.vimeo.com/video/123?h=ab12cd34ef',
+      placement: 'section',
+    },
+  } as unknown as Wedding;
+
+  const sectionHtml = renderToStaticMarkup(
+    <Home wedding={withSectionVideo} guest={guest} wishes={[]} />,
+  );
+  expect(sectionHtml).toContain('tw-hero-img');
+  expect(sectionHtml).toContain('id="tw-video"');
+  expect(sectionHtml).toContain(
+    'src="https://player.vimeo.com/video/123?h=ab12cd34ef"',
+  );
+
+  const withBothVideo = {
+    ...withHeroVideo,
+    video_embed: {
+      provider: 'youtube',
+      url: 'https://www.youtube.com/embed/jNQXAC9IVRw',
+      placement: 'both',
+    },
+  } as unknown as Wedding;
+
+  const bothHtml = renderToStaticMarkup(
+    <Home wedding={withBothVideo} guest={guest} wishes={[]} />,
+  );
+  expect(bothHtml).not.toContain('tw-hero-img');
+  expect(bothHtml).toContain('id="tw-video"');
+  expect(bothHtml.match(/<iframe /g)).toHaveLength(2);
+});
