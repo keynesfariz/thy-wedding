@@ -36,6 +36,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+const follow = async (name: string) =>
+  fireEvent.click(await screen.findByRole('link', { name }));
 const click = async (name: string) =>
   fireEvent.click(await screen.findByRole('button', { name }));
 it('keeps the countdown pinned and restores focus without selecting a row after changing time zones', async () => {
@@ -49,7 +51,7 @@ it('keeps the countdown pinned and restores focus without selecting a row after 
     target: { value: 'America/New_York' },
   });
   await click('Save details');
-  await click('Events');
+  await follow('Events');
   const rows = await screen.findAllByRole('listitem');
   expect(rows.at(-1)?.textContent).toContain('Reception');
   expect(rows.at(-1)?.textContent).toContain('Countdown pinned');
@@ -67,7 +69,7 @@ it('restores shared attire without changing wedding labels', async () => {
   await click('Dress Code');
   await click('Use default dress code');
   await click('Restore default dress code');
-  await click('Events');
+  await follow('Events');
   await click('Edit After party');
   await click('Dress Code');
   expect(await screen.findByText('Garden formal')).toBeTruthy();
@@ -113,7 +115,7 @@ it('keeps private visibility, a multiline venue and a moved item after saving', 
   expect(screen.getByText('Private', { selector: 'header span' })).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: 'Rundown' }));
   await click('Move Guest arrival down');
-  await click('Events');
+  await follow('Events');
   await click('Edit Reception');
   expect(
     (await screen.findByRole('radio', { name: 'Private' })).getAttribute(
@@ -168,13 +170,13 @@ it('opens the current guest list and returns to the guest information tab with d
     target: { value: 'Draft' },
   });
   fireEvent.click(screen.getByRole('tab', { name: 'Guest Information' }));
-  await click('View guest list');
+  await follow('View guest list');
   expect(
     await screen.findByRole('heading', { name: 'Guest list' }),
   ).toBeTruthy();
   expect(screen.getByText('Sari Wijaya')).toBeTruthy();
   expect(screen.queryByText('Kevin Tan')).toBeNull();
-  await click('Guest Information');
+  await follow('Guest Information');
   expect(screen.getByRole('tab', { selected: true }).textContent).toContain(
     'Guest Information',
   );
@@ -223,7 +225,7 @@ it('previews the upcoming pin and preserves it when the countdown is hidden', as
   ).toBeTruthy();
   fireEvent.click(screen.getByRole('switch', { name: 'Show countdown' }));
   expect(screen.queryByRole('heading', { name: 'Reception' })).toBeNull();
-  await click('Events');
+  await follow('Events');
   expect(
     screen.queryByRole('button', { name: 'Clear countdown for Reception' }),
   ).toBeNull();
@@ -253,4 +255,31 @@ it('uses a private pin only for invited guests and otherwise picks the earliest 
   expect(
     await screen.findByRole('heading', { name: 'After party' }),
   ).toBeTruthy();
+});
+
+it('opens event-specific RSVP responses and protects drafts on the Events breadcrumb', async () => {
+  history.replaceState(null, '', '?variant=D');
+  render(<Prototype />);
+  await click('Edit Reception');
+  fireEvent.change(await screen.findByLabelText('Subtitle'), {
+    target: { value: 'Draft' },
+  });
+  fireEvent.click(screen.getByRole('tab', { name: 'Guest Information' }));
+  await follow('View RSVP');
+  expect(await screen.findByRole('heading', { name: 'RSVP' })).toBeTruthy();
+  expect(screen.getByText('2 attending · 1 awaiting RSVP')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Response'), {
+    target: { value: 'Awaiting RSVP' },
+  });
+  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  expect(screen.getByText('Sari Wijaya')).toBeTruthy();
+  const discard = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  await follow('Events');
+  expect(discard).toHaveBeenCalledOnce();
+  await follow('Guest Information');
+  expect(screen.getByRole('tab', { selected: true }).textContent).toContain(
+    'Guest Information',
+  );
+  fireEvent.click(screen.getByRole('tab', { name: /Details & Venue/ }));
+  expect(screen.getByDisplayValue('Draft')).toBeTruthy();
 });

@@ -1,10 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  ArrowLeft,
-  ChevronDown,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   NativeSelect,
@@ -149,11 +144,13 @@ export function Overview({
   current,
   go,
   overview,
-  back,
-}: Nav & { overview: boolean; back: () => void }) {
+}: Nav & { overview: boolean }) {
   if (overview)
     return (
-      <nav aria-label="Sections" className="flex flex-col divide-y border-y">
+      <nav
+        id="sections"
+        aria-label="Sections"
+        className="flex flex-col divide-y border-y">
         {sections.map((section, i) => (
           <Button
             variant="ghost"
@@ -173,10 +170,6 @@ export function Overview({
     );
   return (
     <div className="mx-auto grid max-w-3xl gap-4">
-      <Button className="w-fit" variant="outline" onClick={back}>
-        <ArrowLeft data-icon="inline-start" />
-        All sections
-      </Button>
       <Panel key={current} section={sections[current]} index={current} />
     </div>
   );
@@ -220,12 +213,13 @@ export function Tabbed({ sections, current, go }: Nav) {
       onValueChange={(name) => go(sections.findIndex((s) => s.name === name))}>
       <TabsList
         aria-label="Sections"
-        className="bg-background sticky top-0 z-10 w-full justify-start gap-1 overflow-x-auto rounded-none px-0 group-data-horizontal/tabs:h-12">
+        variant="line"
+        className="bg-background sticky top-0 z-10 w-full justify-start gap-6 overflow-x-auto overflow-y-hidden border-b p-0 group-data-horizontal/tabs:h-11">
         {sections.map((section) => (
           <TabsTrigger
             key={section.name}
             value={section.name}
-            className="aria-selected:bg-secondary aria-selected:text-foreground flex-none border-0 focus-visible:ring-inset aria-selected:font-semibold">
+            className="aria-selected:text-foreground h-full flex-none rounded-none border-0 px-0 after:hidden focus-visible:ring-inset aria-selected:shadow-[inset_0_-2px_0_var(--primary)]">
             {section.name}
             {section.dirty && (
               <span className="bg-primary size-1.5 rounded-full">

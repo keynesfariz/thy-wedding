@@ -2,7 +2,12 @@
 
 import { MenuIcon, XIcon, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useLayoutEffect, useState, type ReactNode } from 'react';
+import {
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+  type MouseEventHandler,
+} from 'react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 
@@ -113,29 +118,44 @@ export function SidebarNav({
   );
 }
 
-export function ShellBreadcrumb({
-  rootHref,
-  rootLabel,
-  currentLabel,
-}: {
-  rootHref: string;
-  rootLabel: string;
-  currentLabel: string;
-}) {
+type BreadcrumbLink = {
+  label: string;
+  href: string;
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
+};
+
+type BreadcrumbProps = { currentLabel: string } & (
+  { rootHref: string; rootLabel: string } | { parents: BreadcrumbLink[] }
+);
+
+export function ShellBreadcrumb(props: BreadcrumbProps) {
+  const parents =
+    'parents' in props
+      ? props.parents
+      : [{ label: props.rootLabel, href: props.rootHref }];
   return (
     <nav
       aria-label="Breadcrumb"
-      className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
-      <Link
-        className="text-muted-foreground hover:text-foreground truncate transition-colors"
-        href={rootHref}>
-        {rootLabel}
-      </Link>
-      <span className="text-muted-foreground/60" aria-hidden="true">
-        /
-      </span>
-      <span className="text-foreground shrink-0 font-medium">
-        {currentLabel}
+      className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-sm">
+      {parents.map(({ label, href, onClick }: BreadcrumbLink) => (
+        <span
+          key={href}
+          className="flex max-w-full min-w-0 items-center gap-1.5">
+          <Link
+            className="text-muted-foreground hover:text-foreground truncate transition-colors"
+            href={href}
+            onClick={onClick}>
+            {label}
+          </Link>
+          <span className="text-muted-foreground/60" aria-hidden="true">
+            /
+          </span>
+        </span>
+      ))}
+      <span
+        aria-current="page"
+        className="text-foreground truncate font-medium">
+        {props.currentLabel}
       </span>
     </nav>
   );

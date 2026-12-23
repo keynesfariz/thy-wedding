@@ -3,8 +3,8 @@
 import { startTransition, useState, ViewTransition } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { MotionConfig } from 'motion/react';
-import { ArrowLeft, Heart } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Heart } from 'lucide-react';
+import { EventTrail, GuestLinks, type GuestPage } from './navigation';
 import { PageHeader } from '@/components/saas-page-header';
 import { Badge } from '@/components/ui/badge';
 import { Attire, LabelEditor } from './attire';
@@ -85,13 +85,19 @@ function Workspace({
   title,
   subtitle,
   badge,
+  guest,
 }: Screen & {
   sections: Section[];
   title: string;
   subtitle: string;
   badge: string;
+  guest?: { row: Occasion; page: GuestPage; back: () => void };
 }) {
-  const [current, select] = useState(0);
+  const infoIndex = sections.findIndex((s) => s.name === 'Guest Information');
+  const panel = useSearchParams().get('panel');
+  const [current, select] = useState(
+    panel === 'information' && infoIndex >= 0 ? infoIndex : 0,
+  );
   const [overview, show] = useState(true);
   function go(index: number) {
     if (index < 0) return;
@@ -113,6 +119,12 @@ function Workspace({
     });
   }
   const nav = { sections, current, go };
+  const layouts: Record<string, React.ReactNode> = {
+    A: <SectionMenu {...nav} />,
+    B: <Overview {...nav} overview={overview} />,
+    C: <OnePage {...nav} />,
+    D: <Tabbed {...nav} />,
+  };
   const pending = sections.filter((s) => s.dirty).map((s) => s.name);
   function leave() {
     if (
@@ -123,35 +135,44 @@ function Workspace({
   }
   return (
     <>
-      <Button variant="ghost" className="w-fit" onClick={leave}>
-        <ArrowLeft data-icon="inline-start" />
-        Events
-      </Button>
-      <PageHeader
+      <EventTrail
+        variant={variant}
         title={title}
-        badge={<Badge variant="secondary">{badge}</Badge>}
-        description={subtitle}
+        leave={leave}
+        section={
+          variant === 'B' && !overview
+            ? {
+                name: sections[current].name,
+                back: () => {
+                  show(true);
+                  window.scrollTo(0, 0);
+                  focusOn('[aria-label="Sections"] button');
+                },
+              }
+            : undefined
+        }
+        guest={guest && { id: guest.row.id, page: guest.page }}
+        resume={(information) => {
+          guest?.back();
+          go(information ? infoIndex : 0);
+          focusOn(
+            information
+              ? '#view-' + guest?.page
+              : '[role=tab][aria-selected=true]',
+          );
+        }}
       />
-      {pending.length > 0 && (
-        <p className="text-primary text-sm">Unsaved · {pending.join(', ')}</p>
-      )}
-      <div className="border-t pt-5">
-        {variant === 'D' ? (
-          <Tabbed {...nav} />
-        ) : variant === 'B' ? (
-          <Overview
-            {...nav}
-            overview={overview}
-            back={() => {
-              show(true);
-              window.scrollTo(0, 0);
-            }}
-          />
-        ) : variant === 'C' ? (
-          <OnePage {...nav} />
-        ) : (
-          <SectionMenu {...nav} />
+      {guest && <GuestList row={guest.row} page={guest.page} />}
+      <div hidden={!!guest} className="flex flex-col gap-5">
+        <PageHeader
+          title={title}
+          badge={<Badge variant="secondary">{badge}</Badge>}
+          description={subtitle}
+        />
+        {pending.length > 0 && (
+          <p className="text-primary text-sm">Unsaved · {pending.join(', ')}</p>
         )}
+        <div>{layouts[variant]}</div>
       </div>
     </>
   );
@@ -255,7 +276,10 @@ function Editor({ row, ...props }: Screen & { row: Occasion }) {
   const d = row.details;
   const [value, change] = useState(d);
   const [draft, set] = useState(row.dress);
-  const [guests, showGuests] = useState(false);
+  const panel = useSearchParams().get('panel');
+  const [guests, showGuests] = useState<GuestPage | null>(
+    panel === 'guests' || panel === 'rsvp' ? panel : null,
+  );
   const info = [day(d.date), hours(d)];
   if (w.countdown.enabled && w.countdown.pinned === row.id)
     info.push('Countdown pinned');
@@ -287,14 +311,18 @@ function Editor({ row, ...props }: Screen & { row: Occasion }) {
           scope={d.title}
           kind={kind}
           items={row.items[kind]}
-          viewGuests={
-            kind === 'Guest Information'
-              ? () => {
-                  showGuests(true);
+          guestLinks={
+            kind === 'Guest Information' && (
+              <GuestLinks
+                variant={props.variant}
+                id={row.id}
+                open={(page) => {
+                  showGuests(page);
                   window.scrollTo(0, 0);
-                  focusOn('#guest-list-back');
-                }
-              : undefined
+                  focusOn('#guest-heading');
+                }}
+              />
+            )
           }
           save={(items) =>
             w.update(
@@ -308,33 +336,25 @@ function Editor({ row, ...props }: Screen & { row: Occasion }) {
     DressSection({ w, row, draft, change: set }),
   ];
   return (
-    <>
-      {guests && (
-        <GuestList
-          row={row}
-          back={() => {
-            showGuests(false);
-            focusOn('#view-guests');
-          }}
-        />
-      )}
-      <div hidden={guests} className="flex flex-col gap-5">
-        <Workspace
-          {...props}
-          title={d.title}
-          badge={d.visibility}
-          subtitle={info.join(' · ')}
-          sections={sections}
-        />
-      </div>
-    </>
+    <Workspace
+      {...props}
+      title={d.title}
+      badge={d.visibility}
+      subtitle={info.join(' · ')}
+      sections={sections}
+      guest={
+        guests ? { row, page: guests, back: () => showGuests(null) } : undefined
+      }
+    />
   );
 }
 function Creation({
+  variant,
   w,
   open,
   close,
 }: {
+  variant: string;
   w: Wedding;
   open: (id: string) => void;
   close: () => void;
@@ -347,15 +367,13 @@ function Creation({
   }
   return (
     <>
-      <Button
-        variant="ghost"
-        className="w-fit"
-        onClick={() => {
+      <EventTrail
+        variant={variant}
+        title="New event"
+        leave={() => {
           if (d === blank || confirm('Discard this new event?')) close();
-        }}>
-        <ArrowLeft data-icon="inline-start" />
-        Events
-      </Button>
+        }}
+      />
       <PageHeader
         title="New event"
         description="Create the event to add a Rundown, dress code and guest details."
@@ -371,10 +389,13 @@ function Creation({
   );
 }
 export function Prototype() {
-  const key = useSearchParams().get('variant') ?? 'D';
+  const params = useSearchParams();
+  const key = params.get('variant') ?? 'D';
   const variant = variants.includes(key) ? key : 'D';
   const w = useWedding();
-  const [view, show] = useState('');
+  const [view, show] = useState(
+    w.rows.find((row) => row.id === params.get('event'))?.id ?? '',
+  );
   const [returnTo, setReturnTo] = useState('');
   const row = w.rows.find((r) => r.id === view);
   function open(id: string) {
@@ -382,6 +403,8 @@ export function Prototype() {
     window.scrollTo(0, 0);
   }
   function close() {
+    if (params.has('event'))
+      history.replaceState(null, '', '?variant=' + variant);
     setReturnTo(row?.id ?? view);
     open('');
   }
@@ -421,7 +444,9 @@ export function Prototype() {
                 open={open}
               />
             )}
-            {view === 'new' && <Creation w={w} open={open} close={close} />}
+            {view === 'new' && (
+              <Creation variant={variant} w={w} open={open} close={close} />
+            )}
             {view === 'defaults' && <Defaults {...props} />}
             {row && <Editor row={row} {...props} />}
           </div>

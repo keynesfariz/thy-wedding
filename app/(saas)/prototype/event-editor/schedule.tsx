@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
-import { focusOn } from './controls';
+import { useEffect, useState } from 'react';
+import { guestPages, type GuestPage } from './navigation';
+import { Control, focusOn } from './controls';
 import {
   CalendarDays,
-  ArrowLeft,
   Pin,
   PinOff,
   Plus,
@@ -144,39 +144,68 @@ export function Schedule({ rows, returnTo, countdown, pin, open }: Props) {
   );
 }
 
-export function GuestList({ row, back }: { row: Occasion; back: () => void }) {
-  const guests = invitations.filter(
-    (g) => g.attending.includes(row.id) || g.pending.includes(row.id),
+export function GuestList({ row, page }: { row: Occasion; page: GuestPage }) {
+  const [filter, setFilter] = useState('All responses');
+  const guests = invitations
+    .filter((g) => g.attending.includes(row.id) || g.pending.includes(row.id))
+    .map((g) => ({
+      name: g.name,
+      status: g.attending.includes(row.id) ? 'Attending' : 'Awaiting RSVP',
+    }));
+  const matches = guests.filter(
+    (g) => filter === 'All responses' || g.status === filter,
   );
   return (
     <>
-      <Button
-        id="guest-list-back"
-        className="w-fit"
-        variant="ghost"
-        onClick={back}>
-        <ArrowLeft data-icon="inline-start" /> Guest Information
-      </Button>
-      <PageHeader
-        title="Guest list"
-        description={row.details.title + ' · ' + day(row.details.date)}
-      />
-      {guests.length ? (
+      <header className="grid gap-1">
+        <h1
+          id="guest-heading"
+          className="font-heading text-2xl font-semibold outline-none"
+          tabIndex={-1}>
+          {guestPages[page]}
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          {row.details.title} · {day(row.details.date)}
+        </p>
+      </header>
+      {page === 'rsvp' && (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="grid gap-1">
+            <h2 className="font-heading text-lg font-semibold">
+              Guest responses
+            </h2>
+            <p className="text-muted-foreground text-sm">
+              {guests.filter((g) => g.status === 'Attending').length} attending
+              · {guests.filter((g) => g.status === 'Awaiting RSVP').length}{' '}
+              awaiting RSVP
+            </p>
+          </div>
+          <div className="w-full sm:w-52">
+            <Control
+              label="Response"
+              value={filter}
+              change={setFilter}
+              options={['All responses', 'Attending', 'Awaiting RSVP']}
+            />
+          </div>
+        </div>
+      )}
+      {matches.length ? (
         <ul className="divide-y rounded-xl border">
-          {guests.map((g) => (
+          {matches.map((g) => (
             <li
               key={g.name}
               className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
               <span className="font-medium">{g.name}</span>
-              <Badge variant="secondary">
-                {g.attending.includes(row.id) ? 'Attending' : 'Awaiting reply'}
-              </Badge>
+              <Badge variant="secondary">{g.status}</Badge>
             </li>
           ))}
         </ul>
       ) : (
         <p className="text-muted-foreground text-sm">
-          No guests have been invited to this event yet.
+          {guests.length
+            ? 'No guests match this response.'
+            : 'No guests have been invited to this event yet.'}
         </p>
       )}
     </>
