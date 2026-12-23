@@ -85,7 +85,6 @@ export function DetailsForm({ value: d, change, save, scope, dirty }: Props) {
   }
   return (
     <FieldGroup className="gap-5">
-      <p className="text-foreground/70 text-sm">* Required</p>
       <FieldGroup className="grid gap-4 sm:grid-cols-2">
         <Control label="Event title" required {...field('title')} />
         <Visibility {...field('visibility')} />

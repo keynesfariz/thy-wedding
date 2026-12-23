@@ -3,7 +3,7 @@ import dynamic from 'next/dynamic';
 import { Switch } from '@/components/ui/switch';
 import { FieldLabel } from '@/components/ui/field';
 import { motion as m } from 'motion/react';
-import { Plus, Undo2 } from 'lucide-react';
+import { Plus, Undo2, Users } from 'lucide-react';
 import { CompactList } from './compact-list';
 import { FieldGroup } from '@/components/ui/field';
 import { Button } from '@/components/ui/button';
@@ -36,6 +36,7 @@ type Props = {
   items: Item[];
   save: (items: Item[]) => void;
   scope: string;
+  viewGuests?: () => void;
 };
 function Inputs({
   kind,
@@ -50,7 +51,6 @@ function Inputs({
   }
   return (
     <FieldGroup className="gap-4 overflow-y-auto p-5">
-      <p>* Required</p>
       {kind === 'Travel' && (
         <Control label="Category" required {...field('category')} />
       )}
@@ -152,7 +152,7 @@ function List({
     </div>
   ));
 }
-export function Entries({ kind, scope, items, save }: Props) {
+export function Entries({ kind, scope, items, save, viewGuests }: Props) {
   const [value, change] = useState(emptyItem);
   const [original, edit] = useState<Item>();
   const title = names[kind];
@@ -179,13 +179,25 @@ export function Entries({ kind, scope, items, save }: Props) {
   return (
     <div className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-foreground/70 text-sm">
-          {scope} only · {items.length} saved
+        <span className="text-foreground/70 min-w-44 flex-1 text-sm">
+          {viewGuests
+            ? 'Information shown on the invitation for ' + scope + '.'
+            : scope + ' only · ' + items.length + ' saved'}
         </span>
-        <Button variant="outline" onClick={() => open(emptyItem)}>
-          <Plus data-icon="inline-start" />
-          Add {title}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {viewGuests && (
+            <Button id="view-guests" variant="outline" onClick={viewGuests}>
+              <Users data-icon="inline-start" />
+              View guest list
+            </Button>
+          )}
+          <Button
+            variant={viewGuests ? 'default' : 'outline'}
+            onClick={() => open(emptyItem)}>
+            <Plus data-icon="inline-start" />
+            Add {title}
+          </Button>
+        </div>
       </div>
       {items.length > 0 && (
         <List

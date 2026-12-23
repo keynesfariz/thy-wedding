@@ -170,13 +170,13 @@ dinner.items['Meal Options'] = [
 export const examples = [
   sample(0, 'Welcome dinner', '19:00', 'The Courtyard', {
     date: '2027-06-11',
-    visibility: 'Invite only',
+    visibility: 'Private',
   }),
   sample(1, 'Akad Nikah', '09:00', 'Jasmine Hall', { ending: 'Until finish' }),
   dinner,
   {
     ...sample(3, 'After party', '23:00', 'Rooftop lounge', {
-      visibility: 'Invite only',
+      visibility: 'Private',
       ending: 'Later date',
       later: '2027-06-13',
       end: '01:00',

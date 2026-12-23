@@ -17,6 +17,26 @@ type Props = {
   placeholder?: string;
   error?: string;
 };
+export function InputLabel({
+  id,
+  label,
+  required,
+}: {
+  id: string;
+  label: string;
+  required?: boolean;
+}) {
+  return (
+    <FieldLabel htmlFor={id} className="gap-1">
+      {label}
+      {required && (
+        <span aria-hidden="true" className="text-destructive">
+          *
+        </span>
+      )}
+    </FieldLabel>
+  );
+}
 export function Control({
   label,
   value,
@@ -39,10 +59,7 @@ export function Control({
   };
   return (
     <Field className="min-w-0 gap-1.5" data-invalid={!!error}>
-      <FieldLabel htmlFor={id}>
-        {label}
-        {required && ' *'}
-      </FieldLabel>
+      <InputLabel id={id} label={label} required={required} />
       {options ? (
         <NativeSelect {...props}>
           {options.map((o) => (

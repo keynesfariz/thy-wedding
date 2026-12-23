@@ -1,10 +1,20 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAgent } from '@ui-sdk/react/agent';
 import { Prototype } from '@/app/(saas)/prototype/event-editor/prototype';
 import { instant } from '@/app/(saas)/prototype/event-editor/sample';
 
+const saved = vi.hoisted(() => vi.fn());
+vi.mock('@/components/ui/toast', () => ({
+  toast: { success: saved, dismiss: vi.fn() },
+}));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(location.search),
 }));
@@ -28,7 +38,7 @@ afterEach(() => {
 });
 const click = async (name: string) =>
   fireEvent.click(await screen.findByRole('button', { name }));
-it('keeps the countdown and the selected event together after changing time zones', async () => {
+it('keeps the countdown pinned and restores focus without selecting a row after changing time zones', async () => {
   render(<Prototype />);
   expect(JSON.stringify(createAgent().snapshot())).toContain('Edit Reception');
   await click('Edit Reception');
@@ -40,14 +50,20 @@ it('keeps the countdown and the selected event together after changing time zone
   const rows = await screen.findAllByRole('listitem');
   expect(rows.at(-1)?.textContent).toContain('Reception');
   expect(rows.at(-1)?.textContent).toContain('Countdown pinned');
-  expect(rows.at(-1)?.getAttribute('aria-current')).toBe('true');
+  expect(screen.queryByText(/Selected ·/)).toBeNull();
+  expect(rows.at(-1)?.hasAttribute('aria-current')).toBe(false);
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Edit Reception' }),
+    ),
+  );
 });
 it('restores shared attire without changing wedding labels', async () => {
   render(<Prototype />);
   await click('Edit After party');
   await click('Dress Code');
-  await click('Use Wedding default');
-  await click('Restore Wedding default');
+  await click('Use default dress code');
+  await click('Restore default dress code');
   await click('Events');
   await click('Edit After party');
   await click('Dress Code');
@@ -77,21 +93,27 @@ it('keeps the unsaved details separate from a Rundown change in tabs', async () 
   ).toBe('true');
 });
 
-it('keeps invite-only visibility, a multiline venue and a moved item after saving', async () => {
+it('keeps private visibility, a multiline venue and a moved item after saving', async () => {
   history.replaceState(null, '', '?variant=D');
   render(<Prototype />);
   await click('Edit Reception');
-  fireEvent.click(await screen.findByRole('radio', { name: 'Invite only' }));
+  fireEvent.click(await screen.findByRole('radio', { name: 'Private' }));
   fireEvent.change(screen.getByLabelText('Address'), {
     target: { value: 'Glasshouse\nFirst floor' },
   });
   await click('Save details');
+  expect(saved).toHaveBeenCalledWith(
+    'Reception saved.',
+    expect.objectContaining({ id: 'event-editor' }),
+  );
+  expect(screen.queryByText('Reception saved.')).toBeNull();
+  expect(screen.getByText('Private', { selector: 'header span' })).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: 'Rundown' }));
   await click('Move Guest arrival down');
   await click('Events');
   await click('Edit Reception');
   expect(
-    (await screen.findByRole('radio', { name: 'Invite only' })).getAttribute(
+    (await screen.findByRole('radio', { name: 'Private' })).getAttribute(
       'aria-checked',
     ),
   ).toBe('true');
@@ -110,7 +132,7 @@ it.each(['Start date', 'End date'])(
     history.replaceState(null, '', '?variant=D');
     render(<Prototype />);
     await click('Edit After party');
-    const field = await screen.findByLabelText(label + ' *');
+    const field = await screen.findByRole('textbox', { name: label });
     fireEvent.click(field);
     expect(field.matches('input[type="date"]')).toBe(false);
     const trigger = screen.getByRole('button', {
@@ -126,11 +148,33 @@ it('flags impossible typed dates before saving event details', async () => {
   history.replaceState(null, '', '?variant=D');
   render(<Prototype />);
   await click('Edit After party');
-  const start = await screen.findByLabelText('Start date *');
-  const end = screen.getByLabelText('End date *');
+  const start = await screen.findByRole('textbox', { name: 'Start date' });
+  const end = screen.getByRole('textbox', { name: 'End date' });
   fireEvent.change(start, { target: { value: '2027-02-29' } });
   fireEvent.change(end, { target: { value: '2027-06-31' } });
   await click('Save details');
   expect(start.getAttribute('aria-invalid')).toBe('true');
   expect(end.getAttribute('aria-invalid')).toBe('true');
+});
+
+it('opens the current guest list and returns to the guest information tab with drafts intact', async () => {
+  history.replaceState(null, '', '?variant=D');
+  render(<Prototype />);
+  await click('Edit Reception');
+  fireEvent.change(await screen.findByLabelText('Subtitle'), {
+    target: { value: 'Draft' },
+  });
+  fireEvent.click(screen.getByRole('tab', { name: 'Guest Information' }));
+  await click('View guest list');
+  expect(
+    await screen.findByRole('heading', { name: 'Guest list' }),
+  ).toBeTruthy();
+  expect(screen.getByText('Sari Wijaya')).toBeTruthy();
+  expect(screen.queryByText('Kevin Tan')).toBeNull();
+  await click('Guest Information');
+  expect(screen.getByRole('tab', { selected: true }).textContent).toContain(
+    'Guest Information',
+  );
+  fireEvent.click(screen.getByRole('tab', { name: /Details & Venue/ }));
+  expect(screen.getByDisplayValue('Draft')).toBeTruthy();
 });

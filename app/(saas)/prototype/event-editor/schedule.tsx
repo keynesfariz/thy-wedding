@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { focusOn } from './controls';
 import {
   CalendarDays,
-  Check,
+  ArrowLeft,
   Pin,
   PinOff,
   Plus,
@@ -12,19 +12,18 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/saas-page-header';
-import { cn } from '@/lib/utils';
 import { day, hours, type Occasion } from './sample';
 type Props = {
   rows: Occasion[];
-  selected: string;
+  returnTo: string;
   pinned: string;
   pin: (id: string) => void;
   open: (id: string) => void;
 };
-export function Schedule({ rows, selected, pinned, pin, open }: Props) {
+export function Schedule({ rows, returnTo, pinned, pin, open }: Props) {
   useEffect(() => {
-    if (selected) focusOn('#' + selected);
-  }, [selected]);
+    if (returnTo) focusOn('#' + returnTo);
+  }, [returnTo]);
   return (
     <>
       <PageHeader
@@ -32,11 +31,14 @@ export function Schedule({ rows, selected, pinned, pin, open }: Props) {
         description="Sorted by start time. Pin one event for the countdown."
         actions={
           <>
-            <Button variant="outline" onClick={() => open('defaults')}>
+            <Button
+              variant="outline"
+              id="defaults"
+              onClick={() => open('defaults')}>
               <Settings2 data-icon="inline-start" />
-              Wedding defaults
+              General Settings
             </Button>
-            <Button onClick={() => open('new')}>
+            <Button id="new" onClick={() => open('new')}>
               <Plus data-icon="inline-start" />
               Add event
             </Button>
@@ -44,43 +46,36 @@ export function Schedule({ rows, selected, pinned, pin, open }: Props) {
         }
       />
       <ol className="divide-y overflow-clip rounded-xl border">
-        {rows.map(({ id, details: d }, i) => {
+        {rows.map(({ id, details: d }) => {
           const active = id === pinned;
           return (
             <li
               key={id}
-              aria-current={selected === id ? true : undefined}
-              className={cn(
-                'flex flex-wrap items-center gap-3 p-4 sm:gap-6 sm:px-5',
-                selected === id && 'bg-primary/5',
-              )}>
-              <div className="flex min-w-0 flex-1 flex-col gap-2 md:grid md:grid-cols-[minmax(15rem,1fr)_1fr] md:items-center">
-                <div className="grid gap-1 text-sm tabular-nums">
-                  <span className="flex items-center gap-2 font-medium">
-                    <CalendarDays className="size-4" />
-                    {day(d.date)}
-                  </span>
-                  <span className="text-foreground/70">{hours(d)}</span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-heading text-lg font-semibold">
-                      {d.title}
-                    </h2>
-                    <Badge variant="secondary">{d.visibility}</Badge>
-                  </div>
-                  <p className="text-foreground/70 text-sm">{d.venue}</p>
-                  {selected === id && (
-                    <span className="text-primary flex items-center gap-1 text-sm">
-                      <Check className="size-4" />
-                      Selected · {i + 1} of {rows.length}
-                    </span>
-                  )}
-                </div>
+              className="grid items-center gap-3 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:gap-5 lg:grid-cols-[1fr_1fr_6rem_auto] lg:px-5">
+              <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 text-sm tabular-nums">
+                <CalendarDays className="size-4" />
+                <span className="font-medium">{day(d.date)}</span>
+                <span className="text-foreground/70 col-start-2">
+                  {hours(d)}
+                </span>
               </div>
-              <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto">
+              <div className="grid min-w-0 grid-cols-[minmax(0,auto)_max-content] items-center justify-start gap-x-2 lg:contents">
+                <div className="min-w-0">
+                  <h2 className="font-heading text-lg font-semibold">
+                    {d.title}
+                  </h2>
+                  <p className="text-foreground/70 text-sm">{d.venue}</p>
+                </div>
+                <Badge
+                  variant="secondary"
+                  className="mt-1 self-start lg:mt-0 lg:self-center">
+                  {d.visibility}
+                </Badge>
+              </div>
+              <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto">
                 <Button
                   size="sm"
+                  className="md:w-40"
                   variant={active ? 'secondary' : 'ghost'}
                   aria-pressed={active}
                   aria-label={
@@ -108,6 +103,56 @@ export function Schedule({ rows, selected, pinned, pin, open }: Props) {
           );
         })}
       </ol>
+    </>
+  );
+}
+
+const invitations = [
+  {
+    name: 'Nadia Putri',
+    attending: ['event-0', 'event-1', 'event-2'],
+    pending: ['event-3'],
+  },
+  { name: 'Rafi Pratama', attending: ['event-2', 'event-3'], pending: [] },
+  { name: 'Sari Wijaya', attending: ['event-1'], pending: ['event-2'] },
+  { name: 'Kevin Tan', attending: ['event-3'], pending: ['event-0'] },
+];
+
+export function GuestList({ row, back }: { row: Occasion; back: () => void }) {
+  const guests = invitations.filter(
+    (g) => g.attending.includes(row.id) || g.pending.includes(row.id),
+  );
+  return (
+    <>
+      <Button
+        id="guest-list-back"
+        className="w-fit"
+        variant="ghost"
+        onClick={back}>
+        <ArrowLeft data-icon="inline-start" /> Guest Information
+      </Button>
+      <PageHeader
+        title="Guest list"
+        description={row.details.title + ' · ' + day(row.details.date)}
+      />
+      {guests.length ? (
+        <ul className="divide-y rounded-xl border">
+          {guests.map((g) => (
+            <li
+              key={g.name}
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+              <span className="font-medium">{g.name}</span>
+              <Badge variant="secondary">
+                {g.attending.includes(row.id) ? 'Attending' : 'Awaiting reply'}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground text-sm">
+          No guests have been invited to this event yet.
+        </p>
+      )}
     </>
   );
 }

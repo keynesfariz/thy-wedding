@@ -12,7 +12,7 @@ import {
   PopoverContent,
   PopoverTitle,
 } from '@/components/ui/popover';
-import { Control } from './controls';
+import { Control, InputLabel } from './controls';
 import { validDate, type Details } from './sample';
 
 type Value = { value: string; change: (v: string) => void; error?: string };
@@ -29,7 +29,7 @@ export function EventDate({
   const minimum = validDate(from) ? from : undefined;
   return (
     <Field className="min-w-0 gap-1.5" data-invalid={!!error}>
-      <FieldLabel htmlFor={id}>{label} *</FieldLabel>
+      <InputLabel id={id} label={label} required />
       <div className="relative">
         <Input
           id={id}
@@ -98,7 +98,7 @@ export function EventDate({
 
 const audience = [
   { title: 'Public', Icon: Globe },
-  { title: 'Invite only', Icon: LockKeyhole },
+  { title: 'Private', Icon: LockKeyhole },
 ];
 export function Visibility({ value, change }: Value) {
   const id = useId();

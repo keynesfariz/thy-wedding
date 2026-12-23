@@ -20,7 +20,9 @@ import {
   Switcher,
   type Section,
 } from './layouts';
-import { Schedule } from './schedule';
+import { Schedule, GuestList } from './schedule';
+import { focusOn } from './controls';
+import { toast } from '@/components/ui/toast';
 import {
   blank,
   chronological,
@@ -37,6 +39,10 @@ import {
   type Dress,
 } from './sample';
 
+const noticeId = 'event-editor';
+function notify(message: string) {
+  toast.success(message, { id: noticeId, duration: 3000 });
+}
 function useWedding() {
   const [rows, set] = useState(examples);
   const [pinned, pin] = useState('event-2');
@@ -45,17 +51,16 @@ function useWedding() {
     venue: 'Tempat acara',
   });
   const [photos, store] = useState(library);
-  const [message, report] = useState('');
   function add(name: string, url: string) {
     store({ ...photos, [name]: url });
   }
   function update(row: Occasion, notice: string) {
     set(rows.map((item) => (item.id === row.id ? row : item)));
-    report(notice);
+    notify(notice);
   }
   function insert(row: Occasion) {
     set([...rows, row]);
-    report(row.details.title + ' created.');
+    notify(row.details.title + ' created.');
   }
   return {
     rows: chronological(rows),
@@ -68,8 +73,6 @@ function useWedding() {
     labels,
     saveLabels,
     assets: { photos, add },
-    message,
-    report,
   };
 }
 type Wedding = ReturnType<typeof useWedding>;
@@ -80,12 +83,12 @@ function Workspace({
   sections,
   title,
   subtitle,
-  global,
+  badge,
 }: Screen & {
   sections: Section[];
   title: string;
   subtitle: string;
-  global?: boolean;
+  badge: string;
 }) {
   const [current, select] = useState(0);
   const [overview, show] = useState(true);
@@ -125,11 +128,7 @@ function Workspace({
       </Button>
       <PageHeader
         title={title}
-        badge={
-          <Badge variant="secondary">
-            {global ? 'Wedding-wide' : 'This event'}
-          </Badge>
-        }
+        badge={<Badge variant="secondary">{badge}</Badge>}
         description={subtitle}
       />
       {pending.length > 0 && (
@@ -177,16 +176,16 @@ function DressSection({
       w.update(
         { ...row, dress: draft },
         row.details.title +
-          (draft ? ' dress code saved.' : ' now uses Wedding defaults.'),
+          (draft ? ' dress code saved.' : ' now uses the default dress code.'),
       );
     else if (draft) {
       w.saveDress(draft);
-      w.report('Wedding dress code saved. Custom dress codes stayed the same.');
+      notify('Wedding dress code saved. Custom dress codes stayed the same.');
     }
   }
   return {
     name: row ? 'Dress Code' : 'Default dress code',
-    summary: draft?.title ?? 'Wedding default · ' + w.defaults.title,
+    summary: draft?.title ?? 'General Settings · ' + w.defaults.title,
     dirty,
     body: (
       <Attire
@@ -209,7 +208,7 @@ function Defaults(props: Screen) {
   const [draft, set] = useState<Dress | null>(w.defaults);
   function save() {
     w.saveLabels(labels);
-    w.report('Labels saved for all events.');
+    notify('Labels saved for all events.');
   }
   const sections = [
     {
@@ -230,8 +229,8 @@ function Defaults(props: Screen) {
   return (
     <Workspace
       {...props}
-      global
-      title="Wedding defaults"
+      badge="Wedding-wide"
+      title="General Settings"
       subtitle="Save labels and dress code separately. Custom dress codes stay as they are."
       sections={sections}
     />
@@ -242,8 +241,8 @@ function Editor({ row, ...props }: Screen & { row: Occasion }) {
   const d = row.details;
   const [value, change] = useState(d);
   const [draft, set] = useState(row.dress);
-  const position = w.rows.findIndex((r) => r.id === row.id) + 1;
-  const info = [position + ' of ' + w.rows.length, day(d.date), hours(d)];
+  const [guests, showGuests] = useState(false);
+  const info = [day(d.date), hours(d)];
   if (w.pinned === row.id) info.push('Countdown pinned');
   const sections: Section[] = [
     {
@@ -257,7 +256,6 @@ function Editor({ row, ...props }: Screen & { row: Occasion }) {
           change={change}
           scope={d.title}
           save={() => {
-            window.scrollTo(0, 0);
             w.update({ ...row, details: value }, value.title + ' saved.');
           }}
         />
@@ -274,6 +272,15 @@ function Editor({ row, ...props }: Screen & { row: Occasion }) {
           scope={d.title}
           kind={kind}
           items={row.items[kind]}
+          viewGuests={
+            kind === 'Guest Information'
+              ? () => {
+                  showGuests(true);
+                  window.scrollTo(0, 0);
+                  focusOn('#guest-list-back');
+                }
+              : undefined
+          }
           save={(items) =>
             w.update(
               { ...row, items: { ...row.items, [kind]: items } },
@@ -286,12 +293,26 @@ function Editor({ row, ...props }: Screen & { row: Occasion }) {
     DressSection({ w, row, draft, change: set }),
   ];
   return (
-    <Workspace
-      {...props}
-      title={d.title}
-      subtitle={info.join(' · ')}
-      sections={sections}
-    />
+    <>
+      {guests && (
+        <GuestList
+          row={row}
+          back={() => {
+            showGuests(false);
+            focusOn('#view-guests');
+          }}
+        />
+      )}
+      <div hidden={guests} className="flex flex-col gap-5">
+        <Workspace
+          {...props}
+          title={d.title}
+          badge={d.visibility}
+          subtitle={info.join(' · ')}
+          sections={sections}
+        />
+      </div>
+    </>
   );
 }
 function Creation({
@@ -339,23 +360,21 @@ export function Prototype() {
   const variant = variants.includes(key) ? key : 'D';
   const w = useWedding();
   const [view, show] = useState('');
-  const [selected, select] = useState('');
+  const [returnTo, setReturnTo] = useState('');
   const row = w.rows.find((r) => r.id === view);
   function open(id: string) {
-    w.report('');
     startTransition(() => show(id));
     window.scrollTo(0, 0);
   }
   function close() {
-    const active = row?.id ?? selected;
-    select(active);
+    setReturnTo(row?.id ?? view);
     open('');
   }
   const props = { w, variant, close };
   function pin(id: string) {
     w.pin(id);
     const match = w.rows.find((r) => r.id === id);
-    w.report(
+    notify(
       match
         ? 'Countdown pinned to ' + match.details.title + '.'
         : 'Countdown cleared.',
@@ -363,7 +382,9 @@ export function Prototype() {
   }
   return (
     <MotionConfig reducedMotion="user">
-      <main className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-5 px-4 pt-5 pb-28 wrap-anywhere sm:px-8 sm:pt-9 [&_button]:scroll-mb-24 [&_input]:scroll-mb-24">
+      <main
+        onClickCapture={() => toast.dismiss(noticeId)}
+        className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-5 px-4 pt-5 pb-40 wrap-anywhere sm:px-8 sm:pt-9 [&_button]:scroll-mb-40 [&_input]:scroll-mb-40 [&~[data-slot=toast-region]]:bottom-18">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-4 text-sm">
           <span className="flex items-center gap-2 font-medium">
             <Heart className="text-primary size-4" />
@@ -373,19 +394,12 @@ export function Prototype() {
             Prototype · Refresh to reset
           </span>
         </div>
-        <div
-          role="status"
-          className="bg-muted rounded-lg p-3 text-sm empty:hidden">
-          {w.message}
-        </div>
         <ViewTransition key={view}>
-          <div
-            className="flex flex-col gap-5"
-            onChangeCapture={() => w.report('')}>
+          <div className="flex flex-col gap-5">
             {!view && (
               <Schedule
                 rows={w.rows}
-                selected={selected}
+                returnTo={returnTo}
                 pinned={w.pinned}
                 pin={pin}
                 open={open}

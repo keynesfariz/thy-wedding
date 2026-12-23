@@ -215,18 +215,17 @@ export function OnePage({ sections, current, go }: Nav) {
 export function Tabbed({ sections, current, go }: Nav) {
   return (
     <Tabs
-      className="mx-auto max-w-4xl min-w-0 gap-6"
+      className="min-w-0 gap-6"
       value={sections[current].name}
       onValueChange={(name) => go(sections.findIndex((s) => s.name === name))}>
       <TabsList
         aria-label="Sections"
-        variant="line"
-        className="bg-background sticky top-0 z-10 w-full justify-start overflow-x-auto border-b group-data-horizontal/tabs:h-13">
+        className="bg-background sticky top-0 z-10 w-full justify-start gap-1 overflow-x-auto rounded-none px-0 group-data-horizontal/tabs:h-12">
         {sections.map((section) => (
           <TabsTrigger
             key={section.name}
             value={section.name}
-            className="aria-selected:text-foreground aria-selected:after:bg-primary flex-none aria-selected:after:inset-x-2 aria-selected:after:bottom-0 aria-selected:after:h-0.5 aria-selected:after:opacity-100">
+            className="aria-selected:bg-secondary aria-selected:text-foreground flex-none border-0 focus-visible:ring-inset aria-selected:font-semibold">
             {section.name}
             {section.dirty && (
               <span className="bg-primary size-1.5 rounded-full">

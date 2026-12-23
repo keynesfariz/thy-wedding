@@ -277,12 +277,14 @@ export function Attire(props: Props) {
   const { title, summary, colors } = draft ?? defaults;
   const target = global ? scope : scope + ' only';
   const custom = draft !== null;
-  const action = custom ? 'Save dress code' : 'Restore Wedding default';
+  const action = custom ? 'Save dress code' : 'Restore default dress code';
   return (
     <FieldGroup className="gap-5 text-sm">
       <div className="bg-muted flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
         <p className="min-w-36 flex-1 font-medium">
-          {custom ? target : 'Uses Wedding defaults'}
+          {custom
+            ? target
+            : 'Uses the default dress code from General Settings'}
         </p>
         {!global && (
           <Button
@@ -291,7 +293,7 @@ export function Attire(props: Props) {
               if (!dirty || confirm('Discard unsaved dress code changes?'))
                 change(draft ? null : defaults);
             }}>
-            {draft ? 'Use Wedding default' : 'Customize for this event'}
+            {draft ? 'Use default dress code' : 'Customize for this event'}
           </Button>
         )}
       </div>
