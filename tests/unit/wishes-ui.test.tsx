@@ -7,6 +7,7 @@ import {
   render,
   screen,
 } from '@testing-library/react';
+import { expectNamedControls } from './agent-controls';
 import { createAgent } from '@ui-sdk/react/agent';
 
 const actionMocks = vi.hoisted(() => ({
@@ -258,16 +259,6 @@ describe('WishesWorkspace UI', () => {
     );
 
     const agent = createAgent();
-    const controls = agent
-      .snapshot()
-      .filter(
-        (entry) =>
-          !entry.offPage &&
-          entry.component !== 'more' &&
-          entry.component !== 'closed',
-      );
-    expect(
-      controls.filter((entry) => !entry.label).map((entry) => entry.component),
-    ).toEqual([]);
+    expectNamedControls(agent);
   });
 });

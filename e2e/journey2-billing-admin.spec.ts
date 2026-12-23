@@ -1,3 +1,4 @@
+import { toastTitle } from './toast';
 import { expect, type Page } from '@playwright/test';
 import type { GenerationEvent } from '../lib/designs/generation';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
@@ -22,7 +23,7 @@ async function approvePendingOrder(adminPage: Page, transferRef: string) {
   await dialog.getByRole('button', { name: 'Confirm Paid' }).click();
   await expect(dialog).toBeHidden();
   await expect(
-    adminPage.getByText('Order marked paid and entitlements unlocked.'),
+    toastTitle(adminPage, 'Order marked paid and entitlements unlocked.'),
   ).toBeVisible();
 }
 
@@ -78,7 +79,7 @@ async function verifyInitialCheckoutAndPublish(params: {
 
   await ownerPage.goto(`/dashboard/weddings/${weddingId}/billing`);
   await ownerPage.getByRole('switch', { name: /Toggle Smart RSVP/ }).click();
-  await expect(ownerPage.getByText(/Smart RSVP.*enabled\./)).toBeVisible();
+  await expect(toastTitle(ownerPage, /Smart RSVP.*enabled\./)).toBeVisible();
   await ownerPage.getByRole('tab', { name: /^Checkout/ }).click();
   await expect(
     ownerPage.getByRole('button', {
@@ -97,7 +98,7 @@ async function verifyInitialCheckoutAndPublish(params: {
     .getByRole('button', { name: /Submit Payment Confirmation/ })
     .click();
   await expect(
-    ownerPage.getByText(/Order submitted for verification/),
+    toastTitle(ownerPage, /Order submitted for verification/),
   ).toBeVisible();
 
   await adminPage.goto('/admin');
@@ -115,7 +116,9 @@ async function verifyInitialCheckoutAndPublish(params: {
   const publishBtn = ownerPage.getByRole('button', { name: 'Publish Live' });
   await expect(publishBtn).toBeEnabled();
   await publishBtn.click();
-  await expect(ownerPage.getByText('Your wedding is now live!')).toBeVisible();
+  await expect(
+    toastTitle(ownerPage, 'Your wedding is now live!'),
+  ).toBeVisible();
 
   const liveRes = await ownerPage.request.get(`/wedding/${slug}`);
   expect(liveRes.status()).toBe(200);
@@ -132,13 +135,15 @@ async function verifyInitialCheckoutAndPublish(params: {
     .getByRole('button', { name: 'Confirm Unpublish' })
     .click();
   await expect(
-    ownerPage.getByText('Wedding unpublished. Public link now returns 404.'),
+    toastTitle(ownerPage, 'Wedding unpublished. Public link now returns 404.'),
   ).toBeVisible();
   expect((await ownerPage.request.get(`/wedding/${slug}`)).status()).toBe(404);
 
   await ownerPage.goto(`/dashboard/weddings/${weddingId}`);
   await ownerPage.getByRole('button', { name: 'Publish Live' }).click();
-  await expect(ownerPage.getByText('Your wedding is now live!')).toBeVisible();
+  await expect(
+    toastTitle(ownerPage, 'Your wedding is now live!'),
+  ).toBeVisible();
   expect((await ownerPage.request.get(`/wedding/${slug}`)).status()).toBe(200);
 }
 
@@ -165,7 +170,9 @@ async function verifyNonRefundableDisableAndDeltaCheckout(params: {
   await ownerPage
     .getByRole('switch', { name: /Toggle Wedding Wishes/ })
     .click();
-  await expect(ownerPage.getByText(/Wedding Wishes.*enabled\./)).toBeVisible();
+  await expect(
+    toastTitle(ownerPage, /Wedding Wishes.*enabled\./),
+  ).toBeVisible();
   await expect(
     ownerPage.getByRole('link', {
       name: /Your wedding is live! You have 1 unpaid add-on hidden until verified\./,
@@ -187,7 +194,7 @@ async function verifyNonRefundableDisableAndDeltaCheckout(params: {
     })
     .click();
   await expect(
-    ownerPage.getByText(/Order submitted for verification/),
+    toastTitle(ownerPage, /Order submitted for verification/),
   ).toBeVisible();
 
   await approvePendingOrder(adminPage, deltaRef);
@@ -222,7 +229,7 @@ async function verifyPricingImmutability(params: {
 
   await ownerPage.goto(`/dashboard/weddings/${weddingId}/billing`);
   await ownerPage.getByRole('switch', { name: /Toggle Video/ }).click();
-  await expect(ownerPage.getByText(/Video.*enabled\./)).toBeVisible();
+  await expect(toastTitle(ownerPage, /Video.*enabled\./)).toBeVisible();
   await ownerPage.getByRole('tab', { name: /^Checkout/ }).click();
   await expect(
     ownerPage.getByRole('button', {
@@ -263,7 +270,7 @@ async function verifyWeddingsSupportAndSlugOverride(params: {
   await weddingSheet.getByLabel('Wedding Slug').fill(newSlug);
   await weddingSheet.getByRole('button', { name: 'Override Slug' }).click();
   await expect(
-    adminPage.getByText(`Slug updated from "${oldSlug}" to "${newSlug}".`),
+    toastTitle(adminPage, `Slug updated from "${oldSlug}" to "${newSlug}".`),
   ).toBeVisible();
   await adminPage.keyboard.press('Escape');
 
@@ -349,7 +356,7 @@ async function verifyStudioDesignCanvasAndTelemetry(adminPage: Page) {
     await adminPage
       .getByRole('button', { name: 'Publish Studio Design', exact: true })
       .click();
-    await expect(adminPage.getByText('Published Studio v2')).toBeVisible();
+    await expect(toastTitle(adminPage, 'Published Studio v2')).toBeVisible();
 
     await adminPage.goto('/admin/telemetry');
     await expect(
@@ -460,7 +467,9 @@ test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
       await user.page
         .getByRole('button', { name: /Submit Top-Up Order \(Rp\s+49\.000\)/ })
         .click();
-      await expect(user.page.getByText(/Top-up order submitted/)).toBeVisible();
+      await expect(
+        toastTitle(user.page, /Top-up order submitted/),
+      ).toBeVisible();
       await expect(user.page.getByText(topupRef)).toBeVisible();
 
       await approvePendingOrder(admin.page, topupRef);

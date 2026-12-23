@@ -1,6 +1,7 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
+import { FieldSet } from '@/components/ui/field';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { PageHeader } from '@/components/saas-page-header';
@@ -96,7 +97,7 @@ export function Events(props: Props) {
     });
   };
   return (
-    <fieldset disabled={pending} className="flex min-w-0 flex-col gap-5">
+    <FieldSet disabled={pending} className="min-w-0 gap-5">
       <PageHeader
         title="Events"
         description="Reorder occasions, pin the primary countdown, and edit venue or meal details."
@@ -187,7 +188,7 @@ export function Events(props: Props) {
           />
         )}
       </div>
-    </fieldset>
+    </FieldSet>
   );
 }
 

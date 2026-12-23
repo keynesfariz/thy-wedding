@@ -8,6 +8,7 @@ import {
   renderHook,
   screen,
 } from '@testing-library/react';
+import { verifyAgentControls } from './agent-controls';
 import { createAgent } from '@ui-sdk/react/agent';
 import { Attire } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/events/dress';
 import { Preferences } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/settings/preferences';
@@ -50,25 +51,9 @@ document.head.append(
   }),
 );
 const media = { weddingId: crypto.randomUUID(), urls: {} };
-async function change(ref: string, value?: string) {
-  const agent = createAgent();
-  const controls = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== 'more');
-  expect(
-    controls.filter((entry) => !entry.label).map((entry) => entry.component),
-  ).toEqual([]);
-  expect(controls.map((entry) => entry.label)).toContain(ref);
-  await act(async () => {
-    const result = await agent.act({
-      steps: [
-        value === undefined
-          ? { ref, action: 'press' }
-          : { ref, action: 'setValue', args: [value] },
-      ],
-    });
-    expect(result).toMatchObject({ ok: true });
-  });
+const editorAgent = createAgent();
+function change(ref: string, value?: string) {
+  return verifyAgentControls(editorAgent, [[ref, value]]);
 }
 it('keeps the surviving picker when an agent removes the earlier identical color', async () => {
   render(

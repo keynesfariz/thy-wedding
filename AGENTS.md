@@ -49,11 +49,11 @@ Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `doc
 
 - For public Guest routes or Design Version CSS, read [ADR 0002](docs/adr/0002-zero-pii-anon-rls-and-server-mediated-uploads.md) before choosing how to access the database.
 - For invitation rendering, personalization, Guest mutations or cache invalidation, read [ADR 0003](docs/adr/0003-nextjs-cache-components-ppr-and-tag-revalidation.md).
-- For parallel worktrees or database migrations, read [README verification](README.md#verification). `verify:isolated` shares Supabase and Storage.
+- For parallel worktrees, database migrations or an active development server, read [README verification](README.md#verification). Use `bun run verify:isolated` when a server owns the Next.js build directory. Supabase and Storage remain shared.
 
 ## Implementation and regression checks
 
-- For SaaS UI, read the `shadcn` and `ui-sdk` skills. Reuse existing components and tokens. Prettier owns Tailwind class order.
+- For SaaS UI, read the `shadcn` and `ui-sdk` skills. Reuse existing components and tokens. For agent interaction tests, use [the control helper](tests/unit/agent-controls.ts). Prettier owns Tailwind class order.
 - For auth changes, verify access at the server and database boundaries. Exercise signed-out, authorized and unauthorized requests directly, including cross-account access where relevant.
 - Reproduce bugs with a failing regression test and confirm the fix passes. Before refactoring for Fallow, run tests covering the affected behavior, adding coverage for missing branches. Simplify decisions or remove duplication. Avoid moving branches into single-use helpers just to lower a score. Rerun the same tests after refactoring.
 - Run `bun run audit:health` before committing and again after the commit, before pushing. Resolve every refactoring target, keep cyclomatic and cognitive complexity at most 10 per unit and functions at most 400 lines. Fallow uses Git history for coupling, so recheck after merging. Preserve independent behavioral tests and fix the underlying design without suppressions.

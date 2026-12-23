@@ -9,4 +9,5 @@ pnpm-lock.yaml
 .agents/skills/
 playwright-report/
 test-results/
+isolated-reports/
 next-env.d.ts

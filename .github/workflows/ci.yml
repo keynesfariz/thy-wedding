@@ -120,7 +120,8 @@ jobs:
         with:
           version: 3.6.0
 
-      - name: Start local Supabase
+      - &start-supabase
+        name: Start local Supabase with Auth, Mailpit and Storage
         run: |
           supabase start --exclude studio,imgproxy,edge-runtime,logflare,vector,realtime
           supabase status -o env | tr -d '"' | sed -n 's/^API_URL=/NEXT_PUBLIC_SUPABASE_URL=/p;s/^PUBLISHABLE_KEY=/NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=/p;s/^SERVICE_ROLE_KEY=/SUPABASE_SERVICE_ROLE_KEY=/p' >> "$GITHUB_ENV"
@@ -152,3 +153,40 @@ jobs:
 
       - name: Run Supabase foundation integration tests
         run: bun run test:integration
+
+  browser:
+    name: Production browsers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Install the project browsers
+        run: bunx playwright install --with-deps chromium webkit
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.6.0
+      - *start-supabase
+      - name: Verify local migrations, RPCs and authenticated profile access
+        run: bun scripts/verify-local.ts
+
+      - name: Build with the local Supabase URL
+        id: build
+        run: bun run build
+      - name: Desktop browser tests
+        run: bun run test:e2e --output=test-results/desktop
+      - name: Responsive browser tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bun run test:e2e:mobile --output=test-results/mobile
+      - name: Retain browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures-${{ github.run_attempt }}
+          retention-days: 7
+          path: |
+            test-results/**/browser-diagnostics.json
+            test-results/**/error-context.md
+            test-results/**/*.png

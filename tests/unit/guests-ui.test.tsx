@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { withNuqsTestingAdapter } from 'nuqs/adapters/testing';
+import { expectNamedControls, verifyAgentControls } from './agent-controls';
 import { createAgent } from '@ui-sdk/react/agent';
 import { BaseQuickLinkWorkspace } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/guests/base-quick-link';
 import { GuestsWorkspace } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/guests/guests-workspace';
@@ -143,32 +144,13 @@ describe('Guests & RSVP Dashboard UI', () => {
 
   it('lets an agent find and change each guest filter', async () => {
     renderWorkspace();
-    const inputs = [
+    await verifyAgentControls(agent, [
       ['Search guests by name or phone', 'Budi'],
       ['Filter by group', 'Office'],
       ['Filter by Occasion', 'Reception'],
       ['Filter by RSVP status', 'Pending'],
       ['Filter by invitation sent', 'Sent'],
-    ] as const;
-    const labels = agent
-      .snapshot()
-      .filter((entry) => !entry.offPage)
-      .map((entry) => entry.label);
-    for (const [ref] of inputs) expect(labels).toContain(ref);
-    const result = await agent.act({
-      steps: inputs.map(([ref, value]) => ({
-        ref,
-        action: 'setValue',
-        args: [value],
-      })),
-    });
-    expect(result.ok, result.error?.message).toBe(true);
-    expect(screen.getByDisplayValue('Budi')).toBeTruthy();
-    for (const [ref, value] of inputs.slice(1)) {
-      expect(screen.getByRole('combobox', { name: ref }).textContent).toBe(
-        value,
-      );
-    }
+    ]);
     expect(screen.queryAllByText('Ayu Family')).toHaveLength(0);
     expect(screen.getAllByText('Budi Colleague').length).toBeGreaterThan(0);
   });
@@ -191,16 +173,7 @@ describe('Guests & RSVP Dashboard UI', () => {
     }
     expect(screen.queryAllByText('Ayu Family')).toHaveLength(0);
     expect(screen.getAllByText('Budi Colleague').length).toBeGreaterThan(0);
-    const result = await agent.act({
-      steps: [
-        {
-          ref: 'Filter by RSVP status',
-          action: 'setValue',
-          args: ['Attending'],
-        },
-      ],
-    });
-    expect(result.ok, result.error?.message).toBe(true);
+    await verifyAgentControls(agent, [['Filter by RSVP status', 'Attending']]);
     expect(screen.queryAllByText('Budi Colleague')).toHaveLength(0);
   });
 
@@ -245,16 +218,7 @@ describe('Guests & RSVP Dashboard UI', () => {
     expect(screen.getByRole('alertdialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    const unlabeled = agent
-      .snapshot()
-      .filter(
-        (entry) =>
-          !entry.offPage &&
-          entry.component !== 'more' &&
-          entry.component !== 'closed' &&
-          !entry.label,
-      );
-    expect(unlabeled).toEqual([]);
+    expectNamedControls(agent);
   });
 
   it('renders Base-tier ?to= Quick Link Generator with sanitization and Billing link', () => {
@@ -281,15 +245,6 @@ describe('Guests & RSVP Dashboard UI', () => {
       '/dashboard/weddings/wed-1/billing',
     );
 
-    const unlabeled = agent
-      .snapshot()
-      .filter(
-        (entry) =>
-          !entry.offPage &&
-          entry.component !== 'more' &&
-          entry.component !== 'closed' &&
-          !entry.label,
-      );
-    expect(unlabeled).toEqual([]);
+    expectNamedControls(agent);
   });
 });

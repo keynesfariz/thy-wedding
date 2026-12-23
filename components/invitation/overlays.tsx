@@ -8,6 +8,7 @@ import {
   DialogClose,
 } from '@ui-sdk/react/dialog';
 import Link from 'next/link';
+import { useHydrated } from '@/lib/use-hydrated';
 import { useSearchParams, useSelectedLayoutSegment } from 'next/navigation';
 import {
   Suspense,
@@ -258,10 +259,4 @@ export function GalleryPhoto({
   );
 }
 
-export function useHydrated() {
-  return useSyncExternalStore(
-    subscribe,
-    () => true,
-    () => false,
-  );
-}
+export { useHydrated };

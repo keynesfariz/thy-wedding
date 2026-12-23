@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+suite=${1:-all}
+if (( $# )); then shift; fi
+case "$suite" in
+  all) if (( $# )); then echo 'Choose a single suite to pass filters.' >&2; exit 2; fi ;;
+  integration|dev|desktop|mobile) ;;
+  *) echo 'Usage: bun run verify:isolated [integration|dev|desktop|mobile] [test arguments...]' >&2; exit 2 ;;
+esac
+
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 work=$(mktemp -d "${TMPDIR:-/tmp}/thy-verify.XXXXXXXX")
@@ -16,27 +24,57 @@ git ls-files -z --cached --others --exclude-standard |
   tar -cf - --null -T - | tar -xf - -C "$work"
 if [[ -f .env.local ]]; then cp .env.local "$work/"; fi
 
+reports="$root/isolated-reports/${work##*/}"
+mkdir -p "$reports"
+summary="$reports/summary.txt"
 cd "$work"
-run_browser_suite() {
-  local result=0
-  bun run "$1" || result=$?
-  if [[ -d test-results ]]; then
-    find test-results -type f -name browser-diagnostics.json -print0 |
-      while IFS= read -r -d '' report; do
-        destination="$root/isolated-reports/${work##*/}/$1/${report#test-results/}"
-        mkdir -p "$(dirname "$destination")"
-        cp "$report" "$destination"
-        echo "Saved $destination"
-      done
-  fi
-  return "$result"
-}
 
 # The prepare hook configures Git hooks, which this copy doesn't need.
 bun install --frozen-lockfile --ignore-scripts
 bun scripts/verify-local.ts
-bun run test:integration
-run_browser_suite test:e2e:dev
-bun run build
-run_browser_suite test:e2e
-run_browser_suite test:e2e:mobile
+
+failed=0
+run_check() {
+  local name=$1 status=0
+  shift
+  bun run "$name" "$@" || status=$?
+  if (( status )); then
+    failed=1
+    echo "FAIL $name (exit $status)" >> "$summary"
+  else
+    echo "PASS $name" >> "$summary"
+  fi
+  return "$status"
+}
+
+run_browser_suite() {
+  run_check "$@" || :
+  if [[ -d test-results ]]; then
+    find test-results -type f \( -name browser-diagnostics.json -o -name error-context.md -o -name '*.png' \) -print0 |
+      while IFS= read -r -d '' report; do
+        destination="$reports/$1/${report#test-results/}"
+        mkdir -p "$(dirname "$destination")"
+        cp "$report" "$destination"
+      done
+  fi
+}
+
+if [[ $suite == all || $suite == integration ]]; then
+  run_check test:integration "$@" || :
+fi
+if [[ $suite == all || $suite == dev ]]; then
+  run_browser_suite test:e2e:dev "$@"
+fi
+if [[ $suite == all || $suite == desktop || $suite == mobile ]]; then
+  if run_check build; then
+    if [[ $suite != mobile ]]; then run_browser_suite test:e2e "$@"; fi
+    if [[ $suite != desktop ]]; then run_browser_suite test:e2e:mobile "$@"; fi
+  else
+    if [[ $suite != mobile ]]; then echo 'SKIP test:e2e (build failed)' >> "$summary"; fi
+    if [[ $suite != desktop ]]; then echo 'SKIP test:e2e:mobile (build failed)' >> "$summary"; fi
+  fi
+fi
+
+echo "Verification results in $reports"
+cat "$summary"
+exit "$failed"
