@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/saas-page-header';
 import { Badge } from '@/components/ui/badge';
 import { Attire, LabelEditor } from './attire';
 import { Entries } from './collection';
+import { CountdownSettings, useCountdown } from './countdown';
 import { DetailsForm } from './details';
 
 import {
@@ -45,7 +46,8 @@ function notify(message: string) {
 }
 function useWedding() {
   const [rows, set] = useState(examples);
-  const [pinned, pin] = useState('event-2');
+  const ordered = chronological(rows);
+  const countdown = useCountdown(ordered);
   const [defaults, saveDress] = useState(shared);
   const [labels, saveLabels] = useState<Partial<Labels>>({
     venue: 'Tempat acara',
@@ -63,11 +65,10 @@ function useWedding() {
     notify(row.details.title + ' created.');
   }
   return {
-    rows: chronological(rows),
+    rows: ordered,
     insert,
     update,
-    pinned,
-    pin,
+    countdown,
     defaults,
     saveDress,
     labels,
@@ -225,13 +226,26 @@ function Defaults(props: Screen) {
       ),
     },
     DressSection({ w, draft, change: set }),
+    {
+      name: 'Countdown',
+      summary: w.countdown.enabled ? 'Shown on the invitation' : 'Hidden',
+      body: (
+        <CountdownSettings
+          countdown={w.countdown}
+          change={(enabled) => {
+            w.countdown.toggle(enabled);
+            notify(enabled ? 'Countdown enabled.' : 'Countdown hidden.');
+          }}
+        />
+      ),
+    },
   ];
   return (
     <Workspace
       {...props}
       badge="Wedding-wide"
       title="General Settings"
-      subtitle="Save labels and dress code separately. Custom dress codes stay as they are."
+      subtitle="Manage event labels, the default dress code and the countdown for this wedding."
       sections={sections}
     />
   );
@@ -243,7 +257,8 @@ function Editor({ row, ...props }: Screen & { row: Occasion }) {
   const [draft, set] = useState(row.dress);
   const [guests, showGuests] = useState(false);
   const info = [day(d.date), hours(d)];
-  if (w.pinned === row.id) info.push('Countdown pinned');
+  if (w.countdown.enabled && w.countdown.pinned === row.id)
+    info.push('Countdown pinned');
   const sections: Section[] = [
     {
       name: 'Details & Venue',
@@ -372,8 +387,9 @@ export function Prototype() {
   }
   const props = { w, variant, close };
   function pin(id: string) {
-    w.pin(id);
-    const match = w.rows.find((r) => r.id === id);
+    const match = w.countdown.upcoming.find((r) => r.id === id);
+    if (id && (!match || match.at <= Date.now())) return;
+    w.countdown.pin(id);
     notify(
       match
         ? 'Countdown pinned to ' + match.details.title + '.'
@@ -400,7 +416,7 @@ export function Prototype() {
               <Schedule
                 rows={w.rows}
                 returnTo={returnTo}
-                pinned={w.pinned}
+                countdown={w.countdown}
                 pin={pin}
                 open={open}
               />

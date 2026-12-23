@@ -39,6 +39,9 @@ afterEach(() => {
 const click = async (name: string) =>
   fireEvent.click(await screen.findByRole('button', { name }));
 it('keeps the countdown pinned and restores focus without selecting a row after changing time zones', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(
+    Date.parse('2027-06-10T10:00:00+07:00'),
+  );
   render(<Prototype />);
   expect(JSON.stringify(createAgent().snapshot())).toContain('Edit Reception');
   await click('Edit Reception');
@@ -177,4 +180,77 @@ it('opens the current guest list and returns to the guest information tab with d
   );
   fireEvent.click(screen.getByRole('tab', { name: /Details & Venue/ }));
   expect(screen.getByDisplayValue('Draft')).toBeTruthy();
+});
+
+it('ignores a pin from the instant an event starts and falls back per guest', async () => {
+  history.replaceState(null, '', '?variant=D');
+  const clock = vi
+    .spyOn(Date, 'now')
+    .mockReturnValue(Date.parse('2027-06-12T18:30:00+07:00'));
+  render(<Prototype />);
+  const pin = await screen.findByRole('button', {
+    name: 'Pin countdown for Reception',
+  });
+  expect(pin.matches(':disabled')).toBe(true);
+  await click('General Settings');
+  fireEvent.click(screen.getByRole('tab', { name: 'Countdown' }));
+  expect(
+    await screen.findByText('No upcoming events are visible to this guest.'),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Preview as'), {
+    target: { value: 'Nadia Putri' },
+  });
+  expect(
+    await screen.findByRole('heading', { name: 'After party' }),
+  ).toBeTruthy();
+  clock.mockReturnValue(Date.parse('2027-06-12T23:00:00+07:00'));
+  fireEvent(window, new Event('focus'));
+  expect(
+    await screen.findByText('No upcoming events are visible to this guest.'),
+  ).toBeTruthy();
+});
+
+it('previews the upcoming pin and preserves it when the countdown is hidden', async () => {
+  history.replaceState(null, '', '?variant=D');
+  vi.spyOn(Date, 'now').mockReturnValue(
+    Date.parse('2027-06-10T10:00:00+07:00'),
+  );
+  render(<Prototype />);
+  await click('General Settings');
+  fireEvent.click(screen.getByRole('tab', { name: 'Countdown' }));
+  expect(
+    await screen.findByRole('heading', { name: 'Reception' }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('switch', { name: 'Show countdown' }));
+  expect(screen.queryByRole('heading', { name: 'Reception' })).toBeNull();
+  await click('Events');
+  expect(
+    screen.queryByRole('button', { name: 'Clear countdown for Reception' }),
+  ).toBeNull();
+  await click('General Settings');
+  fireEvent.click(screen.getByRole('tab', { name: 'Countdown' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'Show countdown' }));
+  expect(
+    await screen.findByRole('heading', { name: 'Reception' }),
+  ).toBeTruthy();
+});
+
+it('uses a private pin only for invited guests and otherwise picks the earliest public event', async () => {
+  history.replaceState(null, '', '?variant=D');
+  vi.spyOn(Date, 'now').mockReturnValue(
+    Date.parse('2027-06-10T10:00:00+07:00'),
+  );
+  render(<Prototype />);
+  await click('Pin countdown for After party');
+  await click('General Settings');
+  fireEvent.click(screen.getByRole('tab', { name: 'Countdown' }));
+  expect(
+    await screen.findByRole('heading', { name: 'Akad Nikah' }),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Preview as'), {
+    target: { value: 'Rafi Pratama' },
+  });
+  expect(
+    await screen.findByRole('heading', { name: 'After party' }),
+  ).toBeTruthy();
 });

@@ -12,15 +12,59 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/saas-page-header';
-import { day, hours, type Occasion } from './sample';
+import type { CountdownState, ScheduledEvents } from './countdown';
+import { day, hours, invitations, type Occasion } from './sample';
 type Props = {
-  rows: Occasion[];
+  rows: ScheduledEvents;
   returnTo: string;
-  pinned: string;
+  countdown: CountdownState;
   pin: (id: string) => void;
   open: (id: string) => void;
 };
-export function Schedule({ rows, returnTo, pinned, pin, open }: Props) {
+function PinAction({
+  started,
+  id,
+  title,
+  countdown,
+  pin,
+}: Pick<Props, 'countdown' | 'pin'> & {
+  started: boolean;
+  id: string;
+  title: string;
+}) {
+  if (!countdown.enabled) return null;
+  if (started)
+    return (
+      <Button
+        size="sm"
+        className="md:w-40"
+        variant="ghost"
+        disabled
+        aria-label={'Pin countdown for ' + title}>
+        Already started
+      </Button>
+    );
+  const active = id === countdown.pinned;
+  return (
+    <Button
+      size="sm"
+      className="md:w-40"
+      variant={active ? 'secondary' : 'ghost'}
+      aria-pressed={active}
+      aria-label={
+        (active ? 'Clear countdown for ' : 'Pin countdown for ') + title
+      }
+      onClick={() => pin(active ? '' : id)}>
+      {active ? (
+        <PinOff data-icon="inline-start" />
+      ) : (
+        <Pin data-icon="inline-start" />
+      )}
+      {active ? 'Countdown pinned' : 'Pin countdown'}
+    </Button>
+  );
+}
+export function Schedule({ rows, returnTo, countdown, pin, open }: Props) {
   useEffect(() => {
     if (returnTo) focusOn('#' + returnTo);
   }, [returnTo]);
@@ -28,7 +72,11 @@ export function Schedule({ rows, returnTo, pinned, pin, open }: Props) {
     <>
       <PageHeader
         title="Events"
-        description="Sorted by start time. Pin one event for the countdown."
+        description={
+          countdown.enabled
+            ? 'Pin an upcoming event or count down to the next event each guest can see.'
+            : 'Countdown hidden. Turn it on in General Settings.'
+        }
         actions={
           <>
             <Button
@@ -46,8 +94,7 @@ export function Schedule({ rows, returnTo, pinned, pin, open }: Props) {
         }
       />
       <ol className="divide-y overflow-clip rounded-xl border">
-        {rows.map(({ id, details: d }) => {
-          const active = id === pinned;
+        {rows.map(({ id, at, details: d }) => {
           return (
             <li
               key={id}
@@ -73,23 +120,13 @@ export function Schedule({ rows, returnTo, pinned, pin, open }: Props) {
                 </Badge>
               </div>
               <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto">
-                <Button
-                  size="sm"
-                  className="md:w-40"
-                  variant={active ? 'secondary' : 'ghost'}
-                  aria-pressed={active}
-                  aria-label={
-                    (active ? 'Clear countdown for ' : 'Pin countdown for ') +
-                    d.title
-                  }
-                  onClick={() => pin(active ? '' : id)}>
-                  {active ? (
-                    <PinOff data-icon="inline-start" />
-                  ) : (
-                    <Pin data-icon="inline-start" />
-                  )}
-                  {active ? 'Countdown pinned' : 'Pin countdown'}
-                </Button>
+                <PinAction
+                  started={at <= countdown.lastStart}
+                  id={id}
+                  title={d.title}
+                  countdown={countdown}
+                  pin={pin}
+                />
                 <Button
                   id={id}
                   variant="outline"
@@ -106,17 +143,6 @@ export function Schedule({ rows, returnTo, pinned, pin, open }: Props) {
     </>
   );
 }
-
-const invitations = [
-  {
-    name: 'Nadia Putri',
-    attending: ['event-0', 'event-1', 'event-2'],
-    pending: ['event-3'],
-  },
-  { name: 'Rafi Pratama', attending: ['event-2', 'event-3'], pending: [] },
-  { name: 'Sari Wijaya', attending: ['event-1'], pending: ['event-2'] },
-  { name: 'Kevin Tan', attending: ['event-3'], pending: ['event-0'] },
-];
 
 export function GuestList({ row, back }: { row: Occasion; back: () => void }) {
   const guests = invitations.filter(

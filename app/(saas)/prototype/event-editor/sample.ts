@@ -227,3 +227,14 @@ export function hours(d: Details) {
   };
   return d.start + ends[d.ending] + ' · ' + (d.timezone || zone);
 }
+
+export const invitations = [
+  {
+    name: 'Nadia Putri',
+    attending: ['event-0', 'event-1', 'event-2'],
+    pending: ['event-3'],
+  },
+  { name: 'Rafi Pratama', attending: ['event-2', 'event-3'], pending: [] },
+  { name: 'Sari Wijaya', attending: ['event-1'], pending: ['event-2'] },
+  { name: 'Kevin Tan', attending: ['event-3'], pending: ['event-0'] },
+];
