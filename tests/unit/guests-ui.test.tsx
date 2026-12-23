@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { withNuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { createAgent } from '@ui-sdk/react/agent';
 import { BaseQuickLinkWorkspace } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/guests/base-quick-link';
 import { GuestsWorkspace } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/guests/guests-workspace';
@@ -109,23 +110,63 @@ const guests: GuestRecord[] = [
   },
 ];
 
+function renderWorkspace(searchParams = '') {
+  render(
+    <GuestsWorkspace
+      wedding={{
+        id: 'wed-1',
+        slug: 'ayu-budi',
+        locale: 'en',
+        coupleName: 'Ayu & Budi',
+        defaultMaxPax: 2,
+        initialTemplate: 'Hi {guest_name}, welcome to {couple_name}: {link}',
+      }}
+      occasions={occasions}
+      mealOptions={mealOptions}
+      guests={guests}
+    />,
+    { wrapper: withNuqsTestingAdapter({ searchParams, hasMemory: true }) },
+  );
+}
+
 describe('Guests & RSVP Dashboard UI', () => {
-  it('renders Smart RSVP workspace with KPIs, filters, wa.me links, and accessible controls', () => {
-    render(
-      <GuestsWorkspace
-        wedding={{
-          id: 'wed-1',
-          slug: 'ayu-budi',
-          locale: 'en',
-          coupleName: 'Ayu & Budi',
-          defaultMaxPax: 2,
-          initialTemplate: 'Hi {guest_name}, welcome to {couple_name}: {link}',
-        }}
-        occasions={occasions}
-        mealOptions={mealOptions}
-        guests={guests}
-      />,
+  it('loads all five filters from a shared URL and combines them', () => {
+    renderWorkspace(
+      '?query=Budi+Colleague&group=Office&occasionId=occ-2&status=pending&sent=sent',
     );
+    expect(screen.getByDisplayValue('Budi Colleague')).toBeTruthy();
+    for (const [label, value] of [
+      ['group', 'Office'],
+      ['Occasion', 'occ-2'],
+      ['RSVP status', 'pending'],
+      ['invitation sent', 'sent'],
+    ]) {
+      expect(screen.getByLabelText('Filter by ' + label)).toHaveProperty(
+        'value',
+        value,
+      );
+    }
+    expect(screen.queryAllByText('Ayu Family')).toHaveLength(0);
+    expect(screen.getAllByText('Budi Colleague').length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText('Filter by RSVP status'), {
+      target: { value: 'attending' },
+    });
+    expect(screen.queryAllByText('Budi Colleague')).toHaveLength(0);
+  });
+
+  it('ignores unsupported values and other weddings’ groups and occasions', () => {
+    renderWorkspace(
+      '?group=Unknown&occasionId=foreign&status=unknown&sent=maybe',
+    );
+    for (const filter of screen.getAllByLabelText(/^Filter by /)) {
+      expect(filter).toHaveProperty('value', 'all');
+    }
+    expect(screen.getAllByText('Ayu Family').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Budi Colleague').length).toBeGreaterThan(0);
+  });
+
+  it('renders Smart RSVP workspace with KPIs, filters, wa.me links, and accessible controls', () => {
+    renderWorkspace();
 
     expect(screen.getByText('Invited Parties')).toBeTruthy();
     expect(screen.getByText('Attending Pax')).toBeTruthy();

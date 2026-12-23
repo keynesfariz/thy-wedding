@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, useSyncExternalStore, useTransition } from 'react';
+import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { DownloadIcon, PlusIcon, UploadIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -84,21 +85,56 @@ function confirmDialogCopy(state: ConfirmState | null) {
   };
 }
 
+const guestFilterParams = {
+  search: parseAsString.withDefault(''),
+  group: parseAsString.withDefault('all'),
+  occasionId: parseAsString.withDefault('all'),
+  status: parseAsStringLiteral([
+    'all',
+    'attending',
+    'pending',
+    'declined',
+  ]).withDefault('all'),
+  sent: parseAsStringLiteral(['all', 'sent', 'unsent']).withDefault('all'),
+};
+
+function useGuestFilters(guests: GuestRecord[], occasions: OccasionSummary[]) {
+  const groups = useMemo(() => extractGroups(guests), [guests]);
+  const [params, setFilters] = useQueryStates(guestFilterParams, {
+    urlKeys: { search: 'query' },
+  });
+  // Group and occasion choices can change after an edit without a URL change.
+  const filters = useMemo<GuestFilters>(
+    () => ({
+      ...params,
+      group: groups.includes(params.group) ? params.group : 'all',
+      occasionId: occasions.some((o) => o.id === params.occasionId)
+        ? params.occasionId
+        : 'all',
+    }),
+    [params, groups, occasions],
+  );
+  return { groups, filters, setFilters };
+}
+
 function GuestFiltersToolbar({
   filters,
   groups,
   occasions,
-  setFilters,
+  onChange,
+  disabled,
 }: {
   filters: GuestFilters;
   groups: string[];
   occasions: OccasionSummary[];
-  setFilters: React.Dispatch<React.SetStateAction<GuestFilters>>;
+  onChange: (patch: Partial<GuestFilters>) => void;
+  disabled: boolean;
 }) {
-  const onChange = (patch: Partial<GuestFilters>) =>
-    setFilters((prev) => ({ ...prev, ...patch }));
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <fieldset
+      aria-label="Guest filters"
+      disabled={disabled}
+      className="flex min-w-0 flex-wrap items-center gap-3">
       <Input
         aria-label="Search guests by name or phone"
         placeholder="Search name or phone…"
@@ -149,7 +185,7 @@ function GuestFiltersToolbar({
         <NativeSelectOption value="sent">Sent</NativeSelectOption>
         <NativeSelectOption value="unsent">Not sent</NativeSelectOption>
       </NativeSelect>
-    </div>
+    </fieldset>
   );
 }
 
@@ -309,7 +345,6 @@ function useGuestMetrics(
   mealOptions: MealOptionSummary[],
   filters: GuestFilters,
 ) {
-  const groups = useMemo(() => extractGroups(guests), [guests]);
   const kpis = useMemo(() => computeGuestKpis(guests), [guests]);
   const breakdown = useMemo(
     () => computeOccasionBreakdown(guests, occasions, mealOptions),
@@ -319,7 +354,7 @@ function useGuestMetrics(
     () => filterGuests(guests, filters),
     [guests, filters],
   );
-  return { groups, kpis, breakdown, filteredGuests };
+  return { kpis, breakdown, filteredGuests };
 }
 
 function useGuestActions(weddingId: string, closeModal: () => void) {
@@ -364,13 +399,7 @@ export function GuestsWorkspace({
   mealOptions,
   guests,
 }: GuestsWorkspaceProps) {
-  const [filters, setFilters] = useState<GuestFilters>({
-    search: '',
-    group: 'all',
-    occasionId: 'all',
-    status: 'all',
-    sent: 'all',
-  });
+  const { groups, filters, setFilters } = useGuestFilters(guests, occasions);
   const [template, setTemplate] = useState(wedding.initialTemplate);
   const [modal, setModal] = useState<ActiveModal>({ kind: 'none' });
   const origin = useSyncExternalStore(
@@ -379,7 +408,7 @@ export function GuestsWorkspace({
     getServerOrigin,
   );
   const modals = createModalHandlers(setModal);
-  const { groups, kpis, breakdown, filteredGuests } = useGuestMetrics(
+  const { kpis, breakdown, filteredGuests } = useGuestMetrics(
     guests,
     occasions,
     mealOptions,
@@ -442,7 +471,8 @@ export function GuestsWorkspace({
             filters={filters}
             groups={groups}
             occasions={occasions}
-            setFilters={setFilters}
+            onChange={setFilters}
+            disabled={!origin}
           />
 
           <GuestTable

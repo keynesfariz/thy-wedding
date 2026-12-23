@@ -49,7 +49,7 @@ async function verifyShareAndMarkSent(page: Page, token: string) {
   await expect(row.getByRole('button', { name: 'Sent' })).toBeVisible();
 }
 
-async function importAndExportCsv(page: Page) {
+async function importCsv(page: Page) {
   await page.getByRole('button', { name: 'Import CSV' }).click();
   const csv = [
     'display_name,phone,group_label,Ceremony,Secret dinner',
@@ -73,7 +73,9 @@ async function importAndExportCsv(page: Page) {
 
   await expect(page.getByRole('row', { name: /Siti Rahma/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /Darma Putra/ })).toBeVisible();
+}
 
+async function verifyExport(page: Page) {
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export CSV' }).click(),
@@ -140,7 +142,8 @@ test('Dashboard Guests & RSVP (Smart RSVP ON): CRUD, CSV, revocation & mobile st
 
     const initialToken = await addAndEditGuest(page);
     await verifyShareAndMarkSent(page, initialToken);
-    await importAndExportCsv(page);
+    await importCsv(page);
+    await verifyExport(page);
     await regenerateAndVerifyRevocation(page, fixture.home, initialToken);
 
     await page.goto(guestsUrl);
@@ -212,6 +215,66 @@ test('Dashboard Guests & RSVP (Base tier): ?to= Quick Link Generator and WhatsAp
     await expect(page.getByLabel('Template')).toHaveValue(customTemplate);
   } finally {
     await page.close();
+    await fixture.cleanup();
+  }
+});
+
+test('Guest filters survive reload and clear independently in the URL', async ({
+  page,
+  baseURL,
+}) => {
+  const ownerUserId = await seedOwnerSession(page, baseURL!);
+  const fixture = await seedSlice5Wedding({
+    ownerUserId,
+    smartRsvpEnabled: true,
+    withGuest: false,
+  });
+  try {
+    await page.goto(
+      '/dashboard/weddings/' + fixture.weddingId + '/guests?source=shared',
+    );
+    await importCsv(page);
+    const search = page.getByLabel('Search guests by name or phone');
+    const selectors = [
+      ['group', 'Office'],
+      ['Occasion', fixture.dinnerId],
+      ['RSVP status', 'pending'],
+      ['invitation sent', 'unsent'],
+    ] as const;
+    await search.fill('Siti Rahma');
+    for (const [label, value] of selectors) {
+      await page.getByLabel('Filter by ' + label).selectOption(value);
+    }
+    const params = () => Object.fromEntries(new URL(page.url()).searchParams);
+    await expect.poll(params).toEqual({
+      source: 'shared',
+      query: 'Siti Rahma',
+      group: 'Office',
+      occasionId: fixture.dinnerId,
+      status: 'pending',
+      sent: 'unsent',
+    });
+    await page.reload();
+    await expect(search).toHaveValue('Siti Rahma');
+    for (const [label, value] of selectors) {
+      await expect(page.getByLabel('Filter by ' + label)).toHaveValue(value);
+    }
+    await expect(page.getByRole('row', { name: /Siti Rahma/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Darma Putra/ })).toHaveCount(0);
+    await search.clear();
+    await expect.poll(params).toEqual({
+      source: 'shared',
+      group: 'Office',
+      occasionId: fixture.dinnerId,
+      status: 'pending',
+      sent: 'unsent',
+    });
+    for (const [label] of selectors) {
+      await page.getByLabel('Filter by ' + label).selectOption('all');
+    }
+    await expect.poll(params).toEqual({ source: 'shared' });
+    await expect(page.getByRole('row', { name: /Darma Putra/ })).toBeVisible();
+  } finally {
     await fixture.cleanup();
   }
 });
