@@ -1,5 +1,5 @@
 'use client';
-// Throwaway Event editor comparison at /prototype/event-editor?variant=A, B or C.
+// Throwaway Event editor comparison at /prototype/event-editor?variant=A, B, C or D.
 import { startTransition, useState, ViewTransition } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { MotionConfig } from 'motion/react';
@@ -13,6 +13,8 @@ import { DetailsForm } from './details';
 
 import {
   SectionMenu,
+  Tabbed,
+  variants,
   Overview,
   OnePage,
   Switcher,
@@ -88,8 +90,17 @@ function Workspace({
   const [current, select] = useState(0);
   const [overview, show] = useState(true);
   function go(index: number) {
+    if (index < 0) return;
     select(index);
     show(variant !== 'B');
+    if (variant === 'D') {
+      if (
+        document.querySelector('[role="tablist"]')?.getBoundingClientRect()
+          .top === 0
+      )
+        window.scrollTo(0, 0);
+      return;
+    }
     requestAnimationFrame(() => {
       const el = document.getElementById('section-' + index);
       el?.focus({ preventScroll: true });
@@ -125,7 +136,9 @@ function Workspace({
         <p className="text-primary text-sm">Unsaved · {pending.join(', ')}</p>
       )}
       <div className="border-t pt-5">
-        {variant === 'B' ? (
+        {variant === 'D' ? (
+          <Tabbed {...nav} />
+        ) : variant === 'B' ? (
           <Overview
             {...nav}
             overview={overview}
@@ -322,8 +335,8 @@ function Creation({
   );
 }
 export function Prototype() {
-  const key = useSearchParams().get('variant') ?? 'A';
-  const variant = ['B', 'C'].includes(key) ? key : 'A';
+  const key = useSearchParams().get('variant') ?? 'D';
+  const variant = variants.includes(key) ? key : 'D';
   const w = useWedding();
   const [view, show] = useState('');
   const [selected, select] = useState('');

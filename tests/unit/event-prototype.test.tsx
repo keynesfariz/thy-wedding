@@ -6,9 +6,10 @@ import { Prototype } from '@/app/(saas)/prototype/event-editor/prototype';
 import { instant } from '@/app/(saas)/prototype/event-editor/sample';
 
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams('variant=A'),
+  useSearchParams: () => new URLSearchParams(location.search),
 }));
 beforeEach(() => {
+  history.replaceState(null, '', '?variant=A');
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   Element.prototype.scrollIntoView = vi.fn();
 });
@@ -47,4 +48,22 @@ it('restores shared attire without changing wedding labels', async () => {
 it('rejects skipped and repeated wall times', () => {
   expect(instant('2027-03-14', '02:30', 'America/New_York')).toBeNaN();
   expect(instant('2027-11-07', '01:30', 'America/New_York')).toBeNaN();
+});
+
+it('keeps the unsaved details separate from a Rundown change in tabs', async () => {
+  history.replaceState(null, '', '?variant=D');
+  render(<Prototype />);
+  await click('Edit Reception');
+  const subtitle = await screen.findByLabelText('Subtitle');
+  fireEvent.change(subtitle, { target: { value: 'Evening celebration' } });
+  fireEvent.click(screen.getByRole('tab', { name: 'Rundown' }));
+  expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+  await click('Move Guest arrival down');
+  fireEvent.click(screen.getByRole('tab', { name: /Details & Venue/ }));
+  expect(screen.getByDisplayValue('Evening celebration')).toBeTruthy();
+  expect(
+    screen
+      .getByRole('tab', { name: /Details & Venue/ })
+      .getAttribute('aria-selected'),
+  ).toBe('true');
 });

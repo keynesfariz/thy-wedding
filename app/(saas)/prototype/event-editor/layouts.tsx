@@ -12,13 +12,17 @@ import {
 } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
 
-const variants = ['A', 'B', 'C'];
-const names = ['Section menu', 'Overview', 'One page'];
+import { Tabs, TabsContent, TabsTrigger, TabsList } from '@/components/ui/tabs';
+export const variants = ['A', 'B', 'C', 'D'];
+const names = ['Section menu', 'Overview', 'One page', 'Tabs'];
 export function Switcher({ variant }: { variant: string }) {
   const index = variants.indexOf(variant);
   function cycle(delta: number) {
     const url = new URL(location.href);
-    url.searchParams.set('variant', variants[(index + delta + 3) % 3]);
+    url.searchParams.set(
+      'variant',
+      variants[(index + delta + variants.length) % variants.length],
+    );
     history.replaceState(null, '', url);
   }
   useEffect(() => {
@@ -33,7 +37,7 @@ export function Switcher({ variant }: { variant: string }) {
         return;
       if (
         document.querySelector(
-          'input:focus,textarea:focus,select:focus,[contenteditable]:focus,[data-moving],[role="dialog"][data-open],dialog[open]',
+          '[role="tab"]:focus,input:focus,textarea:focus,select:focus,[contenteditable]:focus,[data-moving],[role="dialog"][data-open],dialog[open]',
         )
       )
         return;
@@ -205,5 +209,42 @@ export function OnePage({ sections, current, go }: Nav) {
         ))}
       </div>
     </div>
+  );
+}
+
+export function Tabbed({ sections, current, go }: Nav) {
+  return (
+    <Tabs
+      className="mx-auto max-w-4xl min-w-0 gap-6"
+      value={sections[current].name}
+      onValueChange={(name) => go(sections.findIndex((s) => s.name === name))}>
+      <TabsList
+        aria-label="Sections"
+        variant="line"
+        className="bg-background sticky top-0 z-10 w-full justify-start overflow-x-auto border-b group-data-horizontal/tabs:h-13">
+        {sections.map((section) => (
+          <TabsTrigger
+            key={section.name}
+            value={section.name}
+            className="aria-selected:text-foreground aria-selected:after:bg-primary flex-none aria-selected:after:inset-x-2 aria-selected:after:bottom-0 aria-selected:after:h-0.5 aria-selected:after:opacity-100">
+            {section.name}
+            {section.dirty && (
+              <span className="bg-primary size-1.5 rounded-full">
+                <span className="sr-only">Unsaved</span>
+              </span>
+            )}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {sections.map((section) => (
+        <TabsContent
+          key={section.name}
+          value={section.name}
+          keepMounted
+          className="min-w-0">
+          {section.body}
+        </TabsContent>
+      ))}
+    </Tabs>
   );
 }
