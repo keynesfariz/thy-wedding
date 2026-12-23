@@ -1,6 +1,6 @@
 {
   "$schema": "https://ui.shadcn.com/schema.json",
-  "style": "ui-sdk-sera",
+  "style": "ui-sdk-luma",
   "rsc": true,
   "tsx": true,
   "tailwind": {

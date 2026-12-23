@@ -1,12 +1,19 @@
-import { ArrowLeftIcon } from 'lucide-react';
-import Link from 'next/link';
 import { SaasShell } from '@/components/saas-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { requireSaasAdminPage } from '@/lib/admin/auth';
+import { ArrowLeftIcon, Lock } from 'lucide-react';
+import Link from 'next/link';
 import { AdminBreadcrumb, AdminNavigation } from './navigation';
 
 export const instant = false;
+
+const AdminBadge = () => (
+  <Badge variant="secondary" className="text-xs">
+    <Lock className="text-primary" />
+    <span>Admin</span>
+  </Badge>
+);
 
 export default async function AdminLayout({
   children,
@@ -24,9 +31,7 @@ export default async function AdminLayout({
             className="font-heading text-foreground text-lg tracking-tight">
             ThyWedding
           </Link>
-          <Badge variant="secondary" className="text-xs font-medium">
-            SaaS Admin
-          </Badge>
+          <AdminBadge />
         </div>
       }
       sidebarNav={<AdminNavigation />}
@@ -41,11 +46,7 @@ export default async function AdminLayout({
         </Button>
       }
       headerLeft={<AdminBreadcrumb />}
-      headerRight={
-        <Badge variant="secondary" className="text-xs font-medium">
-          SaaS Admin
-        </Badge>
-      }>
+      headerRight={<AdminBadge />}>
       {children}
     </SaasShell>
   );
