@@ -1,5 +1,5 @@
 'use client';
-import { useId, useState } from 'react';
+import { useId, useState, useTransition } from 'react';
 import type { z } from 'zod';
 import { gallery, gifts, faqs } from '@/lib/content/schema';
 import { video } from '@/lib/content/video';
@@ -129,6 +129,20 @@ function Video({
   const defaults = initial ?? { url: '', placement: 'section' };
   const [url, setUrl] = useState(defaults.url);
   const [placement, setPlacement] = useState<string>(defaults.placement);
+  const [pending, start] = useTransition();
+  const [status, setStatus] = useState('');
+
+  function run(action: () => Promise<string | null>, success: string) {
+    start(async () => {
+      setStatus('');
+      try {
+        setStatus((await action()) ?? success);
+      } catch {
+        setStatus('Something went wrong. Refresh to check your changes.');
+      }
+    });
+  }
+
   return (
     <>
       <TextField label="Video URL" value={url} onChange={setUrl} />
@@ -137,20 +151,45 @@ function Video({
         <NativeSelectOption value="section">Section</NativeSelectOption>
         <NativeSelectOption value="both">Both</NativeSelectOption>
       </Choice>
-      <Button variant="outline" onClick={() => setUrl('')}>
-        Clear video
-      </Button>
-      <Save
-        label="Video"
-        submit={async () => {
-          const result = video.safeParse(
-            url.trim() ? { url, placement } : null,
-          );
-          if (!result.success)
-            return 'Enter an HTTPS link to a YouTube or Vimeo video.';
-          return saveContent(weddingId, { video_embed: result.data });
-        }}
-      />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          disabled={pending}
+          className="h-auto min-h-10 max-w-full whitespace-normal"
+          onClick={() =>
+            run(async () => {
+              const trimmed = url.trim();
+              const result = video.safeParse(
+                trimmed ? { url: trimmed, placement } : null,
+              );
+              if (!result.success)
+                return 'Enter an HTTPS link to a YouTube or Vimeo video.';
+              const error = await saveContent(weddingId, {
+                video_embed: result.data,
+              });
+              if (!error) setUrl(result.data?.url ?? '');
+              return error;
+            }, 'Video saved')
+          }>
+          {pending ? 'Saving…' : 'Save Video'}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={() =>
+            run(async () => {
+              const error = await saveContent(weddingId, {
+                video_embed: null,
+              });
+              if (!error) setUrl('');
+              return error;
+            }, 'Video cleared')
+          }>
+          Clear video
+        </Button>
+        <span role="status">{status}</span>
+      </div>
     </>
   );
 }

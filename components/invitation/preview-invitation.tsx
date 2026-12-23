@@ -20,6 +20,7 @@ type Props = {
   versionId?: string;
   weddingId?: string | null;
   demo?: boolean;
+  staticVideoPreview?: boolean;
   buildLink?: (page: Page) => string;
 };
 export function PreviewInvitation({
@@ -30,6 +31,7 @@ export function PreviewInvitation({
   versionId,
   weddingId = wedding.id,
   demo = false,
+  staticVideoPreview = false,
   buildLink,
 }: Props) {
   const link = (target: Page) => {
@@ -53,6 +55,7 @@ export function PreviewInvitation({
         wedding={wedding}
         guest={guest}
         wishes={[]}
+        staticVideoPreview={staticVideoPreview}
         featuredOccasion={
           <FeaturedOccasion
             query=""

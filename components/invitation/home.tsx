@@ -28,60 +28,101 @@ function Heading({ wedding, name }: { wedding: Wedding; name: SectionKey }) {
   );
 }
 
+function videoForPlacement(
+  embed: Wedding['video_embed'],
+  placement: 'hero' | 'section',
+) {
+  if (!embed?.url) return null;
+  return embed.placement === placement || embed.placement === 'both'
+    ? embed
+    : null;
+}
+
 function Video({
-  wedding,
-  placement = 'section',
+  embed,
+  locale,
+  staticPreview = false,
 }: {
-  wedding: Wedding;
-  placement?: 'hero' | 'section';
+  embed: NonNullable<Wedding['video_embed']>;
+  locale: Wedding['locale'];
+  staticPreview?: boolean;
 }) {
-  if (
-    wedding.video_embed?.placement !== placement &&
-    wedding.video_embed?.placement !== 'both'
-  )
-    return null;
-  const src = wedding.video_embed?.url;
-  if (!src) return null;
+  const title = copy[locale].video_embed;
+  if (staticPreview) {
+    const providerLabel = embed.provider === 'vimeo' ? 'Vimeo' : 'YouTube';
+    return (
+      <div
+        className="tw-video-frame tw-video-preview"
+        role="img"
+        aria-label={`${providerLabel} — ${title}`}>
+        <span className="tw-video-preview-badge" aria-hidden>
+          ▶
+        </span>
+        <strong className="tw-video-preview-provider">{providerLabel}</strong>
+        <span className="tw-video-preview-hint">
+          {copy[locale].videoPreview}
+        </span>
+      </div>
+    );
+  }
   return (
     <iframe
       className="tw-video-frame"
       loading="lazy"
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
       allowFullScreen
-      title={copy[wedding.locale].video_embed}
-      src={src}
+      referrerPolicy="strict-origin-when-cross-origin"
+      title={title}
+      src={embed.url}
     />
   );
 }
 
-function Hero({ wedding, guest }: Context) {
+function Hero({
+  wedding,
+  guest,
+  staticVideoPreview = false,
+}: Context & { staticVideoPreview?: boolean }) {
   const src = photo(wedding, wedding.hero_media_id);
   const text = copy[wedding.locale];
   const hero = wedding.features.hero;
   if (!hero) return null;
+  const heroVideo = videoForPlacement(wedding.video_embed, 'hero');
   return (
     <section id="tw-hero" className="tw-section tw-hero">
       <div className="tw-hero-stage">
         <div className="tw-container">
           <div className="tw-hero-grid">
             <HeroTitle wedding={wedding} hero={hero} />
-            {src && (
-              <div className="tw-hero-media">
+            {heroVideo ? (
+              <div className="tw-hero-media tw-hero-media-video">
                 <div className="tw-hero-frame">
-                  <picture>
-                    <img
-                      className="tw-hero-img"
-                      src={src}
-                      alt={couple(wedding)}
-                      fetchPriority="high"
-                      decoding="async"
-                    />
-                  </picture>
-                  <div className="tw-hero-scrim" aria-hidden />
+                  <Video
+                    embed={heroVideo}
+                    locale={wedding.locale}
+                    staticPreview={staticVideoPreview}
+                  />
                 </div>
               </div>
+            ) : (
+              src && (
+                <div className="tw-hero-media">
+                  <div className="tw-hero-frame">
+                    <picture>
+                      <img
+                        className="tw-hero-img"
+                        src={src}
+                        alt={couple(wedding)}
+                        fetchPriority="high"
+                        decoding="async"
+                      />
+                    </picture>
+                    <div className="tw-hero-scrim" aria-hidden />
+                  </div>
+                </div>
+              )
             )}
           </div>
-          <Video wedding={wedding} placement="hero" />
         </div>
       </div>
       <div className="tw-greeting-band">
@@ -217,10 +258,12 @@ export function Home({
   wishes,
   wishesNextCursor = null,
   featuredOccasion,
+  staticVideoPreview = false,
 }: Context & {
   wishes: Wish[];
   wishesNextCursor?: string | null;
   featuredOccasion?: ReactNode;
+  staticVideoPreview?: boolean;
 }) {
   const classes = {
     couple: 'tw-section tw-couple',
@@ -255,14 +298,20 @@ export function Home({
     occasions: () => section('occasions', 'occasions', featuredOccasion),
     love_story: () => section('love_story', 'story', story(wedding)),
     photo_gallery: () => section('photo_gallery', 'gallery', gallery(wedding)),
-    video_embed: () =>
-      section(
+    video_embed: () => {
+      const embed = videoForPlacement(wedding.video_embed, 'section');
+      return section(
         'video_embed',
         'video',
-        wedding.video_embed && wedding.video_embed.placement !== 'hero' && (
-          <Video wedding={wedding} />
+        embed && (
+          <Video
+            embed={embed}
+            locale={wedding.locale}
+            staticPreview={staticVideoPreview}
+          />
         ),
-      ),
+      );
+    },
     wishes: () =>
       section(
         'wishes',
@@ -279,7 +328,11 @@ export function Home({
   };
   return (
     <>
-      <Hero wedding={wedding} guest={guest} />
+      <Hero
+        wedding={wedding}
+        guest={guest}
+        staticVideoPreview={staticVideoPreview}
+      />
       {wedding.quote && (
         <div className="tw-container">
           <figure id="tw-quote" className="tw-story-quote">

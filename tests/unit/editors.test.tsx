@@ -20,7 +20,10 @@ import {
   DeleteMedia,
   useSharingImage,
 } from '@/components/media-upload';
-vi.mock('@/lib/content/actions', () => ({}));
+const { mockSaveContent } = vi.hoisted(() => ({
+  mockSaveContent: vi.fn(),
+}));
+vi.mock('@/lib/content/actions', () => ({ saveContent: mockSaveContent }));
 vi.mock('@/lib/wedding/actions', () => ({}));
 vi.mock(
   '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/settings/save-settings',
@@ -113,6 +116,43 @@ it('adds a question from the section editor', async () => {
   );
   await change('Add question');
   expect(screen.getByLabelText('Question')).toBeTruthy();
+});
+it('trims video URLs on save and persists Clear video immediately', async () => {
+  mockSaveContent.mockReset();
+  mockSaveContent.mockResolvedValue(null);
+  render(
+    <Sections
+      media={media}
+      data={{
+        gallery_items: [],
+        video_embed: {
+          provider: 'vimeo',
+          url: 'https://player.vimeo.com/video/123',
+          placement: 'section',
+        },
+        gifts_config: {},
+      }}
+      questions={[]}
+      occasions={[]}
+    />,
+  );
+  await change('Video URL', '  https://vimeo.com/123/ab12cd34ef  ');
+  await change('Save Video');
+  expect(mockSaveContent).toHaveBeenLastCalledWith(media.weddingId, {
+    video_embed: {
+      provider: 'vimeo',
+      url: 'https://player.vimeo.com/video/123?h=ab12cd34ef',
+      placement: 'section',
+    },
+  });
+  mockSaveContent.mockClear();
+  await change('Clear video');
+  expect(mockSaveContent).toHaveBeenCalledWith(media.weddingId, {
+    video_embed: null,
+  });
+  expect((screen.getByLabelText('Video URL') as HTMLInputElement).value).toBe(
+    '',
+  );
 });
 it('clears the settings deadline', async () => {
   render(
