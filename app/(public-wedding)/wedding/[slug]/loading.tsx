@@ -1,5 +1,5 @@
-// The proxy checks publication before streaming. Keep dynamic slug resolution
-// inside this boundary so the shared layout can be prefetched.
+// The shared wedding/[slug] layout keeps the invitation shell mounted while
+// dynamic page segments stream into <main className="tw-page-main">.
 export default function InvitationLoading() {
-  return <main aria-busy="true" />;
+  return <div aria-busy="true" />;
 }

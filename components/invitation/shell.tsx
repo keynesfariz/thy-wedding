@@ -9,7 +9,7 @@ import { visiblePages, pageFeature } from '@/lib/invitation/pages';
 import { copy } from './copy';
 import { fontStylesheet } from './fonts';
 import { guestName, photo, couple, Logo, weddingDate } from './chrome';
-import { Navigation, Cover, OpenInvitation } from './overlays';
+import { Navigation, LiveNavigation, Cover, OpenInvitation } from './overlays';
 import './base.css';
 
 function Opening({ wedding, guest }: Context) {
@@ -138,17 +138,7 @@ function bannerPhoto(wedding: Wedding, page: Page) {
     photo(wedding, wedding.hero_media_id)
   );
 }
-function mediaProperties(wedding: Wedding, page: Page) {
-  const urls = {
-    '--tw-logo-url': photo(wedding, wedding.logo_media_id),
-    '--tw-hero-photo': photo(wedding, wedding.hero_media_id),
-    '--tw-banner-photo': bannerPhoto(wedding, page),
-  };
-  const entries = Object.entries(urls).flatMap(([key, src]) => {
-    if (!src) return [];
-    const url = src.replace(/["\\<>\r\n\f]/g, encodeURIComponent);
-    return [[key, 'url("' + url + '")']];
-  });
+function mediaStyle(entries: [string, string][]) {
   return {
     style: Object.fromEntries(entries) as CSSProperties,
     css:
@@ -156,6 +146,22 @@ function mediaProperties(wedding: Wedding, page: Page) {
       entries.map((pair) => pair.join(':')).join(';') +
       '}',
   };
+}
+function cssUrlEntries(urls: Record<string, string | undefined>) {
+  return Object.entries(urls).flatMap(([key, src]): [string, string][] => {
+    if (!src) return [];
+    const url = src.replace(/["\\<>\r\n\f]/g, encodeURIComponent);
+    return [[key, 'url("' + url + '")']];
+  });
+}
+function mediaProperties(wedding: Wedding, page?: Page) {
+  return mediaStyle(
+    cssUrlEntries({
+      '--tw-logo-url': photo(wedding, wedding.logo_media_id),
+      '--tw-hero-photo': photo(wedding, wedding.hero_media_id),
+      ...(page ? { '--tw-banner-photo': bannerPhoto(wedding, page) } : {}),
+    }),
+  );
 }
 function Footer({ wedding }: { wedding: Wedding }) {
   const feature = wedding.features.footer;
@@ -173,6 +179,75 @@ function Footer({ wedding }: { wedding: Wedding }) {
         <span className="tw-footer-date">{weddingDate(wedding)}</span>
       </div>
     </footer>
+  );
+}
+
+export function InvitationLayoutShell({
+  wedding,
+  stylesheet,
+  children,
+}: {
+  wedding: Wedding;
+  stylesheet: string;
+  children: ReactNode;
+}) {
+  const media = mediaProperties(wedding);
+  const text = copy[wedding.locale];
+  const base = '/wedding/' + encodeURIComponent(wedding.slug);
+  const items = visiblePages(wedding).map((target) => ({
+    page: target,
+    label: wedding.features[pageFeature[target]]?.nav_label || text[target],
+    href: base + (target === 'home' ? '' : '/' + target),
+  }));
+  return (
+    <>
+      {stylesheet && <Styles stylesheet={stylesheet} wedding={wedding} />}
+      <div
+        className="tw-invitation-root"
+        lang={wedding.locale}
+        style={media.style}>
+        <div className="tw-portal-root" />
+        <LiveNavigation locale={wedding.locale} items={items}>
+          <Logo wedding={wedding} slot="nav" />
+          <span className="tw-nav-brand-text">{couple(wedding)}</span>
+        </LiveNavigation>
+        <main className="tw-page-main">{children}</main>
+        <Footer wedding={wedding} />
+      </div>
+    </>
+  );
+}
+
+export function InvitationPageBody({
+  wedding,
+  guest,
+  page,
+  children,
+}: Context & {
+  page: Page;
+  children: ReactNode;
+}) {
+  const text = copy[wedding.locale];
+  const banner = cssUrlEntries({
+    '--tw-banner-photo': bannerPhoto(wedding, page),
+  });
+  const bannerStyle = banner.length
+    ? (Object.fromEntries(banner) as CSSProperties)
+    : undefined;
+  return (
+    <div style={bannerStyle}>
+      {page === 'home' && (
+        <div className="tw-portal-root">
+          <Opening wedding={wedding} guest={guest} />
+        </div>
+      )}
+      {page !== 'rsvp' && guest?.invalid && (
+        <p className="tw-invite-notice">{text.invalid}</p>
+      )}
+      <Body wedding={wedding} page={page}>
+        {children}
+      </Body>
+    </div>
   );
 }
 

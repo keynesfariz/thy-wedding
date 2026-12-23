@@ -8,13 +8,16 @@ import {
   DialogClose,
 } from '@ui-sdk/react/dialog';
 import Link from 'next/link';
+import { useSearchParams, useSelectedLayoutSegment } from 'next/navigation';
 import {
+  Suspense,
   type ReactNode,
   useLayoutEffect,
   useState,
   useSyncExternalStore,
   useId,
 } from 'react';
+import { sanitizeToName } from '@/lib/guests/links';
 import type { Page, WeddingInvitationViewModel } from '@/lib/invitation/model';
 import { copy } from './copy';
 
@@ -28,13 +31,20 @@ function useTransientOpen() {
 export function Navigation({
   locale,
   links,
+  routeKey,
   children,
 }: {
   locale: Locale;
   links: { page: Page; active: boolean; label: string; href: string }[];
+  routeKey?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useTransientOpen();
+  const [prevRouteKey, setPrevRouteKey] = useState(routeKey);
+  if (routeKey !== prevRouteKey) {
+    setPrevRouteKey(routeKey);
+    if (open) setOpen(false);
+  }
   const close = () => setOpen(false);
   const id = useId();
   const text = copy[locale];
@@ -77,6 +87,77 @@ export function Navigation({
         </nav>
       </div>
     </header>
+  );
+}
+
+type NavItem = { page: Page; label: string; href: string };
+
+function guestQuery(searchParams: URLSearchParams) {
+  const invite = searchParams.get('invite');
+  const to = searchParams.get('to');
+  if (invite === null && to === null) return '';
+  const params = new URLSearchParams();
+  if (invite !== null) params.set('invite', invite);
+  const name = to !== null ? sanitizeToName(to) : '';
+  if (name) params.set('to', name);
+  return params.size ? '?' + params : '';
+}
+
+function LiveNavigationInner({
+  locale,
+  items,
+  children,
+}: {
+  locale: Locale;
+  items: NavItem[];
+  children: ReactNode;
+}) {
+  const segment = useSelectedLayoutSegment();
+  const searchParams = useSearchParams();
+  const activePage: Page =
+    segment === 'events' ||
+    segment === 'rsvp' ||
+    segment === 'gifts' ||
+    segment === 'faq'
+      ? segment
+      : 'home';
+  const query = guestQuery(searchParams);
+  const links = items.map((item) => ({
+    ...item,
+    active: item.page === activePage,
+    href: item.href + query,
+  }));
+  return (
+    <Navigation locale={locale} links={links} routeKey={activePage}>
+      {children}
+    </Navigation>
+  );
+}
+
+export function LiveNavigation({
+  locale,
+  items,
+  children,
+}: {
+  locale: Locale;
+  items: NavItem[];
+  children: ReactNode;
+}) {
+  const fallbackLinks = items.map((item) => ({
+    ...item,
+    active: false,
+  }));
+  return (
+    <Suspense
+      fallback={
+        <Navigation locale={locale} links={fallbackLinks}>
+          {children}
+        </Navigation>
+      }>
+      <LiveNavigationInner locale={locale} items={items}>
+        {children}
+      </LiveNavigationInner>
+    </Suspense>
   );
 }
 function subscribe() {
