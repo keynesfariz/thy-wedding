@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "bun run db:check && bun --bun next dev",
+    "dev:cloud": "bun --no-env-file --env-file=.env.cloud --bun next dev",
     "db:check": "bun scripts/local-db.ts",
     "db:migrate": "bun scripts/local-db.ts migrate",
     "verify:env": "bun scripts/verify-env.ts",

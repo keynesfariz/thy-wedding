@@ -18,8 +18,8 @@ A person granted access to manage a **Wedding** alongside or on behalf of the co
 _Avoid_: Team member, editor, user
 
 **Occasion**:
-A distinct ceremony or gathering within a **Wedding** (such as Sangjit, Holy Matrimony, Akad Nikah, Reception, or After Party) with its own **Rundown**, venue, dress code, guest information, travel guidance, and invited **Guests**.
-_Avoid_: Sub-event, schedule item, session
+A distinct ceremony or gathering within a **Wedding** (such as Sangjit, Holy Matrimony, Akad Nikah, Reception, or After Party) with its own **Rundown**, venue, dress code, guest information, travel guidance, and invited **Guests**. Canonical in domain docs and code; user-facing UI labels use "Events".
+_Avoid_: Sub-event, schedule item, session (and avoid "Occasion" in user-facing UI copy)
 
 **Rundown**:
 The ordered event-day schedule inside an **Occasion**, distinct from the couple's Love Story milestones.
