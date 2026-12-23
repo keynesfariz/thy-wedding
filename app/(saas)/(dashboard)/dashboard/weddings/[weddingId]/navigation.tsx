@@ -183,10 +183,7 @@ export function WeddingStatusBadge({
         variant="secondary"
         className="inline-flex items-center gap-1.5 text-xs font-medium capitalize">
         {status === 'published' && (
-          <span
-            className="bg-foreground size-1.5 rounded-full"
-            aria-hidden="true"
-          />
+          <span className="bg-primary size-2 rounded-full" aria-hidden="true" />
         )}
         <span>{label}</span>
       </Badge>

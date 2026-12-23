@@ -149,68 +149,67 @@ export function RsvpOccasionCard({ draft, locale, disabled, onChange }: Props) {
       </div>
 
       {draft.status === 'attending' && (
-        <div className="tw-rsvp-attending-details">
-          <div className="tw-rsvp-pax-row">
-            <span className="tw-field-label">{text.guestsLabel}</span>
-            <div className="tw-stepper">
-              <Button
-                type="button"
-                className="tw-stepper-btn"
-                aria-label={text.decreaseGuests(draft.title)}
-                disabled={disabled || draft.attendingPax <= 1}
-                onClick={() =>
-                  onChange(setDraftPax(draft, draft.attendingPax - 1))
-                }>
-                <Minus className="tw-icon-xs" aria-hidden />
-              </Button>
-              <span className="tw-stepper-value">{draft.attendingPax}</span>
-              <Button
-                type="button"
-                className="tw-stepper-btn"
-                aria-label={text.increaseGuests(draft.title)}
-                disabled={disabled || draft.attendingPax >= draft.maxPax}
-                onClick={() =>
-                  onChange(setDraftPax(draft, draft.attendingPax + 1))
-                }>
-                <Plus className="tw-icon-xs" aria-hidden />
-              </Button>
+        <>
+          <div className="tw-rsvp-attending-details">
+            <div className="tw-rsvp-pax-row">
+              <span className="tw-field-label">{text.guestsLabel}</span>
+              <div className="tw-stepper">
+                <Button
+                  type="button"
+                  className="tw-stepper-btn"
+                  aria-label={text.decreaseGuests(draft.title)}
+                  disabled={disabled || draft.attendingPax <= 1}
+                  onClick={() =>
+                    onChange(setDraftPax(draft, draft.attendingPax - 1))
+                  }>
+                  <Minus className="tw-icon-xs" aria-hidden />
+                </Button>
+                <span className="tw-stepper-value">{draft.attendingPax}</span>
+                <Button
+                  type="button"
+                  className="tw-stepper-btn"
+                  aria-label={text.increaseGuests(draft.title)}
+                  disabled={disabled || draft.attendingPax >= draft.maxPax}
+                  onClick={() =>
+                    onChange(setDraftPax(draft, draft.attendingPax + 1))
+                  }>
+                  <Plus className="tw-icon-xs" aria-hidden />
+                </Button>
+              </div>
             </div>
-          </div>
 
-          {draft.mealOptions.length > 0 && (
-            <MealSelector
-              draft={draft}
-              locale={locale}
+            {draft.mealOptions.length > 0 && (
+              <MealSelector
+                draft={draft}
+                locale={locale}
+                disabled={disabled}
+                onChange={onChange}
+              />
+            )}
+          </div>
+          <div className="tw-field tw-rsvp-notes-field">
+            <div className="tw-rsvp-notes-head">
+              <label htmlFor={notesId} className="tw-field-label">
+                {text.dietaryLabel}
+              </label>
+              <span className="tw-rsvp-char-count">
+                {draft.dietaryNotes.length}/500
+              </span>
+            </div>
+            <Textarea
+              id={notesId}
+              className="tw-textarea"
+              rows={2}
+              maxLength={500}
               disabled={disabled}
-              onChange={onChange}
+              placeholder={text.dietaryPlaceholder}
+              value={draft.dietaryNotes}
+              onValueChange={(value) =>
+                onChange({ ...draft, dietaryNotes: value })
+              }
             />
-          )}
-        </div>
-      )}
-
-      {draft.status !== 'pending' && (
-        <div className="tw-field tw-rsvp-notes-field">
-          <div className="tw-rsvp-notes-head">
-            <label htmlFor={notesId} className="tw-field-label">
-              {text.dietaryLabel}
-            </label>
-            <span className="tw-rsvp-char-count">
-              {draft.dietaryNotes.length}/500
-            </span>
           </div>
-          <Textarea
-            id={notesId}
-            className="tw-textarea"
-            rows={2}
-            maxLength={500}
-            disabled={disabled}
-            placeholder={text.dietaryPlaceholder}
-            value={draft.dietaryNotes}
-            onValueChange={(value) =>
-              onChange({ ...draft, dietaryNotes: value })
-            }
-          />
-        </div>
+        </>
       )}
     </section>
   );

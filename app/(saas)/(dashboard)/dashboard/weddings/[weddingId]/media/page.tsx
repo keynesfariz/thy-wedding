@@ -1,10 +1,10 @@
-import type { Placement } from '@/lib/media/common';
-import { formatFileSize } from '@ui-sdk/core/file-input';
+import { DeleteMedia, MediaUpload } from '@/components/media-upload';
+import { PageHeader } from '@/components/saas-page-header';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { PageHeader } from '@/components/saas-page-header';
-import { MediaUpload, DeleteMedia } from '@/components/media-upload';
+import type { Placement } from '@/lib/media/common';
+import { formatFileSize } from '@ui-sdk/core/file-input';
 
 import { storage } from '../storage';
 
@@ -25,9 +25,7 @@ export default async function Media({
         <TabsList aria-label="Media library sections">
           <TabsTrigger value="library">
             Saved Images
-            <Badge variant="secondary" className="tabular-nums">
-              {assets.length}
-            </Badge>
+            <Badge className="tabular-nums">{assets.length}</Badge>
           </TabsTrigger>
           <TabsTrigger value="upload">Upload Media</TabsTrigger>
         </TabsList>

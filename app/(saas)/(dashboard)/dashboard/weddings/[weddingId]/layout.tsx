@@ -48,9 +48,11 @@ export default async function WeddingLayout({
             className="font-heading text-foreground text-lg tracking-tight">
             ThyWedding
           </Link>
-          <Badge variant="secondary" className="text-xs font-medium md:hidden">
-            {wedding.status === 'published' ? 'Live' : wedding.status}
-          </Badge>
+          <WeddingStatusBadge
+            status={wedding.status}
+            banner={null}
+            billingHref={''}
+          />
         </div>
       }
       sidebarTop={
