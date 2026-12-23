@@ -64,6 +64,7 @@ export const emptyItem = {
   end: '',
   description: '',
   category: '',
+  icon: '',
   link: '',
   available: true,
   selections: 0,
@@ -123,6 +124,7 @@ function sample(
     {
       ...emptyItem,
       id: 'parking',
+      icon: 'CircleParking',
       title: 'Parking',
       description: 'Valet parking is available at the main entrance.',
     },
@@ -131,6 +133,7 @@ function sample(
     {
       ...emptyItem,
       id: 'bus',
+      icon: 'Bus',
       title: 'Hotel shuttle',
       category: 'Transport',
       description: 'Meet in the hotel lobby 30 minutes before the event.',
@@ -142,7 +145,19 @@ const dinner = sample(2, 'Reception', '18:30', 'Glasshouse', {
   ending: 'Same day',
   end: '22:00',
   address: 'Jl. Dharmawangsa Raya, Jakarta',
+  coordinates: '-6.2575, 106.8025',
 });
+dinner.items.Rundown.push(
+  {
+    ...emptyItem,
+    id: 'toast',
+    title: 'Family toast',
+    start: '19:00',
+    end: '19:15',
+  },
+  { ...emptyItem, id: 'dinner', title: 'Dinner', start: '19:15', end: '20:30' },
+  { ...emptyItem, id: 'dance', title: 'First dance', start: '20:30' },
+);
 dinner.items['Meal Options'] = [
   { ...emptyItem, id: 'fish', title: 'Grilled sea bass', selections: 12 },
   { ...emptyItem, id: 'rice', title: 'Mushroom rice', selections: 5 },

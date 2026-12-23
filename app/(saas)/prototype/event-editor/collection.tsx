@@ -1,7 +1,10 @@
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
+import { Switch } from '@/components/ui/switch';
+import { FieldLabel } from '@/components/ui/field';
 import { motion as m } from 'motion/react';
 import { Plus, Undo2 } from 'lucide-react';
-import { ReorderList } from '@/components/reorder-list';
+import { CompactList } from './compact-list';
 import { FieldGroup } from '@/components/ui/field';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,6 +18,13 @@ import {
 import { Control } from './controls';
 import { emptyItem, type Item, type Collection } from './sample';
 
+const IconField = dynamic(
+  () => import('./icon-catalog').then((m) => m.IconField),
+  { loading: () => <p>Loading icons…</p> },
+);
+const SymbolPreview = dynamic(() =>
+  import('./icon-catalog').then((m) => m.SymbolPreview),
+);
 const names = {
   Rundown: 'rundown item',
   'Guest Information': 'guest information',
@@ -46,7 +56,7 @@ function Inputs({
       )}
       <Control label="Title" required {...field('title')} />
       {kind === 'Rundown' && (
-        <>
+        <FieldGroup className="grid grid-cols-2 gap-3">
           <Control
             label="Start time"
             type="time"
@@ -54,7 +64,7 @@ function Inputs({
             {...field('start')}
           />
           <Control label="End time" type="time" {...field('end')} />
-        </>
+        </FieldGroup>
       )}
       <Control
         label={kind === 'Guest Information' ? 'Body' : 'Description'}
@@ -66,31 +76,19 @@ function Inputs({
         <Control label="Link" type="url" {...field('link')} />
       )}
       {kind === 'Meal Options' && (
-        <Control
-          label="Availability"
-          value={value.available ? 'Available' : 'Unavailable'}
-          change={(v) => change({ ...value, available: v === 'Available' })}
-          options={['Available', 'Unavailable']}
-        />
+        <FieldLabel className="flex min-h-11 w-full items-center justify-between gap-3">
+          Available to guests
+          <Switch
+            checked={value.available}
+            onCheckedChange={(available) => change({ ...value, available })}
+          />
+        </FieldLabel>
+      )}
+      {['Guest Information', 'Travel'].includes(kind) && (
+        <IconField {...field('icon')} />
       )}
     </FieldGroup>
   );
-}
-function summary(item: Item, kind: Collection) {
-  if (kind === 'Meal Options')
-    return (
-      (item.available ? 'Available' : 'Unavailable') +
-      ' · ' +
-      item.selections +
-      ' selected'
-    );
-  return [
-    [item.start, item.end].filter(Boolean).join(' – '),
-    item.category,
-    item.description,
-  ]
-    .filter(Boolean)
-    .join(' · ');
 }
 function List({
   items,
@@ -99,20 +97,21 @@ function List({
   edit,
 }: Omit<Props, 'scope'> & { edit: (item: Item) => void }) {
   const [undo, remember] = useState<Item[]>();
+  function startEdit(row: Item) {
+    remember(undefined);
+    edit(row);
+  }
   function actions(row: Item) {
     return (
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-foreground/70 min-w-28 flex-1 text-sm wrap-anywhere">
-          {summary(row, kind)}
+          {[row.category, row.description].filter(Boolean).join(' · ')}
         </p>
         <Button
           variant="outline"
           size="sm"
           aria-label={'Edit ' + row.title}
-          onClick={() => {
-            remember(undefined);
-            edit(row);
-          }}>
+          onClick={() => startEdit(row)}>
           Edit
         </Button>
       </div>
@@ -121,16 +120,15 @@ function List({
   if (['Rundown', 'Meal Options'].includes(kind))
     return (
       <>
-        <ReorderList
+        <CompactList
           title={kind}
           items={items}
-          label={(row) => row.title}
+          edit={startEdit}
           onChange={(rows) => {
             remember(items);
             save(rows);
-          }}>
-          {actions}
-        </ReorderList>
+          }}
+        />
         {undo && (
           <Button
             variant="outline"
@@ -146,7 +144,10 @@ function List({
     );
   return items.map((row) => (
     <div key={row.id} className="grid gap-2 border-b pb-3">
-      <strong>{row.title}</strong>
+      <strong className="flex items-center gap-2">
+        <SymbolPreview name={row.icon} />
+        {row.title}
+      </strong>
       {actions(row)}
     </div>
   ));

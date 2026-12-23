@@ -9,12 +9,21 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(location.search),
 }));
 beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   history.replaceState(null, '', '?variant=A');
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 const click = async (name: string) =>
@@ -66,4 +75,31 @@ it('keeps the unsaved details separate from a Rundown change in tabs', async () 
       .getByRole('tab', { name: /Details & Venue/ })
       .getAttribute('aria-selected'),
   ).toBe('true');
+});
+
+it('keeps invite-only visibility, a multiline venue and a moved item after saving', async () => {
+  history.replaceState(null, '', '?variant=D');
+  render(<Prototype />);
+  await click('Edit Reception');
+  fireEvent.click(await screen.findByRole('radio', { name: 'Invite only' }));
+  fireEvent.change(screen.getByLabelText('Address'), {
+    target: { value: 'Glasshouse\nFirst floor' },
+  });
+  await click('Save details');
+  fireEvent.click(screen.getByRole('tab', { name: 'Rundown' }));
+  await click('Move Guest arrival down');
+  await click('Events');
+  await click('Edit Reception');
+  expect(
+    (await screen.findByRole('radio', { name: 'Invite only' })).getAttribute(
+      'aria-checked',
+    ),
+  ).toBe('true');
+  expect((screen.getByLabelText('Address') as HTMLTextAreaElement).value).toBe(
+    'Glasshouse\nFirst floor',
+  );
+  fireEvent.click(screen.getByRole('tab', { name: 'Rundown' }));
+  expect(screen.getAllByRole('listitem')[0].textContent).toContain(
+    'Welcome speech',
+  );
 });

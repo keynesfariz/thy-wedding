@@ -1,0 +1,30 @@
+.row {
+  position: relative;
+  isolation: isolate;
+  scroll-margin-block: 7rem;
+}
+.row[data-moving] {
+  outline: 2px dashed var(--primary);
+  z-index: 1;
+  outline-offset: -2px;
+  background: color-mix(in oklch, var(--primary) 7%, var(--card));
+  border-radius: var(--radius-lg);
+}
+.row[data-dragging] > * {
+  opacity: 0;
+}
+.row[data-dragging]::after {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  content: attr(data-landing);
+}
+.row[data-drag-preview] {
+  box-shadow: 0 8px 22px color-mix(in oklch, var(--foreground) 15%, transparent);
+  transform: translate(0, -105%);
+  border-radius: var(--radius-xl);
+  list-style: none;
+}

@@ -16,6 +16,7 @@ import {
 import { Control, Commit, focusOn } from './controls';
 import { groups, preview, type Dress, type Labels, type Group } from './sample';
 
+const photoLimit = 3;
 type Assets = {
   photos: Record<string, string>;
   add: (name: string, url: string) => void;
@@ -154,7 +155,8 @@ function Inspiration({
   const { description, photos } = dress[group];
   const label = labels[group];
   function update(next: string[]) {
-    change({ ...dress, [group]: { description, photos: next } });
+    if (next.length <= photoLimit)
+      change({ ...dress, [group]: { description, photos: next } });
   }
   return (
     <div className="grid content-start gap-3">
@@ -171,6 +173,11 @@ function Inspiration({
           <strong>{label}</strong>
           <p>{description}</p>
         </div>
+      )}
+      {draft && (
+        <p className="text-foreground/70 text-sm" aria-live="polite">
+          {photos.length} of {photoLimit} photos
+        </p>
       )}
       <div
         tabIndex={-1}
@@ -199,16 +206,16 @@ function Inspiration({
           </div>
         ))}
       </div>
-      {draft && photos.length < 3 && (
+      {draft && photos.length < photoLimit && (
         <Picker
           label={label}
-          limit={3 - photos.length}
+          limit={photoLimit - photos.length}
           assets={assets}
           used={groups.flatMap((g) => dress[g].photos)}
           accept={(names) => {
             const next = [...photos, ...names];
             update(next);
-            if (next.length === 3) focusOn('#' + group + ' button');
+            if (next.length === photoLimit) focusOn('#' + group + ' button');
           }}
         />
       )}

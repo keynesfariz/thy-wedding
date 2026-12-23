@@ -1,21 +1,10 @@
-import { Button } from '@/components/ui/button';
-import {
-  Collapsible,
-  CollapsibleTrigger,
-  CollapsibleContent,
-} from '@/components/ui/collapsible';
-import dynamic from 'next/dynamic';
+import { EventDate, Visibility, Venue } from './event-fields';
 import { useState } from 'react';
 import { FieldGroup } from '@/components/ui/field';
 import { coordinates } from '@/lib/events/schema';
 import { Control, Commit, focusOn } from './controls';
 import { instant, zone, type Details } from './sample';
 
-const MapView = dynamic(
-  () =>
-    import('@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/events/map'),
-  { ssr: false },
-);
 const zones = [
   '',
   zone,
@@ -70,7 +59,7 @@ type Props = {
 };
 export function DetailsForm({ value: d, change, save, scope, dirty }: Props) {
   const [errors, set] = useState<Errors>({});
-  const [expanded, expand] = useState(false);
+
   function field(key: keyof Details) {
     return {
       value: d[key],
@@ -88,7 +77,7 @@ export function DetailsForm({ value: d, change, save, scope, dirty }: Props) {
       save();
       return;
     }
-    if (next.coordinates) expand(true);
+
     focusOn('main input[aria-invalid=true]');
   }
   return (
@@ -96,16 +85,12 @@ export function DetailsForm({ value: d, change, save, scope, dirty }: Props) {
       <p className="text-foreground/70 text-sm">* Required</p>
       <FieldGroup className="grid gap-4 sm:grid-cols-2">
         <Control label="Event title" required {...field('title')} />
-        <Control
-          label="Visibility"
-          options={['Public', 'Invite only']}
-          {...field('visibility')}
-        />
+        <Visibility {...field('visibility')} />
       </FieldGroup>
       {scope && <Control label="Subtitle" {...field('subtitle')} />}
       <h3 className="border-t pt-5 font-semibold">Date and time</h3>
       <FieldGroup className="grid gap-4 sm:grid-cols-2">
-        <Control label="Start date" type="date" required {...field('date')} />
+        <EventDate label="Start date" {...field('date')} />
         <Control label="Start time" type="time" required {...field('start')} />
         <Control
           label="Time zone"
@@ -119,7 +104,7 @@ export function DetailsForm({ value: d, change, save, scope, dirty }: Props) {
           {...field('ending')}
         />
         {d.ending === 'Later date' && (
-          <Control label="End date" type="date" required {...field('later')} />
+          <EventDate label="End date" from={d.date} {...field('later')} />
         )}
         {['Same day', 'Later date'].includes(d.ending) && (
           <Control label="End time" type="time" required {...field('end')} />
@@ -130,27 +115,7 @@ export function DetailsForm({ value: d, change, save, scope, dirty }: Props) {
         list.
       </p>
       <h3 className="border-t pt-5 font-semibold">Venue</h3>
-      <Control label="Venue name" {...field('venue')} />
-      {scope && (
-        <>
-          <Control label="Address" {...field('address')} />
-          <Control label="Google Maps link" type="url" {...field('link')} />
-          <Collapsible open={expanded} onOpenChange={expand}>
-            <CollapsibleTrigger render={<Button variant="outline" />}>
-              Map and coordinates
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div className="mt-3 grid gap-3">
-                <Control label="Coordinates" {...field('coordinates')} />
-                <MapView
-                  value={d.coordinates}
-                  onChange={field('coordinates').change}
-                />
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
-        </>
-      )}
+      <Venue field={field} />
       <Commit
         scope={scope ? scope + ' only' : 'Add to Events by start time'}
         disabled={!!scope && !dirty}
