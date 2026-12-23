@@ -306,3 +306,94 @@ test('Root Proxy emits Referrer-Policy and query-gated X-Robots-Tag headers on l
   expect(saasRoot.headers()['referrer-policy']).not.toBe('no-referrer');
   expect(saasRoot.headers()['x-robots-tag']).toBeUndefined();
 });
+
+test('Navigating between wedding pages keeps the invitation shell mounted without full reload', async ({
+  page,
+  invitation: { home },
+}) => {
+  let fullLoads = 0;
+  await page.goto(home);
+  const openBtn = page.getByRole('button', { name: 'Open Invitation' });
+  await expect(openBtn).toBeVisible();
+  await openBtn.click();
+  await expect(page.locator('#tw-cover:visible')).toHaveCount(0);
+
+  page.on('load', () => {
+    fullLoads += 1;
+  });
+
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      __softNavSentinel: string;
+      __navDisappearCount: number;
+      __blankLoadingCount: number;
+      __navRef: Element | null;
+      __navRemounted: boolean;
+    };
+    w.__softNavSentinel = 'alive';
+    w.__navDisappearCount = 0;
+    w.__blankLoadingCount = 0;
+    w.__navRef = document.querySelector('#tw-nav');
+    w.__navRemounted = false;
+
+    const observer = new MutationObserver(() => {
+      const visibleNavs = Array.from(
+        document.querySelectorAll('#tw-nav'),
+      ).filter((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      });
+      if (visibleNavs.length === 0) w.__navDisappearCount += 1;
+      if (document.querySelector('main[aria-busy="true"]')) {
+        w.__blankLoadingCount += 1;
+      }
+      if (w.__navRef && !w.__navRef.isConnected) w.__navRemounted = true;
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['style', 'class', 'hidden'],
+    });
+  });
+
+  const nav = page.locator('#tw-nav:visible');
+  for (const sub of ['/events', '/rsvp', '/gifts', '/faq']) {
+    const target = home + sub;
+    await nav.locator(`.tw-nav-link[href="${target}"]`).click();
+    await expect(page).toHaveURL(target);
+    await expect(nav.locator('[aria-current="page"]')).toHaveAttribute(
+      'href',
+      target,
+    );
+
+    await nav.locator(`.tw-nav-link[href="${home}"]`).click();
+    await expect(page).toHaveURL(home);
+    await expect(nav.locator('[aria-current="page"]')).toHaveAttribute(
+      'href',
+      home,
+    );
+  }
+
+  const state = await page.evaluate(() => {
+    const w = window as unknown as {
+      __softNavSentinel: string;
+      __navDisappearCount: number;
+      __blankLoadingCount: number;
+      __navRemounted: boolean;
+    };
+    return {
+      sentinel: w.__softNavSentinel,
+      navDisappearCount: w.__navDisappearCount,
+      blankLoadingCount: w.__blankLoadingCount,
+      navRemounted: w.__navRemounted,
+    };
+  });
+  expect(fullLoads).toBe(0);
+  expect(state).toEqual({
+    sentinel: 'alive',
+    navDisappearCount: 0,
+    blankLoadingCount: 0,
+    navRemounted: false,
+  });
+});

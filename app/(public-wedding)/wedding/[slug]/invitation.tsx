@@ -2,7 +2,7 @@ import { io } from 'next/cache';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { Suspense, type ReactNode } from 'react';
-import { InvitationShell } from '@/components/invitation/shell';
+import { InvitationPageBody } from '@/components/invitation/shell';
 import { personalize } from '@/lib/invitation/guest';
 import { requireWedding } from './metadata';
 import { pageFeature } from '@/lib/invitation/pages';
@@ -40,12 +40,9 @@ export async function Invitation({
   const wedding = await requireWedding(params);
   if (page !== 'home' && !wedding.features[pageFeature[page]]) notFound();
   const render = (view: View) => (
-    <InvitationShell
-      stylesheet={`/api/designs/${wedding.published_design_version_id}/style.css`}
-      {...view}
-      page={page}>
+    <InvitationPageBody {...view} page={page}>
       {children(view)}
-    </InvitationShell>
+    </InvitationPageBody>
   );
   return (
     <Suspense fallback={render({ wedding, guest: null })}>
