@@ -1,10 +1,9 @@
 import type { MouseEvent } from 'react';
 import { ShellBreadcrumb } from '@/components/saas-shell-nav';
-import { ClipboardCheck, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 
-export const guestPages = { guests: 'Guest list', rsvp: 'RSVP' };
-export type GuestPage = keyof typeof guestPages;
+import { OccasionRsvpLink } from '@/components/occasion-rsvp';
 
 function navigation(variant: string, event?: string) {
   return (panel: string, action: () => void) => {
@@ -35,7 +34,7 @@ export function EventTrail({
   variant: string;
   title: string;
   leave: () => void;
-  guest?: { id: string; page: GuestPage };
+  guest?: { id: string };
   resume?: (information: boolean) => void;
   section?: { name: string; back: () => void };
 }) {
@@ -66,7 +65,7 @@ export function EventTrail({
   return (
     <ShellBreadcrumb
       parents={parents}
-      currentLabel={guest ? guestPages[guest.page] : (section?.name ?? title)}
+      currentLabel={guest ? 'Guest list' : (section?.name ?? title)}
     />
   );
 }
@@ -78,7 +77,7 @@ export function GuestLinks({
 }: {
   variant: string;
   id: string;
-  open: (page: GuestPage) => void;
+  open: () => void;
 }) {
   const link = navigation(variant, id);
   return (
@@ -87,18 +86,11 @@ export function GuestLinks({
         data-slot="button"
         className={buttonVariants({ variant: 'outline' })}
         id="view-guests"
-        {...link('guests', () => open('guests'))}>
+        {...link('guests', open)}>
         <Users data-icon="inline-start" />
         View guest list
       </a>
-      <a
-        data-slot="button"
-        className={buttonVariants({ variant: 'outline' })}
-        id="view-rsvp"
-        {...link('rsvp', () => open('rsvp'))}>
-        <ClipboardCheck data-icon="inline-start" />
-        View RSVP
-      </a>
+      <OccasionRsvpLink weddingId="event-editor-demo" occasionId={id} />
     </>
   );
 }

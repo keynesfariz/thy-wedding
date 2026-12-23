@@ -219,10 +219,10 @@ export function Tabbed({ sections, current, go }: Nav) {
           <TabsTrigger
             key={section.name}
             value={section.name}
-            className="aria-selected:text-foreground h-full flex-none rounded-none border-0 px-0 after:hidden focus-visible:ring-inset aria-selected:shadow-[inset_0_-2px_0_var(--primary)]">
+            className="aria-selected:text-foreground h-full flex-none rounded-none border-0 px-0 after:hidden last:mr-3 focus-visible:ring-inset aria-selected:shadow-[inset_0_-2px_0_var(--primary)]">
             {section.name}
             {section.dirty && (
-              <span className="bg-primary size-1.5 rounded-full">
+              <span className="bg-primary absolute -right-2.5 size-1.5 rounded-full">
                 <span className="sr-only">Unsaved</span>
               </span>
             )}

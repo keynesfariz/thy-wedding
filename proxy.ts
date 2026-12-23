@@ -142,6 +142,16 @@ async function privatePreviewResponse(
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
+  // This development-only URL serves static prototype data, never a tenant.
+  if (
+    process.env.NODE_ENV === 'development' &&
+    request.method === 'GET' &&
+    pathname === '/dashboard/weddings/event-editor-demo/guests'
+  ) {
+    const demo = request.nextUrl.clone();
+    demo.pathname = '/prototype/event-editor/guests';
+    return NextResponse.rewrite(demo);
+  }
   if (PUBLISHED_WEDDING_PATH.test(pathname)) return publishedWedding(request);
   if (
     GALLERY_PREVIEW_PATH.test(pathname) ||

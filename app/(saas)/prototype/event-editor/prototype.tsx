@@ -4,7 +4,7 @@ import { startTransition, useState, ViewTransition } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { MotionConfig } from 'motion/react';
 import { Heart } from 'lucide-react';
-import { EventTrail, GuestLinks, type GuestPage } from './navigation';
+import { EventTrail, GuestLinks } from './navigation';
 import { PageHeader } from '@/components/saas-page-header';
 import { Badge } from '@/components/ui/badge';
 import { Attire, LabelEditor } from './attire';
@@ -91,7 +91,7 @@ function Workspace({
   title: string;
   subtitle: string;
   badge: string;
-  guest?: { row: Occasion; page: GuestPage; back: () => void };
+  guest?: { row: Occasion; back: () => void };
 }) {
   const infoIndex = sections.findIndex((s) => s.name === 'Guest Information');
   const panel = useSearchParams().get('panel');
@@ -151,27 +151,36 @@ function Workspace({
               }
             : undefined
         }
-        guest={guest && { id: guest.row.id, page: guest.page }}
+        guest={guest && { id: guest.row.id }}
         resume={(information) => {
           guest?.back();
           go(information ? infoIndex : 0);
           focusOn(
-            information
-              ? '#view-' + guest?.page
-              : '[role=tab][aria-selected=true]',
+            information ? '#view-guests' : '[role=tab][aria-selected=true]',
           );
         }}
       />
-      {guest && <GuestList row={guest.row} page={guest.page} />}
+      {guest && <GuestList row={guest.row} />}
       <div hidden={!!guest} className="flex flex-col gap-5">
         <PageHeader
           title={title}
-          badge={<Badge variant="secondary">{badge}</Badge>}
+          badge={
+            <>
+              <Badge variant="secondary">{badge}</Badge>
+              <span
+                role="status"
+                className="text-primary ml-auto w-16 text-right text-xs font-medium">
+                {pending.length > 0 && (
+                  <>
+                    Unsaved
+                    <span className="sr-only"> · {pending.join(', ')}</span>
+                  </>
+                )}
+              </span>
+            </>
+          }
           description={subtitle}
         />
-        {pending.length > 0 && (
-          <p className="text-primary text-sm">Unsaved · {pending.join(', ')}</p>
-        )}
         <div>{layouts[variant]}</div>
       </div>
     </>
@@ -277,9 +286,7 @@ function Editor({ row, ...props }: Screen & { row: Occasion }) {
   const [value, change] = useState(d);
   const [draft, set] = useState(row.dress);
   const panel = useSearchParams().get('panel');
-  const [guests, showGuests] = useState<GuestPage | null>(
-    panel === 'guests' || panel === 'rsvp' ? panel : null,
-  );
+  const [guests, showGuests] = useState(panel === 'guests');
   const info = [day(d.date), hours(d)];
   if (w.countdown.enabled && w.countdown.pinned === row.id)
     info.push('Countdown pinned');
@@ -316,8 +323,8 @@ function Editor({ row, ...props }: Screen & { row: Occasion }) {
               <GuestLinks
                 variant={props.variant}
                 id={row.id}
-                open={(page) => {
-                  showGuests(page);
+                open={() => {
+                  showGuests(true);
                   window.scrollTo(0, 0);
                   focusOn('#guest-heading');
                 }}
@@ -342,9 +349,7 @@ function Editor({ row, ...props }: Screen & { row: Occasion }) {
       badge={d.visibility}
       subtitle={info.join(' · ')}
       sections={sections}
-      guest={
-        guests ? { row, page: guests, back: () => showGuests(null) } : undefined
-      }
+      guest={guests ? { row, back: () => showGuests(false) } : undefined}
     />
   );
 }

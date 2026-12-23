@@ -1,5 +1,6 @@
 'use client';
 import { useState, useTransition } from 'react';
+import { OccasionRsvpLink } from '@/components/occasion-rsvp';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -233,7 +234,12 @@ function Details({
       <Core zone={zone} event={event} save={save} locale={locale} />
     ),
     Rundown: <Blocks kind="rundown_items" event={event} save={save} />,
-    Information: <Blocks kind="information_items" event={event} save={save} />,
+    Information: (
+      <div className="grid justify-items-start gap-4">
+        <OccasionRsvpLink weddingId={id} occasionId={event.id} />
+        <Blocks kind="information_items" event={event} save={save} />
+      </div>
+    ),
     'Dress Code': (
       <Attire
         initial={event.dress_code}

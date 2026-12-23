@@ -1,3 +1,4 @@
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { getWedding } from '@/lib/auth/session';
 import { formatCoupleNames } from '@/lib/guests/links';
 import type {
@@ -149,19 +150,21 @@ export default async function Page({
 
   const data = await loadSmartRsvpData(db, weddingId);
   return (
-    <GuestsWorkspace
-      key={weddingId}
-      wedding={{
-        id: weddingId,
-        slug: wedding.slug,
-        locale: wedding.locale,
-        coupleName,
-        defaultMaxPax: detailsResult.data.default_max_pax,
-        initialTemplate: detailsResult.data.whatsapp_template,
-      }}
-      occasions={data.occasions}
-      mealOptions={data.mealOptions}
-      guests={data.guests}
-    />
+    <NuqsAdapter>
+      <GuestsWorkspace
+        key={weddingId}
+        wedding={{
+          id: weddingId,
+          slug: wedding.slug,
+          locale: wedding.locale,
+          coupleName,
+          defaultMaxPax: detailsResult.data.default_max_pax,
+          initialTemplate: detailsResult.data.whatsapp_template,
+        }}
+        occasions={data.occasions}
+        mealOptions={data.mealOptions}
+        guests={data.guests}
+      />
+    </NuqsAdapter>
   );
 }

@@ -257,7 +257,7 @@ it('uses a private pin only for invited guests and otherwise picks the earliest 
   ).toBeTruthy();
 });
 
-it('opens event-specific RSVP responses and protects drafts on the Events breadcrumb', async () => {
+it('links to the filtered dashboard in a separate tab and protects drafts', async () => {
   history.replaceState(null, '', '?variant=D');
   render(<Prototype />);
   await click('Edit Reception');
@@ -265,14 +265,13 @@ it('opens event-specific RSVP responses and protects drafts on the Events breadc
     target: { value: 'Draft' },
   });
   fireEvent.click(screen.getByRole('tab', { name: 'Guest Information' }));
-  await follow('View RSVP');
-  expect(await screen.findByRole('heading', { name: 'RSVP' })).toBeTruthy();
-  expect(screen.getByText('2 attending · 1 awaiting RSVP')).toBeTruthy();
-  fireEvent.change(screen.getByLabelText('Response'), {
-    target: { value: 'Awaiting RSVP' },
-  });
-  expect(screen.getAllByRole('listitem')).toHaveLength(1);
-  expect(screen.getByText('Sari Wijaya')).toBeTruthy();
+  const link = await screen.findByRole('link', { name: 'View RSVP' });
+  expect(link.getAttribute('href')).toBe(
+    '/dashboard/weddings/event-editor-demo/guests?occasionId=event-2',
+  );
+  expect(link.getAttribute('target')).toBe('_blank');
+  expect(link.getAttribute('rel')).toContain('noopener');
+  await follow('View guest list');
   const discard = vi.spyOn(window, 'confirm').mockReturnValue(false);
   await follow('Events');
   expect(discard).toHaveBeenCalledOnce();

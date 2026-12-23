@@ -139,27 +139,23 @@ export function Venue({ field }: { field: (key: keyof Details) => Value }) {
   });
   const move = useCallback((s: string) => latest.current(s), []);
   return (
-    <FieldGroup className="grid items-start gap-5 md:grid-cols-2">
-      <FieldGroup className="min-w-0 gap-4">
-        <Control label="Venue name" {...field('venue')} />
-        <Control label="Address" type="textarea" {...field('address')} />
-        <Control
-          label="Google Maps link"
-          type="url"
-          placeholder="https://maps.app.goo.gl/…"
-          {...field('link')}
-        />
-      </FieldGroup>
-      <FieldGroup className="min-w-0 gap-4">
-        <div className="bg-muted overflow-clip rounded-xl border [&>div]:h-48">
-          <MapView value={coordinates.value} onChange={move} />
-        </div>
-        <Control
-          label="Coordinates"
-          placeholder="-6.2575, 106.8025"
-          {...coordinates}
-        />
-      </FieldGroup>
+    <FieldGroup className="grid gap-x-5 gap-y-4 md:grid-cols-2 md:grid-rows-[auto_1fr_auto] md:[&_textarea]:flex-1">
+      <Control label="Venue name" {...field('venue')} />
+      <Control label="Address" type="textarea" {...field('address')} />
+      <Control
+        label="Google Maps link"
+        type="url"
+        placeholder="https://maps.app.goo.gl/…"
+        {...field('link')}
+      />
+      <div className="bg-muted min-h-48 overflow-clip rounded-xl border md:col-start-2 md:row-span-2 md:row-start-1 [&>div]:h-48 md:[&>div]:h-full">
+        <MapView value={coordinates.value} onChange={move} />
+      </div>
+      <Control
+        label="Coordinates"
+        placeholder="-6.2575, 106.8025"
+        {...coordinates}
+      />
     </FieldGroup>
   );
 }

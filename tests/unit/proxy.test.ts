@@ -411,3 +411,34 @@ it('applies strict SAMEORIGIN CSP headers to direct /api/gallery-thumb/* request
     vi.unstubAllEnvs();
   }
 });
+
+it('limits the sample guest rewrite to the exact development GET path', async () => {
+  const sample =
+    'https://example.org/dashboard/weddings/event-editor-demo/guests?occasionId=event-2';
+  vi.stubEnv('NODE_ENV', 'development');
+  try {
+    const response = await proxy(new NextRequest(sample));
+    expect(response.headers.get('x-middleware-rewrite')).toBe(
+      'https://example.org/prototype/event-editor/guests?occasionId=event-2',
+    );
+    for (const request of [
+      new NextRequest(sample, { method: 'POST' }),
+      new NextRequest(
+        sample.replace(
+          'event-editor-demo',
+          '019c0000-0000-7000-8000-000000000101',
+        ),
+      ),
+    ]) {
+      expect((await proxy(request)).headers.get('location')).toContain(
+        '/login?next=',
+      );
+    }
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(
+      (await proxy(new NextRequest(sample))).headers.get('location'),
+    ).toContain('/login?next=');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

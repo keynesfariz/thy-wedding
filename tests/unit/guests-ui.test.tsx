@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
@@ -109,9 +110,9 @@ const guests: GuestRecord[] = [
   },
 ];
 
-describe('Guests & RSVP Dashboard UI', () => {
-  it('renders Smart RSVP workspace with KPIs, filters, wa.me links, and accessible controls', () => {
-    render(
+function renderWorkspace(searchParams = '') {
+  render(
+    <NuqsTestingAdapter searchParams={searchParams}>
       <GuestsWorkspace
         wedding={{
           id: 'wed-1',
@@ -124,9 +125,36 @@ describe('Guests & RSVP Dashboard UI', () => {
         occasions={occasions}
         mealOptions={mealOptions}
         guests={guests}
-      />,
+      />
+    </NuqsTestingAdapter>,
+  );
+}
+describe('Guests & RSVP Dashboard UI', () => {
+  it('filters by the linked occasion and clears it without clearing guest search', async () => {
+    renderWorkspace('?occasionId=occ-1');
+    const select = screen.getByLabelText(
+      'Filter by Occasion',
+    ) as HTMLSelectElement;
+    expect(select.value).toBe('occ-1');
+    expect(screen.queryAllByText('Ayu Family')).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('Search guests by name or phone'), {
+      target: { value: 'Ayu' },
+    });
+    fireEvent.change(select, { target: { value: 'all' } });
+    expect((await screen.findAllByText('Ayu Family')).length).toBeGreaterThan(
+      0,
     );
+    expect(screen.queryAllByText('Budi Colleague')).toHaveLength(0);
+  });
+  it('ignores an occasion outside this wedding', () => {
+    renderWorkspace('?occasionId=foreign');
+    expect(
+      (screen.getByLabelText('Filter by Occasion') as HTMLSelectElement).value,
+    ).toBe('all');
+  });
 
+  it('renders Smart RSVP workspace with KPIs, filters, wa.me links, and accessible controls', () => {
+    renderWorkspace();
     expect(screen.getByText('Invited Parties')).toBeTruthy();
     expect(screen.getByText('Attending Pax')).toBeTruthy();
     expect(screen.getAllByText('Ayu Family').length).toBeGreaterThan(0);

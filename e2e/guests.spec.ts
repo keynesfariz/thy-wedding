@@ -49,7 +49,7 @@ async function verifyShareAndMarkSent(page: Page, token: string) {
   await expect(row.getByRole('button', { name: 'Sent' })).toBeVisible();
 }
 
-async function importAndExportCsv(page: Page) {
+async function importGuests(page: Page) {
   await page.getByRole('button', { name: 'Import CSV' }).click();
   const csv = [
     'display_name,phone,group_label,Ceremony,Secret dinner',
@@ -73,7 +73,10 @@ async function importAndExportCsv(page: Page) {
 
   await expect(page.getByRole('row', { name: /Siti Rahma/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /Darma Putra/ })).toBeVisible();
+}
 
+async function importAndExportCsv(page: Page) {
+  await importGuests(page);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export CSV' }).click(),
@@ -212,6 +215,62 @@ test('Dashboard Guests & RSVP (Base tier): ?to= Quick Link Generator and WhatsAp
     await expect(page.getByLabel('Template')).toHaveValue(customTemplate);
   } finally {
     await page.close();
+    await fixture.cleanup();
+  }
+});
+
+test('event RSVP opens the guest list in another tab with the occasion selected', async ({
+  page,
+  baseURL,
+}) => {
+  await stubExternalNetwork(page);
+  const ownerUserId = await seedOwnerSession(page, baseURL!);
+  const fixture = await seedSlice5Wedding({
+    ownerUserId,
+    smartRsvpEnabled: true,
+    withGuest: false,
+  });
+  const base = '/dashboard/weddings/' + fixture.weddingId;
+  try {
+    await page.goto(base + '/guests');
+    await importGuests(page);
+    await page.goto(base + '/events');
+    await page
+      .getByRole('button', { name: 'Secret dinner', exact: true })
+      .click();
+    await page.getByRole('tab', { name: 'Information', exact: true }).click();
+    const link = page.getByRole('link', { name: 'View RSVP' });
+    const target = base + '/guests?occasionId=' + fixture.dinnerId;
+    await expect(link).toHaveAttribute('href', target);
+    const opened = page.waitForEvent('popup');
+    await link.click();
+    const guests = await opened;
+    try {
+      await expect(guests).toHaveURL(target);
+      const filter = guests.getByLabel('Filter by Occasion');
+      await expect(filter).toHaveValue(fixture.dinnerId);
+      await expect(
+        guests.getByRole('row', { name: /Siti Rahma/ }),
+      ).toBeVisible();
+      await expect(
+        guests.getByRole('row', { name: /Darma Putra/ }),
+      ).toHaveCount(0);
+      await filter.selectOption(fixture.ceremonyId);
+      await expect(guests).toHaveURL(
+        base + '/guests?occasionId=' + fixture.ceremonyId,
+      );
+      await guests.reload();
+      await expect(filter).toHaveValue(fixture.ceremonyId);
+      await expect(
+        guests.getByRole('row', { name: /Darma Putra/ }),
+      ).toBeVisible();
+      await filter.selectOption('all');
+      await expect(guests).toHaveURL(base + '/guests');
+      await expect(page).toHaveURL(base + '/events');
+    } finally {
+      await guests.close();
+    }
+  } finally {
     await fixture.cleanup();
   }
 });

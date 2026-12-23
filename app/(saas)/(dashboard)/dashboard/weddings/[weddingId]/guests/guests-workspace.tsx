@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore, useTransition } from 'react';
 import { DownloadIcon, PlusIcon, UploadIcon } from 'lucide-react';
+import { OccasionFilter, useOccasionFilter } from '@/components/occasion-rsvp';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -84,18 +85,21 @@ function confirmDialogCopy(state: ConfirmState | null) {
   };
 }
 
+type LocalFilters = Omit<GuestFilters, 'occasionId'>;
 function GuestFiltersToolbar({
   filters,
   groups,
   occasions,
   setFilters,
+  setOccasionId,
 }: {
   filters: GuestFilters;
   groups: string[];
   occasions: OccasionSummary[];
-  setFilters: React.Dispatch<React.SetStateAction<GuestFilters>>;
+  setFilters: React.Dispatch<React.SetStateAction<LocalFilters>>;
+  setOccasionId: (id: string) => void;
 }) {
-  const onChange = (patch: Partial<GuestFilters>) =>
+  const onChange = (patch: Partial<LocalFilters>) =>
     setFilters((prev) => ({ ...prev, ...patch }));
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -117,17 +121,11 @@ function GuestFiltersToolbar({
           </NativeSelectOption>
         ))}
       </NativeSelect>
-      <NativeSelect
-        aria-label="Filter by Occasion"
+      <OccasionFilter
+        occasions={occasions}
         value={filters.occasionId}
-        onChange={(e) => onChange({ occasionId: e.target.value })}>
-        <NativeSelectOption value="all">All Occasions</NativeSelectOption>
-        {occasions.map((occ) => (
-          <NativeSelectOption key={occ.id} value={occ.id}>
-            {occ.title}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        onChange={setOccasionId}
+      />
       <NativeSelect
         aria-label="Filter by RSVP status"
         value={filters.status}
@@ -364,13 +362,17 @@ export function GuestsWorkspace({
   mealOptions,
   guests,
 }: GuestsWorkspaceProps) {
-  const [filters, setFilters] = useState<GuestFilters>({
+  const [occasionId, setOccasionId] = useOccasionFilter(occasions);
+  const [localFilters, setFilters] = useState<LocalFilters>({
     search: '',
     group: 'all',
-    occasionId: 'all',
     status: 'all',
     sent: 'all',
   });
+  const filters = useMemo(
+    () => ({ ...localFilters, occasionId }),
+    [localFilters, occasionId],
+  );
   const [template, setTemplate] = useState(wedding.initialTemplate);
   const [modal, setModal] = useState<ActiveModal>({ kind: 'none' });
   const origin = useSyncExternalStore(
@@ -443,6 +445,7 @@ export function GuestsWorkspace({
             groups={groups}
             occasions={occasions}
             setFilters={setFilters}
+            setOccasionId={setOccasionId}
           />
 
           <GuestTable
