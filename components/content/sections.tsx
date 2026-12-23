@@ -129,8 +129,20 @@ function Video({
   const defaults = initial ?? { url: '', placement: 'section' };
   const [url, setUrl] = useState(defaults.url);
   const [placement, setPlacement] = useState<string>(defaults.placement);
-  const [clearing, startClear] = useTransition();
-  const [clearStatus, setClearStatus] = useState('');
+  const [pending, start] = useTransition();
+  const [status, setStatus] = useState('');
+
+  function run(action: () => Promise<string | null>, success: string) {
+    start(async () => {
+      setStatus('');
+      try {
+        setStatus((await action()) ?? success);
+      } catch {
+        setStatus('Something went wrong. Refresh to check your changes.');
+      }
+    });
+  }
+
   return (
     <>
       <TextField label="Video URL" value={url} onChange={setUrl} />
@@ -142,49 +154,42 @@ function Video({
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
-          variant="outline"
-          disabled={clearing}
+          disabled={pending}
+          className="h-auto min-h-10 max-w-full whitespace-normal"
           onClick={() =>
-            startClear(async () => {
-              setClearStatus('');
-              try {
-                const error = await saveContent(weddingId, {
-                  video_embed: null,
-                });
-                if (error) {
-                  setClearStatus(error);
-                  return;
-                }
-                setUrl('');
-                setClearStatus('Video cleared');
-              } catch {
-                setClearStatus(
-                  'Something went wrong. Refresh to check your changes.',
-                );
-              }
-            })
+            run(async () => {
+              const trimmed = url.trim();
+              const result = video.safeParse(
+                trimmed ? { url: trimmed, placement } : null,
+              );
+              if (!result.success)
+                return 'Enter an HTTPS link to a YouTube or Vimeo video.';
+              const error = await saveContent(weddingId, {
+                video_embed: result.data,
+              });
+              if (!error) setUrl(result.data?.url ?? '');
+              return error;
+            }, 'Video saved')
           }>
-          {clearing ? 'Clearing…' : 'Clear video'}
+          {pending ? 'Saving…' : 'Save Video'}
         </Button>
-        {clearStatus && <span role="status">{clearStatus}</span>}
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={() =>
+            run(async () => {
+              const error = await saveContent(weddingId, {
+                video_embed: null,
+              });
+              if (!error) setUrl('');
+              return error;
+            }, 'Video cleared')
+          }>
+          Clear video
+        </Button>
+        <span role="status">{status}</span>
       </div>
-      <Save
-        label="Video"
-        submit={async () => {
-          setClearStatus('');
-          const trimmed = url.trim();
-          const result = video.safeParse(
-            trimmed ? { url: trimmed, placement } : null,
-          );
-          if (!result.success)
-            return 'Enter an HTTPS link to a YouTube or Vimeo video.';
-          const error = await saveContent(weddingId, {
-            video_embed: result.data,
-          });
-          if (!error) setUrl(result.data?.url ?? '');
-          return error;
-        }}
-      />
     </>
   );
 }

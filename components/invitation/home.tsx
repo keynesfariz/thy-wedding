@@ -28,6 +28,16 @@ function Heading({ wedding, name }: { wedding: Wedding; name: SectionKey }) {
   );
 }
 
+function videoForPlacement(
+  embed: Wedding['video_embed'],
+  placement: 'hero' | 'section',
+) {
+  if (!embed?.url) return null;
+  return embed.placement === placement || embed.placement === 'both'
+    ? embed
+    : null;
+}
+
 function Video({
   embed,
   locale,
@@ -77,10 +87,7 @@ function Hero({
   const text = copy[wedding.locale];
   const hero = wedding.features.hero;
   if (!hero) return null;
-  const heroVideo =
-    wedding.video_embed?.url && wedding.video_embed.placement !== 'section'
-      ? wedding.video_embed
-      : null;
+  const heroVideo = videoForPlacement(wedding.video_embed, 'hero');
   return (
     <section id="tw-hero" className="tw-section tw-hero">
       <div className="tw-hero-stage">
@@ -292,10 +299,7 @@ export function Home({
     love_story: () => section('love_story', 'story', story(wedding)),
     photo_gallery: () => section('photo_gallery', 'gallery', gallery(wedding)),
     video_embed: () => {
-      const embed =
-        wedding.video_embed?.url && wedding.video_embed.placement !== 'hero'
-          ? wedding.video_embed
-          : null;
+      const embed = videoForPlacement(wedding.video_embed, 'section');
       return section(
         'video_embed',
         'video',
