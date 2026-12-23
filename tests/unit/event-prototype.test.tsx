@@ -1,0 +1,50 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createAgent } from '@ui-sdk/react/agent';
+import { Prototype } from '@/app/(saas)/prototype/event-editor/prototype';
+import { instant } from '@/app/(saas)/prototype/event-editor/sample';
+
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams('variant=A'),
+}));
+beforeEach(() => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+const click = async (name: string) =>
+  fireEvent.click(await screen.findByRole('button', { name }));
+it('keeps the countdown and the selected event together after changing time zones', async () => {
+  render(<Prototype />);
+  expect(JSON.stringify(createAgent().snapshot())).toContain('Edit Reception');
+  await click('Edit Reception');
+  fireEvent.change(await screen.findByLabelText('Time zone'), {
+    target: { value: 'America/New_York' },
+  });
+  await click('Save details');
+  await click('Events');
+  const rows = await screen.findAllByRole('listitem');
+  expect(rows.at(-1)?.textContent).toContain('Reception');
+  expect(rows.at(-1)?.textContent).toContain('Countdown pinned');
+  expect(rows.at(-1)?.getAttribute('aria-current')).toBe('true');
+});
+it('restores shared attire without changing wedding labels', async () => {
+  render(<Prototype />);
+  await click('Edit After party');
+  await click('Dress Code');
+  await click('Use Wedding default');
+  await click('Restore Wedding default');
+  await click('Events');
+  await click('Edit After party');
+  await click('Dress Code');
+  expect(await screen.findByText('Garden formal')).toBeTruthy();
+  expect(screen.getByText('Untuk Wanita')).toBeTruthy();
+});
+it('rejects skipped and repeated wall times', () => {
+  expect(instant('2027-03-14', '02:30', 'America/New_York')).toBeNaN();
+  expect(instant('2027-11-07', '01:30', 'America/New_York')).toBeNaN();
+});
