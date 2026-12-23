@@ -55,9 +55,29 @@ read `SUPABASE_LOCAL_SMTP_PORT` from the environment or `supabase/.env`.
 If you change `PLAYWRIGHT_PORT`, allow the new origin's `/auth/callback**`
 in your local Supabase redirect URLs before running the Magic Link tests.
 
-Failed browser tests attach `browser-diagnostics.json` with the browser,
-test name and failed request paths. Only known route segments are retained.
-Isolated runs save these files under `isolated-reports/`.
+For a focused run, name one suite and pass its test runner arguments.
+
+```bash
+bun run verify:isolated integration tests/integration/guests.test.ts
+bun run verify:isolated dev e2e/guests.spec.ts
+bun run verify:isolated desktop e2e/guests.spec.ts
+bun run verify:isolated mobile --grep 'guest filters'
+```
+
+Desktop and mobile selections each build once. A full run continues after
+individual suite failures. If the build fails, both production suites are
+marked skipped. Any failed check makes the run exit nonzero.
+
+Look in `isolated-reports/<run>/summary.txt` for the result of each check.
+Failed browser tests retain screenshots, Playwright error contexts and
+`browser-diagnostics.json` under their suite name. The JSON includes only
+known request path segments. Inspect screenshots and error contexts for
+sensitive data before sharing.
+
+CI runs both production suites against local Supabase and mock Gemini on
+pull requests and pushes to main. Failed runs retain browser diagnostics
+for seven days. Run the development suite locally for Next.js development
+and instant navigation diagnostics.
 
 `bun run audit:changed` defaults to `origin/main`, falling back to local
 `main`. Use `--base <ref>` for another comparison. CI supplies the pull

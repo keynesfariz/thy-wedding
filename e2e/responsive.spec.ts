@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { seedJourney2Wedding, seedUserSession } from './journey2-fixture';
 import { test } from './runtime';
+import { seedOwnerSession, seedSlice5Wedding } from './slice5-fixture';
 import { createWedding, seedSession } from './setup';
 
 async function checkLayout(page: Page) {
@@ -285,5 +286,47 @@ test('marketing landing, shared gallery, preview, and dashboard designs fit the 
   } finally {
     await wedding.cleanup();
     await owner.cleanup();
+  }
+});
+
+test('guest filters fit the dashboard and keep the linked occasion', async ({
+  page,
+  baseURL,
+}) => {
+  const ownerUserId = await seedOwnerSession(page, baseURL!);
+  const fixture = await seedSlice5Wedding({
+    ownerUserId,
+    smartRsvpEnabled: true,
+  });
+  try {
+    await page.goto(
+      '/dashboard/weddings/' +
+        fixture.weddingId +
+        '/guests?occasionId=' +
+        fixture.ceremonyId +
+        '&query=Ada',
+    );
+    const search = page.getByLabel('Search guests by name or phone');
+    await expect(search).toHaveValue('Ada');
+    await expect(
+      page.getByRole('combobox', { name: 'Filter by Occasion' }),
+    ).toHaveText('Ceremony');
+    const sent = page.getByRole('combobox', {
+      name: 'Filter by invitation sent',
+    });
+    await expect(sent).toBeEnabled();
+    await sent.press('Enter');
+    await expect(page.getByRole('option', { name: 'Not sent' })).toBeVisible();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await expect(sent).toHaveText('Not sent');
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get('sent') === 'unsent' &&
+        url.searchParams.get('occasionId') === fixture.ceremonyId,
+    );
+    await checkLayout(page);
+  } finally {
+    await fixture.cleanup();
   }
 });

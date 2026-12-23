@@ -49,12 +49,12 @@ async function verifyShareAndMarkSent(page: Page, token: string) {
   await expect(row.getByRole('button', { name: 'Sent' })).toBeVisible();
 }
 
-async function importAndExportCsv(page: Page) {
+async function importCsv(page: Page) {
   await page.getByRole('button', { name: 'Import CSV' }).click();
   const csv = [
     'display_name,phone,group_label,Ceremony,Secret dinner',
     'Siti Rahma,081211122233,Office,2,yes',
-    'Darma Putra,081244455566,College,1,',
+    'Darma Putra,081244455566,all,1,',
     ',081299900000,Invalid,1,',
   ].join('\n');
 
@@ -73,7 +73,9 @@ async function importAndExportCsv(page: Page) {
 
   await expect(page.getByRole('row', { name: /Siti Rahma/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /Darma Putra/ })).toBeVisible();
+}
 
+async function verifyExport(page: Page) {
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Export CSV' }).click(),
@@ -140,7 +142,8 @@ test('Dashboard Guests & RSVP (Smart RSVP ON): CRUD, CSV, revocation & mobile st
 
     const initialToken = await addAndEditGuest(page);
     await verifyShareAndMarkSent(page, initialToken);
-    await importAndExportCsv(page);
+    await importCsv(page);
+    await verifyExport(page);
     await regenerateAndVerifyRevocation(page, fixture.home, initialToken);
 
     await page.goto(guestsUrl);
@@ -212,6 +215,82 @@ test('Dashboard Guests & RSVP (Base tier): ?to= Quick Link Generator and WhatsAp
     await expect(page.getByLabel('Template')).toHaveValue(customTemplate);
   } finally {
     await page.close();
+    await fixture.cleanup();
+  }
+});
+
+test('Guest filters survive reload and clear independently in the URL', async ({
+  page,
+  baseURL,
+}) => {
+  const ownerUserId = await seedOwnerSession(page, baseURL!);
+  const fixture = await seedSlice5Wedding({
+    ownerUserId,
+    smartRsvpEnabled: true,
+    withGuest: false,
+  });
+  try {
+    await page.goto(
+      '/dashboard/weddings/' + fixture.weddingId + '/guests?source=shared',
+    );
+    const search = page.getByLabel('Search guests by name or phone');
+    await expect(search).toBeEnabled();
+    await importCsv(page);
+    const selectors = [
+      ['group', 'Office', 'All groups'],
+      ['Occasion', 'Secret dinner', 'All Occasions'],
+      ['RSVP status', 'Pending', 'All statuses'],
+      ['invitation sent', 'Not sent', 'All sent states'],
+    ] as const;
+    const filter = (label: string) =>
+      page.getByRole('combobox', { name: 'Filter by ' + label });
+    const choose = async (label: string, option: string) => {
+      await filter(label).click();
+      await page.getByRole('option', { name: option, exact: true }).click();
+    };
+    await search.fill('Siti Rahma');
+    for (const [label, option] of selectors) {
+      await choose(label, option);
+    }
+    const params = () => Object.fromEntries(new URL(page.url()).searchParams);
+    await expect.poll(params).toEqual({
+      source: 'shared',
+      query: 'Siti Rahma',
+      group: 'Office',
+      occasionId: fixture.dinnerId,
+      status: 'pending',
+      sent: 'unsent',
+    });
+    await page.reload();
+    await expect(search).toHaveValue('Siti Rahma');
+    for (const [label, value] of selectors) {
+      await expect(filter(label)).toHaveText(value);
+    }
+    await expect(page.getByRole('row', { name: /Siti Rahma/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Darma Putra/ })).toHaveCount(0);
+    await search.clear();
+    await expect.poll(params).toEqual({
+      source: 'shared',
+      group: 'Office',
+      occasionId: fixture.dinnerId,
+      status: 'pending',
+      sent: 'unsent',
+    });
+    for (const [label, , reset] of selectors) {
+      await choose(label, reset);
+    }
+    await expect.poll(params).toEqual({ source: 'shared' });
+    await expect(page.getByRole('row', { name: /Darma Putra/ })).toBeVisible();
+    await choose('group', 'all');
+    await expect.poll(params).toEqual({ source: 'shared', group: 'all' });
+    await page.reload();
+    await expect(filter('group')).toHaveText('all');
+    await expect(page.getByRole('row', { name: /Darma Putra/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Siti Rahma/ })).toHaveCount(0);
+    await choose('group', 'All groups');
+    await expect.poll(params).toEqual({ source: 'shared' });
+    await expect(page.getByRole('row', { name: /Siti Rahma/ })).toBeVisible();
+  } finally {
     await fixture.cleanup();
   }
 });

@@ -8,3 +8,10 @@ Review-time standards for judgement calls not enforced by ESLint, Prettier, or F
 - **Design system tokens:** Use semantic tokens from `app/globals.css` and standard Tailwind scale utilities (`text-sm`, `text-xs`, `gap-4`, etc.).
 - **Shared primitives first:** Install and compose shadcn primitives (`bunx shadcn@latest add <name>`) for stateful overlays and menus (`DropdownMenu`, `Tooltip`, `Tabs`, `Dialog`, `Sheet`) instead of hand-rolling keyboard/dismissal behavior on `Collapsible`.
 - **Container-aware layouts:** Before placing an existing workspace component inside a narrower column or rail, inspect its internal grid/breakpoint classes to prevent squeezed multi-column layouts.
+
+## URL-backed filters
+
+- Derive parser choices, menu options and filter types from one definition. Validate dynamic choices against the current Wedding.
+- Pick a reset value outside the domain of valid data. For example, omitting `group` clears the filter while `?group=all` may identify a real group.
+- Check a shared link, reload, invalid values and independent clearing. Preserve unrelated parameters and verify which records remain visible.
+- Review which values belong in a shareable URL. Names and phone numbers can appear in browser history, copied links and request logs. Keep credentials and RSVP Tokens out of filter parameters.

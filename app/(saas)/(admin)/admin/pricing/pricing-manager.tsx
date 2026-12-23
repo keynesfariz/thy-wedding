@@ -1,5 +1,6 @@
 'use client';
 
+import { useHydrated } from '@/lib/use-hydrated';
 import { InfoIcon, PencilIcon } from 'lucide-react';
 import { useCallback, useLayoutEffect, useState, useTransition } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -251,6 +252,7 @@ function CatalogItemRow({
   showCredits: boolean;
   onEdit: (item: PricingCatalogRow) => void;
 }) {
+  const hydrated = useHydrated();
   return (
     <TableRow>
       <TableCell className="font-mono text-xs">{item.code}</TableCell>
@@ -281,6 +283,7 @@ function CatalogItemRow({
           type="button"
           variant="outline"
           size="sm"
+          disabled={!hydrated}
           onClick={() => onEdit(item)}>
           <PencilIcon data-icon="inline-start" aria-hidden="true" />
           Edit

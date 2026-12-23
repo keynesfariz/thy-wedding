@@ -40,12 +40,25 @@ export interface GuestRecord {
   rsvps: GuestRsvpRecord[];
 }
 
+export const rsvpStatusOptions = [
+  { value: 'all', label: 'All statuses' },
+  { value: 'attending', label: 'Attending' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'declined', label: 'Declined' },
+] as const;
+
+export const invitationSentOptions = [
+  { value: 'all', label: 'All sent states' },
+  { value: 'sent', label: 'Sent' },
+  { value: 'unsent', label: 'Not sent' },
+] as const;
+
 export interface GuestFilters {
   search: string;
   group: string;
   occasionId: string;
-  status: 'all' | 'pending' | 'attending' | 'declined';
-  sent: 'all' | 'sent' | 'unsent';
+  status: (typeof rsvpStatusOptions)[number]['value'];
+  sent: (typeof invitationSentOptions)[number]['value'];
 }
 
 export interface GuestOccasionAssignment {

@@ -4,7 +4,7 @@ import eslintConfigPrettier from 'eslint-config-prettier/flat';
 import eslintPluginBetterTailwindcss from 'eslint-plugin-better-tailwindcss';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
-const sharedUiRestrictedSyntax = [
+const baseUiRestrictedSyntax = [
   {
     selector:
       'JSXOpeningElement[name.name=/^(button|select|textarea|dialog|table|details)$/]',
@@ -14,6 +14,14 @@ const sharedUiRestrictedSyntax = [
     selector:
       'JSXOpeningElement[name.name="input"]:not(:has(> JSXAttribute[name.name="type"][value.value="hidden"]))',
     message: 'Use a shared input component unless type="hidden".',
+  },
+];
+
+const sharedUiRestrictedSyntax = [
+  ...baseUiRestrictedSyntax,
+  {
+    selector: 'JSXOpeningElement[name.name="fieldset"]',
+    message: 'Use FieldSet from @/components/ui/field.',
   },
 ];
 
@@ -81,6 +89,11 @@ const eslintConfig = defineConfig([
       // The invitation renderer owns these semantic classes outside Tailwind.
       'better-tailwindcss/no-unknown-classes': ['error', { ignore: ['^tw-'] }],
     },
+  },
+  {
+    // The invitation theme owns the layout of the meal fieldset.
+    files: ['components/invitation/rsvp-occasion-card.tsx'],
+    rules: { 'no-restricted-syntax': ['error', ...baseUiRestrictedSyntax] },
   },
   eslintConfigPrettier,
   // Override default ignores of eslint-config-next.

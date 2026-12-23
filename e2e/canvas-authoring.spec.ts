@@ -1,6 +1,7 @@
 import { expect, type Page, type APIRequestContext } from '@playwright/test';
 import type { GenerationEvent } from '../lib/designs/generation';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
+import { toastTitle } from './toast';
 import { test } from './runtime';
 import {
   seedOwnerSession,
@@ -13,6 +14,16 @@ const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
 const working = (page: Page) =>
   page.getByLabel('Working version', { exact: true });
+
+async function dismissNotice(page: Page, message: string) {
+  const title = toastTitle(page, message);
+  await expect(title).toBeVisible();
+  await page
+    .locator('[data-slot="toast-content"]', { has: title })
+    .getByRole('button', { name: 'Close toast' })
+    .click();
+  await expect(title).toBeHidden();
+}
 
 async function generate(page: Page, prompt: string) {
   await page.getByRole('textbox', { name: 'Creative prompt' }).fill(prompt);
@@ -68,6 +79,7 @@ async function repair(page: Page) {
     credit_source: 'wedding_starter',
     repair_retry_triggered: true,
   });
+  await dismissNotice(page, 'Generation completed');
   return repaired.last.versionId!;
 }
 
@@ -83,6 +95,7 @@ async function refund(page: Page, owner: string) {
       .getByRole('tabpanel')
       .getByText('Generation failed. 1 AI Credit refunded.'),
   ).toBeVisible();
+  await dismissNotice(page, 'Generation failed. 1 AI Credit refunded.');
   const { data: run } = await db
     .from('generation_runs')
     .select('status,credit_source,repair_retry_triggered')
@@ -170,9 +183,10 @@ async function customize(page: Page) {
     'v3 · manual',
   );
 
+  await dismissNotice(page, 'Saved as a new Design Version');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await button(page, 'Copy Prompt for External AI').click();
-  await expect(page.getByText('Prompt copied')).toBeVisible();
+  await dismissNotice(page, 'Prompt copied');
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   expect(prompt).toContain('Return pure CSS only');
   expect(prompt).toContain('#216135');
@@ -202,6 +216,7 @@ async function customize(page: Page) {
   const response = await page.request.get(
     '/api/designs/' + (await working(page).inputValue()) + '/style.css',
   );
+  await dismissNotice(page, 'Saved as a new Design Version');
   const saved = await response.text();
   expect(saved).toContain('letter-spacing:3px');
   await expect
@@ -234,6 +249,7 @@ async function branch(page: Page, parent: string, mobile: boolean) {
     'completed',
   ]);
   await expect(working(page).locator('option:checked')).toHaveText('v5 · ai');
+  await dismissNotice(page, 'Generation completed');
   await expect(stage(page)).toHaveCSS('--tw-accent', '#234567');
   await selectTab(page, 'History');
   const branch = page
@@ -261,7 +277,7 @@ async function publish(
   expect(previous.ok()).toBe(true);
   expect(await previous.text()).not.toContain(css);
   await button(page, 'Publish v2').click();
-  await expect(page.getByText('Published v2', { exact: true })).toBeVisible();
+  await expect(toastTitle(page, 'Published v2')).toBeVisible();
   const publicCss = await guest.get(css);
   expect(publicCss.headers()['cache-control']).toContain('immutable');
   expect(await publicCss.text()).toContain('--tw-accent:#862344');

@@ -372,7 +372,7 @@ describe('Guest KPIs, breakdown, filtering, and validation schemas', () => {
     expect(
       filterGuests(guests, {
         search: '081222',
-        group: 'all',
+        group: '',
         occasionId: 'all',
         status: 'all',
         sent: 'all',
@@ -392,7 +392,7 @@ describe('Guest KPIs, breakdown, filtering, and validation schemas', () => {
     expect(
       filterGuests(guests, {
         search: '',
-        group: 'all',
+        group: '',
         occasionId: 'occ-1',
         status: 'attending',
         sent: 'sent',
