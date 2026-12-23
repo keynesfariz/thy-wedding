@@ -8,6 +8,8 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAgent } from '@ui-sdk/react/agent';
+import { Tabbed } from '@/app/(saas)/prototype/event-editor/layouts';
+import { SampleGuests } from '@/app/(saas)/prototype/event-editor/schedule';
 import { Prototype } from '@/app/(saas)/prototype/event-editor/prototype';
 import { instant } from '@/app/(saas)/prototype/event-editor/sample';
 
@@ -281,4 +283,44 @@ it('links to the filtered dashboard in a separate tab and protects drafts', asyn
   );
   fireEvent.click(screen.getByRole('tab', { name: /Details & Venue/ }));
   expect(screen.getByDisplayValue('Draft')).toBeTruthy();
+});
+
+it('clears only the saved tab marker when two event forms have drafts', () => {
+  const sections = [
+    { name: 'Details & Venue', dirty: true, summary: '', body: 'Details' },
+    { name: 'Rundown', summary: '', body: 'Items' },
+    { name: 'Dress Code', dirty: true, summary: '', body: 'Attire' },
+  ];
+  const go = vi.fn();
+  const { rerender } = render(
+    <Tabbed sections={sections} current={0} go={go} />,
+  );
+  expect(screen.getAllByRole('tab', { name: /Unsaved/ })).toHaveLength(2);
+  const savedDetails = sections.map((s, index) =>
+    index === 0 ? { ...s, dirty: false } : s,
+  );
+  rerender(<Tabbed sections={savedDetails} current={0} go={go} />);
+  expect(screen.getByRole('tab', { name: /Unsaved/ }).textContent).toContain(
+    'Dress Code',
+  );
+  expect(
+    screen.getByRole('tab', { name: 'Details & Venue', selected: true }),
+  ).toBeTruthy();
+});
+
+it('shows each sample guest’s response for the selected occasion', () => {
+  const { rerender } = render(<SampleGuests occasionId="event-2" />);
+  expect(screen.getByText('Sari Wijaya').closest('li')?.textContent).toContain(
+    'Awaiting RSVP',
+  );
+  expect(screen.queryByText('Kevin Tan')).toBeNull();
+  rerender(<SampleGuests occasionId="event-1" />);
+  expect(screen.getByText('Sari Wijaya').closest('li')?.textContent).toContain(
+    'Attending',
+  );
+  expect(screen.queryByText('Rafi Pratama')).toBeNull();
+  rerender(<SampleGuests occasionId="all" />);
+  expect(screen.getAllByRole('listitem')).toHaveLength(4);
+  rerender(<SampleGuests occasionId="event-99" />);
+  expect(screen.getByText(/No guests have been invited/)).toBeTruthy();
 });
