@@ -258,7 +258,10 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add account' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add gift' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save Gifts' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save QRIS' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Save shipping address' }),
+    ).toBeTruthy();
   });
 
   it('renders FAQs on /faqs', async () => {
