@@ -1,37 +1,14 @@
+import {
+  contrastContext,
+  validOverride,
+  targetsOf,
+  effectiveRules,
+} from './contrast';
+import type { ThemeConfig } from './theme-config';
 import { find, generate, parse, walk, type CssNode } from 'css-tree';
-import { fontFamilies } from '@/components/invitation/fonts';
+import { privateDeclaration, privateCondition } from './style-privacy';
 import { hookSelectors, slots } from './hooks';
-import { defaultTokens } from './tokens';
 
-const keywords = new Set([
-  ...Object.keys(defaultTokens),
-  ...'--tw-hero-photo --tw-banner-photo --tw-logo-url center left right top bottom start end baseline middle solid dashed dotted double groove ridge inset outset thin medium thick none auto normal regular bold italic oblique lighter bolder small-caps uppercase lowercase capitalize underline overline line-through nowrap pre pre-wrap wrap balance pretty break-word hidden visible clip scroll cover contain fill repeat no-repeat absolute relative static sticky inherit initial unset revert transparent currentColor black white block inline inline-block flex grid inline-grid inline-flex row column space-between space-around space-evenly stretch serif sans-serif cursive monospace system-ui'.split(
-    ' ',
-  ),
-]);
-
-function privateValue(node: CssNode) {
-  switch (node.type) {
-    case 'String':
-      return (
-        !fontFamilies.includes(node.value) && /[\p{L}\p{N}@]/u.test(node.value)
-      );
-    case 'Identifier':
-      return !keywords.has(node.name) && !/^--tw-ai-/.test(node.name);
-    case 'Function':
-      return !/^(?:var|clamp|min|max|calc|rgba?|hsla?|oklch|(?:repeating-)?(?:radial|linear)-gradient|rotate|translate|scale|repeat|minmax)$/.test(
-        node.name,
-      );
-    case 'Dimension':
-      return !/^(?:px|em|rem|cqi|vh|vw|vmin|vmax|deg|ch|fr|pt|s|ms)$/.test(
-        node.unit,
-      );
-    case 'Hash':
-      return !/^[a-f0-9]{3,8}$/i.test(node.value);
-    default:
-      return !['Value', 'Percentage', 'Number', 'Operator'].includes(node.type);
-  }
-}
 function unknownSelector(node: CssNode) {
   switch (node.type) {
     case 'IdSelector':
@@ -63,31 +40,19 @@ function unknownSelector(node: CssNode) {
       ].includes(node.type);
   }
 }
-const conditions = new Set(
-  'screen print all and or not only tw-page min-width max-width min-height max-height width height orientation landscape portrait prefers-reduced-motion reduce no-preference px em rem cqi display grid flex tw-invitation-root'.split(
-    ' ',
-  ),
-);
 function omit(node: CssNode) {
   switch (node.type) {
     case 'Rule':
       return !!find(node.prelude, unknownSelector);
     case 'Declaration':
-      return (
-        /\d{7}/.test(generate(node.value)) || !!find(node.value, privateValue)
-      );
+      return privateDeclaration(node, 'revision');
     case 'Atrule': {
       if (
         !node.prelude ||
         !['media', 'container', 'scope', 'supports'].includes(node.name)
       )
         return true;
-      const query = generate(node.prelude);
-      return (
-        /\d{7}/.test(query) ||
-        !/^[a-z0-9() .,<>=:-]+$/.test(query) ||
-        query.split(/[^a-z-]+/).some((word) => word && !conditions.has(word))
-      );
+      return privateCondition(generate(node.prelude), 'revision');
     }
     default:
       return ['Comment', 'Raw', 'Url'].includes(node.type);
@@ -112,6 +77,48 @@ export function revisionCss(css: string) {
     }
     if (node.type === 'Declaration') node.property = alias(node.property);
     if (node.type === 'Identifier') node.name = alias(node.name);
+  });
+  return generate(ast);
+}
+
+// Keep verified overrides the stylist omitted or changed without a request.
+// Revalidate the combined stylesheet before saving, including its cascade.
+export function retainedCss(
+  previous: string,
+  next: string,
+  art: {
+    tokens: Record<string, string>;
+    themeConfig: ThemeConfig;
+    cssChanges?: string[];
+  },
+) {
+  const ast = parse(previous, { parseCustomProperty: true });
+  const proposal = parse(next, { parseCustomProperty: true });
+  if (ast.type !== 'StyleSheet' || proposal.type !== 'StyleSheet')
+    throw Error();
+  const proposed = effectiveRules(proposal);
+  const original = effectiveRules(ast);
+  const context = contrastContext(ast, art.tokens, art.themeConfig);
+  const requested = new Set(art.cssChanges);
+  walk(ast, {
+    visit: 'Rule',
+    enter(rule, item, list) {
+      const targets = targetsOf(rule);
+      const conditional = !!this.atrule;
+      rule.block.children.forEach((node, entry, body) => {
+        if (node.type !== 'Declaration') return body.remove(entry);
+        const keep = targets.every((target) => {
+          if (requested.has(target + ' ' + node.property)) return false;
+          if (!validOverride(node, target, context)) return false;
+          if (conditional) return true;
+          if (original.get(target)?.get(node.property) !== node) return false;
+          const replacement = proposed.get(target)?.get(node.property);
+          return !replacement || generate(node) !== generate(replacement);
+        });
+        if (!keep) body.remove(entry);
+      });
+      if (rule.block.children.isEmpty) list.remove(item);
+    },
   });
   return generate(ast);
 }

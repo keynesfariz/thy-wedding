@@ -35,6 +35,11 @@ it('repairs dark input, muted text, accent and boundary contrast deterministical
 
 it.each([
   '.tw-input{color:#fff}',
+  '.tw-input{border:#000}',
+  '.tw-input:focus-visible{outline:#000}',
+  '.tw-cover-names{color:#161815}',
+  '.tw-rsvp-radio-dot{background:var(--tw-surface)}',
+  '[data-slot="radio-indicator"]{background:var(--tw-surface)}',
   '.tw-textarea{background:#111}',
   '.tw-toggle-btn{border:1px solid #fff}',
   '.tw-faq-answer{color:var(--tw-bg)}',
@@ -94,6 +99,10 @@ it('validates 3:1 large headings and rejects the same color on smaller text, inc
 });
 
 it.each([
+  '.tw-faq-question{padding:0px}',
+  '.tw-faq-question{font-weight:600}',
+  '.tw-faq-question{letter-spacing:1px}.tw-faq-question{letter-spacing:0em}',
+  '.tw-faq-question{letter-spacing:0rem!important;letter-spacing:3px}',
   ':not(.tw-faq-question){font-weight:600}',
   '.tw-faq-question{--tw-ai-x:2px}',
   '.tw-faq-question{color:inherit}',
@@ -187,4 +196,24 @@ it('identifies the failing known control in repair feedback', () => {
     ok: false,
     message: expect.stringContaining('.tw-textarea'),
   });
+});
+
+it('protects text on a full-bleed photograph and rechecks tinted surfaces', () => {
+  expect(
+    sanitizeGeneratedDesign({
+      themeConfig: { hero: 'full-bleed' },
+      cssOverrides: generatedCss + '.tw-couple-names{color:#161815}',
+    }),
+  ).toMatchObject({ ok: false, code: 'invalid_contrast' });
+  expect(
+    sanitizeGeneratedDesign({
+      themeConfig: { cards: 'tinted' },
+      tokens: {
+        '--tw-bg': '#fff',
+        '--tw-surface': '#fff',
+        '--tw-accent': '#000',
+      },
+      cssOverrides: generatedCss + '.tw-story-text{color:#767676}',
+    }),
+  ).toMatchObject({ ok: false, code: 'invalid_contrast' });
 });

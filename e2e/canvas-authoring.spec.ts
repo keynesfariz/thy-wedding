@@ -343,12 +343,26 @@ async function branch(page: Page, parent: string, mobile: boolean) {
   if (mobile) await button(page, 'Edit Design').click();
   await openSection(page, 'Layout');
   const arch = page.getByRole('radio', { name: 'Editorial Arch' });
-  if (mobile) await arch.tap();
-  else await arch.press('Space');
+  await expect(page.getByText(/1 AI Credit refunded/)).toHaveCount(0);
+  if (mobile) {
+    await arch.scrollIntoViewIfNeeded();
+    await expect(arch).toBeInViewport({ ratio: 0.95 });
+    await arch.tap();
+  } else await arch.press('Space');
+  await expect(arch).toBeChecked();
   await openSection(page, 'Typography');
   await page.getByLabel('Display font').selectOption('Fraunces');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(stage(page)).toHaveAttribute('data-tw-hero', 'editorial-arch');
+  await openSection(page, 'Advanced CSS & External AI');
+  const styles = page.getByRole('textbox', { name: 'Advanced CSS' });
+  await styles.fill(
+    (await styles.inputValue()) + '#tw-hero{letter-spacing:3px}',
+  );
+  await expect(frame(page).locator('#tw-hero')).toHaveCSS(
+    'letter-spacing',
+    '3px',
+  );
   const failed = await generate(page, 'Unusable CSS');
   expect(failed.last).toMatchObject({ phase: 'failed', refunded: true });
   await dismissNotice(
@@ -369,6 +383,10 @@ async function branch(page: Page, parent: string, mobile: boolean) {
     'completed',
   ]);
   await expect(working(page)).toHaveText('History · v5 · ai');
+  await expect(frame(page).locator('#tw-hero')).toHaveCSS(
+    'letter-spacing',
+    '3px',
+  );
   await expect(stage(page)).toHaveAttribute('data-tw-hero', 'editorial-arch');
   await expect(frame(page).locator('.tw-couple-names').first()).toHaveCSS(
     'font-family',
@@ -409,6 +427,19 @@ async function publish(
   expect(await publicCss.text()).toContain('--tw-accent:#862344');
   const live = await guest.get(home);
   expect(await live.text()).toContain(css);
+  const cover = await page.context().newPage();
+  await stubExternalNetwork(cover);
+  await cover.goto(home);
+  await expect(cover.locator('#tw-cover:visible .tw-cover-bg')).toHaveCount(0);
+  await expect(cover.locator('#tw-cover:visible .tw-cover-names')).toHaveCSS(
+    'color',
+    'rgb(255, 255, 255)',
+  );
+  await expect(cover.locator('#tw-cover:visible')).toHaveCSS(
+    'background-color',
+    'rgb(22, 24, 21)',
+  );
+  await cover.close();
 }
 
 async function checkEditor(
@@ -424,6 +455,10 @@ async function checkEditor(
   await page.goto(canvasURL);
   await expect(button(page, 'Owner only')).toBeDisabled();
   await expect(stage(page)).toHaveCSS('--tw-accent', '#234567');
+  await expect(frame(page).locator('#tw-hero')).toHaveCSS(
+    'letter-spacing',
+    '3px',
+  );
   if (page.viewportSize()!.width === 390)
     await button(page, 'Edit Design').click();
   await openSection(page, 'Colors');
@@ -461,14 +496,14 @@ for (const width of [1280, 390]) {
         await page.getByRole('link', { name: 'Open AI Design Canvas' }).click();
         if (mobile) await button(page, 'Edit Design').tap();
         await expect(button(page, 'Generate (1 AI Credit)')).toBeDisabled();
-        await openSection(page, 'Advanced CSS & External AI');
+        await openSection(page, 'CSS lanjutan & AI eksternal');
         const cssOverrides = await page
-          .getByRole('textbox', { name: 'Advanced CSS' })
+          .getByRole('textbox', { name: 'CSS lanjutan' })
           .inputValue();
-        const paste = button(page, 'Paste styles');
+        const paste = button(page, 'Tempel gaya');
         if (mobile) await paste.tap();
         else await paste.press('Enter');
-        const field = page.getByRole('textbox', { name: 'External AI output' });
+        const field = page.getByRole('textbox', { name: 'Hasil AI eksternal' });
         await expect(field).toBeFocused();
         const style = {
           themeConfig: { hero: 'editorial-arch', motion: 'subtle' },
@@ -479,8 +514,8 @@ for (const width of [1280, 390]) {
         await field.fill(
           JSON.stringify({ ...style, themeConfig: { hero: 'bad' } }),
         );
-        await expect(page.getByText(/Check themeConfig.hero/)).toBeVisible();
-        const apply = button(page, 'Apply to preview');
+        await expect(page.getByText(/Periksa themeConfig.hero/)).toBeVisible();
+        const apply = button(page, 'Terapkan ke pratinjau');
         await expect(apply).toBeDisabled();
         await field.fill(JSON.stringify(style));
         await expect(apply).toBeEnabled();

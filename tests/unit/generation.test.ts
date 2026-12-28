@@ -50,6 +50,11 @@ it('extracts art direction from private images, repairs colors before Pro, then 
   await generateDesign(
     {
       ...brief,
+      creative: {
+        ...brief.creative,
+        prompt:
+          'quiet and floral /wedding/example?invite=ABCdef123456 invite=Other123token',
+      },
       images: [
         {
           type: 'file',
@@ -83,6 +88,7 @@ it('extracts art direction from private images, repairs colors before Pro, then 
   ])
     expect(pro).toContain(part);
   expect(pro).not.toMatch(/Alice|Bob|image\/png|#fefefe/);
+  expect(payload + pro).not.toMatch(/ABCdef123456|Other123token/);
   expect(run.phase.mock.calls).toEqual([['generating'], ['sanitizing']]);
   expect(run.complete).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
@@ -233,7 +239,7 @@ it('sends both stages complete scoped typography, ornaments, responsive CSS and 
   const director = flash();
   const stylist = new MockLanguageModelV4({ doGenerate: reply(valid) });
   const css =
-    '.tw-invitation-root{--tw-ai-Alice:2px}.tw-invitation-root .tw-story-card{border:2px double var(--tw-accent);font-style:italic;letter-spacing:var(--tw-ai-Alice);content:"Alice";padding:env(Alice);margin:628125553333px}.tw-Alice{color:red}@container tw-page (width<500px){.tw-invitation-root .tw-faq-question{font-weight:600;letter-spacing:3px}}';
+    '.tw-invitation-root{--tw-ai-Alice:2px}.tw-invitation-root .tw-story-card{border:2px double var(--tw-accent);font-style:italic;letter-spacing:var(--tw-ai-Alice);content:"Alice";padding:env(Alice);margin:628125553333px;color:navy;text-align:justify}.tw-Alice{color:red}@container tw-page (width<500px){.tw-invitation-root .tw-faq-question{font-weight:600;letter-spacing:3px}}';
   await generateDesign(
     {
       ...brief,
@@ -255,6 +261,7 @@ it('sends both stages complete scoped typography, ornaments, responsive CSS and 
     expect(prompt).toContain(
       '@container tw-page (width<500px){.tw-invitation-root .tw-faq-question{font-weight:600;letter-spacing:3px}}',
     );
+    expect(prompt).toContain('color:navy;text-align:justify');
     expect(prompt).toContain('editorial-arch');
     expect(prompt).toContain('batik kawung jawa sage');
     expect(prompt).not.toMatch(/Alice|Bob|private|628125553333|env\(/);
@@ -297,8 +304,101 @@ it('rejects a CSS attempt to undo the preserved typeface after a targeted hero c
         motion: 'subtle',
       }),
       google_fonts_json: ['Fraunces', 'Plus Jakarta Sans', 'Pinyon Script'],
-      raw_css: generatedCss,
+      raw_css: generatedCss + '#tw-hero{padding:12px}',
     }),
     expect.anything(),
   );
+});
+
+it.each([
+  '.tw-input{border:#000}',
+  '.tw-rsvp-radio-dot{background:var(--tw-surface)}',
+  '.tw-cover-names{color:#161815}',
+])(
+  'requests repair of hidden controls or text and settles exhausted attempts once for %s',
+  async (css) => {
+    const bad = reply({ ...valid, cssOverrides: generatedCss + css });
+    for (const repaired of [true, false]) {
+      const stylist = new MockLanguageModelV4({
+        doGenerate: [bad, repaired ? reply(valid) : bad],
+      });
+      const run = lifecycle();
+      await generateDesign(brief, { director: flash(), stylist }, run);
+      expect(stylist.doGenerateCalls).toHaveLength(2);
+      expect(JSON.stringify(stylist.doGenerateCalls[1].prompt)).toContain(
+        css.split('{')[0],
+      );
+      expect(run.complete).toHaveBeenCalledTimes(repaired ? 1 : 0);
+      expect(run.refund).toHaveBeenCalledTimes(repaired ? 0 : 1);
+    }
+  },
+);
+
+it('keeps deliberate CSS except for explicitly requested properties, including responsive detail', async () => {
+  const director = new MockLanguageModelV4({
+    doGenerate: reply({
+      ...artDirection,
+      cssChanges: ['#tw-hero letter-spacing'],
+    }),
+  });
+  const stylist = new MockLanguageModelV4({
+    doGenerate: reply({
+      ...valid,
+      cssOverrides: generatedCss + '#tw-hero{letter-spacing:5px}',
+    }),
+  });
+  const run = lifecycle();
+  await generateDesign(
+    {
+      ...brief,
+      starter: false,
+      creative: { ...brief.creative, prompt: 'Make hero tracking 5px' },
+      parent: {
+        ...brief.parent,
+        sanitizedCss:
+          '.tw-invitation-root #tw-hero{letter-spacing:3px;text-align:justify}@media (max-width:640px){.tw-invitation-root .tw-story-card{padding:18px}}',
+      },
+    },
+    { director, stylist },
+    run,
+  );
+  expect(run.complete).toHaveBeenCalledOnce();
+  const saved = run.complete.mock.calls[0][0].sanitized_css;
+  expect(saved).toContain('letter-spacing:5px');
+  expect(saved).not.toContain('letter-spacing:3px');
+  expect(saved).toContain('text-align:justify');
+  expect(saved).toContain(
+    '@media (max-width:640px){.tw-invitation-root .tw-story-card{padding:18px}}',
+  );
+});
+
+it('preserves the effective manual choice even when the stylist repeats then overrides it', async () => {
+  const stylist = new MockLanguageModelV4({
+    doGenerate: reply({
+      ...valid,
+      cssOverrides:
+        generatedCss +
+        '#tw-hero{letter-spacing:3px}#tw-hero{letter-spacing:1px}',
+    }),
+  });
+  const run = lifecycle();
+  await generateDesign(
+    {
+      ...brief,
+      starter: false,
+      parent: {
+        ...brief.parent,
+        sanitizedCss:
+          '.tw-invitation-root #tw-hero{letter-spacing:3px}.tw-invitation-root .tw-section-title{color:navy}',
+      },
+    },
+    { director: flash(), stylist },
+    run,
+  );
+  expect(run.complete).toHaveBeenCalledOnce();
+  const saved = run.complete.mock.calls[0][0].sanitized_css;
+  expect(saved.lastIndexOf('letter-spacing:3px')).toBeGreaterThan(
+    saved.lastIndexOf('letter-spacing:1px'),
+  );
+  expect(saved).toContain('color:navy');
 });

@@ -3,9 +3,9 @@ import { starterCss } from '../lib/designs/starter';
 export const generatedCss =
   starterCss +
   `
-.tw-occasion-tab { font-weight:600 }
-.tw-rsvp-occasion-card { border-radius:var(--tw-radius) }
-.tw-bank-card { border-radius:var(--tw-radius) }
+.tw-occasion-tab { font-weight:600; letter-spacing:0.04em }
+.tw-rsvp-occasion-card { border-radius:var(--tw-radius); padding:1.35rem }
+.tw-bank-card { border-radius:var(--tw-radius); padding:1.6rem }
 .tw-faq-question { font-weight:600; letter-spacing:1px }
 .tw-input:focus-visible { outline:2px solid var(--tw-accent) }`;
 

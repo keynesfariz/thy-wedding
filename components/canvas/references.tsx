@@ -1,9 +1,11 @@
+import { styleCopy } from './style-copy';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldTitle } from '@/components/ui/field';
 import { Progress, ProgressLabel } from '@/components/ui/progress';
 import { MediaUpload, DeleteMedia } from '@/components/media-upload';
 
 type Props = {
+  locale: string;
   weddingId: string | null;
   designId: string;
   references: string[];
@@ -15,6 +17,7 @@ type Props = {
 };
 
 export function References({
+  locale,
   weddingId,
   designId,
   usage,
@@ -24,6 +27,7 @@ export function References({
   busy,
   onBusyChange,
 }: Props) {
+  const copy = styleCopy(locale);
   const scope = weddingId ? { weddingId } : { studioDesignId: designId };
   const add = (id: string) =>
     change((current) =>
@@ -35,21 +39,18 @@ export function References({
   return (
     <Field className="rounded-lg border p-3">
       <FieldTitle aria-live="polite">
-        Private references · {images.length} / 3
+        {copy.private} · {images.length} / 3
       </FieldTitle>
-      <FieldDescription>
-        Send up to three images to Gemini for this design. Detach to keep a file
-        for later.
-      </FieldDescription>
+      <FieldDescription>{copy.send}</FieldDescription>
       {library.map((id, index) => {
-        const label = 'reference ' + (index + 1);
+        const label = copy.reference.toLowerCase() + ' ' + (index + 1);
         const selected = images.includes(id);
         return (
           <div key={id} className="flex flex-wrap items-center gap-2">
             <picture>
               <img
                 src={'/api/designs/' + designId + '/references/' + id}
-                alt={'Reference ' + (index + 1)}
+                alt={copy.reference + ' ' + (index + 1)}
                 loading="lazy"
                 className="bg-muted size-14 rounded-md object-contain"
               />
@@ -57,13 +58,14 @@ export function References({
             <Button
               variant={selected ? 'secondary' : 'outline'}
               size="sm"
-              aria-label={(selected ? 'Detach ' : 'Select ') + label}
+              aria-label={(selected ? copy.detach : copy.select) + ' ' + label}
               disabled={busy || (!selected && images.length >= 3)}
               onClick={() => (selected ? detach(id) : add(id))}>
-              {selected ? 'Detach' : 'Select'}
+              {selected ? copy.detach : copy.select}
             </Button>
             <DeleteMedia
               {...scope}
+              locale={locale}
               disabled={busy}
               onBusyChange={onBusyChange}
               id={id}
@@ -76,16 +78,19 @@ export function References({
       {images.length < 3 && (
         <MediaUpload
           {...scope}
+          locale={locale}
           disabled={busy}
           onBusyChange={onBusyChange}
-          label="Add reference"
+          label={copy.add}
           category="ai_reference"
           onUploaded={(asset) => add(asset.id)}
         />
       )}
       {weddingId && (
         <Progress value={usage * 2}>
-          <ProgressLabel>{usage.toFixed(1)} / 50 MB used</ProgressLabel>
+          <ProgressLabel>
+            {usage.toFixed(1)} / 50 MB {copy.used}
+          </ProgressLabel>
         </Progress>
       )}
     </Field>

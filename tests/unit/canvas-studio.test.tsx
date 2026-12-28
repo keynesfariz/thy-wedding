@@ -622,3 +622,36 @@ it('only submits a validated unsaved preview against its working parent', async 
   expect(submit.disabled).toBe(true);
   expect(mocks.saveManualVersion).not.toHaveBeenCalled();
 });
+
+it('names the private reference and external import controls and diagnoses invalid choices in Indonesian', async () => {
+  Element.prototype.checkVisibility = () => true;
+  const studio = makeStudio({ references: ['file'] });
+  render(
+    <Studio
+      studio={{ ...studio, structure: { ...studio.structure, locale: 'id' } }}
+    />,
+  );
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole('button', { name }));
+  click('Referensi');
+  expect(expectNamedControls(createAgent())).toContain('Pilih referensi 1');
+  click('Pilih referensi 1');
+  click('Lepas referensi 1');
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  click('Hapus referensi 1');
+  expect(confirm).toHaveBeenCalledWith(
+    'Hapus referensi 1 secara permanen? Tindakan ini tidak dapat dibatalkan.',
+  );
+  confirm.mockRestore();
+  click('CSS lanjutan & AI eksternal');
+  click('Tempel gaya');
+  const output = screen.getByLabelText('Hasil AI eksternal');
+  expect(output).toBe(document.activeElement);
+  fireEvent.input(output, {
+    target: { value: '{"themeConfig":{"hero":"bad"}}' },
+  });
+  expect(await screen.findByText(/Periksa themeConfig.hero/)).toBeDefined();
+  expect(
+    screen.getByRole('button', { name: 'Terapkan ke pratinjau' }),
+  ).toHaveProperty('disabled', true);
+});

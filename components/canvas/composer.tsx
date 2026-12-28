@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Toggle as SwitchField } from '@/components/content/fields';
 import { vibePresets } from '@/lib/designs/generation';
+import { styleCopy } from './style-copy';
 import { References } from './references';
 import { Swatch } from './swatch';
 import type { GenerationBrief, useGeneration } from './generate';
@@ -66,6 +67,7 @@ export function useComposerState(references: string[]): ComposerState {
 }
 
 type Props = {
+  locale?: string;
   designId: string;
   references: string[];
   weddingId: string | null;
@@ -148,9 +150,11 @@ function TopUp({ weddingId }: { weddingId: string }) {
 }
 
 function QuickAccess({
+  title,
   state,
   onOpenPalette,
 }: {
+  title: string;
   state: ComposerState;
   onOpenPalette?: () => void;
 }) {
@@ -164,7 +168,8 @@ function QuickAccess({
         aria-expanded={state.referencesOpen}
         onClick={() => state.setReferencesOpen(!state.referencesOpen)}>
         <ImagePlus data-icon="inline-start" />
-        References{refCount}
+        {title}
+        {refCount}
       </Button>
       <Button
         size="sm"
@@ -223,6 +228,7 @@ function GenerateAction({
 }
 
 export function Composer({
+  locale = 'en',
   designId,
   references,
   parent,
@@ -262,9 +268,14 @@ export function Composer({
           {state.prompt.length} / 500 · Leave out names and private details.
         </FieldDescription>
       </Field>
-      <QuickAccess state={state} onOpenPalette={onOpenPalette} />
+      <QuickAccess
+        title={styleCopy(locale).references}
+        state={state}
+        onOpenPalette={onOpenPalette}
+      />
       {state.referencesOpen && (
         <References
+          locale={locale}
           designId={designId}
           references={references}
           busy={generation.busy || state.mediaBusy}

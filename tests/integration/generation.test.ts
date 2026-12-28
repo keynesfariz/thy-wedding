@@ -287,7 +287,7 @@ it('streams repair, stores an immutable result and refunds terminal failure befo
   expect(version).toMatchObject({
     source: 'ai',
     parent_version_id: parent.id,
-    raw_css: generatedCss,
+    raw_css: generatedCss + '#tw-hero{padding:6px}',
     created_by: actor,
     designs: { current_version_id: versionId },
   });
@@ -586,7 +586,17 @@ it('restricts Studio editing to SaaS Admins and keeps published Studio selection
       .throwOnError();
     expect(updateTag).not.toHaveBeenCalled();
     expect(revalidateTag).not.toHaveBeenCalled();
-    const result = (await events(await generate({}, studio))).at(-1);
+    const result = (
+      await events(
+        await generate(
+          {
+            prompt:
+              'Floral /wedding/other?invite=OtherToken31 invite=StudioCode99',
+          },
+          studio,
+        ),
+      )
+    ).at(-1);
     expect(result.phase).toBe('completed');
     const session = await createSupabaseServerClient();
     const forged = await session
@@ -617,6 +627,8 @@ it('restricts Studio editing to SaaS Admins and keeps published Studio selection
       .throwOnError();
     expect(designRow.current_version_id).toBe(id);
     expect(designRow.studio_published_version_id).toBe(id);
+    for (const call of calls)
+      expect(call).not.toMatch(/OtherToken31|StudioCode99/);
     expect(manual.id).not.toBe(id);
   } finally {
     await admin.from('designs').delete().eq('id', studio).throwOnError();
@@ -906,11 +918,16 @@ it('keeps color and cultural language when the same words also identify Guests',
   const response = await events(
     await generate({
       prompt:
-        'For Rose and Sage, invite Gold & Ivory. Gunakan batik kawung Jawa dengan palet Rose, Sage, Gold and Ivory. RoseSage1234',
+        'For Rose and Sage, invite Gold & Ivory. Gunakan batik kawung Jawa dengan palet Rose, Sage, Gold and Ivory. Use a palette of Rose, Sage, Gold and Ivory. Gunakan palet warna Rose, Sage, Gold dan Ivory. RoseSage1234 /wedding/other?invite=OtherToken31 invite=StudioCode99',
     }),
   );
   expect(response.at(-1).phase).toBe('completed');
-  expect(calls[0]).toContain('palet Rose, Sage, Gold and Ivory');
+  for (const call of calls) {
+    expect(call).toContain('palet Rose, Sage, Gold and Ivory');
+    expect(call).toContain('palette of Rose, Sage, Gold and Ivory');
+    expect(call).toContain('palet warna Rose, Sage, Gold dan Ivory');
+    expect(call).not.toMatch(/OtherToken31|StudioCode99/);
+  }
   expect(calls[0]).not.toMatch(
     /For Rose|and Sage|invite Gold|& Ivory|RoseSage1234/,
   );
@@ -943,7 +960,7 @@ it('validates unsaved preview overrides before charging and uses the saved worki
       motion: 'editorial',
     },
     googleFonts: ['Fraunces', 'Inter', 'Pinyon Script'],
-    tokens: { '--tw-radius': '23px', '--tw-accent': '#214935' },
+    tokens: { '--tw-radius': '23px', '--tw-accent': 'rgb(33,73,53)' },
     cssOverrides:
       starterCss +
       '/* CanaryPartner */#tw-hero{letter-spacing:3px;content:"CanaryPartner"}',
@@ -976,7 +993,7 @@ it('validates unsaved preview overrides before charging and uses the saved worki
   const { data } = await admin
     .from('design_versions')
     .select(
-      'id,source,parent_version_id,theme_config_json,tokens_json,google_fonts_json',
+      'id,source,parent_version_id,theme_config_json,tokens_json,google_fonts_json,sanitized_css,raw_css',
     )
     .eq('design_id', designId)
     .order('version_number')
@@ -987,10 +1004,20 @@ it('validates unsaved preview overrides before charging and uses the saved worki
       source: 'ai',
       parent_version_id: id,
       theme_config_json: { ...preview.themeConfig, motif: 'batik-border' },
-      tokens_json: { ...preview.tokens, '--tw-font-display': 'Fraunces' },
+      sanitized_css: expect.stringContaining('letter-spacing:3px'),
+      raw_css: expect.stringContaining('letter-spacing:3px'),
+      tokens_json: {
+        ...preview.tokens,
+        '--tw-accent': '#214935',
+        '--tw-font-display': 'Fraunces',
+      },
       google_fonts_json: preview.googleFonts,
     },
   ]);
+  const reopened = await loadStudio(weddingId, designId);
+  expect(reopened.working.sanitizedCss).toContain('letter-spacing:3px');
+  expect(reopened.working.tokens['--tw-accent']).toBe('#214935');
+  expect(reopened.working.sanitizedCss).not.toMatch(/CanaryPartner/);
 });
 
 it('distinguishes identifying names from the same colors when revising decorative details', async () => {

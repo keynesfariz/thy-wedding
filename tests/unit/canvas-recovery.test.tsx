@@ -7,6 +7,7 @@ const refresh = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 const studio = {
   designId: 'd',
+  working: { id: 'v' },
   activeRun: null,
   versions: [],
   structure: { locale: 'en' },
@@ -72,3 +73,59 @@ it.each([true, false])(
     expect(result.current.progress).toBeNull();
   },
 );
+
+it('keeps the draft locked while a lost POST is still preparing its first reservation', async () => {
+  vi.useFakeTimers();
+  try {
+    const http = vi.fn().mockRejectedValueOnce(Error('disconnected'));
+    for (let i = 0; i < 6; i++)
+      http.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    vi.stubGlobal('fetch', http);
+    const { result } = renderHook(() => useGeneration(studio));
+    await act(() => result.current.generate(brief));
+    const { runId } = JSON.parse(http.mock.calls[0][1].body);
+    http
+      .mockResolvedValueOnce(Response.json({ runId, phase: 'generating' }))
+      .mockResolvedValueOnce(
+        Response.json({ runId, phase: 'failed', refunded: true }),
+      );
+    await act(() => vi.advanceTimersByTimeAsync(7600));
+    expect(result.current.busy).toBe(true);
+    expect(result.current.message).not.toMatch(/failed|refunded|reload/i);
+    await act(() => result.current.generate(brief));
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    expect(result.current.progress).toBe(50);
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    expect(result.current.busy).toBe(false);
+    expect(result.current.message).toContain('refunded');
+    for (const [url] of http.mock.calls.slice(1))
+      expect(url).toBe('/api/designs/d/runs/' + runId);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('replays the original reservation key and draft if the POST never arrived', async () => {
+  vi.useFakeTimers();
+  try {
+    const http = vi.fn().mockRejectedValueOnce(Error('disconnected'));
+    for (let i = 0; i < 20; i++)
+      http.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    vi.stubGlobal('fetch', http);
+    const { result } = renderHook(() => useGeneration(studio));
+    await act(() => result.current.generate(brief));
+    const { runId } = JSON.parse(http.mock.calls[0][1].body);
+    http.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ runId, phase: 'failed', refunded: false }) + '\n',
+      ),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(30000));
+    expect(http.mock.calls[21]).toEqual(http.mock.calls[0]);
+    expect(result.current.message).toContain('failed');
+    expect(result.current.message).not.toContain('refunded');
+    expect(result.current.busy).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

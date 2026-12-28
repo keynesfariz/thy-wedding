@@ -1,6 +1,7 @@
 export function withoutContacts(prompt: string) {
   return prompt
     .normalize('NFKC')
+    .replace(/(?:\/wedding\/\S+|\b(?:invite|to)\s*(?:=|%3D)\s*\S+)/gi, '')
     .replace(
       /(?:https?:\/\/|www\.)\S+|\S+@\S+|\b(?:[\w-]+\.)+[a-z]{2,}(?:\/\S*)?/gi,
       '',
@@ -31,7 +32,7 @@ function paletteWords(prompt: string) {
     )
       continue;
     if (
-      !/\b(?:palet|palette|colou?rs?|shades?|tones?|soft|dusty|muted|warm|warna|nuansa|aksen|metallic|pastel)[:\s]+$/i.test(
+      !/\b(?:palet|palette|colou?rs?|shades?|tones?|soft|dusty|muted|warm|warna|nuansa|aksen|metallic|pastel)(?:\s+(?:of|with|dari|dengan))?[:\s]+$/i.test(
         before,
       ) &&
       !/^[-\s]+(?:palet|palette|colou?rs?|accents?|background|borders?|lines?|petals?|paper|florals?|decor|theme|garden|flowers?|tones?|green|pink|foil|lembut|muda|tua)\b/i.test(

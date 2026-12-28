@@ -54,7 +54,7 @@ function colors(input: Palette) {
 
 // The same foreground can appear on either surface. Verify accents as text
 // too, since the invitation uses them for links as well as button fills.
-export function repairPalette(supplied: Palette) {
+export function repairPalette(supplied: Palette, cards?: string) {
   const tokens = { ...supplied };
   for (const role of roles) {
     const key = '--tw-' + role;
@@ -81,11 +81,20 @@ export function repairPalette(supplied: Palette) {
     if (color && color !== original) tokens['--tw-' + role] = hex(color);
     return color;
   }
+  if (cards === 'tinted') {
+    // Use the darkest or lightest possible tint so accent repair cannot
+    // invalidate the other roles when it changes the actual mixed color.
+    const edge =
+      contrastRatio(black, surfaces[1]) > contrastRatio(white, surfaces[1])
+        ? black
+        : white;
+    surfaces.push(compositeOver({ ...edge, a: 0.07 }, surfaces[1]));
+  }
   const accent = repair('accent', surfaces);
   if (!accent) return null;
   const ink = repair('ink', surfaces);
   const muted = repair('ink-muted', surfaces);
   const border = repair('border', surfaces, 3);
   const inverse = repair('accent-ink', [accent]);
-  return ink && muted && border && inverse ? tokens : null;
+  return [ink, muted, border, inverse].every(Boolean) ? tokens : null;
 }

@@ -56,6 +56,7 @@ function mediaScope(props: MediaScope) {
     : { weddingId: props.weddingId };
 }
 type MediaControl = MediaScope & {
+  locale?: string;
   disabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
 };
@@ -67,6 +68,42 @@ type Props = MediaControl & {
   onUploaded?: (asset: { id: string; url: string }) => void;
   onPick?: (asset: LibraryImage) => void;
 };
+const mediaCopy = {
+  en: {
+    drop: 'Drop files here',
+    full: 'Storage full',
+    complete: 'Upload complete',
+    upload: 'Uploading ',
+    of: ' of ',
+    invalid: 'Check image format and size (5 MB maximum).',
+    remove: 'Delete ',
+    confirm: 'Permanently delete ',
+    warning: '? This cannot be undone.',
+  },
+  id: {
+    drop: 'Letakkan berkas di sini',
+    full: 'Penyimpanan penuh',
+    complete: 'Unggahan selesai',
+    upload: 'Mengunggah ',
+    of: ' dari ',
+    invalid: 'Periksa format dan ukuran gambar (maksimal 5 MB).',
+    remove: 'Hapus ',
+    confirm: 'Hapus ',
+    warning: ' secara permanen? Tindakan ini tidak dapat dibatalkan.',
+  },
+};
+function mediaFeedback(
+  locale: string | undefined,
+  error: unknown,
+  upload: boolean,
+) {
+  if (locale === 'id')
+    return upload
+      ? 'Gagal mengunggah gambar. Periksa ukuran dan ruang penyimpanan.'
+      : 'Gagal menghapus gambar. Coba lagi.';
+  if (error instanceof Error) return error.message;
+  return upload ? 'Upload failed' : 'Deletion failed';
+}
 export function MediaUpload(props: Props) {
   const {
     disabled,
@@ -79,7 +116,8 @@ export function MediaUpload(props: Props) {
   } = props;
   const { full, images } = useContext(Storage);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('Drop files here');
+  const copy = mediaCopy[props.locale === 'id' ? 'id' : 'en'];
+  const [message, setMessage] = useState(copy.drop);
   async function upload(files: readonly File[]) {
     setBusy(true);
     props.onBusyChange?.(true);
@@ -87,9 +125,9 @@ export function MediaUpload(props: Props) {
       for (const [index, file] of files.entries()) {
         const progress = (percent: number) =>
           setMessage(
-            'Uploading ' +
+            copy.upload +
               (index + 1) +
-              ' of ' +
+              copy.of +
               files.length +
               ' · ' +
               percent +
@@ -105,13 +143,13 @@ export function MediaUpload(props: Props) {
         onUploaded?.(asset);
         window.dispatchEvent(new Event('media-change'));
         if (asset.remaining_bytes === 0) {
-          setMessage('Storage full');
+          setMessage(copy.full);
           return;
         }
       }
-      setMessage('Upload complete');
+      setMessage(copy.complete);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Upload failed');
+      setMessage(mediaFeedback(props.locale, error, true));
     } finally {
       setBusy(false);
       props.onBusyChange?.(false);
@@ -130,9 +168,7 @@ export function MediaUpload(props: Props) {
         multiple={multiple}
         maxSize={maxRaster}
         onValueChange={upload}
-        onReject={() =>
-          setMessage('Check image format and size (5 MB maximum).')
-        }>
+        onReject={() => setMessage(copy.invalid)}>
         <FileInputDropzone className="flex flex-wrap items-center gap-3 border border-dashed p-4">
           <FileInputTrigger
             render={
@@ -145,7 +181,7 @@ export function MediaUpload(props: Props) {
             {label}
           </FileInputTrigger>
           <span role="status" className="text-muted-foreground text-sm">
-            {full ? 'Storage full' : message}
+            {full ? copy.full : message}
           </span>
         </FileInputDropzone>
       </FileInput>
@@ -174,31 +210,24 @@ export function DeleteMedia(
   const { id, label, uses = [], onDeleted, disabled } = props;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const copy = mediaCopy[props.locale === 'id' ? 'id' : 'en'];
   const warning = uses.length
     ? ' This will also remove it from ' +
       uses.map((use) => use.label).join(', ') +
       '.'
     : '';
+  const prompt = copy.confirm + label + copy.warning + warning;
   return (
     <>
       <Button
         disabled={disabled || busy}
         variant="destructive"
-        data-agent-confirm={'Permanently deletes ' + label + '.' + warning}
+        data-agent-confirm={prompt}
         size="sm"
         type="button"
         className="h-auto min-h-9 max-w-full whitespace-normal"
         onClick={async () => {
-          if (
-            !confirm(
-              'Permanently delete ' +
-                label +
-                '?' +
-                warning +
-                ' This cannot be undone.',
-            )
-          )
-            return;
+          if (!confirm(prompt)) return;
           setBusy(true);
           props.onBusyChange?.(true);
           try {
@@ -209,16 +238,15 @@ export function DeleteMedia(
             );
             onDeleted?.();
           } catch (error) {
-            setError(
-              error instanceof Error ? error.message : 'Deletion failed',
-            );
+            setError(mediaFeedback(props.locale, error, false));
             setBusy(false);
             window.dispatchEvent(new Event('media-change'));
           } finally {
             props.onBusyChange?.(false);
           }
         }}>
-        Delete {label}
+        {copy.remove}
+        {label}
       </Button>
       {error && <span role="alert">{error}</span>}
     </>

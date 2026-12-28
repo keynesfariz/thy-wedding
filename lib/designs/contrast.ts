@@ -4,17 +4,21 @@ import {
   type CssNode,
   type Declaration,
   type Rule,
+  type StyleSheet,
 } from 'css-tree';
+import { parseColor, formatColor } from '@ui-sdk/core/color';
+import type { ThemeConfig } from './theme-config';
 import { aiVariables, resolvedValue } from './css-values';
-import { parseCssColor, contrastRatio } from './eval-checks';
+import { parseCssColor, contrastRatio, compositeOver } from './eval-checks';
 import { hookSelectors, slots } from './hooks';
 
 type Palette = Record<string, string>;
 type Context = {
-  values: Map<string, string>;
+  resolve: (value: CssNode) => string;
   surfaces: string[];
   accent: string;
   large: Set<string>;
+  fullBleed: boolean;
 };
 const direct = new Set([
   ...hookSelectors,
@@ -34,8 +38,27 @@ export function targetsOf(rule: Rule) {
     .map((node) => generate(node).replace(/^\.tw-invitation-root /, ''));
 }
 
+export function effectiveRules(ast: StyleSheet) {
+  const byTarget = new Map<string, Map<string, Declaration>>();
+  for (const rule of ast.children.toArray()) {
+    if (rule.type !== 'Rule') continue;
+    for (const target of targetsOf(rule)) {
+      const declarations =
+        byTarget.get(target) ?? new Map<string, Declaration>();
+      byTarget.set(target, declarations);
+      rule.block.children.forEach((item) => {
+        if (item.type !== 'Declaration') return;
+        if (item.important || !declarations.get(item.property)?.important)
+          declarations.set(item.property, item);
+      });
+    }
+  }
+  return byTarget;
+}
 function legible(value: string, backgrounds: string[], minimum: number) {
-  const color = parseCssColor(value);
+  const parsed = parseColor(value);
+  if (parsed?.alpha !== 1) return false;
+  const color = parseCssColor(formatColor(parsed, 'hex'));
   return (
     !!color &&
     color.a === 1 &&
@@ -68,13 +91,14 @@ function largeHeadings(ast: CssNode) {
   return large.difference(uncertain);
 }
 
-function boundary(value: string, surfaces: string[]) {
+function boundary(property: string, value: string, surfaces: string[]) {
+  if (property.endsWith('-color')) return legible(value, surfaces, 3);
   const match =
-    /^(?:([\d.]+)px (?:solid|dashed|double|dotted) )?(#[a-f0-9]{3,8}|rgb\(.+\))$/i.exec(
+    /^(?:([\d.]+)px (?:solid|dashed|double|dotted) )(#[a-f0-9]{3,8}|rgb\(.+\))$/i.exec(
       value,
     );
   if (!match) return false;
-  const width = Number(match[1] ?? 1);
+  const width = Number(match[1]);
   return width >= 1 && width <= 12 && legible(match[2], surfaces, 3);
 }
 
@@ -82,15 +106,20 @@ const inverse =
   /^\.(?:tw-(?:btn-primary|nav-link--cta|cover-cta|submit-btn))\b/;
 const mixed =
   /^(?:\.tw-(?:occasion-tab(?:-title|-meta)?|toggle-btn|nav-link)(?:$|[:\[])|\[data-slot="(?:toggle|tabs-tab|button)"\])/;
-function paint(
-  target: string,
-  property: string,
-  value: string,
-  context: Context,
-) {
-  if (!direct.has(target)) return false;
+const protectedPaint =
+  /^(?:#tw-cover|\.tw-(?:cover(?!-cta)|lightbox|rsvp-radio-dot)|\[data-slot="radio-indicator"\])/;
+const heroOverlay =
+  /^\.tw-(?:hero-(?:content|grid|scrim|quote)|couple-names|ampersand|partner-name|wedding-date|wedding-meta)$/;
+const paintable = new Set(
+  [...direct].filter((target) => !protectedPaint.test(target)),
+);
+function paint(target: string, item: Declaration, context: Context) {
+  const { property } = item;
+  if (context.fullBleed && heroOverlay.test(target))
+    return /^color:var\(--tw-(?:ink|ink-muted|accent)\)$/.test(generate(item));
+  const value = context.resolve(item.value);
   if (/^(?:border|outline)/.test(property))
-    return boundary(value, context.surfaces);
+    return boundary(property, value, context.surfaces);
   if (mixed.test(target)) return false;
   const filled = inverse.test(target);
   const backgrounds = filled ? [context.accent] : context.surfaces;
@@ -112,7 +141,11 @@ function fontSize(value: string) {
   const rem = Number(match[1]) / (match[2] === 'px' ? 16 : 1);
   return rem >= 0.7 && rem <= 8;
 }
-function valid(item: Declaration, target: string, context: Context) {
+export function validOverride(
+  item: Declaration,
+  target: string,
+  context: Context,
+) {
   const { property } = item;
   if (property.startsWith('--tw-ai-')) return target === '.tw-invitation-root';
   if (decoration.test(property)) return true;
@@ -121,10 +154,11 @@ function valid(item: Declaration, target: string, context: Context) {
     ['object-fit', 'max-height', 'width'].includes(property)
   )
     return true;
-  const value = resolvedValue(item.value, context.values);
+  const value = context.resolve(item.value);
   if (property === 'font-size') return direct.has(target) && fontSize(value);
   if (property === 'line-height') return Number(value) >= 1;
-  return paints.test(property) && paint(target, property, value, context);
+  if (!paints.test(property) || !paintable.has(target)) return false;
+  return paint(target, item, context);
 }
 
 function readable(rule: Rule, targets: string[], context: Context) {
@@ -134,19 +168,36 @@ function readable(rule: Rule, targets: string[], context: Context) {
     .every(
       (item) =>
         item.type === 'Declaration' &&
-        targets.every((target) => valid(item, target, context)),
+        targets.every((target) => validOverride(item, target, context)),
     );
 }
 
 // Use the compiled tokens and type-checked scalar values on the surviving AST.
 // Fail closed on paint or structure we cannot prove safe across the cascade.
-export function unreadableTarget(ast: CssNode, tokens: Palette) {
+export function contrastContext(
+  ast: CssNode,
+  tokens: Palette,
+  theme?: Partial<ThemeConfig>,
+) {
+  const values = new Map([...Object.entries(tokens), ...aiVariables(ast)]);
   const context = {
-    values: new Map([...Object.entries(tokens), ...aiVariables(ast)]),
+    resolve: (value: CssNode) => resolvedValue(value, values),
     surfaces: [tokens['--tw-bg'], tokens['--tw-surface']],
     accent: tokens['--tw-accent'],
     large: largeHeadings(ast),
+    fullBleed: theme?.hero === 'full-bleed',
   };
+  if (theme?.cards === 'tinted') {
+    const accent = parseCssColor(context.accent)!;
+    const { r, g, b } = compositeOver(
+      { ...accent, a: 0.07 },
+      parseCssColor(tokens['--tw-surface'])!,
+    );
+    context.surfaces.push('rgb(' + [r, g, b].join(',') + ')');
+  }
+  return context;
+}
+export function unreadableTarget(ast: CssNode, context: Context) {
   let failure = '';
   walk(ast, {
     visit: 'Rule',

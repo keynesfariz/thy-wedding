@@ -144,7 +144,7 @@ function Workspace({
             </DrawerClose>
           </div>
           {open && status}
-          <div className="overflow-y-auto pb-4">{controls}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto pb-4">{controls}</div>
         </DrawerContent>
       </Drawer>
     </>
@@ -245,6 +245,7 @@ export function Studio({ studio }: { studio: StudioModel }) {
       className="flex min-w-0 flex-col gap-5">
       <StorageProvider images={[]} full={studio.usage >= 50}>
         <Composer
+          locale={studio.structure.locale}
           designId={studio.designId}
           references={studio.references}
           parent={working}

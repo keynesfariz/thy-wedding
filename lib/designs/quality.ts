@@ -1,28 +1,61 @@
-import { unreadableTarget, targetsOf } from './contrast';
+import type { ThemeConfig } from './theme-config';
+import { contrastContext, unreadableTarget, effectiveRules } from './contrast';
 import { repairPalette } from './palette';
-import { find, generate, parse, type Rule, type StyleSheet } from 'css-tree';
+import {
+  find,
+  generate,
+  parse,
+  type Declaration,
+  type StyleSheet,
+} from 'css-tree';
 import { hooks } from './hooks';
 import { sanitizeDesign } from './sanitize';
 
-function targets(rule: Rule) {
-  const visible = rule.block.children.some(
-    (item) =>
-      item.type === 'Declaration' &&
-      !/^(?:inherit|initial|unset|revert|none|normal|0)$/.test(
-        generate(item.value),
-      ) &&
-      /^(?:color|background|border|font|text|letter-spacing|line-height|padding|box-shadow|outline)/.test(
-        item.property,
-      ),
-  );
-  return visible ? targetsOf(rule) : [];
+const defaults = new Map([
+  [
+    '.tw-faq-question',
+    new Set(['font-weight:600', 'font-size:0.98rem', 'line-height:1.4']),
+  ],
+  [
+    '.tw-bank-card',
+    new Set(['border-radius:var(--tw-radius)', 'padding:1.45rem']),
+  ],
+  [
+    '.tw-rsvp-occasion-card',
+    new Set(['border-radius:var(--tw-radius)', 'padding:1.15rem']),
+  ],
+]);
+function visible(
+  target: string,
+  item: Declaration,
+  context: ReturnType<typeof contrastContext>,
+) {
+  if (
+    !/^(?:color|background|border|font|text|letter-spacing|line-height|padding|box-shadow|outline)/.test(
+      item.property,
+    )
+  )
+    return false;
+  if (defaults.get(target)?.has(item.property + ':' + generate(item.value)))
+    return false;
+  const value = context.resolve(item.value);
+  if (/^(?:inherit|initial|unset|revert|none|normal|transparent)$/i.test(value))
+    return false;
+  return value
+    .split(/\s+/)
+    .some((part) => !/^[+-]?(?:0+(?:\.0*)?|\.0+)(?:[a-z]+|%)?$/i.test(part));
 }
-function missingStyles(ast: StyleSheet) {
-  const styled = new Set(
-    ast.children
-      .toArray()
-      .flatMap((node) => (node.type === 'Rule' ? targets(node) : [])),
-  );
+function missingStyles(
+  ast: StyleSheet,
+  context: ReturnType<typeof contrastContext>,
+) {
+  const styled = new Set<string>();
+  for (const [target, declarations] of effectiveRules(ast)) {
+    if (
+      [...declarations.values()].some((item) => visible(target, item, context))
+    )
+      styled.add(target);
+  }
   return Object.entries(hooks)
     .filter(
       ([, selectors]) =>
@@ -32,9 +65,11 @@ function missingStyles(ast: StyleSheet) {
 }
 
 export function sanitizeGeneratedDesign(
-  input: Parameters<typeof sanitizeDesign>[0],
+  input: Parameters<typeof sanitizeDesign>[0] & {
+    themeConfig?: Partial<ThemeConfig>;
+  },
 ) {
-  const tokens = repairPalette(input.tokens ?? {});
+  const tokens = repairPalette(input.tokens ?? {}, input.themeConfig?.cards);
   if (!tokens)
     return {
       ok: false as const,
@@ -75,7 +110,8 @@ export function sanitizeGeneratedDesign(
         'Use only the verified display, body and script font variables for font-family.',
       warnings: result.warnings,
     };
-  const missing = missingStyles(ast);
+  const context = contrastContext(ast, result.tokens, input.themeConfig);
+  const missing = missingStyles(ast, context);
   if (missing.length)
     return {
       ok: false as const,
@@ -86,7 +122,7 @@ export function sanitizeGeneratedDesign(
         '. Use direct hooks from the manifest.',
       warnings: result.warnings,
     };
-  const invalid = unreadableTarget(ast, result.tokens);
+  const invalid = unreadableTarget(ast, context);
   if (invalid)
     return {
       ok: false as const,

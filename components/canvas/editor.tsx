@@ -42,6 +42,7 @@ import {
 } from '@/lib/designs/theme-config';
 import { Palette } from './composer';
 import { MotionControls } from './motion-controls';
+import { styleCopy, diagnostic } from './style-copy';
 import { Swatch } from './swatch';
 import { DecorationControls, LayoutControls } from './theme-controls';
 
@@ -196,8 +197,10 @@ function useDebouncedCss(css: string) {
 }
 
 function Diagnostics({
+  locale,
   result,
 }: {
+  locale: string;
   result: EditorDraft['result'] | EditorDraft['importResult'];
 }) {
   return (
@@ -205,15 +208,15 @@ function Diagnostics({
       id="css-status"
       role="status"
       className="text-muted-foreground text-sm">
-      {!result && 'Checking styles…'}
+      {!result && styleCopy(locale).checking}
       {result && !result.ok && (
-        <p className="text-destructive">{result.message}</p>
+        <p className="text-destructive">{diagnostic(result, locale)}</p>
       )}
-      {Array.from(new Set(result?.warnings.map((w) => w.message))).map(
-        (message) => (
-          <p key={message}>{message}</p>
-        ),
-      )}
+      {Array.from(
+        new Set(result?.warnings.map((w) => diagnostic(w, locale))),
+      ).map((message) => (
+        <p key={message}>{message}</p>
+      ))}
     </div>
   );
 }
@@ -230,6 +233,7 @@ function AdvancedCssControls({
   current: Parameters<typeof buildExternalPrompt>[1];
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
+  const copy = styleCopy(structure.locale);
   const { raw, paste, apply, changeCss, pasting, external } = draft;
   const result = pasting ? draft.importResult : draft.result;
   const invalid = result?.ok === false;
@@ -240,7 +244,7 @@ function AdvancedCssControls({
           size="sm"
           variant="outline"
           onClick={() => copyPrompt(structure, current)}>
-          Copy prompt
+          {copy.copy}
         </Button>
         <Button
           size="sm"
@@ -249,12 +253,12 @@ function AdvancedCssControls({
             paste(pasting ? null : '');
             field.current?.focus();
           }}>
-          {pasting ? 'Cancel paste' : 'Paste styles'}
+          {pasting ? copy.cancel : copy.paste}
         </Button>
       </div>
       <Field data-invalid={invalid}>
         <FieldLabel htmlFor="css">
-          {pasting ? 'External AI output' : 'Advanced CSS'}
+          {pasting ? copy.output : copy.css}
         </FieldLabel>
         <TextareaPrimitive
           render={<Textarea />}
@@ -269,11 +273,10 @@ function AdvancedCssControls({
         />
         {external === '' ? (
           <p id="css-status" className="text-muted-foreground text-sm">
-            Paste JSON from the copied prompt or plain CSS to keep your
-            settings. Apply to preview before saving for 0 AI Credits.
+            {copy.instructions}
           </p>
         ) : (
-          <Diagnostics result={result} />
+          <Diagnostics locale={structure.locale} result={result} />
         )}
       </Field>
       {pasting && (
@@ -284,7 +287,7 @@ function AdvancedCssControls({
             apply(syncPalette);
             field.current?.focus();
           }}>
-          Apply to preview
+          {copy.apply}
         </Button>
       )}
     </div>
@@ -376,7 +379,7 @@ export function EditorPanel({
           onChange={(motion) => updateTheme('motion', motion)}
         />
       </CanvasSection>
-      <CanvasSection title="Advanced CSS & External AI">
+      <CanvasSection title={styleCopy(structure.locale).section}>
         <AdvancedCssControls
           draft={draft}
           structure={structure}
@@ -407,9 +410,9 @@ export function Editor({ preview, ...props }: Props) {
 async function copyPrompt(...args: Parameters<typeof buildExternalPrompt>) {
   try {
     await navigator.clipboard.writeText(buildExternalPrompt(...args));
-    toast.success('Prompt copied');
+    toast.success(styleCopy(args[0].locale).copied);
   } catch {
-    toast.error('Clipboard unavailable. Allow clipboard access to copy.');
+    toast.error(styleCopy(args[0].locale).clipboard);
   }
 }
 

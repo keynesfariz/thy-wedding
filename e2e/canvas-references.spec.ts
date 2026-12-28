@@ -9,9 +9,9 @@ const db = createSupabaseAdminClient();
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
 const references = (page: Page) =>
-  page.getByRole('button', { name: /^References/ });
+  page.getByRole('button', { name: /^(?:References|Referensi)/ });
 
-async function upload(page: Page) {
+async function upload(page: Page, id = false) {
   const confirmation = Promise.withResolvers<void>();
   await page.route(
     '**/api/media/confirm',
@@ -22,7 +22,7 @@ async function upload(page: Page) {
     { times: 1 },
   );
   const choose = page.waitForEvent('filechooser');
-  await button(page, 'Add reference').click();
+  await button(page, id ? 'Tambah referensi' : 'Add reference').click();
   const response = page.waitForResponse('**/api/media/confirm');
   await (
     await choose
@@ -43,7 +43,9 @@ async function upload(page: Page) {
   }
   const result = await response;
   expect(result.status()).toBe(200);
-  const image = page.getByRole('img', { name: 'Reference 1' });
+  const image = page.getByRole('img', {
+    name: id ? 'Referensi 1' : 'Reference 1',
+  });
   await expect(image).toBeVisible();
   await expect
     .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
@@ -71,10 +73,12 @@ async function generate(page: Page, prompt: string, ids: string[]) {
   const body = await response.text();
   return JSON.parse(body.trim().split('\n').at(-1)!);
 }
-async function remove(page: Page) {
+async function remove(page: Page, id = false) {
   page.once('dialog', (dialog) => dialog.accept());
-  await button(page, 'Delete reference 1').click();
-  await expect(page.getByRole('img', { name: 'Reference 1' })).toHaveCount(0);
+  await button(page, id ? 'Hapus referensi 1' : 'Delete reference 1').click();
+  await expect(
+    page.getByRole('img', { name: id ? 'Referensi 1' : 'Reference 1' }),
+  ).toHaveCount(0);
 }
 
 test.describe('Wedding private references', () => {
@@ -103,7 +107,7 @@ test.describe('Wedding private references', () => {
       );
       await button(page, 'Edit Design').tap();
       await references(page).tap();
-      const id = await upload(page);
+      const id = await upload(page, true);
       const stored = () =>
         db
           .from('media_assets')
@@ -113,15 +117,15 @@ test.describe('Wedding private references', () => {
           .throwOnError();
       const before = (await stored()).data;
       expect(before).toEqual([{ id, size_bytes: expect.any(Number) }]);
-      await expect(references(page)).toHaveText('References (1/3)');
+      await expect(references(page)).toHaveText('Referensi (1/3)');
       await button(page, 'Close controls').tap();
       await button(page, 'Edit Design').tap();
-      await button(page, 'Detach reference 1').tap();
+      await button(page, 'Lepas referensi 1').tap();
       expect(await generate(page, 'Unusable CSS', [])).toMatchObject({
         phase: 'failed',
         refunded: true,
       });
-      await button(page, 'Select reference 1').tap();
+      await button(page, 'Pilih referensi 1').tap();
       expect(await generate(page, 'Unusable CSS', [id])).toMatchObject({
         phase: 'failed',
         refunded: true,
@@ -129,7 +133,7 @@ test.describe('Wedding private references', () => {
       await expect(page.getByLabel('Creative prompt')).toHaveValue(
         'Unusable CSS',
       );
-      await expect(button(page, 'Detach reference 1')).toBeVisible();
+      await expect(button(page, 'Lepas referensi 1')).toBeVisible();
       expect(await generate(page, 'Navy border', [id])).toMatchObject({
         phase: 'completed',
       });
@@ -140,8 +144,8 @@ test.describe('Wedding private references', () => {
       await page.reload();
       await button(page, 'Edit Design').tap();
       await references(page).tap();
-      await button(page, 'Select reference 1').tap();
-      await remove(page);
+      await button(page, 'Pilih referensi 1').tap();
+      await remove(page, true);
       expect((await stored()).data).toEqual([]);
     } finally {
       await wedding.cleanup();

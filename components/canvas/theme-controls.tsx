@@ -684,6 +684,7 @@ function ThumbnailRadioGroup<V extends string>({
         {legend}
       </FieldLegend>
       <RadioGroup
+        data-drawer-no-drag
         aria-labelledby={legendId}
         value={value}
         onValueChange={(next) => {
@@ -698,7 +699,7 @@ function ThumbnailRadioGroup<V extends string>({
             <svg
               aria-hidden="true"
               viewBox="0 0 64 40"
-              className="h-9 w-full shrink-0">
+              className="pointer-events-none h-9 w-full shrink-0">
               {option.preview}
             </svg>
             <span className="leading-tight">{option.label}</span>

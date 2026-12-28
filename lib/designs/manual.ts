@@ -15,6 +15,7 @@ export function validateManualStyle(input: Style) {
   )
     return {
       ok: false as const,
+      code: 'fonts',
       message:
         'Use approved fonts matching the display, body and script tokens.',
       warnings,
@@ -22,6 +23,7 @@ export function validateManualStyle(input: Style) {
   if (warnings.some(({ code }) => code.startsWith('removed_')))
     return {
       ok: false as const,
+      code: 'removed',
       message:
         'Check CSS selectors and declarations. Remove external resources, imports and unsupported rules.',
       warnings,
@@ -48,12 +50,18 @@ function readOutput(raw: string, current: CurrentStyle) {
   try {
     json = JSON.parse(raw);
   } catch {
-    return { message: 'Paste valid JSON without Markdown or paste plain CSS.' };
+    return {
+      field: '',
+      code: 'json',
+      message: 'Paste valid JSON without Markdown or paste plain CSS.',
+    };
   }
   const parsed = structuredStyle.safeParse(json);
   if (!parsed.success) {
     const field = parsed.error.issues[0].path.join('.');
     return {
+      code: 'fields',
+      field,
       message: field
         ? 'Check ' + field + ' against the choices in the copied prompt.'
         : 'Include only themeConfig, tokens, googleFonts and cssOverrides.',
@@ -74,7 +82,13 @@ function readOutput(raw: string, current: CurrentStyle) {
 export function validateExternalOutput(raw: string, current: CurrentStyle) {
   const input = readOutput(raw, current);
   if (input.message !== undefined)
-    return { ok: false as const, message: input.message, warnings: [] };
+    return {
+      ok: false as const,
+      code: input.code,
+      field: input.field,
+      message: input.message,
+      warnings: [],
+    };
   const result = validateManualStyle(input);
   if (!result.ok) return result;
   return {

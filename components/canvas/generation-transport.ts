@@ -55,7 +55,7 @@ export function usePolling(
   base: string,
   reconnect: string | undefined,
   receive: (event: GenerationEvent) => void,
-  unavailable: (id: string) => void,
+  retry: (id: string) => void,
 ) {
   useEffect(() => {
     if (!reconnect) return;
@@ -70,15 +70,15 @@ export function usePolling(
         });
 
         // Reservation can still be in flight when the initial HTTP response is lost.
-        if (res.status === 404 && ++misses < 5) throw Error();
-        if (!res.ok && res.status < 500) {
+        if (res.status === 404 && ++misses === 20) {
           controller.signal.throwIfAborted();
-          unavailable(id);
-          return;
+          misses = 0;
+          retry(id);
         }
         if (!res.ok) throw Error();
         const event: GenerationEvent = await res.json();
         controller.signal.throwIfAborted();
+        misses = 0;
         receive(event);
         if (terminal(event)) return;
       } catch {
@@ -91,5 +91,5 @@ export function usePolling(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [base, receive, reconnect, unavailable]);
+  }, [base, receive, reconnect, retry]);
 }

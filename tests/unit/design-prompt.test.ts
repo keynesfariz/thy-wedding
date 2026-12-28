@@ -117,11 +117,12 @@ it('keeps safe spacing under its original responsive conditions', () => {
     {
       tokens: {},
       sanitizedCss:
-        '#tw-hero{gap:10px}@media (max-width:640px){@container tw-page (width<500px){#tw-hero{padding:4px;gap:3px;content:"Darren"}}}@container Darren (width>100px){#tw-hero{padding:33px}}',
+        '#tw-hero{gap:10px}@media (max-width:640px){@container tw-page (width<500px){#tw-hero{padding:4px;gap:3px;content:"Darren"}}}.tw-story-card{margin:628125553333px;padding:9px}@media (width<628125553333px){#tw-hero{gap:3px}}@container Darren (width>100px){#tw-hero{padding:33px}}',
     },
   );
   expect(prompt).toContain(
     '#tw-hero{gap:10px}@media (max-width:640px){@container tw-page (width<500px){#tw-hero{padding:4px;gap:3px}}}',
   );
-  expect(prompt).not.toMatch(/Darren|33px/);
+  expect(prompt).toContain('.tw-story-card{padding:9px}');
+  expect(prompt).not.toMatch(/Darren|33px|628125553333/);
 });
