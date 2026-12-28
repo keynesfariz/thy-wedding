@@ -95,3 +95,35 @@ it('validates portraits and subpage banners in their respective media categories
       .success,
   ).toBe(false);
 });
+
+it('validates logo_media_id together with Cover & quote save', () => {
+  const hero = crypto.randomUUID();
+  const og = crypto.randomUUID();
+  const logo = crypto.randomUUID();
+  const parsed = patch.parse({
+    quote: null,
+    logo_adapt_monochrome: true,
+    hero_media_id: hero,
+    og_image_media_id: og,
+    logo_media_id: logo,
+  });
+  expect(mediaReferences(parsed)).toEqual([
+    ['hero', [hero]],
+    ['og_image', [og]],
+    ['logo', [logo]],
+  ]);
+  expect(
+    mediaReferences(
+      patch.parse({
+        quote: null,
+        logo_adapt_monochrome: false,
+        hero_media_id: null,
+        logo_media_id: null,
+      }),
+    ),
+  ).toEqual([
+    ['hero', [null]],
+    ['og_image', [undefined]],
+    ['logo', [null]],
+  ]);
+});
