@@ -37,13 +37,16 @@ export const draftWedding = cache(async (id: string): Promise<Wedding> => {
       .from('occasions')
       .select('*')
       .eq('wedding_id', id)
+      .order('start_at')
       .order('sort_order')
+      .order('id')
       .throwOnError(),
     db
       .from('faqs')
       .select('id,occasion_id,question,answer,category,sort_order')
       .eq('wedding_id', id)
       .order('sort_order')
+      .order('id')
       .throwOnError(),
   ]);
   const features = Object.fromEntries(

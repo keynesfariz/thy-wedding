@@ -9,7 +9,7 @@ import {
   FeatureHeader,
   FeatureVisibilitySwitch,
 } from '@/components/content/feature-header';
-import { ReorderList } from '@/components/reorder-list';
+import { sortOccasions } from '@/lib/events/order';
 import type { Tables } from '@/lib/supabase/database.types';
 import type { Occasion, Save } from './types';
 import {
@@ -114,13 +114,84 @@ function WeddingCountdownCard({
   );
 }
 
+function formatEventStart(
+  startAt: string,
+  locale: string,
+  timeZone: string,
+): string {
+  const instant = new Date(startAt);
+  if (Number.isNaN(instant.getTime())) return timeZone;
+  const formatted = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    hourCycle: 'h23',
+    timeZone,
+  }).format(instant);
+  return `${formatted} · ${timeZone}`;
+}
+
+function EventScheduleList({
+  events,
+  locale,
+  zone,
+  currentId,
+  pinned,
+  onSelect,
+  onSave,
+}: {
+  events: Occasion[];
+  locale: string;
+  zone: string;
+  currentId: string | undefined;
+  pinned: string | null;
+  onSelect: (id: string) => void;
+  onSave: Save;
+}) {
+  if (events.length === 0) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        No events yet. Add your first event to start the schedule.
+      </p>
+    );
+  }
+  return (
+    <ol aria-label="Wedding events" className="flex flex-col gap-2">
+      {events.map((row) => {
+        const effectiveZone = row.timezone || zone;
+        return (
+          <li
+            key={row.id}
+            className="flex flex-wrap items-center justify-between gap-3 border p-3">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium wrap-anywhere">{row.title}</p>
+              <p className="text-muted-foreground text-xs">
+                <time dateTime={row.start_at}>
+                  {formatEventStart(row.start_at, locale, effectiveZone)}
+                </time>
+              </p>
+            </div>
+            <EventRowActions
+              row={row}
+              isSelected={currentId === row.id}
+              isPinned={pinned === row.id}
+              onSelect={onSelect}
+              onSave={onSave}
+            />
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export function Events(props: Props) {
-  const { events, locale, id, pinned, owner = false } = props;
+  const { events, locale, id, pinned, zone, owner = false } = props;
+  const orderedEvents = sortOccasions(events);
   const [selected, select] = useState('');
   const [pending, start] = useTransition();
   const [message, report] = useState('');
 
-  const current = events.find((x) => x.id === selected);
+  const current = orderedEvents.find((x) => x.id === selected);
   const save: Save = (change) => {
     report('Saving…');
     start(async () => {
@@ -140,7 +211,7 @@ export function Events(props: Props) {
       <FeatureHeader
         weddingId={id}
         title="Events"
-        description="Reorder events, pin the primary countdown, and edit venue or meal details."
+        description="Events appear in chronological order by start time. Pin the primary countdown and edit venue or meal details."
         feature={props.occasionsFeature ?? null}
         owner={owner}
         actions={
@@ -207,23 +278,15 @@ export function Events(props: Props) {
             <CardTitle className="text-base">Schedule</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <ReorderList
-              title="Wedding events"
-              items={events}
-              label={(row) => row.title}
-              onChange={(rows) =>
-                save({ kind: 'order', ids: rows.map((r) => r.id) })
-              }>
-              {(row) => (
-                <EventRowActions
-                  row={row}
-                  isSelected={current === row}
-                  isPinned={pinned === row.id}
-                  onSelect={select}
-                  onSave={save}
-                />
-              )}
-            </ReorderList>
+            <EventScheduleList
+              events={orderedEvents}
+              locale={locale}
+              zone={zone}
+              currentId={current?.id}
+              pinned={pinned}
+              onSelect={select}
+              onSave={save}
+            />
           </CardContent>
         </Card>
         {selected && (

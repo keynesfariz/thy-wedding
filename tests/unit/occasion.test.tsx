@@ -24,6 +24,18 @@ it('falls back to the last start when all visible events have passed', () => {
     featured([publicEvent, privateEvent], Date.parse('2027-01-03')).event,
   ).toEqual(publicEvent);
 });
+it('breaks simultaneous start ties in featured by sort_order then id', () => {
+  const sameTime = '2027-01-01T01:00Z';
+  const laterOrder = { id: 'a', start_at: sameTime, sort_order: 2 };
+  const earlierOrderB = { id: 'b', start_at: sameTime, sort_order: 1 };
+  const earlierOrderA = { id: 'a', start_at: sameTime, sort_order: 1 };
+  expect(
+    featured(
+      [laterOrder, earlierOrderB, earlierOrderA],
+      Date.parse('2026-12-31'),
+    ).event,
+  ).toEqual(earlierOrderA);
+});
 const event = {
   ...publicEvent,
   title: 'Ceremony',
