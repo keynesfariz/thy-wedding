@@ -147,7 +147,7 @@ async function apply(db: DB, id: string, zone: string, change: Change) {
       db
         .rpc('reorder_events', {
           p_wedding_id: id,
-          p_occasion_id: event,
+          p_occasion_id: z.uuid().parse(event),
           p_ids: z.array(z.uuid()).parse(change.ids),
         })
         .throwOnError(),

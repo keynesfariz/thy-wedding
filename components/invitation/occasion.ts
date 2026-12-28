@@ -1,12 +1,10 @@
+import { compareOccasions } from '@/lib/events/order';
 import { labels } from '@/lib/events/schema';
 import type { WeddingInvitationViewModel as Wedding } from '@/lib/invitation/model';
-export function featured<T extends { start_at: string }>(
-  visible: T[],
-  now: number,
-) {
-  const ordered = visible.toSorted(
-    (a, b) => Date.parse(a.start_at) - Date.parse(b.start_at),
-  );
+export function featured<
+  T extends { start_at: string; sort_order?: number; id?: string },
+>(visible: T[], now: number) {
+  const ordered = visible.toSorted(compareOccasions);
   return {
     count: ordered.length,
     event:

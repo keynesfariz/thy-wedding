@@ -4,13 +4,11 @@ DECLARE
   changed integer;
 BEGIN
   IF p_occasion_id IS NULL THEN
-    UPDATE public.occasions SET sort_order = array_position(p_ids, id) - 1
-    WHERE wedding_id = p_wedding_id;
-  ELSE
-    UPDATE public.occasion_meal_options SET sort_order = array_position(p_ids, id) - 1
-    WHERE wedding_id = p_wedding_id AND occasion_id = p_occasion_id
-      AND EXISTS (SELECT 1 FROM public.occasions WHERE wedding_id = p_wedding_id AND id = p_occasion_id);
+    RAISE EXCEPTION 'Occasions are ordered chronologically';
   END IF;
+  UPDATE public.occasion_meal_options SET sort_order = array_position(p_ids, id) - 1
+  WHERE wedding_id = p_wedding_id AND occasion_id = p_occasion_id
+    AND EXISTS (SELECT 1 FROM public.occasions WHERE wedding_id = p_wedding_id AND id = p_occasion_id);
   GET DIAGNOSTICS changed = ROW_COUNT;
   IF changed IS DISTINCT FROM cardinality(p_ids) THEN
     RAISE EXCEPTION 'List changed';

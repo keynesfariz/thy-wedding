@@ -20,6 +20,7 @@ export default async function Page({
       .from('occasions')
       .select('*')
       .eq('wedding_id', weddingId)
+      .order('start_at')
       .order('sort_order')
       .order('id')
       .throwOnError(),

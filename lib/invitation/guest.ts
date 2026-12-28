@@ -1,3 +1,4 @@
+import { compareBySortOrder, compareOccasions } from '@/lib/events/order';
 import { sanitizeToName } from '@/lib/guests/links';
 import { visibleDetails, eventPhotos, mediaUrls } from './details';
 import { resolveScopedToken } from './token';
@@ -26,10 +27,6 @@ async function findGuest(wedding: Wedding, token: string, headers: Headers) {
     },
   });
   return result.ok ? result.value : null;
-}
-
-function byOrder(a: { sort_order: number }, b: { sort_order: number }) {
-  return a.sort_order - b.sort_order;
 }
 
 export async function personalize(
@@ -63,8 +60,8 @@ export async function personalize(
     guest: { ...guest, name: displayName, rsvps },
     wedding: {
       ...wedding,
-      occasions: [...wedding.occasions, ...occasions].sort(byOrder),
-      faqs: [...wedding.faqs, ...faqs].sort(byOrder),
+      occasions: [...wedding.occasions, ...occasions].sort(compareOccasions),
+      faqs: [...wedding.faqs, ...faqs].sort(compareBySortOrder),
       media: { ...wedding.media, ...photos },
       primary_countdown_occasion_id:
         primary_countdown_occasion_id ?? wedding.primary_countdown_occasion_id,

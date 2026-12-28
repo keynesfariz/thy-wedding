@@ -221,6 +221,40 @@ describe('Guests & RSVP Dashboard UI', () => {
     expectNamedControls(agent);
   });
 
+  it('displays per-guest occasion summaries in chronological occasion order regardless of rsvp array order', () => {
+    renderWorkspace('', [
+      {
+        ...guests[0]!,
+        rsvps: [
+          {
+            id: 'rsvp-late',
+            occasion_id: 'occ-2',
+            max_pax: 3,
+            status: 'attending',
+            attending_pax: 2,
+            dietary_notes: null,
+            responded_at: '2026-04-02T00:00:00Z',
+            meals: [],
+          },
+          {
+            id: 'rsvp-early',
+            occasion_id: 'occ-1',
+            max_pax: 2,
+            status: 'pending',
+            attending_pax: null,
+            dietary_notes: null,
+            responded_at: null,
+            meals: [],
+          },
+        ],
+      },
+    ]);
+
+    expect(
+      screen.getAllByText('Holy Matrimony: pending · Reception: 2/3').length,
+    ).toBeGreaterThan(0);
+  });
+
   it('renders Base-tier ?to= Quick Link Generator with sanitization and Billing link', () => {
     render(
       <BaseQuickLinkWorkspace

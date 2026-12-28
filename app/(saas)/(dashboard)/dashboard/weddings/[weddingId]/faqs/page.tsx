@@ -25,7 +25,9 @@ export default async function FaqsPage({
       .from('occasions')
       .select('id,title,visibility')
       .eq('wedding_id', weddingId)
+      .order('start_at')
       .order('sort_order')
+      .order('id')
       .throwOnError(),
   ]);
 

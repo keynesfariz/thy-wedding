@@ -259,7 +259,7 @@ BEGIN
           '[]'::jsonb
         )
       )
-      ORDER BY o.sort_order, o.id
+      ORDER BY o.start_at, o.sort_order, o.id
     ),
     '[]'::jsonb
   )
