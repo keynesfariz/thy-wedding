@@ -26,10 +26,15 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { fontFamilies } from '@/components/invitation/fonts';
 import { compileTokens, defaultTokens } from '@/lib/designs/tokens';
+import {
+  resolveThemeConfig,
+  type ThemeConfig,
+} from '@/lib/designs/theme-config';
 import { sanitizeDesign } from '@/lib/designs/sanitize';
 import { starterCss } from '@/lib/designs/starter';
 import { buildExternalPrompt } from '@/lib/designs/prompt';
 import { Palette } from './composer';
+import { MotionControls } from './motion-controls';
 import { Swatch } from './swatch';
 
 const colors = {
@@ -43,7 +48,7 @@ const colors = {
 };
 const slots = ['display', 'body', 'script'];
 
-export function CanvasSection({
+function CanvasSection({
   title,
   defaultOpen = false,
   open,
@@ -283,6 +288,12 @@ export function EditorPanel({
       <CanvasSection title="Typography">
         <TypographyControls tokens={tokens} update={update} />
       </CanvasSection>
+      <CanvasSection title="Motion">
+        <MotionControls
+          value={draft.themeConfig.motion}
+          onChange={(motion) => draft.updateTheme({ motion })}
+        />
+      </CanvasSection>
       <CanvasSection title="Advanced CSS & External AI">
         <AdvancedCssControls
           draft={draft}
@@ -299,7 +310,7 @@ export function EditorPanel({
           tokens,
           googleFonts: slots.map((slot) => tokens['--tw-font-' + slot]),
           cssOverrides: raw,
-          themeConfig: version.themeConfig,
+          themeConfig: draft.themeConfig,
         }}
       />
     </section>
@@ -386,6 +397,9 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
   const [versionId, setVersionId] = useState(version.id);
   const [tokens, setTokens] = useState(() => editableTokens(version));
   const [css, setCss] = useState(() => editableCss(version));
+  const [themeConfig, setThemeConfig] = useState<ThemeConfig>(() =>
+    resolveThemeConfig(version.themeConfig),
+  );
   const [external, paste] = useState<string | null>(null);
   const [edited, edit] = useState(false);
 
@@ -393,6 +407,7 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
     setVersionId(version.id);
     setTokens(editableTokens(version));
     setCss(editableCss(version));
+    setThemeConfig(resolveThemeConfig(version.themeConfig));
     paste(null);
     edit(false);
   }
@@ -407,14 +422,19 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
   const result = useCss(raw, tokens);
   useEffect(() => {
     if (edited && result?.ok && external === null) {
-      preview({ ...result, themeConfig: version.themeConfig });
+      preview({ ...result, themeConfig });
     }
-  }, [edited, result, preview, external, version.themeConfig]);
+  }, [edited, result, preview, external, themeConfig]);
   return {
     tokens,
+    themeConfig,
     update(key: string, value: string) {
       edit(true);
       setTokens({ ...tokens, [key]: value });
+    },
+    updateTheme(patch: Partial<ThemeConfig>) {
+      edit(true);
+      setThemeConfig((current) => ({ ...current, ...patch }));
     },
     raw,
     paste,

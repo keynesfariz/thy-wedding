@@ -12,6 +12,8 @@ import { useHydrated } from '@/lib/use-hydrated';
 import { useSearchParams, useSelectedLayoutSegment } from 'next/navigation';
 import {
   Suspense,
+  ViewTransition,
+  startTransition,
   type ReactNode,
   useLayoutEffect,
   useState,
@@ -21,6 +23,7 @@ import {
 import { sanitizeToName } from '@/lib/guests/links';
 import type { Page, WeddingInvitationViewModel } from '@/lib/invitation/model';
 import { copy } from './copy';
+import { navTransitionTypes, useMotionPreset } from './motion';
 
 type Locale = WeddingInvitationViewModel['locale'];
 function useTransientOpen() {
@@ -49,6 +52,8 @@ export function Navigation({
   const close = () => setOpen(false);
   const id = useId();
   const text = copy[locale];
+  const motion = useMotionPreset();
+  const activePage = links.find((link) => link.active)?.page;
   return (
     <header
       id="tw-nav"
@@ -57,7 +62,15 @@ export function Navigation({
         if (event.key === 'Escape') close();
       }}>
       <div className="tw-container tw-nav-inner">
-        <Link href={links[0].href} className="tw-nav-brand" onNavigate={close}>
+        <Link
+          href={links[0].href}
+          transitionTypes={navTransitionTypes(
+            activePage,
+            links[0].page,
+            motion,
+          )}
+          className="tw-nav-brand"
+          onNavigate={close}>
           {children}
         </Link>
         <nav className="tw-nav-landmark" aria-label={text.pages}>
@@ -73,6 +86,11 @@ export function Navigation({
               <li className="tw-nav-item" key={link.page}>
                 <Link
                   href={link.href}
+                  transitionTypes={navTransitionTypes(
+                    activePage,
+                    link.page,
+                    motion,
+                  )}
                   aria-current={link.active ? 'page' : undefined}
                   onNavigate={close}
                   className={
@@ -231,28 +249,50 @@ export function GalleryPhoto({
   number: number;
 }) {
   const [open, setOpen] = useTransientOpen();
+  const motion = useMotionPreset();
   const text = copy[locale];
   const title = caption || text.photo + ' ' + number;
+  const photoName = motion !== 'none' ? `tw-photo-${number}` : undefined;
+  const thumb = (
+    <picture>
+      <img
+        className="tw-gallery-img"
+        src={src}
+        alt=""
+        decoding="async"
+        loading="lazy"
+      />
+    </picture>
+  );
+  const full = (
+    <picture>
+      <img src={src} alt={title} decoding="async" />
+    </picture>
+  );
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => startTransition(() => setOpen(next))}>
       <DialogTrigger className="tw-gallery-card" aria-label={title}>
-        <picture>
-          <img
-            className="tw-gallery-img"
-            src={src}
-            alt=""
-            decoding="async"
-            loading="lazy"
-          />
-        </picture>
+        {photoName && !open ? (
+          <ViewTransition name={photoName} share="tw-morph" default="none">
+            {thumb}
+          </ViewTransition>
+        ) : (
+          thumb
+        )}
         <span className="tw-gallery-scrim" aria-hidden />
         {caption && <span className="tw-gallery-caption">{caption}</span>}
       </DialogTrigger>
       <DialogContent className="tw-lightbox">
         <DialogClose className="tw-lightbox-close">{text.close}</DialogClose>
-        <picture>
-          <img src={src} alt={title} decoding="async" />
-        </picture>
+        {photoName && open ? (
+          <ViewTransition name={photoName} share="tw-morph" default="none">
+            {full}
+          </ViewTransition>
+        ) : (
+          full
+        )}
         <DialogTitle>{title}</DialogTitle>
       </DialogContent>
     </Dialog>

@@ -32,6 +32,7 @@ import { Separator } from '@/components/ui/separator';
 import { toast } from '@/components/ui/toast';
 import { previewLink } from '@/lib/designs/preview-link';
 import type { StudioModel } from '@/lib/designs/studio';
+import { resolveThemeConfig } from '@/lib/designs/theme-config';
 import { previewVersion, switchVersion } from './actions';
 import { Composer, useComposerState } from './composer';
 import { PreviewControls, type View } from './controls';
@@ -45,10 +46,24 @@ const Frame = dynamic(() => import('./frame').then((m) => m.CanvasFrame), {
   ssr: false,
 });
 const desktop = '(min-width: 1024px)';
-function subscribe(change: () => void) {
-  const media = window.matchMedia(desktop);
-  media.addEventListener('change', change);
-  return () => media.removeEventListener('change', change);
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
+function useMediaQuery(query: string) {
+  const subscribeQuery = useCallback(
+    (change: () => void) => {
+      if (typeof window.matchMedia !== 'function') return () => {};
+      const media = window.matchMedia(query);
+      media.addEventListener('change', change);
+      return () => media.removeEventListener('change', change);
+    },
+    [query],
+  );
+  return useSyncExternalStore(
+    subscribeQuery,
+    () =>
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia(query).matches,
+    () => false,
+  );
 }
 
 function Workspace({
@@ -62,11 +77,7 @@ function Workspace({
   open: boolean;
   setOpen: (open: boolean) => void;
 }) {
-  const wide = useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(desktop).matches,
-    () => false,
-  );
+  const wide = useMediaQuery(desktop);
   if (wide)
     return (
       <Resizable className="min-h-0 flex-1">
@@ -135,6 +146,10 @@ export function Studio({ studio }: { studio: StudioModel }) {
     studio.working,
   );
   const draft = useDraft(studio.working, update);
+  const [replayKey, setReplayKey] = useState(0);
+  const reducedMotion = useMediaQuery(reducedMotionQuery);
+  const canReplayMotion =
+    resolveThemeConfig(style.themeConfig).motion !== 'none' && !reducedMotion;
   const [pending, start] = useTransition();
 
   useEffect(() => {
@@ -224,6 +239,10 @@ export function Studio({ studio }: { studio: StudioModel }) {
         studio={studio}
         href={href}
         unsaved={draft.dirty}
+        canReplayMotion={canReplayMotion}
+        onReplayMotion={() => {
+          if (canReplayMotion) setReplayKey((key) => key + 1);
+        }}
         history={
           <HistorySheet
             studio={studio}
@@ -261,6 +280,7 @@ export function Studio({ studio }: { studio: StudioModel }) {
               baseCss={studio.baseCss}
               page={view.page}
               demo={view.demo}
+              replayKey={replayKey}
             />
           </div>
         </div>

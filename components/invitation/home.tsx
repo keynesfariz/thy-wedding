@@ -7,6 +7,7 @@ import type {
 import { copy } from './copy';
 import { orderedSections } from './sections';
 import { guestName, photo, couple, Logo, weddingDate } from './chrome';
+import { MotionReveal } from './motion';
 import { GalleryPhoto } from './overlays';
 import { Countdown } from './countdown';
 import { WishesSection } from './wishes';
@@ -282,10 +283,10 @@ export function Home({
     if (!children) return null;
     return (
       <section id={'tw-' + id} className={classes[id]}>
-        <div className="tw-container">
+        <MotionReveal className="tw-container">
           <Heading wedding={wedding} name={name} />
           {children}
-        </div>
+        </MotionReveal>
       </section>
     );
   }
@@ -334,7 +335,7 @@ export function Home({
         staticVideoPreview={staticVideoPreview}
       />
       {wedding.quote && (
-        <div className="tw-container">
+        <MotionReveal className="tw-container">
           <figure id="tw-quote" className="tw-story-quote">
             <blockquote className="tw-story-quote-text">
               {wedding.quote.text}
@@ -343,7 +344,7 @@ export function Home({
               {wedding.quote.attribution}
             </figcaption>
           </figure>
-        </div>
+        </MotionReveal>
       )}
       {orderedSections(wedding.features).map((key) => (
         <Fragment key={key}>{sections[key]()}</Fragment>

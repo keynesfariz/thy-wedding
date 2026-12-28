@@ -1,5 +1,5 @@
 import { PreviewStyle } from './preview-style';
-import type { CSSProperties, ReactNode } from 'react';
+import { ViewTransition, type CSSProperties, type ReactNode } from 'react';
 import type {
   WeddingInvitationViewModel as Wedding,
   InvitationView as Context,
@@ -9,8 +9,12 @@ import { visiblePages, pageFeature } from '@/lib/invitation/pages';
 import { copy } from './copy';
 import { fontStylesheet } from './fonts';
 import { guestName, photo, couple, Logo, weddingDate } from './chrome';
+import { InvitationMotionProvider } from './motion';
 import { Navigation, LiveNavigation, Cover, OpenInvitation } from './overlays';
-import { themeDataAttributes } from '@/lib/designs/theme-config';
+import {
+  resolveThemeConfig,
+  themeDataAttributes,
+} from '@/lib/designs/theme-config';
 import './base.css';
 import './variants.css';
 
@@ -195,6 +199,7 @@ export function InvitationLayoutShell({
 }) {
   const media = mediaProperties(wedding);
   const text = copy[wedding.locale];
+  const theme = resolveThemeConfig(wedding.theme);
   const base = '/wedding/' + encodeURIComponent(wedding.slug);
   const items = visiblePages(wedding).map((target) => ({
     page: target,
@@ -207,19 +212,27 @@ export function InvitationLayoutShell({
       <div
         className="tw-invitation-root"
         lang={wedding.locale}
-        {...themeDataAttributes(wedding.theme)}
+        {...themeDataAttributes(theme)}
         style={media.style}>
-        <div className="tw-portal-root" />
-        <LiveNavigation locale={wedding.locale} items={items}>
-          <Logo wedding={wedding} slot="nav" />
-          <span className="tw-nav-brand-text">{couple(wedding)}</span>
-        </LiveNavigation>
-        <main className="tw-page-main">{children}</main>
-        <Footer wedding={wedding} />
+        <InvitationMotionProvider preset={theme.motion}>
+          <div className="tw-portal-root" />
+          <LiveNavigation locale={wedding.locale} items={items}>
+            <Logo wedding={wedding} slot="nav" />
+            <span className="tw-nav-brand-text">{couple(wedding)}</span>
+          </LiveNavigation>
+          <main className="tw-page-main">{children}</main>
+          <Footer wedding={wedding} />
+        </InvitationMotionProvider>
       </div>
     </>
   );
 }
+
+const PAGE_TRANSITION = {
+  'nav-forward': 'tw-nav-forward',
+  'nav-back': 'tw-nav-back',
+  default: 'none',
+} as const;
 
 export function InvitationPageBody({
   wedding,
@@ -231,13 +244,14 @@ export function InvitationPageBody({
   children: ReactNode;
 }) {
   const text = copy[wedding.locale];
+  const motion = resolveThemeConfig(wedding.theme).motion;
   const banner = cssUrlEntries({
     '--tw-banner-photo': bannerPhoto(wedding, page),
   });
   const bannerStyle = banner.length
     ? (Object.fromEntries(banner) as CSSProperties)
     : undefined;
-  return (
+  const content = (
     <div style={bannerStyle}>
       {page === 'home' && (
         <div className="tw-portal-root">
@@ -251,6 +265,15 @@ export function InvitationPageBody({
         {children}
       </Body>
     </div>
+  );
+  if (motion === 'none') return content;
+  return (
+    <ViewTransition
+      enter={PAGE_TRANSITION}
+      exit={PAGE_TRANSITION}
+      default="none">
+      {content}
+    </ViewTransition>
   );
 }
 
@@ -270,6 +293,7 @@ export function InvitationShell({
   children: ReactNode;
 }) {
   const text = copy[wedding.locale];
+  const theme = resolveThemeConfig(wedding.theme);
   const media = mediaProperties(wedding, page);
   return (
     <>
@@ -277,33 +301,35 @@ export function InvitationShell({
       <div
         className="tw-invitation-root"
         lang={wedding.locale}
-        {...themeDataAttributes(wedding.theme)}
+        {...themeDataAttributes(theme)}
         style={nonce ? undefined : media.style}>
-        {nonce && (
-          <PreviewStyle
-            nonce={nonce}
-            standalone={!!stylesheet}
-            css={media.css}
-          />
-        )}
-        <div className="tw-portal-root">
-          {page === 'home' && <Opening wedding={wedding} guest={guest} />}
-        </div>
-        <PageNavigation
-          wedding={wedding}
-          guest={guest}
-          page={page}
-          previewLink={previewLink}
-        />
-        <main className="tw-page-main">
-          {page !== 'rsvp' && guest?.invalid && (
-            <p className="tw-invite-notice">{text.invalid}</p>
+        <InvitationMotionProvider preset={theme.motion} inert={Boolean(nonce)}>
+          {nonce && (
+            <PreviewStyle
+              nonce={nonce}
+              standalone={!!stylesheet}
+              css={media.css}
+            />
           )}
-          <Body wedding={wedding} page={page}>
-            {children}
-          </Body>
-        </main>
-        <Footer wedding={wedding} />
+          <div className="tw-portal-root">
+            {page === 'home' && <Opening wedding={wedding} guest={guest} />}
+          </div>
+          <PageNavigation
+            wedding={wedding}
+            guest={guest}
+            page={page}
+            previewLink={previewLink}
+          />
+          <main className="tw-page-main">
+            {page !== 'rsvp' && guest?.invalid && (
+              <p className="tw-invite-notice">{text.invalid}</p>
+            )}
+            <Body wedding={wedding} page={page}>
+              {children}
+            </Body>
+          </main>
+          <Footer wedding={wedding} />
+        </InvitationMotionProvider>
       </div>
     </>
   );

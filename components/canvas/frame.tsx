@@ -23,6 +23,7 @@ type FrameProps = {
   page: Page;
   baseCss: string;
   style: PreviewStyle;
+  replayKey?: number;
 };
 export function CanvasFrame({
   wedding,
@@ -30,6 +31,7 @@ export function CanvasFrame({
   page,
   baseCss,
   style,
+  replayKey = 0,
 }: FrameProps) {
   const [nonce] = useState(() => crypto.randomUUID());
   const [now] = useState(Date.now);
@@ -67,9 +69,10 @@ export function CanvasFrame({
       />,
     );
   }, [page, demo, wedding, now, nonce, style.themeConfig]);
-  const html = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">${fonts ? '<link rel="stylesheet" href="' + fonts + '">' : ''}<style nonce="${nonce}">${css}</style></head><body inert>${body}</body></html>`;
+  const html = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">${fonts ? '<link rel="stylesheet" href="' + fonts + '">' : ''}<style nonce="${nonce}">${css}</style></head><body inert data-tw-sandbox="true" data-tw-replay="${replayKey}">${body}</body></html>`;
   return (
     <iframe
+      key={replayKey}
       sandbox=""
       title="Invitation preview"
       className="size-full border-0"
