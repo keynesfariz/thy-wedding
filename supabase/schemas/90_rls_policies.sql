@@ -526,6 +526,7 @@ CREATE POLICY "designs_insert_authenticated"
       AND exclusive_billing_status IN ('none', 'unpaid')
       AND remix_count = 0
       AND studio_published = false
+      AND studio_published_version_id IS NULL
       AND studio_price_idr = 0
       AND (
         (tier = 'open' AND showcase_in_gallery = false)
