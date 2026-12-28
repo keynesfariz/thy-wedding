@@ -14,7 +14,7 @@ export default async function HomeOrderPage({
     <section className="flex min-w-0 flex-col gap-5">
       <PageHeader
         title="Home Order & Features"
-        description="Reorder Home sections and control visibility across invitation features."
+        description="Drag a handle or use the arrows. Changes save automatically."
       />
       <Features media={media} items={items} owner={owner} />
     </section>

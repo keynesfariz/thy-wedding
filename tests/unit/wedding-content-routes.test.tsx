@@ -195,9 +195,11 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     expect(
       screen.getByRole('heading', { name: 'Home Order & Features', level: 1 }),
     ).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Home sections' })).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Save Home order' }),
+      screen.getByRole('heading', { name: 'Dedicated pages', level: 2 }),
     ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reorder Events' })).toBeTruthy();
   });
 
   it('renders Partners on /partners', async () => {
