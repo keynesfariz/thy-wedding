@@ -7,15 +7,39 @@ import {
   render,
   screen,
   fireEvent,
+  waitFor,
 } from '@testing-library/react';
+
+const saveManualVersionMock = vi.hoisted(() => vi.fn().mockResolvedValue(null));
+const toastErrorMock = vi.hoisted(() => vi.fn());
+const toastSuccessMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@/components/canvas/save', () => ({
+  saveManualVersion: saveManualVersionMock,
+}));
+vi.mock('@/components/ui/toast', () => ({
+  toast: {
+    error: toastErrorMock,
+    success: toastSuccessMock,
+  },
+}));
+
 import { Editor } from '@/components/canvas/editor';
 import { starterCss } from '@/lib/designs/starter';
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  saveManualVersionMock.mockReset().mockResolvedValue(null);
+  toastErrorMock.mockReset();
+  toastSuccessMock.mockReset();
 });
-function edit(tokens: Record<string, string> = {}, sanitizedCss = '') {
+
+function edit(
+  tokens: Record<string, string> = {},
+  sanitizedCss = '',
+  full = false,
+) {
   const preview = vi.fn();
   render(
     <Editor
@@ -36,21 +60,33 @@ function edit(tokens: Record<string, string> = {}, sanitizedCss = '') {
         galleryPhotoCount: 0,
       }}
       preview={preview}
-      full={false}
+      full={full}
     />,
   );
   return preview;
 }
-it('previews font and radius changes immediately against starter CSS on legacy versions', () => {
+
+function openGroup(name: string) {
+  const trigger = screen.getByRole('button', { name });
+  if (trigger.getAttribute('aria-expanded') !== 'true') {
+    fireEvent.click(trigger);
+  }
+}
+
+it('groups controls under Customize, previews edits immediately, and marks unsaved changes', () => {
   const preview = edit();
+  expect(screen.queryByText('Unsaved changes')).toBeNull();
+  openGroup('Colors');
   fireEvent.change(screen.getByLabelText('Corner radius'), {
     target: { value: '18px' },
   });
+  expect(screen.getByText('Unsaved changes')).toBeDefined();
   expect(preview).toHaveBeenLastCalledWith(
     expect.objectContaining({
       sanitizedCss: expect.stringContaining('--tw-radius:18px'),
     }),
   );
+  openGroup('Typography');
   fireEvent.change(screen.getByLabelText('Display font'), {
     target: { value: 'Pinyon Script' },
   });
@@ -59,15 +95,18 @@ it('previews font and radius changes immediately against starter CSS on legacy v
       googleFonts: ['Pinyon Script', 'Plus Jakarta Sans', 'Pinyon Script'],
     }),
   );
+  openGroup('Advanced CSS & External AI');
   expect(screen.getByLabelText<HTMLTextAreaElement>('Advanced CSS').value).toBe(
     starterCss,
   );
 });
+
 it.each(['Advanced CSS', 'External AI CSS'])(
   'debounces %s with identical diagnostics and keeps invalid CSS out of the preview',
   (label) => {
     vi.useFakeTimers();
     const preview = edit();
+    openGroup('Advanced CSS & External AI');
     const paste = label === 'External AI CSS';
     if (paste)
       fireEvent.click(
@@ -75,7 +114,7 @@ it.each(['Advanced CSS', 'External AI CSS'])(
       );
     const textarea = screen.getByLabelText(label);
     const save = screen.getByRole<HTMLButtonElement>('button', {
-      name: 'Save as New Version',
+      name: 'Save version',
     });
     fireEvent.change(textarea, { target: { value: 'body{color:red}' } });
     expect(save.disabled).toBe(true);
@@ -136,20 +175,52 @@ it.each<{
   ({ tokens, css, bg }) => {
     vi.useFakeTimers();
     const preview = edit(tokens, css);
+    openGroup('Colors');
     fireEvent.change(screen.getByLabelText('Corner radius'), {
       target: { value: '18px' },
     });
     const style = preview.mock.lastCall?.[0]?.sanitizedCss;
     expect(style).toContain('--tw-bg:' + bg);
     if (css) expect(style).toContain('.tw-hero-grid');
+    openGroup('Advanced CSS & External AI');
     fireEvent.click(screen.getByRole('button', { name: 'BYO-AI Paste-Back' }));
     fireEvent.change(screen.getByLabelText('External AI CSS'), {
       target: { value: starterCss },
     });
     act(() => vi.advanceTimersByTime(310));
-    for (const name of ['Apply to preview', 'Save as New Version'])
+    for (const name of ['Apply to preview', 'Save version'])
       expect(
         screen.getByRole<HTMLButtonElement>('button', { name }).disabled,
       ).toBe(false);
   },
 );
+
+it('preserves unsaved edits when Save version fails and enforces the 50-version limit', async () => {
+  saveManualVersionMock.mockResolvedValueOnce(
+    'Could not save this Design Version.',
+  );
+  edit();
+  openGroup('Colors');
+  const radius = screen.getByLabelText<HTMLInputElement>('Corner radius');
+  fireEvent.change(radius, { target: { value: '22px' } });
+  expect(screen.getByText('Unsaved changes')).toBeDefined();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save version' }));
+  await waitFor(() => {
+    expect(toastErrorMock).toHaveBeenCalledWith(
+      'Could not save this Design Version.',
+    );
+  });
+  expect(radius.value).toBe('22px');
+  expect(screen.getByText('Unsaved changes')).toBeDefined();
+
+  cleanup();
+  edit({}, '', true);
+  expect(
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Save version' })
+      .disabled,
+  ).toBe(true);
+  expect(
+    screen.getByText('This Design has reached the 50-version limit.'),
+  ).toBeDefined();
+});
