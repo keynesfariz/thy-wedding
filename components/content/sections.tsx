@@ -10,89 +10,13 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from '@/components/ui/native-select';
-import { MediaUpload, useMediaDraft } from '@/components/media-upload';
 import { ReorderList } from '@/components/reorder-list';
 import { Section } from './stories';
 import { Save, TextField, type Media } from './fields';
+import { Gallery } from './gallery';
 import { Gifts } from './gifts';
 import { FAQ, type FaqItem, type FaqOccasion } from './faqs';
 import type { Tables } from '@/lib/supabase/database.types';
-
-function Gallery({
-  initial,
-  media,
-}: {
-  initial: z.infer<typeof gallery>;
-  media: Media;
-}) {
-  const [items, set] = useMediaDraft(initial, (rows, removed) =>
-    rows.filter((row) => !removed.has(row.media_id)),
-  );
-  return (
-    <>
-      <MediaUpload
-        category="gallery"
-        exclude={items.map((item) => item.media_id)}
-        multiple
-        weddingId={media.weddingId}
-        label="Upload gallery photos"
-        onUploaded={(asset) => {
-          const item = { id: crypto.randomUUID(), media_id: asset.id };
-          set((rows) => [...rows, item]);
-        }}
-      />
-      <ReorderList
-        title="Gallery photos"
-        items={items}
-        onChange={set}
-        label={(row) => row.caption || 'Photo ' + (items.indexOf(row) + 1)}>
-        {(row, index) => (
-          <>
-            {media.urls[row.media_id] && (
-              <a
-                href={media.urls[row.media_id]}
-                target="_blank"
-                rel="noreferrer"
-                className="w-fit">
-                <picture>
-                  <img
-                    src={media.urls[row.media_id]}
-                    alt={'View photo ' + (index + 1)}
-                    className="h-28 max-w-full object-contain"
-                    loading="lazy"
-                  />
-                </picture>
-              </a>
-            )}
-            <TextField
-              label="Caption"
-              value={row.caption}
-              onChange={(caption) =>
-                set((rows) =>
-                  rows.map((item) =>
-                    item.id === row.id ? { ...item, caption } : item,
-                  ),
-                )
-              }
-            />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() =>
-                set((rows) => rows.filter((item) => item.id !== row.id))
-              }>
-              Detach photo {index + 1}
-            </Button>
-          </>
-        )}
-      </ReorderList>
-      <Save
-        label="Gallery"
-        submit={() => saveContent(media.weddingId, { gallery_items: items })}
-      />
-    </>
-  );
-}
 
 function Choice({
   label,
