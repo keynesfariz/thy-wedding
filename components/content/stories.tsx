@@ -209,15 +209,8 @@ function Cover({
   media: Media;
   initial: z.infer<typeof quote>;
 }) {
-  const [logoError, setLogoError] = useState<string | null>(null);
-  async function changeLogo(logo_media_id: string | null) {
-    try {
-      setLogoError(await saveContent(media.weddingId, { logo_media_id }));
-    } catch {
-      setLogoError('Unable to change logo. Refresh and try again.');
-    }
-  }
   const [hero, setHero] = usePhoto(data.hero_media_id);
+  const [logo, setLogo] = usePhoto(data.logo_media_id);
   const preview = useSharingImage(data.og_image_media_id);
   const [adapt, setAdapt] = useState(data.logo_adapt_monochrome);
   const [text, setText] = useState(initial?.text ?? '');
@@ -225,6 +218,7 @@ function Cover({
   function save() {
     return saveContent(media.weddingId, {
       hero_media_id: hero,
+      logo_media_id: logo,
       ...preview.changes,
       logo_adapt_monochrome: adapt,
       quote: text || attribution ? { text, attribution } : null,
@@ -250,10 +244,9 @@ function Cover({
         media={media}
         category="logo"
         label="logo"
-        id={data.logo_media_id}
-        onChange={changeLogo}
+        id={logo}
+        onChange={setLogo}
       />
-      {logoError && <p role="alert">{logoError}</p>}
       <Toggle
         label="Adapt monochrome logo to theme color"
         checked={adapt}

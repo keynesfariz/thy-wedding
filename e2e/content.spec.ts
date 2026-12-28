@@ -7,27 +7,40 @@ import { seedSession, createWedding, sessionClient } from './setup';
 test('reorders Home and edits feature metadata', async ({ page, baseURL }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
-  await page.goto(page.url() + '/layout');
+  const wedding = page.url();
+  await page.goto(wedding + '/layout');
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
   await button('Reorder Entourage').dragTo(
     button('Reorder Couple introduction'),
   );
-  await expect(button('Move Entourage up')).toBeDisabled();
+  await expect(page.getByRole('status')).toHaveText('Order saved');
+  await expect(button('Move Entourage up')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
   await button('Move Couple introduction up').click();
-  await expect(button('Move Couple introduction up')).toBeDisabled();
+  await expect(page.getByRole('status')).toHaveText('Order saved');
+  await expect(button('Move Couple introduction up')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
   await button('Move Couple introduction down').click();
-  await button('Save Home order').click();
-  await expect(page.getByText('Home order saved')).toBeVisible();
-  await page.getByText('Edit Events', { exact: true }).last().click();
-  await page.getByLabel('Events navigation label').fill('Places');
-  await button('Save Events').click();
-  await expect(page.getByText('Events saved')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Order saved');
   await page.reload();
-  await expect(button('Move Entourage up')).toBeDisabled();
-  await page.getByText('Edit Events', { exact: true }).last().click();
-  await expect(page.getByLabel('Events navigation label')).toHaveValue(
-    'Places',
+  await expect(button('Move Entourage up')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await page.goto(wedding + '/faqs');
+  await page.getByText('Edit FAQ', { exact: true }).last().click();
+  await page.getByLabel('FAQ navigation label').fill('Questions');
+  await button('Save FAQ').click();
+  await expect(page.getByText('FAQ saved')).toBeVisible();
+  await page.reload();
+  await page.getByText('Edit FAQ', { exact: true }).last().click();
+  await expect(page.getByLabel('FAQ navigation label')).toHaveValue(
+    'Questions',
   );
 });
 test('saves partner, entourage, quote, logo and Love Story', async ({

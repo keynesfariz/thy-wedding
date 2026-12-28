@@ -16,7 +16,10 @@ async function saveFeature(db: DB, id: string, owner: boolean, input: Feature) {
     .update(fields)
     .eq('wedding_id', id)
     .eq('feature_key', feature);
-  if (!owner && 'enabled' in input) query.eq('is_paid_feature', false);
+  if ('enabled' in input) {
+    query.neq('billing_status', 'pending_verification');
+    if (!owner) query.eq('is_paid_feature', false);
+  }
   return !!(await query.select('id').single()).data;
 }
 
