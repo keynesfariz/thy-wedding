@@ -8,7 +8,22 @@ import {
   useState,
 } from 'react';
 import { useRouter } from 'next/navigation';
-import type { LibraryImage } from '@/lib/media/common';
+import type { LibraryImage, MediaCategory } from '@/lib/media/common';
+
+export function toLibraryImage(
+  asset: { id: string; url: string },
+  file: File,
+  category: MediaCategory,
+): LibraryImage {
+  return {
+    id: asset.id,
+    url: asset.url,
+    label: file.name || category.replaceAll('_', ' '),
+    category,
+    mime_type: file.type || 'image/webp',
+    uses: [],
+  };
+}
 
 const Storage = createContext<{
   full: boolean;

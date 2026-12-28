@@ -1,8 +1,7 @@
-import { invalidateRouteHandlerImmediate } from '@/lib/cache/tags';
-import { invalidateStudio } from './studio-tags';
+import { after } from 'next/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { geminiModels, generateDesign } from './gemini';
-import type { GenerationEvent } from './generation';
+import { terminal, type GenerationEvent } from './generation';
 import { statusOf } from './runs';
 
 function settlement(
@@ -33,24 +32,19 @@ function settlement(
         .rpc('complete_generation', { p_run_id: runId, p_result: result })
         .single()
         .throwOnError();
-      if (data.listed)
-        invalidateStudio(
-          designId,
-          [data.saved, data.replaced],
-          invalidateRouteHandlerImmediate,
-        );
       send({ phase: 'completed', runId, versionId: data.saved });
     },
     async refund(code, stats) {
+      const settled = await statusOf(admin, designId, runId).catch(() => null);
+      if (terminal(settled)) return send(settled);
       await update(stats).catch(() => undefined);
-      const { error } = await admin.rpc('refund_generation_credit', {
+      await admin.rpc('refund_generation_credit', {
         p_run_id: runId,
         p_error_code: code,
       });
       // A lost completion response can still mean success. Trust committed state.
       const event = await statusOf(admin, designId, runId);
-      if (error && event?.phase !== 'completed') throw error;
-      if (event) send(event);
+      if (terminal(event)) send(event);
     },
   };
 }
@@ -61,7 +55,7 @@ export function generationStream(
 ) {
   let cancelled = false;
   const stream = new ReadableStream({
-    async start(controller) {
+    start(controller) {
       const send = (event: GenerationEvent) => {
         if (!cancelled)
           controller.enqueue(
@@ -69,12 +63,16 @@ export function generationStream(
           );
       };
       send({ phase: 'reserving_credit', runId });
-      await generateDesign(
+      const task = generateDesign(
         brief,
         geminiModels(),
         settlement(runId, designId, send),
       );
-      if (!cancelled) controller.close();
+      // The request can disappear while a model is running. Extend execution through settlement.
+      after(task);
+      return task.then(() => {
+        if (!cancelled) controller.close();
+      });
     },
     cancel() {
       cancelled = true;
@@ -85,6 +83,7 @@ export function generationStream(
       'Content-Type': 'application/x-ndjson',
       'Cache-Control': 'no-store',
       'X-Accel-Buffering': 'no',
+      'X-Generation-Run': runId,
     },
   });
 }

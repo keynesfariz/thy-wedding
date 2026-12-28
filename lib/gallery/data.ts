@@ -1,6 +1,10 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import { z } from 'zod';
 import { cacheTags } from '@/lib/cache/tags';
+import {
+  resolveThemeConfig,
+  type ThemeConfig,
+} from '@/lib/designs/theme-config';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@/lib/supabase/database.types';
 import {
@@ -39,6 +43,7 @@ type SharedGalleryPageResult = {
 
 export type GalleryDesignDetail = GalleryCardItem & {
   googleFonts: string[];
+  themeConfig: ThemeConfig;
   sanitizerVersion: string;
 };
 
@@ -48,7 +53,7 @@ const GALLERY_COLUMNS =
   'design_id,design_version_id,kind,name,tier,studio_price_idr,remix_count,creator_display_name,creator_avatar_url,published_at';
 
 const DESIGN_DETAIL_COLUMNS =
-  'id,wedding_id,creator_id,kind,name,tier,studio_published,studio_price_idr,current_version_id,remix_count,updated_at';
+  'id,wedding_id,creator_id,kind,name,tier,studio_published,studio_published_version_id,studio_price_idr,current_version_id,remix_count,updated_at';
 
 const uuidSchema = z.uuid();
 
@@ -152,6 +157,7 @@ type DesignRow = Pick<
   | 'name'
   | 'tier'
   | 'studio_published'
+  | 'studio_published_version_id'
   | 'studio_price_idr'
   | 'current_version_id'
   | 'remix_count'
@@ -163,9 +169,10 @@ async function resolvePublishedVersion(
   design: DesignRow,
 ): Promise<{ versionId: string; publishedAt: string | null } | null> {
   if (design.kind === 'studio') {
-    if (!design.studio_published || !design.current_version_id) return null;
+    if (!design.studio_published || !design.studio_published_version_id)
+      return null;
     return {
-      versionId: design.current_version_id,
+      versionId: design.studio_published_version_id,
       publishedAt: design.updated_at,
     };
   }
@@ -207,6 +214,7 @@ function buildGalleryDetail(
   version: {
     id: string;
     google_fonts_json: unknown;
+    theme_config_json?: unknown;
     sanitizer_version: string;
   },
   publishedAt: string | null,
@@ -226,6 +234,7 @@ function buildGalleryDetail(
     creatorAvatarUrl: creator.avatarUrl,
     publishedAt,
     googleFonts: parseGoogleFonts(version.google_fonts_json),
+    themeConfig: resolveThemeConfig(version.theme_config_json),
     sanitizerVersion: version.sanitizer_version,
     canRemix: kind === 'studio' || tier === 'open',
   };
@@ -253,7 +262,9 @@ async function loadPublicGalleryDesignDetail(
 
   const { data: version } = await db
     .from('design_versions')
-    .select('id,design_id,google_fonts_json,sanitizer_version')
+    .select(
+      'id,design_id,google_fonts_json,theme_config_json,sanitizer_version',
+    )
     .eq('id', published.versionId)
     .maybeSingle()
     .throwOnError();

@@ -16,3 +16,9 @@ export type GenerationEvent = {
   errorCode?: string;
   refunded?: boolean;
 };
+
+export function terminal(
+  event: GenerationEvent | null,
+): event is GenerationEvent & { phase: 'completed' | 'failed' } {
+  return event?.phase === 'completed' || event?.phase === 'failed';
+}

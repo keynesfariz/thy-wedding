@@ -201,11 +201,21 @@ describe('getSharedGalleryPage', () => {
 function createDetailClient(tables: Record<string, unknown>) {
   return {
     from: vi.fn((table: string) => {
+      const filters: Record<string, unknown> = {};
       const builder = {
         select: vi.fn(() => builder),
-        eq: vi.fn(() => builder),
+        eq: vi.fn((column: string, value: unknown) => {
+          filters[column] = value;
+          return builder;
+        }),
         maybeSingle: vi.fn(() => builder),
-        throwOnError: vi.fn(async () => ({ data: tables[table] ?? null })),
+        throwOnError: vi.fn(async () => {
+          const row = tables[table] as Record<string, unknown> | undefined;
+          if (row && 'id' in filters && 'id' in row && row.id !== filters.id) {
+            return { data: null };
+          }
+          return { data: row ?? null };
+        }),
       };
       return builder;
     }),
@@ -226,7 +236,8 @@ describe('getPublicGalleryDesignDetail', () => {
     expect(mockCacheTag).not.toHaveBeenCalled();
   });
 
-  it('resolves published Studio Designs with gallery:<id> and design-version:<vid> tags', async () => {
+  it('resolves published Studio Designs using studio_published_version_id instead of working current_version_id', async () => {
+    const WORKING_VERSION_ID = '01950000-0000-7000-8000-000000000099';
     mockAdminClient.mockReturnValue(
       createDetailClient({
         designs: {
@@ -237,8 +248,9 @@ describe('getPublicGalleryDesignDetail', () => {
           name: 'Botanical Serif',
           tier: 'open',
           studio_published: true,
+          studio_published_version_id: VERSION_ID,
           studio_price_idr: 149000,
-          current_version_id: VERSION_ID,
+          current_version_id: WORKING_VERSION_ID,
           remix_count: 5,
           updated_at: '2026-04-02T00:00:00Z',
         },
@@ -246,6 +258,10 @@ describe('getPublicGalleryDesignDetail', () => {
           id: VERSION_ID,
           design_id: STUDIO_ID,
           google_fonts_json: ['Cormorant Garamond', 'Inter'],
+          theme_config_json: {
+            hero: 'editorial-arch',
+            motif: 'batik-border',
+          },
           sanitizer_version: 'v1',
         },
         profiles: {
@@ -259,6 +275,9 @@ describe('getPublicGalleryDesignDetail', () => {
 
     expect(mockCacheTag).toHaveBeenCalledWith(`gallery:${STUDIO_ID}`);
     expect(mockCacheTag).toHaveBeenCalledWith(`design-version:${VERSION_ID}`);
+    expect(mockCacheTag).not.toHaveBeenCalledWith(
+      `design-version:${WORKING_VERSION_ID}`,
+    );
     expect(mockCacheLife).toHaveBeenCalledWith('days');
     expect(detail).toEqual({
       designId: STUDIO_ID,
@@ -272,9 +291,44 @@ describe('getPublicGalleryDesignDetail', () => {
       creatorAvatarUrl: null,
       publishedAt: '2026-04-02T00:00:00Z',
       googleFonts: ['Cormorant Garamond', 'Inter'],
+      themeConfig: {
+        hero: 'editorial-arch',
+        header: 'centered',
+        cards: 'elevated',
+        nav: 'bar',
+        motif: 'batik-border',
+        motion: 'none',
+      },
       sanitizerVersion: 'v1',
       canRemix: true,
     });
+  });
+
+  it('returns null with minutes caching when a Studio Design has no studio_published_version_id', async () => {
+    mockAdminClient.mockReturnValue(
+      createDetailClient({
+        designs: {
+          id: STUDIO_ID,
+          wedding_id: null,
+          creator_id: CREATOR_ID,
+          kind: 'studio',
+          name: 'Private Studio Draft',
+          tier: 'open',
+          studio_published: true,
+          studio_published_version_id: null,
+          studio_price_idr: 0,
+          current_version_id: VERSION_ID,
+          remix_count: 0,
+          updated_at: '2026-04-02T00:00:00Z',
+        },
+      }),
+    );
+
+    const detail = await getPublicGalleryDesignDetail(STUDIO_ID);
+
+    expect(detail).toBeNull();
+    expect(mockCacheTag).toHaveBeenCalledWith(`gallery:${STUDIO_ID}`);
+    expect(mockCacheLife).toHaveBeenCalledWith('minutes');
   });
 
   it('resolves direct-link unlisted published Exclusive Community Designs with canRemix=false', async () => {

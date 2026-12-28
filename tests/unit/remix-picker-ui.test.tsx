@@ -19,6 +19,7 @@ import {
   RemixPickerDialog,
   type RemixTargetWedding,
 } from '@/components/gallery/remix-picker-dialog';
+import { defaultThemeConfig } from '@/lib/designs/theme-config';
 import type { GalleryDesignDetail } from '@/lib/gallery/data';
 
 const DESIGN_ID = '01950000-0000-7000-8000-000000000001';
@@ -37,6 +38,7 @@ const paidStudioDesign: GalleryDesignDetail = {
   creatorAvatarUrl: null,
   publishedAt: '2026-04-01T00:00:00Z',
   googleFonts: ['Cormorant Garamond'],
+  themeConfig: defaultThemeConfig,
   sanitizerVersion: 'v1',
   canRemix: true,
 };

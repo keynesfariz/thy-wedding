@@ -14,13 +14,14 @@ import {
   type List,
 } from 'css-tree';
 import { compileTokens, type Warning } from './tokens';
-import { declaration, safeTree, scopeSelector } from './css-policy';
+import { declarationPolicy, safeTree, scopeSelector } from './css-policy';
 type Input = {
   tokens?: Record<string, string>;
   googleFonts?: string[];
   cssOverrides: string;
 };
 type State = {
+  validate: ReturnType<typeof declarationPolicy>;
   total: number;
   warnings: Warning[];
   rules: number;
@@ -56,11 +57,7 @@ function style(node: Rule, state: State, animation: boolean) {
   if (!selectors.length) return '';
   const body = node.block.children
     .toArray()
-    .map((child) => {
-      const valid =
-        child.type === 'Declaration' && declaration(child, state.warnings);
-      return valid || drop(state, 'declaration');
-    })
+    .map((child) => state.validate(child) || drop(state, 'declaration'))
     .filter(Boolean);
   if (!body.length) return '';
   state.total++;
@@ -96,7 +93,7 @@ function stylesheet(
     .map((node) => {
       if (node.type === 'Rule') return style(node, state, animation);
       if (node.type === 'Atrule' && !animation) return group(node, state);
-      return '';
+      return node.type === 'Comment' ? '' : drop(state, 'syntax');
     })
     .join('');
 }
@@ -132,7 +129,13 @@ export function sanitizeDesign(input: Input) {
     });
     if (ast.type !== 'StyleSheet') throw Error();
     checkRules(ast);
-    const state = { total: 1, rules: 0, hero: false, warnings };
+    const state = {
+      validate: declarationPolicy(ast, warnings),
+      total: 1,
+      rules: 0,
+      hero: false,
+      warnings,
+    };
     const sanitizedCss = compiled.css + stylesheet(ast.children, state);
     checkSize(sanitizedCss);
     if (state.total > 600) throw new BudgetExceeded();

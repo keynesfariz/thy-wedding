@@ -23,14 +23,19 @@ const weddingId = crypto.randomUUID();
 const base = 'http://127.0.0.1:3827/api/media/';
 let cookie = '';
 const users: string[] = [];
-async function session(role?: 'owner' | 'editor') {
+async function session(role?: 'owner' | 'editor' | 'admin') {
   const { data, error } = await admin.auth.admin.generateLink({
     type: 'magiclink',
     email: crypto.randomUUID() + '@example.com',
   });
   if (error) throw error;
   users.push(data.user.id);
-  if (role)
+  if (role === 'admin') {
+    const result = await admin.auth.admin.updateUserById(data.user.id, {
+      app_metadata: { is_saas_admin: true },
+    });
+    if (result.error) throw result.error;
+  } else if (role)
     await admin
       .from('wedding_collaborators')
       .insert({ wedding_id: weddingId, user_id: data.user.id, role })
@@ -193,7 +198,7 @@ it('protects, sanitizes, persists and deletes wedding logos', async () => {
   expect((await fetch(url)).ok).toBe(false);
 });
 const png = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNQMnYBAAEUAJqWLdUCAAAAAElFTkSuQmCC',
   'base64',
 );
 async function stage(category: string, mimeType = 'image/png', auth = cookie) {
@@ -621,4 +626,185 @@ it('reclaims the file when confirmation rolls back at the storage limit', async 
       )
       .throwOnError();
   }
+});
+
+it('restricts Studio private uploads and deletion to the verified Studio Design', async () => {
+  const editor = await session('admin');
+  const outsider = await session();
+  const studio = crypto.randomUUID();
+  const other = crypto.randomUUID();
+  const db = () => admin.from('designs');
+  await db()
+    .insert(
+      [studio, other].map((id) => ({ id, kind: 'studio', name: 'Studio' })),
+    )
+    .throwOnError();
+  const request = (
+    route: string,
+    body: object,
+    auth = editor,
+    design = studio,
+  ) =>
+    post(
+      route,
+      { weddingId: undefined, studioDesignId: design, ...body },
+      auth,
+    );
+  const input = {
+    category: 'ai_reference',
+    mimeType: 'image/png',
+    sizeBytes: png.length,
+  };
+  try {
+    expect((await request('reserve', input, '')).status).toBe(401);
+    expect((await request('reserve', input, outsider)).status).toBe(403);
+    expect(
+      (await request('reserve', { ...input, category: 'hero' })).status,
+    ).toBe(400);
+    expect(
+      (await request('reserve', { ...input, sizeBytes: 5242881 })).status,
+    ).toBe(400);
+    const reservation = await request('reserve', input);
+    expect(reservation.status).toBe(200);
+    const { asset_id: assetId, signedUrl, path } = await reservation.json();
+    expect(path).toMatch(new RegExp('^studio/' + studio + '/'));
+    const upload = await fetch(signedUrl, {
+      method: 'PUT',
+      headers: { 'content-type': 'image/png' },
+      body: png,
+    });
+    expect(upload.ok).toBe(true);
+    expect((await request('confirm', { assetId }, editor, other)).status).toBe(
+      404,
+    );
+    expect((await request('confirm', { assetId }, outsider)).status).toBe(403);
+    expect((await request('confirm', { assetId })).status).toBe(200);
+    const row = await admin
+      .from('media_assets')
+      .select('wedding_id,status,size_bytes')
+      .eq('id', assetId)
+      .single()
+      .throwOnError();
+    expect(row.data).toEqual({
+      wedding_id: null,
+      status: 'ready',
+      size_bytes: png.length,
+    });
+    await verifyPreview(studio, assetId, editor, outsider);
+    expect((await preview(other, assetId, editor)).status).toBe(404);
+    expect((await generate(other, [assetId], editor)).status).toBe(400);
+    expect((await request('delete', { assetId }, editor, other)).status).toBe(
+      404,
+    );
+    expect((await request('delete', { assetId }, outsider)).status).toBe(403);
+    expect((await request('delete', { assetId })).status).toBe(200);
+    expect(
+      (await admin.storage.from('design-references').info(path)).data,
+    ).toBeNull();
+  } finally {
+    await db().delete().in('id', [studio, other]).throwOnError();
+  }
+});
+
+const designApi = (design: string) =>
+  new URL('/api/designs/' + design + '/', base);
+function preview(design: string, id: string, cookie: string) {
+  return fetch(new URL('references/' + id, designApi(design)), {
+    headers: { cookie },
+  });
+}
+function generate(design: string, referenceIds: string[], cookie: string) {
+  return fetch(new URL('generate', designApi(design)), {
+    method: 'POST',
+    headers: { cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ referenceIds }),
+  });
+}
+async function verifyPreview(
+  design: string,
+  id: string,
+  author: string,
+  outsider: string,
+) {
+  expect((await preview(design, id, '')).status).toBe(401);
+  expect((await preview(design, id, outsider)).status).toBe(404);
+  const response = await preview(design, id.toUpperCase(), author);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+  expect(response.headers.get('content-type')).toBe('image/webp');
+  expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
+}
+
+it('prevents cross-Wedding thumbnails and generation even for a member of both Weddings', async () => {
+  const actor = await session('editor');
+  const otherWedding = crypto.randomUUID();
+  const design = crypto.randomUUID(),
+    other = crypto.randomUUID();
+  await admin
+    .from('weddings')
+    .insert({ id: otherWedding, slug: 'ref-' + otherWedding })
+    .throwOnError();
+  const upload = await stage('ai_reference', 'image/png', actor);
+  try {
+    await admin
+      .from('wedding_collaborators')
+      .insert({
+        wedding_id: otherWedding,
+        user_id: users.at(-1)!,
+        role: 'editor',
+      })
+      .throwOnError();
+    await admin
+      .from('designs')
+      .insert(
+        [
+          { id: design, wedding_id: weddingId },
+          { id: other, wedding_id: otherWedding },
+        ].map((row) => ({ ...row, kind: 'community', name: 'Test' })),
+      )
+      .throwOnError();
+    expect((await post('confirm', upload, actor)).status).toBe(200);
+    await verifyPreview(design, upload.assetId, actor, await session());
+    expect((await preview(other, upload.assetId, actor)).status).toBe(404);
+    expect((await generate(other, [upload.assetId], actor)).status).toBe(400);
+    expect(
+      (await generate(design, Array(4).fill(upload.assetId), actor)).status,
+    ).toBe(400);
+    expect(
+      (await post('delete', { ...upload, weddingId: otherWedding }, actor))
+        .status,
+    ).toBe(404);
+  } finally {
+    await post('delete', upload, actor);
+    await admin.from('weddings').delete().eq('id', otherWedding).throwOnError();
+  }
+});
+
+it('rejects a truncated raster even when the declared format and byte count match', async () => {
+  const editor = await session('editor');
+  const bytes = png.subarray(0, 65);
+  const reservation = await post(
+    'reserve',
+    {
+      category: 'ai_reference',
+      mimeType: 'image/png',
+      sizeBytes: bytes.length,
+    },
+    editor,
+  );
+  const { asset_id: assetId, signedUrl } = await reservation.json();
+  const result = await fetch(signedUrl, {
+    method: 'PUT',
+    headers: { 'content-type': 'image/png' },
+    body: bytes,
+  });
+  expect(result.ok).toBe(true);
+  expect((await post('confirm', { assetId }, editor)).status).toBe(400);
+  const { data } = await admin
+    .from('media_assets')
+    .select('status')
+    .eq('id', assetId)
+    .single()
+    .throwOnError();
+  expect(data.status).toBe('expired');
 });

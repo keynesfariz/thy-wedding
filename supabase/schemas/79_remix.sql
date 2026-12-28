@@ -85,11 +85,11 @@ BEGIN
   END IF;
 
   IF v_source.kind = 'studio' THEN
-    IF NOT v_source.studio_published OR v_source.current_version_id IS NULL THEN
+    IF NOT v_source.studio_published OR v_source.studio_published_version_id IS NULL THEN
       RAISE EXCEPTION 'Source studio design is not published and cannot be remixed'
         USING ERRCODE = '42501';
     END IF;
-    v_source_version_id := v_source.current_version_id;
+    v_source_version_id := v_source.studio_published_version_id;
   ELSIF v_source.kind = 'community' THEN
     IF v_source.tier <> 'open' THEN
       RAISE EXCEPTION 'Exclusive community designs cannot be remixed'
@@ -172,6 +172,7 @@ BEGIN
     prompt_summary,
     tokens_json,
     google_fonts_json,
+    theme_config_json,
     sanitized_css,
     raw_css,
     sanitizer_version,
@@ -186,6 +187,7 @@ BEGIN
     NULL,
     v_source_version.tokens_json,
     v_source_version.google_fonts_json,
+    v_source_version.theme_config_json,
     v_source_version.sanitized_css,
     NULL,
     v_source_version.sanitizer_version,

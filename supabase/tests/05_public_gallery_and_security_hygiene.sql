@@ -147,7 +147,9 @@ BEGIN
   INSERT INTO public.design_versions (design_id, version_number, source, tokens_json, sanitized_css, sanitizer_version)
   VALUES (v_studio_pub, 1, 'studio_seed', '{}'::jsonb, '/* s */', '1')
   RETURNING id INTO v_studio_pub_v1;
-  UPDATE public.designs SET current_version_id = v_studio_pub_v1 WHERE id = v_studio_pub;
+  UPDATE public.designs
+  SET current_version_id = v_studio_pub_v1, studio_published_version_id = v_studio_pub_v1
+  WHERE id = v_studio_pub;
 
   -- Studio: unpublished with version (HIDDEN)
   INSERT INTO public.designs (kind, name, studio_published, studio_price_idr)
@@ -228,7 +230,7 @@ SET LOCAL ROLE service_role;
 
 SELECT ok(
   EXISTS (SELECT 1 FROM public.public_gallery_designs WHERE design_id = (SELECT v FROM _s8_g5 WHERE k = 'studio_pub')),
-  'Published Studio Design with current_version_id is visible in public_gallery_designs'
+  'Published Studio Design with studio_published_version_id is visible in public_gallery_designs'
 );
 
 SELECT ok(
@@ -238,7 +240,7 @@ SELECT ok(
 
 SELECT ok(
   NOT EXISTS (SELECT 1 FROM public.public_gallery_designs WHERE design_id = (SELECT v FROM _s8_g5 WHERE k = 'studio_novers')),
-  'Published Studio Design with NULL current_version_id is excluded from public_gallery_designs'
+  'Published Studio Design with NULL studio_published_version_id is excluded from public_gallery_designs'
 );
 
 SELECT ok(

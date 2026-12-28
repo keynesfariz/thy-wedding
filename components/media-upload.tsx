@@ -18,7 +18,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { deleteMedia, uploadMedia } from '@/lib/media/client';
+import { deleteMedia, uploadMedia, type MediaScope } from '@/lib/media/client';
 import {
   raster,
   maxRaster,
@@ -26,7 +26,7 @@ import {
   type MediaCategory,
 } from '@/lib/media/common';
 import { MediaPicker } from './media-picker';
-import { useStorage } from './media-storage';
+import { toLibraryImage, useStorage } from './media-storage';
 
 export {
   StorageProvider,
@@ -36,8 +36,19 @@ export {
   prunePortraits,
 } from './media-storage';
 
-type Props = {
-  weddingId: string;
+export function mediaScope(props: MediaScope): MediaScope {
+  return 'studioDesignId' in props
+    ? { studioDesignId: props.studioDesignId }
+    : { weddingId: props.weddingId };
+}
+
+export type MediaControl = MediaScope & {
+  locale?: string;
+  disabled?: boolean;
+  onBusyChange?: (busy: boolean) => void;
+};
+
+type Props = MediaControl & {
   category: MediaCategory;
   label: string;
   multiple?: boolean;
@@ -46,49 +57,97 @@ type Props = {
   onPick?: (asset: LibraryImage) => void;
 };
 
-export function MediaUpload({
-  weddingId,
-  category,
-  label,
-  multiple,
-  onUploaded,
-  onPick = onUploaded,
-  exclude,
-}: Props) {
+export const mediaCopy = {
+  en: {
+    drop: 'Drop files here',
+    full: 'Storage full',
+    complete: 'Upload complete',
+    upload: 'Uploading ',
+    of: ' of ',
+    invalid: 'Check image format and size (5 MB maximum).',
+    remove: 'Delete ',
+    confirm: 'Permanently delete ',
+    warning: '? This cannot be undone.',
+  },
+  id: {
+    drop: 'Letakkan berkas di sini',
+    full: 'Penyimpanan penuh',
+    complete: 'Unggahan selesai',
+    upload: 'Mengunggah ',
+    of: ' dari ',
+    invalid: 'Periksa format dan ukuran gambar (maksimal 5 MB).',
+    remove: 'Hapus ',
+    confirm: 'Hapus ',
+    warning: ' secara permanen? Tindakan ini tidak dapat dibatalkan.',
+  },
+};
+
+export function mediaFeedback(
+  locale: string | undefined,
+  error: unknown,
+  upload: boolean,
+) {
+  if (locale === 'id')
+    return upload
+      ? 'Gagal mengunggah gambar. Periksa ukuran dan ruang penyimpanan.'
+      : 'Gagal menghapus gambar. Coba lagi.';
+  if (error instanceof Error) return error.message;
+  return upload ? 'Upload failed' : 'Deletion failed';
+}
+
+export function MediaUpload(props: Props) {
+  const {
+    disabled,
+    category,
+    label,
+    multiple,
+    onUploaded,
+    onPick = onUploaded,
+    exclude,
+  } = props;
   const { full, images, rememberUpload } = useStorage();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('Drop files here');
+  const copy = mediaCopy[props.locale === 'id' ? 'id' : 'en'];
+  const [message, setMessage] = useState(copy.drop);
 
   async function upload(files: readonly File[]) {
     setBusy(true);
+    props.onBusyChange?.(true);
     try {
       for (const [index, file] of files.entries()) {
         const progress = (percent: number) =>
-          setMessage(`Uploading ${index + 1} of ${files.length} · ${percent}%`);
+          setMessage(
+            copy.upload +
+              (index + 1) +
+              copy.of +
+              files.length +
+              ' · ' +
+              percent +
+              '%',
+          );
         progress(0);
-        const asset = await uploadMedia(weddingId, category, file, progress);
+        const asset = await uploadMedia(
+          mediaScope(props),
+          category,
+          file,
+          progress,
+        );
         if (category !== 'ai_reference') {
-          rememberUpload({
-            id: asset.id,
-            url: asset.url,
-            label: file.name || category.replaceAll('_', ' '),
-            category,
-            mime_type: file.type || 'image/webp',
-            uses: [],
-          });
+          rememberUpload(toLibraryImage(asset, file, category));
         }
         onUploaded?.(asset);
         window.dispatchEvent(new Event('media-change'));
-        if (!asset.remaining_bytes) {
-          setMessage('Storage full');
+        if (asset.remaining_bytes === 0) {
+          setMessage(copy.full);
           return;
         }
       }
-      setMessage('Upload complete');
+      setMessage(copy.complete);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Upload failed');
+      setMessage(mediaFeedback(props.locale, error, true));
     } finally {
       setBusy(false);
+      props.onBusyChange?.(false);
     }
   }
 
@@ -96,7 +155,7 @@ export function MediaUpload({
     <div className="grid min-w-0 gap-2">
       <FileInput
         value={[]}
-        disabled={busy || full}
+        disabled={disabled || busy || full}
         accept={
           category === 'logo'
             ? ['image/svg+xml', 'image/webp', 'image/png']
@@ -105,9 +164,7 @@ export function MediaUpload({
         multiple={multiple}
         maxSize={maxRaster}
         onValueChange={upload}
-        onReject={() =>
-          setMessage('Check image format and size (5 MB maximum).')
-        }>
+        onReject={() => setMessage(copy.invalid)}>
         <FileInputDropzone className="flex flex-wrap items-center gap-3 border border-dashed p-4">
           <FileInputTrigger
             render={
@@ -120,15 +177,15 @@ export function MediaUpload({
             {label}
           </FileInputTrigger>
           <span role="status" className="text-muted-foreground text-sm">
-            {full ? 'Storage full' : message}
+            {full ? copy.full : message}
           </span>
         </FileInputDropzone>
       </FileInput>
       {onPick && category !== 'ai_reference' && (
         <MediaPicker
-          weddingId={weddingId}
+          weddingId={'weddingId' in props ? props.weddingId : undefined}
           choose={onPick}
-          disabled={busy}
+          disabled={Boolean(disabled || busy)}
           images={images}
           label={label}
           category={category}
@@ -139,19 +196,15 @@ export function MediaUpload({
   );
 }
 
-export function DeleteMedia({
-  weddingId,
-  id,
-  label,
-  uses = [],
-  onDeleted,
-}: {
-  weddingId: string;
-  id: string;
-  label: string;
-  uses?: LibraryImage['uses'];
-  onDeleted?: () => void;
-}) {
+export function DeleteMedia(
+  props: MediaControl & {
+    id: string;
+    label: string;
+    uses?: LibraryImage['uses'];
+    onDeleted?: () => void;
+  },
+) {
+  const { id, label, uses = [], onDeleted, disabled } = props;
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -166,18 +219,21 @@ export function DeleteMedia({
   async function confirmDelete() {
     setBusy(true);
     setError('');
+    props.onBusyChange?.(true);
     try {
       await deleteMedia(
-        weddingId,
+        mediaScope(props),
         id,
         uses.map((use) => use.id),
       );
       setOpen(false);
       onDeleted?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Deletion failed');
+      setError(mediaFeedback(props.locale, err, false));
       setBusy(false);
       window.dispatchEvent(new Event('media-change'));
+    } finally {
+      props.onBusyChange?.(false);
     }
   }
 
@@ -187,7 +243,7 @@ export function DeleteMedia({
         <AlertDialogTrigger
           render={
             <Button
-              disabled={busy}
+              disabled={disabled || busy}
               variant="destructive"
               size="sm"
               type="button"

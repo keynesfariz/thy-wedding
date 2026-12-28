@@ -2,6 +2,7 @@ import type { Tables } from '@/lib/supabase/database.types';
 import type { z } from 'zod';
 import type * as content from '@/lib/content/schema';
 import type { video } from '@/lib/content/video';
+import type { ThemeConfig } from '@/lib/designs/theme-config';
 export type Page = 'home' | 'events' | 'rsvp' | 'gifts' | 'faq';
 export type Wish = Pick<
   Tables<'wishes'>,
@@ -37,6 +38,7 @@ export type WeddingInvitationViewModel = Pick<
   locale: 'en' | 'id';
   published_design_version_id?: string;
   fonts: string[];
+  theme?: ThemeConfig;
   features: Partial<Record<string, Feature>>;
   media: Record<string, string>;
   partners: z.infer<typeof content.partners>;

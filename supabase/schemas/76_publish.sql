@@ -23,16 +23,24 @@ BEGIN
       OR NEW.root_design_id IS DISTINCT FROM OLD.root_design_id
       OR NEW.wedding_id IS DISTINCT FROM OLD.wedding_id
     THEN RAISE insufficient_privilege; END IF;
+    IF NEW.current_version_id IS DISTINCT FROM OLD.current_version_id AND EXISTS (
+      SELECT FROM public.generation_runs WHERE design_id=NEW.id AND status='running'
+    ) THEN RAISE EXCEPTION 'generation_in_progress' USING ERRCODE='23505'; END IF;
     IF NEW.current_version_id IS DISTINCT FROM OLD.current_version_id AND NOT EXISTS (
       SELECT FROM public.design_versions WHERE id=NEW.current_version_id AND design_id=NEW.id
     ) THEN RAISE insufficient_privilege; END IF;
+    IF NEW.studio_published_version_id IS NOT NULL
+      AND NEW.studio_published_version_id IS DISTINCT FROM OLD.studio_published_version_id
+      AND NOT EXISTS (
+        SELECT FROM public.design_versions WHERE id=NEW.studio_published_version_id AND design_id=NEW.id
+      ) THEN RAISE insufficient_privilege; END IF;
   END IF;
   RETURN NEW;
 END;
 $$;
 REVOKE ALL ON FUNCTION private.guard_design_lineage FROM PUBLIC, anon, authenticated;
 CREATE TRIGGER trg_designs_lineage
-  BEFORE UPDATE OF parent_design_id, root_design_id, wedding_id, current_version_id ON public.designs
+  BEFORE UPDATE OF parent_design_id, root_design_id, wedding_id, current_version_id, studio_published_version_id ON public.designs
   FOR EACH ROW EXECUTE FUNCTION private.guard_design_lineage();
 
 CREATE OR REPLACE FUNCTION public.studio_design_locked(p_design_id uuid)

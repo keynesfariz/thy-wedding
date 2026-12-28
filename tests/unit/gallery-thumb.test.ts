@@ -51,5 +51,44 @@ describe('GET /api/gallery-thumb/[designId]', () => {
     );
     expect(html).not.toContain('<script');
     expect(html).not.toContain('@import');
+    expect(html).toContain('@layer ui-sdk, tw-base, tw-variants;');
+    expect(html).toContain('@layer tw-base');
+    expect(html).toContain('@layer tw-variants');
+    expect(html).toContain('data-tw-hero="split"');
+    expect(html).toContain('data-tw-motif="none"');
+  });
+
+  it('renders custom themeConfig data-tw-* attributes on the thumbnail root', async () => {
+    mockGetDetail.mockResolvedValue({
+      designId: '01950000-0000-7000-8000-000000000001',
+      designVersionId: '01950000-0000-7000-8000-000000000010',
+      name: 'Batik Arch',
+      googleFonts: [],
+      themeConfig: {
+        hero: 'editorial-arch',
+        header: 'editorial-left',
+        cards: 'framed',
+        nav: 'floating-pill',
+        motif: 'batik-border',
+        motion: 'subtle',
+      },
+    });
+    const response = await GET(
+      new NextRequest(
+        'http://localhost:3000/api/gallery-thumb/01950000-0000-7000-8000-000000000001',
+      ),
+      {
+        params: Promise.resolve({
+          designId: '01950000-0000-7000-8000-000000000001',
+        }),
+      },
+    );
+    const html = await response.text();
+    expect(html).toContain('data-tw-hero="editorial-arch"');
+    expect(html).toContain('data-tw-header="editorial-left"');
+    expect(html).toContain('data-tw-cards="framed"');
+    expect(html).toContain('data-tw-nav="floating-pill"');
+    expect(html).toContain('data-tw-motif="batik-border"');
+    expect(html).toContain('data-tw-motion="subtle"');
   });
 });

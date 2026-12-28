@@ -1,0 +1,490 @@
+@layer ui-sdk, tw-base, tw-variants;
+
+@layer tw-variants {
+  /* ==========================================================================
+   * Hero Layout Variants (default: split)
+   * ========================================================================== */
+
+  [data-tw-hero='full-bleed'] .tw-hero {
+    padding-top: 0;
+    padding-bottom: 2.5rem;
+  }
+  [data-tw-hero='full-bleed'] .tw-hero-stage {
+    position: relative;
+  }
+  [data-tw-hero='full-bleed'] .tw-hero-grid {
+    position: relative;
+    grid-template-columns: 1fr;
+    min-height: clamp(24rem, 62svh, 40rem);
+    align-items: end;
+    overflow: hidden;
+    border-radius: var(--tw-radius);
+
+    &:has(.tw-hero-media) {
+      --tw-ink: #ffffff;
+      --tw-ink-muted: #f5f2eb;
+      --tw-accent: #fff;
+
+      & .tw-hero-content {
+        background-color: rgba(12, 11, 10, 0.65);
+      }
+    }
+  }
+  [data-tw-hero='full-bleed'] .tw-hero-media {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+  [data-tw-hero='full-bleed'] .tw-hero-frame {
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+  [data-tw-hero='full-bleed'] .tw-hero-img {
+    height: 100%;
+    max-height: none;
+    aspect-ratio: auto;
+  }
+  [data-tw-hero='full-bleed'] .tw-hero-scrim {
+    background: linear-gradient(
+      to top,
+      rgba(12, 11, 10, 0.82) 0%,
+      rgba(12, 11, 10, 0.48) 52%,
+      rgba(12, 11, 10, 0.18) 100%
+    );
+  }
+  [data-tw-hero='full-bleed'] .tw-hero-content,
+  [data-tw-hero='full-bleed'] .tw-hero-copy {
+    position: relative;
+    z-index: 1;
+    align-items: center;
+    text-align: center;
+    margin: 0 auto;
+    padding: 2.5rem 1.5rem;
+  }
+  [data-tw-hero='full-bleed'] .tw-wedding-meta {
+    justify-content: center;
+  }
+
+  [data-tw-hero='centered-frame'] .tw-hero-grid {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 2.25rem;
+  }
+  [data-tw-hero='centered-frame'] .tw-hero-content,
+  [data-tw-hero='centered-frame'] .tw-hero-copy {
+    align-items: center;
+    text-align: center;
+    margin: 0 auto;
+  }
+  [data-tw-hero='centered-frame'] .tw-wedding-meta {
+    justify-content: center;
+  }
+  [data-tw-hero='centered-frame'] .tw-hero-media {
+    max-width: 28rem;
+  }
+  [data-tw-hero='centered-frame'] .tw-hero-frame {
+    padding: 0.65rem;
+    background-color: var(--tw-surface);
+    border: 1px solid var(--tw-border);
+    box-shadow: 0 18px 42px color-mix(in srgb, var(--tw-ink) 10%, transparent);
+  }
+  [data-tw-hero='centered-frame'] .tw-hero-img {
+    border-radius: calc(var(--tw-radius) * 0.65);
+  }
+
+  [data-tw-hero='editorial-arch'] .tw-hero-frame,
+  [data-tw-hero='editorial-arch'] .tw-page-hero-frame {
+    border-radius: 999px 999px var(--tw-radius) var(--tw-radius);
+    border: 1px solid color-mix(in srgb, var(--tw-accent) 40%, var(--tw-border));
+    padding: 0.5rem;
+    background-color: var(--tw-surface);
+  }
+  [data-tw-hero='editorial-arch'] .tw-hero-img,
+  [data-tw-hero='editorial-arch'] .tw-page-hero-img {
+    border-radius: 999px 999px calc(var(--tw-radius) * 0.6) calc(var(--tw-radius) * 0.6);
+  }
+
+  /* ==========================================================================
+   * Section Header Variants (default: centered)
+   * ========================================================================== */
+
+  [data-tw-header='editorial-left'] .tw-section-header,
+  [data-tw-header='editorial-left'] .tw-page-hero-copy {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  [data-tw-header='minimal-rule'] .tw-section-header {
+    align-items: flex-start;
+    text-align: left;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--tw-border);
+  }
+  [data-tw-header='minimal-rule'] .tw-section-title {
+    letter-spacing: 0.04em;
+  }
+  [data-tw-header='minimal-rule'] .tw-section-rule {
+    display: none;
+  }
+
+  /* ==========================================================================
+   * Card Surface Variants (default: elevated)
+   * ========================================================================== */
+
+  [data-tw-cards='hairline'] .tw-occasion-panel,
+  [data-tw-cards='hairline'] .tw-occasion-block,
+  [data-tw-cards='hairline'] .tw-story-card,
+  [data-tw-cards='hairline'] .tw-wishlist-card,
+  [data-tw-cards='hairline'] .tw-guest-greeting,
+  [data-tw-cards='hairline'] .tw-countdown-unit,
+  [data-tw-cards='hairline'] .tw-rsvp-form,
+  [data-tw-cards='hairline'] .tw-wish-card {
+    background-color: var(--tw-surface);
+    border: 1px solid var(--tw-border);
+    box-shadow: none;
+  }
+
+  [data-tw-cards='tinted'] .tw-occasion-panel,
+  [data-tw-cards='tinted'] .tw-occasion-block,
+  [data-tw-cards='tinted'] .tw-story-card,
+  [data-tw-cards='tinted'] .tw-wishlist-card,
+  [data-tw-cards='tinted'] .tw-guest-greeting,
+  [data-tw-cards='tinted'] .tw-countdown-unit,
+  [data-tw-cards='tinted'] .tw-rsvp-form,
+  [data-tw-cards='tinted'] .tw-wish-card {
+    background-color: color-mix(in srgb, var(--tw-accent) 7%, var(--tw-surface));
+    border: 1px solid color-mix(in srgb, var(--tw-accent) 22%, var(--tw-border));
+    box-shadow: none;
+  }
+
+  [data-tw-cards='framed'] .tw-occasion-panel,
+  [data-tw-cards='framed'] .tw-occasion-block,
+  [data-tw-cards='framed'] .tw-story-card,
+  [data-tw-cards='framed'] .tw-wishlist-card,
+  [data-tw-cards='framed'] .tw-guest-greeting,
+  [data-tw-cards='framed'] .tw-countdown-unit,
+  [data-tw-cards='framed'] .tw-rsvp-form,
+  [data-tw-cards='framed'] .tw-wish-card {
+    background-color: var(--tw-surface);
+    border: 1px solid color-mix(in srgb, var(--tw-accent) 45%, var(--tw-border));
+    outline: 1px solid var(--tw-border);
+    outline-offset: -5px;
+    box-shadow: none;
+  }
+
+  /* ==========================================================================
+   * Navigation Variants (default: bar)
+   * ========================================================================== */
+
+  [data-tw-nav='floating-pill'] .tw-nav {
+    top: 0.75rem;
+    margin: 0.75rem auto 0;
+    width: min(calc(100% - 1.5rem), 58rem);
+    border: 1px solid var(--tw-border);
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--tw-surface) 92%, transparent);
+    box-shadow: 0 10px 28px color-mix(in srgb, var(--tw-ink) 10%, transparent);
+  }
+  [data-tw-nav='floating-pill'] .tw-nav-inner {
+    padding-inline: 1.25rem;
+  }
+
+  [data-tw-nav='minimal-transparent'] .tw-nav {
+    background-color: transparent;
+    backdrop-filter: none;
+    border-bottom: 1px solid color-mix(in srgb, var(--tw-border) 55%, transparent);
+    box-shadow: none;
+  }
+
+  /* ==========================================================================
+   * Decorative Motif Variants (default: none)
+   * ========================================================================== */
+
+  [data-tw-motif='double-rule'] .tw-section-rule {
+    width: 4.5rem;
+    height: 6px;
+    background-color: transparent;
+    border-top: 1px solid var(--tw-accent);
+    border-bottom: 1px solid var(--tw-accent);
+  }
+  [data-tw-motif='double-rule'] .tw-footer {
+    border-top: 3px double var(--tw-border);
+  }
+
+  [data-tw-motif='arch-frame'] .tw-hero-frame,
+  [data-tw-motif='arch-frame'] .tw-page-hero-frame,
+  [data-tw-motif='arch-frame'] .tw-gallery-card {
+    border-top-left-radius: 999px;
+    border-top-right-radius: 999px;
+  }
+
+  [data-tw-motif='corner-ornament'] .tw-guest-greeting,
+  [data-tw-motif='corner-ornament'] .tw-occasion-panel,
+  [data-tw-motif='corner-ornament'] .tw-wishlist-card,
+  [data-tw-motif='corner-ornament'] .tw-rsvp-form {
+    background-image:
+      linear-gradient(var(--tw-accent), var(--tw-accent)),
+      linear-gradient(var(--tw-accent), var(--tw-accent)),
+      linear-gradient(var(--tw-accent), var(--tw-accent)),
+      linear-gradient(var(--tw-accent), var(--tw-accent));
+    background-repeat: no-repeat;
+    background-size: 16px 2px, 2px 16px, 16px 2px, 2px 16px;
+    background-position:
+      top 8px left 8px,
+      top 8px left 8px,
+      bottom 8px right 8px,
+      bottom 8px right 8px;
+  }
+
+  [data-tw-motif='batik-border'] .tw-section-rule {
+    width: 6.5rem;
+    height: 6px;
+    border-radius: 2px;
+    background-color: transparent;
+    background-image: repeating-linear-gradient(
+      135deg,
+      var(--tw-accent) 0 4px,
+      transparent 4px 8px,
+      color-mix(in srgb, var(--tw-accent) 45%, var(--tw-border)) 8px 12px,
+      transparent 12px 16px
+    );
+  }
+  [data-tw-motif='batik-border'] .tw-footer {
+    border-top: 4px solid transparent;
+    border-image: repeating-linear-gradient(
+      90deg,
+      var(--tw-accent) 0 10px,
+      transparent 10px 14px,
+      var(--tw-border) 14px 24px,
+      transparent 24px 28px
+    ) 1;
+  }
+
+  [data-tw-motif='botanical-line'] .tw-section-rule {
+    position: relative;
+    width: 6rem;
+    height: 1px;
+    background-color: color-mix(in srgb, var(--tw-accent) 60%, var(--tw-border));
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 7px;
+      height: 7px;
+      transform: translate(-50%, -50%) rotate(45deg);
+      background-color: var(--tw-bg);
+      border: 1.5px solid var(--tw-accent);
+    }
+  }
+
+  /* ==========================================================================
+   * Curated Motion Presets (default: none)
+   * ========================================================================== */
+
+  [data-tw-motion='none'],
+  [data-tw-motion='none'] * {
+    --tw-motion-duration: 0ms;
+    --tw-motion-distance: 0px;
+    --tw-motion-scale: 1;
+  }
+
+  [data-tw-motion='subtle'] {
+    --tw-motion-duration: 360ms;
+    --tw-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --tw-motion-distance: 10px;
+    --tw-motion-scale: 0.99;
+    --tw-motion-slide: 28px;
+  }
+
+  [data-tw-motion='editorial'] {
+    --tw-motion-duration: 540ms;
+    --tw-motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+    --tw-motion-distance: 18px;
+    --tw-motion-scale: 0.98;
+    --tw-motion-slide: 48px;
+  }
+
+  [data-tw-motion='expressive'] {
+    --tw-motion-duration: 720ms;
+    --tw-motion-ease: cubic-bezier(0.12, 0.9, 0.2, 1);
+    --tw-motion-distance: 28px;
+    --tw-motion-scale: 0.96;
+    --tw-motion-slide: 64px;
+  }
+
+  /* Key hero entrance without blocking SSR first paint (starts at opacity 0.01) */
+  [data-tw-motion='subtle'] .tw-hero-content,
+  [data-tw-motion='editorial'] .tw-hero-content,
+  [data-tw-motion='expressive'] .tw-hero-content,
+  [data-tw-motion='subtle'] .tw-page-hero-copy,
+  [data-tw-motion='editorial'] .tw-page-hero-copy,
+  [data-tw-motion='expressive'] .tw-page-hero-copy {
+    animation: tw-hero-enter var(--tw-motion-duration) var(--tw-motion-ease) both;
+  }
+
+  [data-tw-motion='subtle'] .tw-hero-media,
+  [data-tw-motion='editorial'] .tw-hero-media,
+  [data-tw-motion='expressive'] .tw-hero-media,
+  [data-tw-motion='subtle'] .tw-page-hero-media,
+  [data-tw-motion='editorial'] .tw-page-hero-media,
+  [data-tw-motion='expressive'] .tw-page-hero-media {
+    animation: tw-hero-media-enter var(--tw-motion-duration) var(--tw-motion-ease) 90ms both;
+  }
+
+  /* Script-free Canvas sandbox entrance replay for below-fold reveals */
+  [data-tw-sandbox='true'] [data-tw-reveal='true'],
+  [data-tw-sandbox='true'] .tw-guest-greeting {
+    animation: tw-hero-enter var(--tw-motion-duration, 0ms)
+      var(--tw-motion-ease, ease) 140ms both;
+  }
+
+  [data-tw-motion='none'] .tw-guest-greeting {
+    animation: none;
+  }
+
+  /* Anchored navigation bar during view transitions */
+  [data-tw-motion='subtle'] .tw-nav,
+  [data-tw-motion='editorial'] .tw-nav,
+  [data-tw-motion='expressive'] .tw-nav {
+    view-transition-name: tw-nav-header;
+  }
+
+  @keyframes tw-hero-enter {
+    from {
+      opacity: 0.01;
+      transform: translateY(var(--tw-motion-distance, 14px));
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes tw-hero-media-enter {
+    from {
+      opacity: 0.01;
+      transform: translateY(var(--tw-motion-distance, 14px))
+        scale(var(--tw-motion-scale, 0.98));
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes tw-vt-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes tw-vt-slide-x {
+    from {
+      translate: var(--tw-vt-offset, 48px) 0;
+    }
+    to {
+      translate: 0 0;
+    }
+  }
+
+  @keyframes tw-vt-slide-y {
+    from {
+      translate: 0 10px;
+    }
+    to {
+      translate: 0 0;
+    }
+  }
+
+  ::view-transition {
+    pointer-events: none;
+  }
+
+  ::view-transition-group(tw-nav-header) {
+    animation: none;
+    z-index: 100;
+  }
+
+  ::view-transition-old(tw-nav-header) {
+    display: none;
+  }
+
+  ::view-transition-new(tw-nav-header) {
+    animation: none;
+  }
+
+  ::view-transition-group(.tw-morph) {
+    animation-duration: 360ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  ::view-transition-old(.tw-nav-forward) {
+    --tw-vt-offset: -48px;
+    animation:
+      150ms ease-in both tw-vt-fade reverse,
+      360ms ease-in-out both tw-vt-slide-x reverse;
+  }
+
+  ::view-transition-new(.tw-nav-forward) {
+    --tw-vt-offset: 48px;
+    animation:
+      210ms ease-out 120ms both tw-vt-fade,
+      360ms ease-in-out both tw-vt-slide-x;
+  }
+
+  ::view-transition-old(.tw-nav-back) {
+    --tw-vt-offset: 48px;
+    animation:
+      150ms ease-in both tw-vt-fade reverse,
+      360ms ease-in-out both tw-vt-slide-x reverse;
+  }
+
+  ::view-transition-new(.tw-nav-back) {
+    --tw-vt-offset: -48px;
+    animation:
+      210ms ease-out 120ms both tw-vt-fade,
+      360ms ease-in-out both tw-vt-slide-x;
+  }
+
+  ::view-transition-old(.tw-personalize-exit) {
+    animation:
+      140ms ease-out both tw-vt-fade reverse,
+      140ms ease-out both tw-vt-slide-y reverse;
+  }
+
+  ::view-transition-new(.tw-personalize-enter) {
+    animation:
+      200ms ease-in 100ms both tw-vt-fade,
+      320ms ease-out both tw-vt-slide-y;
+  }
+
+  :root:has([data-tw-motion='none']) {
+    &::view-transition-old(*),
+    &::view-transition-new(*),
+    &::view-transition-group(*) {
+      animation-duration: 0s;
+      animation-delay: 0s;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tw-invitation-root,
+    .tw-invitation-root * {
+      animation: none;
+      transition-duration: 0s;
+    }
+
+    ::view-transition-old(*),
+    ::view-transition-new(*),
+    ::view-transition-group(*) {
+      animation-duration: 0s;
+      animation-delay: 0s;
+    }
+  }
+}

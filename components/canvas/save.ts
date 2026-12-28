@@ -1,10 +1,12 @@
 'use server';
-import { invalidateImmediate } from '@/lib/cache/tags';
-import { invalidateStudio } from '@/lib/designs/studio-tags';
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 import { authorizeDesign } from '@/lib/designs/access';
-import { sanitizeDesign } from '@/lib/designs/sanitize';
+import { validateManualStyle } from '@/lib/designs/manual';
+import {
+  defaultThemeConfig,
+  partialThemeConfigSchema,
+} from '@/lib/designs/theme-config';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
 const manual = z.strictObject({
@@ -13,18 +15,20 @@ const manual = z.strictObject({
   tokens: z.record(z.string(), z.string()),
   googleFonts: z.array(z.string()).max(3),
   cssOverrides: z.string(),
+  themeConfig: partialThemeConfigSchema.optional(),
 });
 
 export async function saveManualVersion(input: z.infer<typeof manual>) {
   const parsed = manual.safeParse(input);
   if (!parsed.success) return 'Invalid Design Version.';
   const { designId, parentVersionId, cssOverrides } = parsed.data;
+  const themeConfig = { ...defaultThemeConfig, ...parsed.data.themeConfig };
   const access = await authorizeDesign(designId);
   if (access instanceof Response) return 'Design unavailable.';
-  const result = sanitizeDesign(parsed.data);
+  const result = validateManualStyle(parsed.data);
   if (!result.ok) return result.message;
   const { tokens, googleFonts, sanitizedCss, sanitizerVersion } = result;
-  const { data, error } = await createSupabaseAdminClient()
+  const { error } = await createSupabaseAdminClient()
     .rpc('save_manual_version', {
       p_actor_id: access.actor,
       p_design_id: designId,
@@ -32,6 +36,7 @@ export async function saveManualVersion(input: z.infer<typeof manual>) {
       p_style: {
         tokens,
         googleFonts,
+        themeConfig,
         sanitizedCss,
         sanitizerVersion,
         rawCss: cssOverrides,
@@ -41,12 +46,6 @@ export async function saveManualVersion(input: z.infer<typeof manual>) {
   if (error?.code === '23514')
     return 'This Design has reached the 50-version limit.';
   if (error) return 'Could not save this Design Version.';
-  if (data.listed)
-    invalidateStudio(
-      designId,
-      [data.saved, data.replaced],
-      invalidateImmediate,
-    );
   refresh();
   return null;
 }

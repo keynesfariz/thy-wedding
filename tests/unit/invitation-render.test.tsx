@@ -1,7 +1,10 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Home } from '@/components/invitation/home';
-import { InvitationShell } from '@/components/invitation/shell';
+import {
+  InvitationLayoutShell,
+  InvitationShell,
+} from '@/components/invitation/shell';
 import type { WeddingInvitationViewModel as Wedding } from '@/lib/invitation/model';
 
 const wedding = {
@@ -157,4 +160,113 @@ it('renders identical partner roles, long names, and portraits in the couple sec
   expect(html).toContain('https://example.org/maya.png');
   expect(html).toContain('https://example.org/sari.png');
   expect(html.match(/<span>Bride<\/span>/g)).toHaveLength(2);
+});
+
+it('renders long names, love story items with and without photos, and photo-less hero with expected base hooks', () => {
+  const longWedding = {
+    ...wedding,
+    hero_media_id: null,
+    partners: [
+      {
+        nickname: 'Alexandria-Bartholomew',
+        full_name: 'Alexandria-Bartholomew Montagu-Cholmondeley',
+        role_label: 'Partner',
+      },
+      {
+        nickname: 'Christopher-Maximilian',
+        full_name: 'Christopher-Maximilian Featherstonehaugh',
+        role_label: 'Partner',
+      },
+    ],
+    features: {
+      hero: {},
+      love_story: { sort_order: 1 },
+      photo_gallery: { sort_order: 2 },
+    },
+    love_story_items: [
+      {
+        id: 'story-1',
+        date_label: '2022',
+        title: 'First Meeting',
+        story: 'Coffee in Bandung.',
+        photo_media_id: 'hero',
+      },
+      {
+        id: 'story-2',
+        date_label: '2025',
+        title: 'Engagement',
+        story: 'No photo attached.',
+        photo_media_id: null,
+      },
+    ],
+    gallery_items: [{ id: 'g1', media_id: 'hero', caption: 'Golden hour' }],
+  } as unknown as Wedding;
+
+  const html = renderToStaticMarkup(
+    <InvitationShell
+      stylesheet="/preview/draft.css"
+      wedding={longWedding}
+      page="home"
+      guest={{
+        name: 'Professor Wilhelmina-Kensington-Smythe III',
+        invalid: false,
+        rsvps: null,
+        query: '',
+      }}>
+      <Home wedding={longWedding} guest={null} wishes={[]} />
+    </InvitationShell>,
+  );
+
+  expect(html).toContain('tw-hero-grid');
+  expect(html).not.toContain('tw-hero-media');
+  expect(html).toContain('tw-monogram-inner');
+  expect(html).toContain('tw-story-timeline');
+  expect(html).toContain('tw-story-photo-wrap');
+  expect(html).toContain('No photo attached.');
+  expect(html).toContain('tw-gallery-grid');
+  expect(html).toContain('tw-gallery-caption');
+});
+
+it('renders data-tw-* theme attributes on .tw-invitation-root for default and custom themes', () => {
+  const defaultHtml = renderToStaticMarkup(
+    <InvitationShell
+      stylesheet="/preview/draft.css"
+      wedding={wedding}
+      page="home"
+      guest={null}>
+      {null}
+    </InvitationShell>,
+  );
+  expect(defaultHtml).toContain('data-tw-hero="split"');
+  expect(defaultHtml).toContain('data-tw-header="centered"');
+  expect(defaultHtml).toContain('data-tw-cards="elevated"');
+  expect(defaultHtml).toContain('data-tw-nav="bar"');
+  expect(defaultHtml).toContain('data-tw-motif="none"');
+  expect(defaultHtml).toContain('data-tw-motion="none"');
+
+  const themed = {
+    ...wedding,
+    theme: {
+      hero: 'editorial-arch',
+      header: 'editorial-left',
+      cards: 'framed',
+      nav: 'floating-pill',
+      motif: 'batik-border',
+      motion: 'editorial',
+    },
+  } as unknown as Wedding;
+
+  const themedHtml = renderToStaticMarkup(
+    <InvitationLayoutShell
+      stylesheet="/api/designs/v1/style.css"
+      wedding={themed}>
+      {null}
+    </InvitationLayoutShell>,
+  );
+  expect(themedHtml).toContain('data-tw-hero="editorial-arch"');
+  expect(themedHtml).toContain('data-tw-header="editorial-left"');
+  expect(themedHtml).toContain('data-tw-cards="framed"');
+  expect(themedHtml).toContain('data-tw-nav="floating-pill"');
+  expect(themedHtml).toContain('data-tw-motif="batik-border"');
+  expect(themedHtml).toContain('data-tw-motion="editorial"');
 });

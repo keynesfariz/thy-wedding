@@ -28,7 +28,7 @@ import {
   type LibraryImage,
   type MediaCategory,
 } from '@/lib/media/common';
-import { useStorage } from './media-storage';
+import { toLibraryImage, useStorage } from './media-storage';
 
 type MediaPickerPanelProps = {
   weddingId: string;
@@ -180,15 +180,13 @@ function PickerUploadTab({
         const progress = (percent: number) =>
           setStatus(`Uploading ${index + 1} of ${files.length} · ${percent}%`);
         progress(0);
-        const uploaded = await uploadMedia(weddingId, category, file, progress);
-        const image: LibraryImage = {
-          id: uploaded.id,
-          url: uploaded.url,
-          label: file.name || category.replaceAll('_', ' '),
+        const uploaded = await uploadMedia(
+          { weddingId },
           category,
-          mime_type: file.type || 'image/webp',
-          uses: [],
-        };
+          file,
+          progress,
+        );
+        const image = toLibraryImage(uploaded, file, category);
         rememberUpload(image);
         onUploaded(image);
         uploadedCount += 1;

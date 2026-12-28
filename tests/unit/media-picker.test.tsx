@@ -260,7 +260,7 @@ it('shows every affected placement in Delete permanently AlertDialog before dele
     within(confirmDialog).getByRole('button', { name: 'Delete permanently' }),
   );
   await vi.waitFor(() => {
-    expect(del).toHaveBeenCalledWith(weddingId, pngGallery.id, [
+    expect(del).toHaveBeenCalledWith({ weddingId }, pngGallery.id, [
       'hero',
       'og_image',
     ]);

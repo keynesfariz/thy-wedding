@@ -27,7 +27,7 @@ RESET ROLE;
 INSERT INTO public.designs(id,name,kind,studio_published) VALUES ('00000000-0000-0000-0000-000000000035','Garden','studio',true);
 INSERT INTO public.design_versions(design_id,version_number,source,tokens_json,google_fonts_json,sanitized_css,raw_css,prompt_summary,sanitizer_version)
 VALUES ('00000000-0000-0000-0000-000000000035',1,'studio_seed','{"ink":"red"}','["Lora","Unknown"]','body{}','private','private','1');
-UPDATE public.designs d SET current_version_id=v.id FROM public.design_versions v WHERE v.design_id=d.id AND d.kind='studio';
+UPDATE public.designs d SET current_version_id=v.id, studio_published_version_id=v.id FROM public.design_versions v WHERE v.design_id=d.id AND d.kind='studio';
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.create_again('remixed','00000000-0000-0000-0000-000000000035');
 SELECT ok((SELECT v.raw_css IS NULL AND v.prompt_summary IS NULL AND v.tokens_json='{"ink":"red"}'

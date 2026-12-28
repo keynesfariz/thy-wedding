@@ -638,7 +638,7 @@ SELECT is(
 );
 
 SELECT is(
-  (SELECT count(*)::integer FROM public.payment_histories WHERE payment_method = 'admin_credit_adjustment' AND entry_type = 'adjustment'),
+  (SELECT count(*)::integer FROM public.payment_histories WHERE payment_method = 'admin_credit_adjustment' AND entry_type = 'adjustment' AND recorded_by = (SELECT v FROM _s7_ids WHERE k = 'real_admin')),
   2, 'Each admin credit adjustment appends an audited payment_histories adjustment row'
 );
 

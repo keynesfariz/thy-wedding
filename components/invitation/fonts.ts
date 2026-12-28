@@ -1,4 +1,4 @@
-import catalog from './google-fonts.json';
+import catalog from './google-fonts.json' with { type: 'json' };
 
 const fonts = catalog.families;
 export const fontFamilies = Object.keys(fonts);

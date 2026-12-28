@@ -15,17 +15,20 @@ BEGIN
       WHERE wedding_id=design.wedding_id AND user_id=p_actor_id FOR KEY SHARE;
   END IF;
   IF NOT FOUND THEN RAISE insufficient_privilege; END IF;
+  IF EXISTS (SELECT 1 FROM public.generation_runs WHERE design_id=p_design_id AND status='running') THEN
+    RAISE EXCEPTION 'generation_in_progress' USING ERRCODE='23505';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM public.design_versions WHERE id=p_parent_id AND design_id=p_design_id) THEN
     RAISE EXCEPTION 'invalid_parent' USING ERRCODE='22023';
   END IF;
 
   INSERT INTO public.design_versions(design_id,parent_version_id,created_by,source,
-    tokens_json,google_fonts_json,raw_css,sanitized_css,sanitizer_version)
+    tokens_json,google_fonts_json,theme_config_json,raw_css,sanitized_css,sanitizer_version)
   VALUES (p_design_id,p_parent_id,p_actor_id,'manual',p_style->'tokens',p_style->'googleFonts',
-    p_style->>'rawCss',p_style->>'sanitizedCss',p_style->>'sanitizerVersion')
+    coalesce(p_style->'themeConfig','{}'::jsonb),p_style->>'rawCss',p_style->>'sanitizedCss',p_style->>'sanitizerVersion')
   RETURNING id INTO version;
   UPDATE public.designs SET current_version_id=version,updated_at=now() WHERE id=p_design_id;
-  RETURN QUERY SELECT version,design.current_version_id,design.kind='studio' AND design.studio_published;
+  RETURN QUERY SELECT version,design.current_version_id,false;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.save_manual_version(uuid,uuid,uuid,jsonb) FROM PUBLIC, anon, authenticated;

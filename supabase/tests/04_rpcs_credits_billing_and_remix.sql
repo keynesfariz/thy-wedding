@@ -155,7 +155,9 @@ BEGIN
     '.tw-root{color:#1c1917}', '.tw-root{color:red;/*raw*/}', '1'
   )
   RETURNING id INTO v_studio_free_v1;
-  UPDATE public.designs SET current_version_id = v_studio_free_v1 WHERE id = v_studio_free;
+  UPDATE public.designs
+  SET current_version_id = v_studio_free_v1, studio_published_version_id = v_studio_free_v1
+  WHERE id = v_studio_free;
 
   INSERT INTO public.designs (kind, name, studio_published, studio_price_idr)
   VALUES ('studio', 'Studio Atelier Paid', true, 150000)
@@ -171,7 +173,9 @@ BEGIN
     '.tw-root{background:#111111}', '.tw-root{background:blue;/*raw*/}', '1'
   )
   RETURNING id INTO v_studio_paid_v1;
-  UPDATE public.designs SET current_version_id = v_studio_paid_v1 WHERE id = v_studio_paid;
+  UPDATE public.designs
+  SET current_version_id = v_studio_paid_v1, studio_published_version_id = v_studio_paid_v1
+  WHERE id = v_studio_paid;
 
   INSERT INTO public.designs (kind, name, studio_published, studio_price_idr)
   VALUES ('studio', 'Studio Draft Hidden', false, 0)

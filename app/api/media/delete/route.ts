@@ -18,19 +18,31 @@ export const POST = mutation(
   deletion,
   async (context, { assetId, confirmedUses }) => {
     const row = await asset(context, assetId, 'ready');
-    const { data, error } = await context.admin
-      .rpc('delete_media_asset', {
-        p_asset_id: row.id,
-        p_confirmed_uses: confirmedUses,
-      })
-      .single();
-    if (error) {
-      if (conflict.safeParse(error).success) fail(changed, 409);
-      throw error;
+    let result;
+    if (!context.weddingId) {
+      await context.admin
+        .from('media_assets')
+        .update({ status: 'expired' })
+        .eq('id', row.id)
+        .eq('status', 'ready')
+        .throwOnError();
+      result = { id: row.id };
+    } else {
+      const { data, error } = await context.admin
+        .rpc('delete_media_asset', {
+          p_asset_id: row.id,
+          p_confirmed_uses: confirmedUses,
+        })
+        .single();
+      if (error) {
+        if (conflict.safeParse(error).success) fail(changed, 409);
+        throw error;
+      }
+      result = data;
     }
     await removeExpiredObject(context, row).catch(() =>
       console.warn({ event: 'media_cleanup_deferred' }),
     );
-    return data;
+    return result;
   },
 );

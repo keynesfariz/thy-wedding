@@ -28,6 +28,7 @@ vi.mock('@/app/(saas)/(marketing)/gallery/[designId]/actions', () => ({
 }));
 
 import { GalleryRemixAction } from '@/app/(saas)/(marketing)/gallery/[designId]/remix-action';
+import { defaultThemeConfig } from '@/lib/designs/theme-config';
 import type { GalleryDesignDetail } from '@/lib/gallery/data';
 
 const DESIGN: GalleryDesignDetail = {
@@ -42,6 +43,7 @@ const DESIGN: GalleryDesignDetail = {
   creatorAvatarUrl: null,
   publishedAt: '2026-04-01T00:00:00Z',
   googleFonts: ['Cormorant Garamond'],
+  themeConfig: defaultThemeConfig,
   sanitizerVersion: 'v1',
   canRemix: true,
 };

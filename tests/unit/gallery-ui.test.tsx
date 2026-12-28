@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GalleryCard } from '@/components/gallery/gallery-card';
 import { GalleryPreviewStage } from '@/components/gallery/gallery-preview-stage';
+import { defaultThemeConfig } from '@/lib/designs/theme-config';
 import type { GalleryCardItem, GalleryDesignDetail } from '@/lib/gallery/data';
 
 const DESIGN_ID = '01950000-0000-7000-8000-000000000001';
@@ -31,6 +32,7 @@ const baseCard: GalleryCardItem = {
 const baseDetail: GalleryDesignDetail = {
   ...baseCard,
   googleFonts: ['Cormorant Garamond'],
+  themeConfig: defaultThemeConfig,
   sanitizerVersion: 'v1',
 };
 

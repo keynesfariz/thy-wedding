@@ -9,7 +9,8 @@ import { invalidateRouteHandlerImmediate, cacheTags } from '@/lib/cache/tags';
 
 type Context = {
   admin: ReturnType<typeof createSupabaseAdminClient>;
-  weddingId: string;
+  weddingId: string | null;
+  prefix: string;
   client: Awaited<ReturnType<typeof createSupabaseServerClient>>;
 };
 export function fail(message: string, status = 400): never {
@@ -25,7 +26,7 @@ async function authenticate(request: Request) {
   } = await client.auth.getUser();
   if (!user) fail('Sign in first', 401);
   await enforceLimit(user.id, request);
-  return client;
+  return { client, user };
 }
 async function enforceLimit(id: string, request: Request) {
   const limit = await checkRateLimit('mediaUploadPerUser', id);
@@ -44,31 +45,57 @@ function errorResponse(error: unknown) {
     return Response.json({ message: 'Invalid upload' }, { status: 400 });
   return Response.json({ message: 'Media unavailable' }, { status: 503 });
 }
+const scopeSchema = z.union([
+  z.object({ weddingId: z.uuid(), studioDesignId: z.never().optional() }),
+  z.object({ studioDesignId: z.uuid(), weddingId: z.never().optional() }),
+]);
+async function authorizeMedia(
+  { client, user }: Awaited<ReturnType<typeof authenticate>>,
+  input: unknown,
+) {
+  const { weddingId, studioDesignId } = scopeSchema.parse(input);
+  if (studioDesignId) {
+    if (user.app_metadata.is_saas_admin !== true) fail('Forbidden', 403);
+    const { data } = await client
+      .from('designs')
+      .select('id')
+      .eq('kind', 'studio')
+      .eq('id', studioDesignId)
+      .maybeSingle()
+      .throwOnError();
+    if (!data) fail('Forbidden', 403);
+    return { weddingId: null, prefix: 'studio/' + data.id, tags: [] };
+  }
+  if (!weddingId) fail('Forbidden', 403);
+  const { data, error } = await client
+    .from('weddings')
+    .select('slug,wedding_collaborators!inner(user_id)')
+    .eq('id', weddingId)
+    .eq('wedding_collaborators.user_id', user.id)
+    .maybeSingle();
+  if (error) throw mediaFailure('weddings', error);
+  if (!data) fail('Forbidden', 403);
+  return {
+    weddingId,
+    prefix: weddingId,
+    tags: [cacheTags.wedding(weddingId), cacheTags.weddingSlug(data.slug)],
+  };
+}
+
 export function mutation<T>(
   schema: z.ZodType<T>,
   handle: (context: Context, body: T) => Promise<unknown>,
 ) {
   return async (request: Request) => {
     try {
-      const client = await authenticate(request);
+      const auth = await authenticate(request);
       const input = await parseBody(request);
-      const { weddingId } = z.object({ weddingId: z.uuid() }).parse(input);
-      // weddings_select_authenticated admits wedding members and SaaS admins only.
-      const { data, error } = await client
-        .from('weddings')
-        .select('slug')
-        .eq('id', weddingId)
-        .maybeSingle();
-      if (error) throw mediaFailure('weddings', error);
-      if (!data) fail('Forbidden', 403);
+      const { tags, ...scope } = await authorizeMedia(auth, input);
       const result = await handle(
-        { admin: createSupabaseAdminClient(), weddingId, client },
+        { admin: createSupabaseAdminClient(), ...scope, client: auth.client },
         schema.parse(input),
       );
-      invalidateRouteHandlerImmediate([
-        cacheTags.wedding(weddingId),
-        cacheTags.weddingSlug(data.slug),
-      ]);
+      if (tags.length) invalidateRouteHandlerImmediate(tags);
       return Response.json(result);
     } catch (error) {
       return errorResponse(error);
@@ -77,7 +104,7 @@ export function mutation<T>(
 }
 
 export async function reserve(
-  { admin, weddingId }: Context,
+  { admin, weddingId, prefix }: Context,
   category: string,
   mime: string,
   size: number,
@@ -85,12 +112,28 @@ export async function reserve(
   const bucket =
     category === 'ai_reference' ? 'design-references' : 'wedding-media';
   const path =
-    weddingId +
+    prefix +
     '/' +
     (bucket === 'design-references' ? '' : category + '/') +
     v7() +
     '.' +
     mime.slice(6).split('+')[0];
+  if (!weddingId) {
+    if (category !== 'ai_reference') fail('Studio accepts only references');
+    const { data } = await admin
+      .from('media_assets')
+      .insert({
+        bucket_id: bucket,
+        storage_path: path,
+        category,
+        mime_type: mime,
+        size_bytes: size,
+      })
+      .select('id')
+      .single()
+      .throwOnError();
+    return { asset_id: data.id, path, bucket };
+  }
   const { data, error } = await admin
     .rpc('reserve_media_upload', {
       p_wedding_id: weddingId,
@@ -107,17 +150,24 @@ export async function reserve(
 
 export const assetSchema = z.object({ assetId: z.uuid() });
 export async function asset(
-  { client, weddingId }: Context,
+  { client, weddingId, prefix }: Context,
   id: string,
   status: string,
 ) {
-  const { data, error } = await client
+  const query = client
     .from('media_assets')
     .select('*')
     .eq('id', id)
-    .eq('wedding_id', weddingId)
-    .eq('status', status)
-    .maybeSingle();
+    .eq('status', status);
+  const { data, error } = await (
+    weddingId
+      ? query.eq('wedding_id', weddingId)
+      : query
+          .is('wedding_id', null)
+          .eq('category', 'ai_reference')
+          .eq('bucket_id', 'design-references')
+          .like('storage_path', prefix + '/%')
+  ).maybeSingle();
   if (error) throw mediaFailure('media_assets', error);
   if (!data) fail('Missing asset', 404);
   return data;
@@ -125,11 +175,18 @@ export async function asset(
 
 export async function validateRaster(bytes: Buffer, mime: string) {
   const expected = mime.slice(6);
-  const format = await sharp(bytes, { limitInputPixels: 50000000 })
+  const image = sharp(bytes, { limitInputPixels: 50000000 });
+  const format = await image
     .metadata()
     .then((m) => m.format)
     .catch(() => null);
   if (format !== expected) fail('Invalid image');
+  // A matching header alone does not guarantee decodable pixels.
+  await image
+    .resize(1, 1)
+    .raw()
+    .toBuffer()
+    .catch(() => fail('Invalid image'));
 }
 
 type Destination = { asset_id: string; path: string; bucket: string };
@@ -143,9 +200,23 @@ export async function persist(
   const storage = admin.storage.from(bucket);
   const result = await storage.upload(path, bytes, {
     contentType: mime,
-    cacheControl: '31536000',
+    cacheControl: bucket === 'design-references' ? '0' : '31536000',
   });
   if (result.error) throw result.error;
+  if (!context.weddingId) {
+    const cutoff = new Date(Date.now() - 900000).toISOString();
+    const { data } = await admin
+      .from('media_assets')
+      .update({ status: 'ready', size_bytes: bytes.length })
+      .eq('id', asset_id)
+      .eq('status', 'pending')
+      .gte('created_at', cutoff)
+      .select('id')
+      .maybeSingle()
+      .throwOnError();
+    if (!data) fail('Invalid or expired reservation');
+    return { id: data.id, url: await signedReference(context, data.id) };
+  }
   const { data, error } = await admin
     .rpc('confirm_media_upload', {
       p_asset_id: asset_id,
@@ -166,10 +237,10 @@ export async function persist(
   };
 }
 
-export function stage({ admin, weddingId }: Context, id: string) {
+export function stage({ admin, prefix }: Context, id: string) {
   return {
     storage: admin.storage.from('design-references'),
-    path: weddingId + '/pending/' + id,
+    path: prefix + '/pending/' + id,
   };
 }
 

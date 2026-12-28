@@ -1,3 +1,5 @@
+import { ViewTransition, type ReactNode } from 'react';
+import { resolveThemeConfig } from '@/lib/designs/theme-config';
 import type {
   GuestPersonalizationContext,
   WeddingInvitationViewModel as Wedding,
@@ -35,6 +37,21 @@ const logos = {
   hero: 'tw-logo tw-logo--hero',
   cover: 'tw-logo tw-logo--cover',
 };
+function wrapMonogram(
+  wedding: Wedding,
+  slot: 'cover' | 'footer' | 'hero' | 'nav',
+  node: ReactNode,
+) {
+  if (slot !== 'nav' || resolveThemeConfig(wedding.theme).motion === 'none') {
+    return node;
+  }
+  return (
+    <ViewTransition name="tw-monogram-nav" share="tw-morph" default="none">
+      {node}
+    </ViewTransition>
+  );
+}
+
 export function Logo({
   wedding,
   slot,
@@ -49,21 +66,27 @@ export function Logo({
       .split(' & ')
       .map((p) => Array.from(p)[0])
       .join('&');
-    return (
+    return wrapMonogram(
+      wedding,
+      slot,
       <div className={className} data-logo-render="fallback">
         <span className="tw-monogram" aria-hidden>
           <span className="tw-monogram-inner">{initials}</span>
         </span>
-      </div>
+      </div>,
     );
   }
   if (wedding.logo_adapt_monochrome)
-    return (
+    return wrapMonogram(
+      wedding,
+      slot,
       <div className={className} data-logo-render="mask">
         <span className="tw-logo-mask" aria-hidden />
-      </div>
+      </div>,
     );
-  return (
+  return wrapMonogram(
+    wedding,
+    slot,
     <div className={className} data-logo-render="img">
       <picture>
         <img
@@ -74,6 +97,6 @@ export function Logo({
           loading={slot === 'footer' ? 'lazy' : 'eager'}
         />
       </picture>
-    </div>
+    </div>,
   );
 }
