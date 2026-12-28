@@ -19,7 +19,11 @@ const mocks = vi.hoisted(() => ({
   frameProps: [] as Array<{
     page: string;
     demo: boolean;
-    style: { sanitizedCss: string; googleFonts: string[] };
+    style: {
+      sanitizedCss: string;
+      googleFonts: string[];
+      themeConfig?: Record<string, string>;
+    };
   }>,
   generate: vi.fn(),
   generationBusy: false,
@@ -47,7 +51,11 @@ vi.mock('@/components/canvas/frame', () => ({
   CanvasFrame: (props: {
     page: string;
     demo: boolean;
-    style: { sanitizedCss: string; googleFonts: string[] };
+    style: {
+      sanitizedCss: string;
+      googleFonts: string[];
+      themeConfig?: Record<string, string>;
+    };
   }) => {
     mocks.frameProps.push(props);
     return (
@@ -56,6 +64,7 @@ vi.mock('@/components/canvas/frame', () => ({
         data-page={props.page}
         data-demo={String(props.demo)}
         data-css={props.style.sanitizedCss}
+        data-theme={JSON.stringify(props.style.themeConfig ?? null)}
       />
     );
   },
@@ -428,5 +437,43 @@ it('exposes accessible names for all interactive controls in the unified Canvas 
   );
   await waitFor(() => {
     expect(document.activeElement).toBe(trigger);
+  });
+});
+
+it('streams visual Layout and Decoration theme changes into CanvasFrame and saves them for free', async () => {
+  render(<Studio studio={makeStudio({ credits: 0 })} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
+  const heroGroup = screen.getByRole('radiogroup', { name: 'Hero' });
+  fireEvent.click(within(heroGroup).getByRole('radio', { name: 'Full Bleed' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Decoration' }));
+  const motifGroup = screen.getByRole('radiogroup', { name: 'Motif' });
+  fireEvent.click(
+    within(motifGroup).getByRole('radio', { name: 'Botanical Line' }),
+  );
+
+  await waitFor(() => {
+    const theme = JSON.parse(
+      screen.getByTestId('canvas-frame').getAttribute('data-theme') ?? '{}',
+    );
+    expect(theme).toMatchObject({
+      hero: 'full-bleed',
+      motif: 'botanical-line',
+    });
+  });
+
+  expect(screen.getAllByText('Unsaved changes').length).toBeGreaterThan(0);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save version' }));
+  await waitFor(() => {
+    expect(mocks.saveManualVersion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        themeConfig: expect.objectContaining({
+          hero: 'full-bleed',
+          motif: 'botanical-line',
+        }),
+      }),
+    );
   });
 });

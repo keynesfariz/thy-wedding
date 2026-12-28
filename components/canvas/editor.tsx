@@ -29,8 +29,13 @@ import { compileTokens, defaultTokens } from '@/lib/designs/tokens';
 import { sanitizeDesign } from '@/lib/designs/sanitize';
 import { starterCss } from '@/lib/designs/starter';
 import { buildExternalPrompt } from '@/lib/designs/prompt';
+import {
+  resolveThemeConfig,
+  type ThemeConfig,
+} from '@/lib/designs/theme-config';
 import { Palette } from './composer';
 import { Swatch } from './swatch';
+import { DecorationControls, LayoutControls } from './theme-controls';
 
 const colors = {
   surface: 'Surface',
@@ -43,7 +48,7 @@ const colors = {
 };
 const slots = ['display', 'body', 'script'];
 
-export function CanvasSection({
+function CanvasSection({
   title,
   defaultOpen = false,
   open,
@@ -259,7 +264,8 @@ export function EditorPanel({
   onColorsOpenChange,
   colorsRef,
 }: Omit<Props, 'preview'> & { draft: EditorDraft }) {
-  const { tokens, update, raw, result, dirty } = draft;
+  const { tokens, update, themeConfig, updateTheme, raw, result, dirty } =
+    draft;
   const current = result?.ok ? result : version;
   return (
     <section aria-label="Customize" className="flex flex-col gap-3">
@@ -267,6 +273,12 @@ export function EditorPanel({
         <h2 className="text-sm font-semibold">Customize</h2>
         {dirty && <Badge variant="secondary">Unsaved changes</Badge>}
       </div>
+      <CanvasSection title="Layout">
+        <LayoutControls theme={themeConfig} onChange={updateTheme} />
+      </CanvasSection>
+      <CanvasSection title="Decoration">
+        <DecorationControls theme={themeConfig} onChange={updateTheme} />
+      </CanvasSection>
       <CanvasSection
         title="Colors"
         defaultOpen
@@ -299,7 +311,7 @@ export function EditorPanel({
           tokens,
           googleFonts: slots.map((slot) => tokens['--tw-font-' + slot]),
           cssOverrides: raw,
-          themeConfig: version.themeConfig,
+          themeConfig,
         }}
       />
     </section>
@@ -385,6 +397,9 @@ function editableCss({ rawCss, sanitizedCss }: EditableVersion) {
 export function useDraft(version: EditableVersion, preview: Props['preview']) {
   const [versionId, setVersionId] = useState(version.id);
   const [tokens, setTokens] = useState(() => editableTokens(version));
+  const [themeConfig, setThemeConfig] = useState(() =>
+    resolveThemeConfig(version.themeConfig),
+  );
   const [css, setCss] = useState(() => editableCss(version));
   const [external, paste] = useState<string | null>(null);
   const [edited, edit] = useState(false);
@@ -392,6 +407,7 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
   if (versionId !== version.id) {
     setVersionId(version.id);
     setTokens(editableTokens(version));
+    setThemeConfig(resolveThemeConfig(version.themeConfig));
     setCss(editableCss(version));
     paste(null);
     edit(false);
@@ -407,14 +423,19 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
   const result = useCss(raw, tokens);
   useEffect(() => {
     if (edited && result?.ok && external === null) {
-      preview({ ...result, themeConfig: version.themeConfig });
+      preview({ ...result, themeConfig });
     }
-  }, [edited, result, preview, external, version.themeConfig]);
+  }, [edited, result, preview, external, themeConfig]);
   return {
     tokens,
     update(key: string, value: string) {
       edit(true);
       setTokens({ ...tokens, [key]: value });
+    },
+    themeConfig,
+    updateTheme<K extends keyof ThemeConfig>(axis: K, value: ThemeConfig[K]) {
+      edit(true);
+      setThemeConfig((current) => ({ ...current, [axis]: value }));
     },
     raw,
     paste,
