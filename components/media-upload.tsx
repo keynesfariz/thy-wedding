@@ -4,71 +4,60 @@ import {
   FileInputDropzone,
   FileInputTrigger,
 } from '@ui-sdk/react/file-input';
-import { createContext, useContext, useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useLayoutEffect, useState } from 'react';
+import { Trash2Icon } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { deleteMedia, uploadMedia, type MediaScope } from '@/lib/media/client';
+import {
+  raster,
+  maxRaster,
+  type LibraryImage,
+  type MediaCategory,
+} from '@/lib/media/common';
 import { MediaPicker } from './media-picker';
-import { raster, maxRaster, type LibraryImage } from '@/lib/media/common';
+import { toLibraryImage, useStorage } from './media-storage';
 
-const Storage = createContext<{
-  full: boolean;
-  images: LibraryImage[];
-  removed: Set<string>;
-}>({
-  full: false,
-  images: [],
-  removed: new Set(),
-});
-export function StorageProvider({
-  full,
-  images,
-  children,
-}: {
-  full: boolean;
-  images: LibraryImage[];
-  children: React.ReactNode;
-}) {
-  const router = useRouter();
-  const [previous, remember] = useState(images);
-  const [removed, setRemoved] = useState(new Set<string>());
-  if (previous !== images) {
-    remember(images);
-    const current = new Set(images.map((image) => image.id));
-    const missing = previous.filter((image) => !current.has(image.id));
-    if (missing.length)
-      setRemoved(new Set([...removed, ...missing.map((image) => image.id)]));
-  }
-  useEffect(() => {
-    const refresh = () => router.refresh();
-    window.addEventListener('media-change', refresh);
-    window.addEventListener('focus', refresh);
-    return () => {
-      window.removeEventListener('media-change', refresh);
-      window.removeEventListener('focus', refresh);
-    };
-  }, [router]);
-  return <Storage value={{ full, images, removed }}>{children}</Storage>;
-}
-function mediaScope(props: MediaScope) {
+export {
+  StorageProvider,
+  useMediaDraft,
+  useSharingImage,
+  usePhoto,
+  prunePortraits,
+} from './media-storage';
+
+export function mediaScope(props: MediaScope): MediaScope {
   return 'studioDesignId' in props
     ? { studioDesignId: props.studioDesignId }
     : { weddingId: props.weddingId };
 }
-type MediaControl = MediaScope & {
+
+export type MediaControl = MediaScope & {
   locale?: string;
   disabled?: boolean;
   onBusyChange?: (busy: boolean) => void;
 };
+
 type Props = MediaControl & {
-  category: Parameters<typeof uploadMedia>[1];
+  category: MediaCategory;
   label: string;
   multiple?: boolean;
   exclude?: string[];
   onUploaded?: (asset: { id: string; url: string }) => void;
   onPick?: (asset: LibraryImage) => void;
 };
-const mediaCopy = {
+
+export const mediaCopy = {
   en: {
     drop: 'Drop files here',
     full: 'Storage full',
@@ -92,7 +81,8 @@ const mediaCopy = {
     warning: ' secara permanen? Tindakan ini tidak dapat dibatalkan.',
   },
 };
-function mediaFeedback(
+
+export function mediaFeedback(
   locale: string | undefined,
   error: unknown,
   upload: boolean,
@@ -104,6 +94,7 @@ function mediaFeedback(
   if (error instanceof Error) return error.message;
   return upload ? 'Upload failed' : 'Deletion failed';
 }
+
 export function MediaUpload(props: Props) {
   const {
     disabled,
@@ -114,10 +105,11 @@ export function MediaUpload(props: Props) {
     onPick = onUploaded,
     exclude,
   } = props;
-  const { full, images } = useContext(Storage);
+  const { full, images, rememberUpload } = useStorage();
   const [busy, setBusy] = useState(false);
   const copy = mediaCopy[props.locale === 'id' ? 'id' : 'en'];
   const [message, setMessage] = useState(copy.drop);
+
   async function upload(files: readonly File[]) {
     setBusy(true);
     props.onBusyChange?.(true);
@@ -140,6 +132,9 @@ export function MediaUpload(props: Props) {
           file,
           progress,
         );
+        if (category !== 'ai_reference') {
+          rememberUpload(toLibraryImage(asset, file, category));
+        }
         onUploaded?.(asset);
         window.dispatchEvent(new Event('media-change'));
         if (asset.remaining_bytes === 0) {
@@ -155,6 +150,7 @@ export function MediaUpload(props: Props) {
       props.onBusyChange?.(false);
     }
   }
+
   return (
     <div className="grid min-w-0 gap-2">
       <FileInput
@@ -187,8 +183,9 @@ export function MediaUpload(props: Props) {
       </FileInput>
       {onPick && category !== 'ai_reference' && (
         <MediaPicker
+          weddingId={'weddingId' in props ? props.weddingId : undefined}
           choose={onPick}
-          disabled={busy}
+          disabled={Boolean(disabled || busy)}
           images={images}
           label={label}
           category={category}
@@ -208,95 +205,99 @@ export function DeleteMedia(
   },
 ) {
   const { id, label, uses = [], onDeleted, disabled } = props;
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const copy = mediaCopy[props.locale === 'id' ? 'id' : 'en'];
+  useLayoutEffect(() => () => setOpen(false), []);
+
   const warning = uses.length
     ? ' This will also remove it from ' +
       uses.map((use) => use.label).join(', ') +
       '.'
     : '';
-  const prompt = copy.confirm + label + copy.warning + warning;
-  return (
-    <>
-      <Button
-        disabled={disabled || busy}
-        variant="destructive"
-        data-agent-confirm={prompt}
-        size="sm"
-        type="button"
-        className="h-auto min-h-9 max-w-full whitespace-normal"
-        onClick={async () => {
-          if (!confirm(prompt)) return;
-          setBusy(true);
-          props.onBusyChange?.(true);
-          try {
-            await deleteMedia(
-              mediaScope(props),
-              id,
-              uses.map((use) => use.id),
-            );
-            onDeleted?.();
-          } catch (error) {
-            setError(mediaFeedback(props.locale, error, false));
-            setBusy(false);
-            window.dispatchEvent(new Event('media-change'));
-          } finally {
-            props.onBusyChange?.(false);
-          }
-        }}>
-        {copy.remove}
-        {label}
-      </Button>
-      {error && <span role="alert">{error}</span>}
-    </>
-  );
-}
 
-// Next keeps inactive editors mounted. Reconcile only assets removed from the
-// library so a refresh cannot wipe other drafts or a just-uploaded image.
-export function useMediaDraft<T>(
-  initial: T | (() => T),
-  prune: (value: T, removed: Set<string>) => T,
-) {
-  const { removed } = useContext(Storage);
-  const [previous, remember] = useState(removed);
-  const [value, set] = useState(initial);
-  if (previous !== removed) {
-    remember(removed);
-    set((current) => prune(current, removed));
+  async function confirmDelete() {
+    setBusy(true);
+    setError('');
+    props.onBusyChange?.(true);
+    try {
+      await deleteMedia(
+        mediaScope(props),
+        id,
+        uses.map((use) => use.id),
+      );
+      setOpen(false);
+      onDeleted?.();
+    } catch (err) {
+      setError(mediaFeedback(props.locale, err, false));
+      setBusy(false);
+      window.dispatchEvent(new Event('media-change'));
+    } finally {
+      props.onBusyChange?.(false);
+    }
   }
-  return [value, set] as const;
-}
 
-// Cover and Settings edit the same column. Undefined follows the saved value,
-// while null is an explicit detach that must be submitted.
-export function useSharingImage(saved: string | null) {
-  const [draft, select] = useMediaDraft<string | null | undefined>(
-    undefined,
-    (id, removed) => (id && removed.has(id) ? undefined : id),
-  );
-  if (draft === saved) select(undefined);
-  return {
-    id: draft === undefined ? saved : draft,
-    select,
-    changes: draft === undefined ? {} : { og_image_media_id: draft },
-  };
-}
-
-export function usePhoto(initial: string | null) {
-  return useMediaDraft(initial, (id, removed) =>
-    id && removed.has(id) ? null : id,
-  );
-}
-
-export function prunePortraits<T extends { photo_media_id?: string | null }>(
-  rows: T[],
-  removed: Set<string>,
-) {
-  return rows.map((row) =>
-    row.photo_media_id && removed.has(row.photo_media_id)
-      ? { ...row, photo_media_id: null }
-      : row,
+  return (
+    <div className="flex flex-col gap-1.5">
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogTrigger
+          render={
+            <Button
+              disabled={disabled || busy}
+              variant="destructive"
+              size="sm"
+              type="button"
+              aria-label={'Delete ' + label + ' permanently'}
+              className="h-auto min-h-9 max-w-full whitespace-normal"
+            />
+          }>
+          <Trash2Icon data-icon="inline-start" />
+          Delete permanently
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {label} permanently?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the file from your Wedding Media Library and reclaims
+              its storage quota. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {uses.length > 0 ? (
+            <div className="bg-destructive/10 text-destructive rounded-lg p-3 text-sm">
+              <p className="font-medium">
+                It will be removed from {uses.length}{' '}
+                {uses.length === 1 ? 'placement' : 'placements'}:
+              </p>
+              <ul className="mt-1 list-inside list-disc">
+                {uses.map((use) => (
+                  <li key={use.id}>{use.label}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              This file is not currently used in any section.
+            </p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={busy}
+              data-agent-confirm={
+                'Permanently deletes ' + label + '.' + warning
+              }
+              onClick={confirmDelete}>
+              {busy ? 'Deleting…' : 'Delete permanently'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {error && (
+        <span role="alert" className="text-destructive text-xs">
+          {error}
+        </span>
+      )}
+    </div>
   );
 }

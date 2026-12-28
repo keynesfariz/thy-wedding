@@ -149,9 +149,9 @@ function portraits(wedding: Wedding, group: 'couple_intro' | 'entourage') {
       Pick<Wedding['partners'][number], 'parent_attribution' | 'social_handle'>
   > =
     group === 'couple_intro'
-      ? wedding.partners.map((p) => ({
+      ? wedding.partners.map((p, index) => ({
           ...p,
-          id: p.full_name,
+          id: `${index}-${p.full_name}`,
           role: p.role_label,
           name: p.full_name,
         }))
@@ -365,7 +365,7 @@ function HeroTitle({
       <h1 className="tw-couple-names">
         {hero.display_title ||
           wedding.partners.map((partner, index) => (
-            <Fragment key={partner.full_name}>
+            <Fragment key={`${index}-${partner.full_name}`}>
               {index > 0 && <span className="tw-ampersand">&amp;</span>}
               <span className="tw-partner-name">{partner.nickname}</span>
             </Fragment>

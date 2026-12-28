@@ -1,32 +1,101 @@
 'use client';
 
-import { MenuIcon, XIcon, type LucideIcon } from 'lucide-react';
+import { ChevronDown, EyeOff, type LucideIcon } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { Separator } from '@/components/ui/separator';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import { useSaasShell } from './saas-shell-state';
 
-type SidebarNavItem = {
+type SidebarNavLink = {
   href: string;
   label: string;
   icon: LucideIcon;
   active: boolean;
+  muted?: boolean;
+  badge?: ReactNode;
+  tooltipNote?: string;
+  featureStatus?: 'disabled' | 'unpaid' | 'normal';
+  featureTooltip?: string;
 };
 
-type SidebarNavGroup = {
+type SidebarNavSubgroup = {
+  id: string;
   label: string;
-  items: SidebarNavItem[];
+  icon: LucideIcon;
+  items: SidebarNavLink[];
 };
+
+export type SidebarNavEntry = SidebarNavLink | SidebarNavSubgroup;
+
+export type SidebarNavGroup = {
+  label: string;
+  items: SidebarNavEntry[];
+};
+
+function isSubgroup(entry: SidebarNavEntry): entry is SidebarNavSubgroup {
+  return 'items' in entry;
+}
+
+function FeatureStatusCue({
+  status,
+  active,
+}: {
+  status?: SidebarNavLink['featureStatus'];
+  active: boolean;
+}) {
+  if (status === 'disabled') {
+    return (
+      <EyeOff className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+    );
+  }
+  if (status === 'unpaid') {
+    return (
+      <span
+        className={cn(
+          'size-1.5 shrink-0 rounded-full',
+          active ? 'bg-primary-foreground' : 'bg-primary/80',
+        )}
+        aria-hidden="true"
+      />
+    );
+  }
+  return null;
+}
+
+function isNavItemMuted(item: SidebarNavLink): boolean {
+  return (
+    !item.active && (item.muted === true || item.featureStatus === 'disabled')
+  );
+}
 
 function SidebarNavItemButton({
   item,
-  onClose,
+  onNavigate,
 }: {
-  item: SidebarNavItem;
-  onClose: () => void;
+  item: SidebarNavLink;
+  onNavigate: () => void;
 }) {
-  const { href, label, icon: Icon, active } = item;
-  return (
+  const { href, label, icon: Icon, active, badge, featureStatus } = item;
+  const button = (
     <Button
       size="sm"
       className={cn(
@@ -34,92 +103,324 @@ function SidebarNavItemButton({
         active
           ? 'bg-primary text-primary-foreground'
           : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+        isNavItemMuted(item) && 'opacity-65',
       )}
       variant={active ? 'default' : 'ghost'}
       render={
         <Link
           href={href}
           aria-current={active ? 'page' : undefined}
+          data-feature-state={featureStatus}
           onNavigate={(event) => {
             if (active) event.preventDefault();
-            onClose();
+            onNavigate();
           }}
         />
       }>
       <Icon className="size-4 shrink-0" aria-hidden="true" />
-      <span className="truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      {badge ?? <FeatureStatusCue status={featureStatus} active={active} />}
     </Button>
+  );
+
+  if (featureStatus !== 'unpaid' || !item.featureTooltip) return button;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={button} />
+      <TooltipContent side="right">{item.featureTooltip}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function RailNavItemButton({
+  item,
+  onNavigate,
+}: {
+  item: SidebarNavLink;
+  onNavigate: () => void;
+}) {
+  const {
+    href,
+    label,
+    icon: Icon,
+    active,
+    muted,
+    tooltipNote,
+    featureStatus,
+    featureTooltip,
+  } = item;
+  const isMuted = (muted || featureStatus === 'disabled') && !active;
+  const note = tooltipNote ?? featureTooltip;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size="icon-sm"
+            variant={active ? 'default' : 'ghost'}
+            className={cn(
+              'size-9',
+              active
+                ? 'bg-primary text-primary-foreground'
+                : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+              isMuted && 'opacity-65',
+            )}
+            render={
+              <Link
+                href={href}
+                aria-label={label}
+                aria-current={active ? 'page' : undefined}
+                data-feature-state={featureStatus}
+                onNavigate={(event) => {
+                  if (active) event.preventDefault();
+                  onNavigate();
+                }}
+              />
+            }
+          />
+        }>
+        <Icon className="size-4 shrink-0" aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        <span>{label}</span>
+        {note && <span className="text-background/75"> · {note}</span>}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function RailSubgroupFlyout({
+  subgroup,
+  onNavigate,
+}: {
+  subgroup: SidebarNavSubgroup;
+  onNavigate: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const hasActive = subgroup.items.some((item) => item.active);
+  const Icon = subgroup.icon;
+
+  // Close transient flyout when a cached route hides under <Activity>.
+  useLayoutEffect(() => () => setOpen(false), []);
+
+  const closeAndNavigate = () => {
+    setOpen(false);
+    onNavigate();
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <PopoverTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant={hasActive ? 'secondary' : 'ghost'}
+                  aria-label={subgroup.label}
+                  className={cn(
+                    'size-9',
+                    hasActive
+                      ? 'text-foreground'
+                      : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                  )}
+                />
+              }
+            />
+          }>
+          <Icon className="size-4 shrink-0" aria-hidden="true" />
+        </TooltipTrigger>
+        {!open && (
+          <TooltipContent side="right">{subgroup.label}</TooltipContent>
+        )}
+      </Tooltip>
+      <PopoverContent
+        side="right"
+        align="start"
+        sideOffset={8}
+        className="w-52">
+        <PopoverTitle className="text-muted-foreground px-2 pb-1.5 text-xs font-medium tracking-wider uppercase">
+          {subgroup.label}
+        </PopoverTitle>
+        <div className="flex flex-col gap-0.5">
+          {subgroup.items.map((item) => (
+            <SidebarNavItemButton
+              key={item.href}
+              item={item}
+              onNavigate={closeAndNavigate}
+            />
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function SidebarNavSubgroupSection({
+  subgroup,
+  onNavigate,
+}: {
+  subgroup: SidebarNavSubgroup;
+  onNavigate: () => void;
+}) {
+  const hasActive = subgroup.items.some((item) => item.active);
+  const [expanded, setExpanded] = useState(hasActive);
+  const [wasActive, setWasActive] = useState(hasActive);
+  if (hasActive !== wasActive) {
+    setWasActive(hasActive);
+    if (hasActive) setExpanded(true);
+  }
+  const Icon = subgroup.icon;
+
+  return (
+    <Collapsible open={expanded} onOpenChange={setExpanded}>
+      <CollapsibleTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn(
+              'h-8 w-full justify-between gap-2 px-2.5 text-sm font-medium',
+              hasActive
+                ? 'text-foreground hover:bg-muted/60'
+                : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+            )}
+          />
+        }>
+        <span className="flex min-w-0 items-center gap-2.5">
+          <Icon className="size-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">{subgroup.label}</span>
+        </span>
+        <ChevronDown
+          className={cn(
+            'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+            expanded && 'rotate-180',
+          )}
+          aria-hidden="true"
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <AnimatePresence initial={false}>
+          {expanded && (
+            <motion.div
+              key={subgroup.id}
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="overflow-hidden">
+              <div className="mt-0.5 ml-4 flex flex-col gap-0.5 border-l pl-2">
+                {subgroup.items.map((item) => (
+                  <SidebarNavItemButton
+                    key={item.href}
+                    item={item}
+                    onNavigate={onNavigate}
+                  />
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function RailNavGroups({
+  groups,
+  onNavigate,
+}: {
+  groups: SidebarNavGroup[];
+  onNavigate: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-1.5 pt-1">
+      {groups.map((group, index) => (
+        <div
+          key={group.label}
+          className="flex w-full flex-col items-center gap-1">
+          {index > 0 && <Separator className="my-0.5 w-6" />}
+          <span className="sr-only">{group.label}</span>
+          {group.items.map((entry) =>
+            isSubgroup(entry) ? (
+              <RailSubgroupFlyout
+                key={entry.id}
+                subgroup={entry}
+                onNavigate={onNavigate}
+              />
+            ) : (
+              <RailNavItemButton
+                key={entry.href}
+                item={entry}
+                onNavigate={onNavigate}
+              />
+            ),
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 
 export function SidebarNav({
   ariaLabel,
-  menuLabel = 'Menu',
-  closeMenuLabel = 'Menu',
   navId,
   groups,
-  mobileFooter,
 }: {
   ariaLabel: string;
-  menuLabel?: string;
-  closeMenuLabel?: string;
   navId?: string;
   groups: SidebarNavGroup[];
-  mobileFooter?: (close: () => void) => ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  useLayoutEffect(() => () => setOpen(false), []);
-  const close = () => setOpen(false);
-  const toggle = open
-    ? { label: closeMenuLabel, Icon: XIcon }
-    : { label: menuLabel, Icon: MenuIcon };
+  const { collapsed, closeMobile } = useSaasShell();
+
+  if (collapsed) {
+    return (
+      <nav id={navId} aria-label={ariaLabel}>
+        <RailNavGroups groups={groups} onNavigate={closeMobile} />
+      </nav>
+    );
+  }
 
   return (
-    <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="w-full justify-between md:hidden"
-        aria-expanded={open}
-        aria-controls={navId}
-        onClick={() => setOpen((prev) => !prev)}>
-        <span>{toggle.label}</span>
-        <toggle.Icon className="size-4" aria-hidden="true" />
-      </Button>
-      <nav
-        id={navId}
-        aria-label={ariaLabel}
-        className={cn('hidden space-y-4 pt-2 md:block', open && 'block pt-3')}>
-        {groups.map((group) => (
-          <div key={group.label} className="space-y-0.5">
-            <p className="text-muted-foreground px-2.5 pb-1 text-xs font-medium tracking-wider uppercase">
-              {group.label}
-            </p>
-            {group.items.map((item) => (
-              <SidebarNavItemButton
-                key={item.href}
-                item={item}
-                onClose={close}
+    <nav id={navId} aria-label={ariaLabel} className="flex flex-col gap-4 pt-2">
+      {groups.map((group) => (
+        <div key={group.label} className="flex flex-col gap-0.5">
+          <p className="text-muted-foreground px-2.5 pb-1 text-xs font-medium tracking-wider uppercase">
+            {group.label}
+          </p>
+          {group.items.map((entry) =>
+            isSubgroup(entry) ? (
+              <SidebarNavSubgroupSection
+                key={entry.id}
+                subgroup={entry}
+                onNavigate={closeMobile}
               />
-            ))}
-          </div>
-        ))}
-        {mobileFooter && (
-          <div className="border-t pt-2 md:hidden">{mobileFooter(close)}</div>
-        )}
-      </nav>
-    </>
+            ) : (
+              <SidebarNavItemButton
+                key={entry.href}
+                item={entry}
+                onNavigate={closeMobile}
+              />
+            ),
+          )}
+        </div>
+      ))}
+    </nav>
   );
 }
 
 export function ShellBreadcrumb({
   rootHref,
   rootLabel,
+  parentLabel,
   currentLabel,
 }: {
   rootHref: string;
   rootLabel: string;
+  parentLabel?: string;
   currentLabel: string;
 }) {
   return (
@@ -131,6 +432,14 @@ export function ShellBreadcrumb({
         href={rootHref}>
         {rootLabel}
       </Link>
+      {parentLabel && (
+        <>
+          <span className="text-muted-foreground/60" aria-hidden="true">
+            /
+          </span>
+          <span className="text-muted-foreground truncate">{parentLabel}</span>
+        </>
+      )}
       <span className="text-muted-foreground/60" aria-hidden="true">
         /
       </span>

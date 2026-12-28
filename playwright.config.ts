@@ -71,6 +71,8 @@ export default defineConfig({
       env: {
         GOOGLE_GENERATIVE_AI_BASE_URL: `http://127.0.0.1:${geminiPort}/v1beta`,
         GOOGLE_GENERATIVE_AI_API_KEY: 'local-mock',
+        GOOGLE_GENERATIVE_AI_MODEL: 'gemini-2.5-pro',
+        GOOGLE_GENERATIVE_AI_FALLBACK_MODEL: 'gemini-2.5-flash',
       },
       command: `bunx next ${dev ? 'dev --turbopack' : 'start'} -H 127.0.0.1 -p ${port}`,
       // Next dev request logs include auth callbacks and invite tokens.

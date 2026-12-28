@@ -1,138 +1,323 @@
 'use client';
-import { useMediaDraft, prunePortraits } from '@/components/media-upload';
 
-import type { z } from 'zod';
-import { gifts } from '@/lib/content/schema';
-import { saveContent } from '@/lib/content/actions';
-import { FieldGroup } from '@/components/ui/field';
-import { Button } from '@/components/ui/button';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { MediaPickerPanel } from '@/components/media-picker';
+import { prunePortraits, useMediaDraft } from '@/components/media-upload';
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
-import { Photo, TextField, Save, Toggle, type Media } from './fields';
-type Config = z.infer<typeof gifts>;
-type Gift = Config['wishlist_items'][number];
-type Account = Config['accounts'][number];
-type Address = NonNullable<Config['shipping_address']>;
-function GiftCard({
-  item,
+  removeGiftAccountAction,
+  removeWishlistItemAction,
+  saveGiftAccountAction,
+  saveWishlistItemAction,
+  type GiftActionResult,
+} from '@/lib/content/gifts-actions';
+import {
+  extractFieldErrors,
+  giftAccountSchema,
+  wishlistItemSchema,
+  type GiftAccount,
+  type GiftConfig,
+  type WishlistItem,
+} from '@/lib/content/gifts-schema';
+import type { Media } from './fields';
+import {
+  AccountFormFields,
+  QrisSection,
+  ShippingSection,
+  WishlistFormFields,
+} from './gifts-forms';
+import { AccountsCard, WishlistCard } from './gifts-rows';
+import {
+  DiscardConfirmDialog,
+  GiftEditorSheet,
+  RemoveConfirmDialog,
+} from './gifts-sheet';
+
+type AccountEditorState = {
+  kind: 'account';
+  mode: 'create' | 'edit';
+  initialDraft: GiftAccount;
+  draft: GiftAccount;
+  expected: GiftAccount | null;
+  latestItem: GiftAccount | null | undefined;
+};
+
+type WishlistEditorState = {
+  kind: 'wishlist';
+  mode: 'create' | 'edit';
+  initialDraft: WishlistItem;
+  draft: WishlistItem;
+  expected: WishlistItem | null;
+  latestItem: WishlistItem | null | undefined;
+};
+
+type EditorState = AccountEditorState | WishlistEditorState;
+
+type RemoveState =
+  | { kind: 'account'; item: GiftAccount }
+  | { kind: 'wishlist'; item: WishlistItem };
+
+function isDirty(editor: EditorState | null) {
+  return Boolean(
+    editor &&
+    JSON.stringify(editor.draft) !== JSON.stringify(editor.initialDraft),
+  );
+}
+
+function validateEditor(editor: EditorState): Record<string, string> | null {
+  const result =
+    editor.kind === 'account'
+      ? giftAccountSchema.safeParse(editor.draft)
+      : wishlistItemSchema.safeParse(editor.draft);
+  return result.success ? null : extractFieldErrors(result.error);
+}
+
+function submitEditorAction(
+  weddingId: string,
+  editor: EditorState,
+): Promise<GiftActionResult> {
+  if (editor.kind === 'account') {
+    return saveGiftAccountAction(weddingId, {
+      item: editor.draft,
+      expected: editor.expected,
+    });
+  }
+  return saveWishlistItemAction(weddingId, {
+    item: editor.draft,
+    expected: editor.expected,
+  });
+}
+
+function submitRemoveAction(
+  weddingId: string,
+  target: RemoveState,
+): Promise<GiftActionResult> {
+  if (target.kind === 'account') {
+    return removeGiftAccountAction(weddingId, {
+      itemId: target.item.id,
+      expected: target.item,
+    });
+  }
+  return removeWishlistItemAction(weddingId, {
+    itemId: target.item.id,
+    expected: target.item,
+  });
+}
+
+function applyStaleConflict(
+  editor: EditorState,
+  latestConfig: GiftConfig,
+): EditorState {
+  if (editor.kind === 'account') {
+    const latest =
+      latestConfig.accounts.find((row) => row.id === editor.draft.id) ?? null;
+    return { ...editor, expected: latest, latestItem: latest };
+  }
+  const latest =
+    latestConfig.wishlist_items.find((row) => row.id === editor.draft.id) ??
+    null;
+  return { ...editor, expected: latest, latestItem: latest };
+}
+
+function loadLatestIntoEditor(editor: EditorState): EditorState {
+  if (editor.kind === 'account' && editor.latestItem) {
+    return {
+      ...editor,
+      draft: editor.latestItem,
+      initialDraft: editor.latestItem,
+      expected: editor.latestItem,
+      latestItem: undefined,
+    };
+  }
+  if (editor.kind === 'wishlist' && editor.latestItem) {
+    return {
+      ...editor,
+      draft: editor.latestItem,
+      initialDraft: editor.latestItem,
+      expected: editor.latestItem,
+      latestItem: undefined,
+    };
+  }
+  return editor;
+}
+
+function editorHeading(editor: EditorState | null) {
+  if (!editor) return { title: '', description: '' };
+  if (editor.kind === 'account') {
+    return {
+      title:
+        editor.mode === 'create'
+          ? 'Add Cash Fund account'
+          : 'Edit Cash Fund account',
+      description: 'Saves only this bank or e-wallet account.',
+    };
+  }
+  return {
+    title:
+      editor.mode === 'create'
+        ? 'Add Gift Registry item'
+        : 'Edit Gift Registry item',
+    description: 'Saves only this gift registry item.',
+  };
+}
+
+function removeCopy(removing: RemoveState | null) {
+  if (!removing) return { title: '', description: '', confirmLabel: '' };
+  if (removing.kind === 'account') {
+    return {
+      title: 'Remove ' + removing.item.provider + '?',
+      description:
+        'This permanently removes this Cash Fund account from your wedding.',
+      confirmLabel: 'Remove account',
+    };
+  }
+  return {
+    title: 'Remove ' + removing.item.item_name + '?',
+    description:
+      'This permanently removes this item from your Gift Registry. Any uploaded image stays in your Media Library.',
+    confirmLabel: 'Remove gift',
+  };
+}
+
+function createAccountState(
+  mode: 'create' | 'edit',
+  account?: GiftAccount,
+): AccountEditorState {
+  const base: GiftAccount = account ?? {
+    id: crypto.randomUUID(),
+    provider: '',
+    account_holder: '',
+    account_number: '',
+  };
+  return {
+    kind: 'account',
+    mode,
+    initialDraft: base,
+    draft: base,
+    expected: account ?? null,
+    latestItem: undefined,
+  };
+}
+
+function createWishlistState(
+  mode: 'create' | 'edit',
+  item?: WishlistItem,
+): WishlistEditorState {
+  const base: WishlistItem = item ?? {
+    id: crypto.randomUUID(),
+    category: '',
+    item_name: '',
+    url: '',
+    price_hint: undefined,
+    note: undefined,
+    photo_media_id: null,
+  };
+  return {
+    kind: 'wishlist',
+    mode,
+    initialDraft: base,
+    draft: base,
+    expected: item ?? null,
+    latestItem: undefined,
+  };
+}
+
+function patchAccountDraft(
+  prev: EditorState | null,
+  fields: Partial<GiftAccount>,
+): EditorState | null {
+  return prev?.kind === 'account'
+    ? { ...prev, draft: { ...prev.draft, ...fields } }
+    : prev;
+}
+
+function patchWishlistDraft(
+  prev: EditorState | null,
+  fields: Partial<WishlistItem>,
+): EditorState | null {
+  return prev?.kind === 'wishlist'
+    ? { ...prev, draft: { ...prev.draft, ...fields } }
+    : prev;
+}
+
+function WishlistPhotoPicker({
+  weddingId,
+  photoMediaId,
+  onCancel,
+  onPick,
+}: {
+  weddingId: string;
+  photoMediaId?: string | null;
+  onCancel: () => void;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <MediaPickerPanel
+      weddingId={weddingId}
+      category="wishlist"
+      exclude={photoMediaId ? [photoMediaId] : []}
+      backLabel="Back"
+      onCancel={onCancel}
+      onConfirm={(selected) => {
+        if (selected[0]) onPick(selected[0].id);
+        onCancel();
+      }}
+    />
+  );
+}
+
+function GiftEditorFields({
+  editor,
   media,
-  update,
-  remove,
+  fieldErrors,
+  sheetBodyRef,
+  photoButtonRef,
+  onOpenPicker,
+  onChangeAccount,
+  onChangeWishlist,
 }: {
-  item: Gift;
+  editor: EditorState | null;
   media: Media;
-  update: (fields: Partial<Gift>) => void;
-  remove: () => void;
+  fieldErrors: Record<string, string>;
+  sheetBodyRef: React.RefObject<HTMLDivElement | null>;
+  photoButtonRef: React.RefObject<HTMLButtonElement | null>;
+  onOpenPicker: () => void;
+  onChangeAccount: (fields: Partial<GiftAccount>) => void;
+  onChangeWishlist: (fields: Partial<WishlistItem>) => void;
 }) {
+  if (!editor) return null;
+  if (editor.kind === 'account') {
+    return (
+      <div ref={sheetBodyRef}>
+        <AccountFormFields
+          draft={editor.draft}
+          errors={fieldErrors}
+          onChange={onChangeAccount}
+        />
+      </div>
+    );
+  }
   return (
-    <Collapsible defaultOpen={!item.item_name} className="min-w-0 border p-3">
-      <CollapsibleTrigger
-        render={
-          <Button
-            variant="ghost"
-            className="h-auto max-w-full wrap-anywhere whitespace-normal"
-          />
-        }>
-        {item.item_name ? item.category + ' · ' + item.item_name : 'New gift'} ·
-        Edit
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <FieldGroup className="gap-4 pt-4">
-          <TextField
-            label="Gift category"
-            value={item.category}
-            onChange={(category) => update({ category })}
-          />
-          <TextField
-            label="Item name"
-            value={item.item_name}
-            onChange={(item_name) => update({ item_name })}
-          />
-          <TextField
-            label="Gift URL"
-            value={item.url}
-            onChange={(url) => update({ url })}
-          />
-          <TextField
-            label="Price hint (optional)"
-            value={item.price_hint}
-            onChange={(price_hint) => update({ price_hint })}
-          />
-          <TextField
-            label="Note (optional)"
-            value={item.note}
-            onChange={(note) => update({ note })}
-          />
-          <Photo
-            media={media}
-            id={item.photo_media_id}
-            category="wishlist"
-            label="gift photo"
-            onChange={(photo_media_id) => update({ photo_media_id })}
-          />
-          <Button variant="outline" onClick={remove}>
-            Remove gift
-          </Button>
-        </FieldGroup>
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
-function Shipping({
-  address,
-  onChange,
-}: {
-  address?: Address | null;
-  onChange: (address: Address | null) => void;
-}) {
-  return (
-    <>
-      <Toggle
-        label="Shipping address"
-        checked={!!address}
-        onChange={(value) =>
-          onChange(
-            value ? { recipient_name: '', phone: '', address: '' } : null,
-          )
-        }
+    <div ref={sheetBodyRef}>
+      <WishlistFormFields
+        draft={editor.draft}
+        media={media}
+        errors={fieldErrors}
+        photoButtonRef={photoButtonRef}
+        onOpenPicker={onOpenPicker}
+        onChange={onChangeWishlist}
       />
-      {address && (
-        <>
-          <TextField
-            label="Recipient name"
-            value={address.recipient_name}
-            onChange={(recipient_name) =>
-              onChange({ ...address, recipient_name })
-            }
-          />
-          <TextField
-            label="Phone"
-            value={address.phone}
-            onChange={(phone) => onChange({ ...address, phone })}
-          />
-          <TextField
-            label="Address"
-            value={address.address}
-            multiline
-            onChange={(value) => onChange({ ...address, address: value })}
-          />
-        </>
-      )}
-    </>
+    </div>
   );
 }
-function replace<T extends { id: string }>(
-  rows: T[],
-  id: string,
-  fields: Partial<T>,
-) {
-  return rows.map((row) => (row.id === id ? { ...row, ...fields } : row));
-}
-export function Gifts({ initial, media }: { initial: Config; media: Media }) {
-  const [data, set] = useMediaDraft(initial, (draft, removed) => ({
+
+export function Gifts({
+  initial,
+  media,
+}: {
+  initial: GiftConfig;
+  media: Media;
+}) {
+  const [data, setData] = useMediaDraft(initial, (draft, removed) => ({
     ...draft,
     qris_media_id:
       draft.qris_media_id && removed.has(draft.qris_media_id)
@@ -140,118 +325,280 @@ export function Gifts({ initial, media }: { initial: Config; media: Media }) {
         : draft.qris_media_id,
     wishlist_items: prunePortraits(draft.wishlist_items, removed),
   }));
-  const update = (fields: Partial<Config>) =>
-    set((prev) => ({ ...prev, ...fields }));
-  async function submit() {
-    const result = gifts.safeParse(data);
-    if (!result.success)
-      return (
-        'Check ' +
-        result.error.issues[0].path.join(' ') +
-        '. Complete required fields and use HTTPS links.'
-      );
-    return saveContent(media.weddingId, { gifts_config: result.data });
+
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [sheetView, setSheetView] = useState<'form' | 'picker'>('form');
+  const [saving, setSaving] = useState(false);
+  const [editorError, setEditorError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [removing, setRemoving] = useState<RemoveState | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeError, setRemoveError] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
+
+  const submittingRef = useRef(false);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const addAccountRef = useRef<HTMLButtonElement | null>(null);
+  const addGiftRef = useRef<HTMLButtonElement | null>(null);
+  const photoButtonRef = useRef<HTMLButtonElement | null>(null);
+  const alertRef = useRef<HTMLDivElement | null>(null);
+  const sheetBodyRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    return () => {
+      setEditor(null);
+      setSheetView('form');
+      setConfirmDiscard(false);
+      setRemoving(null);
+    };
+  }, []);
+
+  const returnFromPicker = useCallback(() => {
+    setSheetView('form');
+    requestAnimationFrame(() => photoButtonRef.current?.focus());
+  }, []);
+
+  function restoreFocus(fallback?: HTMLElement | null) {
+    const target = triggerRef.current;
+    triggerRef.current = null;
+    queueMicrotask(() => {
+      if (target && target.isConnected) {
+        target.focus();
+      } else {
+        fallback?.focus();
+      }
+    });
   }
-  return (
-    <>
-      <p>Display only. Guests use their own bank, wallet or shop.</p>
-      {data.accounts.map((account) => {
-        const change = (fields: Partial<Account>) =>
-          update({ accounts: replace(data.accounts, account.id, fields) });
-        return (
-          <FieldGroup key={account.id} className="gap-4 border p-3">
-            <TextField
-              label="Bank or e-wallet"
-              value={account.provider}
-              onChange={(provider) => change({ provider })}
-            />
-            <TextField
-              label="Account holder"
-              value={account.account_holder}
-              onChange={(account_holder) => change({ account_holder })}
-            />
-            <TextField
-              label="Account number"
-              value={account.account_number}
-              onChange={(account_number) => change({ account_number })}
-            />
-            <Button
-              variant="outline"
-              onClick={() =>
-                update({
-                  accounts: data.accounts.filter(
-                    (row) => row.id !== account.id,
-                  ),
-                })
-              }>
-              Remove account
-            </Button>
-          </FieldGroup>
+
+  function openEditor(next: EditorState, trigger: HTMLElement) {
+    triggerRef.current = trigger;
+    setEditor(next);
+    setSheetView('form');
+    setEditorError('');
+    setFieldErrors({});
+  }
+
+  function closeEditor(fallback?: HTMLElement | null) {
+    setEditor(null);
+    setSheetView('form');
+    setConfirmDiscard(false);
+    setEditorError('');
+    setFieldErrors({});
+    restoreFocus(fallback);
+  }
+
+  function focusField(name: string) {
+    sheetBodyRef.current
+      ?.querySelector<HTMLElement>('[data-field="' + name + '"]')
+      ?.focus();
+  }
+
+  function handleSaveFailure(result: Extract<GiftActionResult, { ok: false }>) {
+    if (result.fieldErrors) setFieldErrors(result.fieldErrors);
+    if (result.code === 'stale' && result.latestConfig) {
+      const latestConfig = result.latestConfig;
+      setData(latestConfig);
+      setEditor((prev) =>
+        prev ? applyStaleConflict(prev, latestConfig) : null,
+      );
+    }
+    setEditorError(result.error);
+  }
+
+  function handleSaveSuccess(kind: EditorState['kind'], config: GiftConfig) {
+    setData(config);
+    const isAccount = kind === 'account';
+    setStatusMessage(isAccount ? 'Account saved' : 'Gift item saved');
+    closeEditor(isAccount ? addAccountRef.current : addGiftRef.current);
+  }
+
+  async function handleSaveEditor() {
+    if (!editor || submittingRef.current) return;
+    setEditorError('');
+    setFieldErrors({});
+    const validationErrors = validateEditor(editor);
+    if (validationErrors) {
+      setFieldErrors(validationErrors);
+      const firstKey = Object.keys(validationErrors)[0];
+      if (firstKey) focusField(firstKey);
+      return;
+    }
+
+    submittingRef.current = true;
+    setSaving(true);
+    try {
+      const result = await submitEditorAction(media.weddingId, editor);
+      if (result.ok) {
+        handleSaveSuccess(editor.kind, result.config);
+        return;
+      }
+      handleSaveFailure(result);
+    } catch {
+      setEditorError('Something went wrong. Review your input and try again.');
+    } finally {
+      submittingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function handleConfirmRemove() {
+    if (!removing || submittingRef.current) return;
+    submittingRef.current = true;
+    setRemoveBusy(true);
+    setRemoveError('');
+    try {
+      const result = await submitRemoveAction(media.weddingId, removing);
+      if (result.ok) {
+        const fallback =
+          removing.kind === 'account'
+            ? addAccountRef.current
+            : addGiftRef.current;
+        setData(result.config);
+        setStatusMessage(
+          removing.kind === 'account' ? 'Account removed' : 'Gift item removed',
         );
-      })}
-      <Button
-        variant="outline"
-        onClick={() =>
-          update({
-            accounts: [
-              ...data.accounts,
-              {
-                id: crypto.randomUUID(),
-                provider: '',
-                account_holder: '',
-                account_number: '',
-              },
-            ],
-          })
-        }>
-        Add account
-      </Button>
-      <Photo
-        media={media}
-        id={data.qris_media_id}
-        category="qris"
-        label="QRIS"
-        onChange={(qris_media_id) => {
-          update({ qris_media_id });
+        setRemoving(null);
+        restoreFocus(fallback);
+        return;
+      }
+      if (result.latestConfig) setData(result.latestConfig);
+      setRemoveError(result.error);
+    } catch {
+      setRemoveError('Unable to remove this item. Refresh and try again.');
+    } finally {
+      submittingRef.current = false;
+      setRemoveBusy(false);
+    }
+  }
+
+  const heading = editorHeading(editor);
+  const removal = removeCopy(removing);
+  const isWishlistEditor = editor?.kind === 'wishlist';
+  const hasStaleConflict = editor?.latestItem !== undefined;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-muted-foreground text-sm">
+          Display only. Guests use their own bank, wallet, or store.
+        </p>
+        <span role="status" className="text-muted-foreground text-sm">
+          {statusMessage}
+        </span>
+      </div>
+
+      <AccountsCard
+        accounts={data.accounts}
+        addButtonRef={addAccountRef}
+        onAdd={(trigger) => openEditor(createAccountState('create'), trigger)}
+        onEdit={(account, trigger) =>
+          openEditor(createAccountState('edit', account), trigger)
+        }
+        onRemove={(account, trigger) => {
+          triggerRef.current = trigger;
+          setRemoveError('');
+          setRemoving({ kind: 'account', item: account });
         }}
       />
-      <Shipping
-        address={data.shipping_address}
-        onChange={(shipping_address) => update({ shipping_address })}
+
+      <QrisSection
+        media={media}
+        savedId={data.qris_media_id ?? null}
+        onSaved={setData}
       />
-      {data.wishlist_items.map((item) => (
-        <GiftCard
-          key={item.id}
-          item={item}
+
+      <ShippingSection
+        weddingId={media.weddingId}
+        savedAddress={data.shipping_address ?? null}
+        onSaved={setData}
+      />
+
+      <WishlistCard
+        items={data.wishlist_items}
+        media={media}
+        addButtonRef={addGiftRef}
+        onAdd={(trigger) => openEditor(createWishlistState('create'), trigger)}
+        onEdit={(item, trigger) =>
+          openEditor(createWishlistState('edit', item), trigger)
+        }
+        onRemove={(item, trigger) => {
+          triggerRef.current = trigger;
+          setRemoveError('');
+          setRemoving({ kind: 'wishlist', item });
+        }}
+      />
+
+      <GiftEditorSheet
+        open={editor !== null}
+        title={heading.title}
+        description={heading.description}
+        pickerView={isWishlistEditor && sheetView === 'picker'}
+        onBackFromPicker={returnFromPicker}
+        pickerContent={
+          isWishlistEditor && (
+            <WishlistPhotoPicker
+              weddingId={media.weddingId}
+              photoMediaId={editor.draft.photo_media_id}
+              onCancel={returnFromPicker}
+              onPick={(photo_media_id) =>
+                setEditor((prev) =>
+                  patchWishlistDraft(prev, { photo_media_id }),
+                )
+              }
+            />
+          )
+        }
+        saving={saving}
+        error={editorError}
+        hasStaleConflict={hasStaleConflict}
+        canLoadLatest={Boolean(editor?.latestItem)}
+        alertRef={alertRef}
+        onRequestClose={() =>
+          isDirty(editor) ? setConfirmDiscard(true) : closeEditor()
+        }
+        onSave={handleSaveEditor}
+        onLoadLatest={() => {
+          setEditor((prev) => (prev ? loadLatestIntoEditor(prev) : null));
+          setEditorError('');
+          setFieldErrors({});
+        }}>
+        <GiftEditorFields
+          editor={editor}
           media={media}
-          update={(fields) => {
-            set((prev) => ({
-              ...prev,
-              wishlist_items: replace(prev.wishlist_items, item.id, fields),
-            }));
-          }}
-          remove={() =>
-            update({
-              wishlist_items: data.wishlist_items.filter(
-                (row) => row.id !== item.id,
-              ),
-            })
+          fieldErrors={fieldErrors}
+          sheetBodyRef={sheetBodyRef}
+          photoButtonRef={photoButtonRef}
+          onOpenPicker={() => setSheetView('picker')}
+          onChangeAccount={(fields) =>
+            setEditor((prev) => patchAccountDraft(prev, fields))
+          }
+          onChangeWishlist={(fields) =>
+            setEditor((prev) => patchWishlistDraft(prev, fields))
           }
         />
-      ))}
-      <Button
-        variant="outline"
-        onClick={() =>
-          update({
-            wishlist_items: [
-              ...data.wishlist_items,
-              { id: crypto.randomUUID(), item_name: '', category: '', url: '' },
-            ],
-          })
-        }>
-        Add gift
-      </Button>
-      <Save label="Gifts" submit={submit} />
-    </>
+      </GiftEditorSheet>
+
+      <DiscardConfirmDialog
+        open={confirmDiscard}
+        onKeepEditing={() => setConfirmDiscard(false)}
+        onDiscard={() => closeEditor()}
+      />
+
+      <RemoveConfirmDialog
+        open={removing !== null}
+        title={removal.title}
+        description={removal.description}
+        confirmLabel={removal.confirmLabel}
+        busy={removeBusy}
+        error={removeError}
+        onCancel={() => {
+          setRemoving(null);
+          setRemoveError('');
+          restoreFocus();
+        }}
+        onConfirm={handleConfirmRemove}
+      />
+    </div>
   );
 }

@@ -25,7 +25,8 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await expect(page).toHaveURL(weddings[0]);
   const id = weddings[0].split('/').pop();
   for (const name of [
-    'Content & Layout',
+    'Hero & Branding',
+    'Home Order & Features',
     'Events',
     'Guests & RSVP',
     'Wishes',
@@ -58,7 +59,7 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await page.getByRole('menuitem', { name: 'Account & AI Wallet' }).click();
   await expect(page).toHaveURL(/dashboard\/account$/);
   await page.goBack();
-  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('dialog')).toBeHidden();
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/dashboard');
   await expect(page).toHaveURL(weddings[0]);

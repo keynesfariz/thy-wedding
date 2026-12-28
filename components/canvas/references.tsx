@@ -1,8 +1,60 @@
+import { useState } from 'react';
 import { styleCopy } from './style-copy';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldTitle } from '@/components/ui/field';
 import { Progress, ProgressLabel } from '@/components/ui/progress';
-import { MediaUpload, DeleteMedia } from '@/components/media-upload';
+import {
+  MediaUpload,
+  mediaCopy,
+  mediaFeedback,
+  mediaScope,
+  type MediaControl,
+} from '@/components/media-upload';
+import { deleteMedia } from '@/lib/media/client';
+
+function DeleteReference(
+  props: MediaControl & {
+    id: string;
+    label: string;
+    onDeleted?: () => void;
+  },
+) {
+  const { id, label, onDeleted, disabled } = props;
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const copy = mediaCopy[props.locale === 'id' ? 'id' : 'en'];
+  const prompt = copy.confirm + label + copy.warning;
+  return (
+    <>
+      <Button
+        disabled={disabled || busy}
+        variant="destructive"
+        data-agent-confirm={prompt}
+        size="sm"
+        type="button"
+        className="h-auto min-h-9 max-w-full whitespace-normal"
+        onClick={async () => {
+          if (!confirm(prompt)) return;
+          setBusy(true);
+          props.onBusyChange?.(true);
+          try {
+            await deleteMedia(mediaScope(props), id, []);
+            onDeleted?.();
+          } catch (err) {
+            setError(mediaFeedback(props.locale, err, false));
+            setBusy(false);
+            window.dispatchEvent(new Event('media-change'));
+          } finally {
+            props.onBusyChange?.(false);
+          }
+        }}>
+        {copy.remove}
+        {label}
+      </Button>
+      {error && <span role="alert">{error}</span>}
+    </>
+  );
+}
 
 type Props = {
   locale: string;
@@ -63,7 +115,7 @@ export function References({
               onClick={() => (selected ? detach(id) : add(id))}>
               {selected ? copy.detach : copy.select}
             </Button>
-            <DeleteMedia
+            <DeleteReference
               {...scope}
               locale={locale}
               disabled={busy}

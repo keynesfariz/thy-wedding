@@ -1,17 +1,22 @@
 import { StorageProvider } from '@/components/media-upload';
 import { SaasShell } from '@/components/saas-shell';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { SIDEBAR_COLLAPSED_COOKIE } from '@/components/saas-shell-constants';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { Progress, ProgressLabel } from '@/components/ui/progress';
-import { getMemberships, getWedding, requireUser } from '@/lib/auth/session';
+import {
+  getMemberships,
+  getProfile,
+  getWedding,
+  requireUser,
+} from '@/lib/auth/session';
 import { loadWeddingBanner } from '@/lib/billing/wedding-data';
-import { cva } from 'class-variance-authority';
-import { ExternalLink, Images } from 'lucide-react';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { ExternalLink } from 'lucide-react';
+import { cookies } from 'next/headers';
 import Link from 'next/link';
 import {
   Breadcrumb,
@@ -19,6 +24,7 @@ import {
   WeddingStatusBadge,
   WeddingSwitcher,
 } from './navigation';
+import { SidebarResources } from './sidebar-resources';
 import { storage } from './storage';
 
 // Resolve tenant access before showing the shell. Each page streams its own data.
@@ -29,30 +35,40 @@ export default async function WeddingLayout({
   params,
 }: LayoutProps<'/dashboard/weddings/[weddingId]'>) {
   const { weddingId } = await params;
-  const [{ wedding }, members, user] = await Promise.all([
+  const [{ wedding }, members, user, profile, cookieStore] = await Promise.all([
     getWedding(weddingId),
     getMemberships(),
     requireUser(),
+    getProfile(),
+    cookies(),
   ]);
+  const initialCollapsed =
+    cookieStore.get(SIDEBAR_COLLAPSED_COOKIE)?.value === '1';
   const base = '/dashboard/weddings/' + weddingId;
-  const [usage, banner] = await Promise.all([
+  const db = await createSupabaseServerClient();
+  const [usage, banner, { data: featureStates }] = await Promise.all([
     storage(weddingId),
     loadWeddingBanner(wedding),
+    db
+      .from('wedding_features')
+      .select('feature_key,enabled,billing_status,is_paid_feature')
+      .eq('wedding_id', weddingId)
+      .eq('is_paid_feature', true)
+      .throwOnError(),
   ]);
   return (
     <SaasShell
+      collapsible
+      initialCollapsed={initialCollapsed}
+      mobileMenuLabel="Menu"
+      mobileSheetTitle="Navigation"
       sidebarHeader={
-        <div className="flex items-center justify-between px-1">
+        <div className="flex items-center px-1">
           <Link
             href={base}
             className="font-heading text-foreground text-lg tracking-tight">
             ThyWedding
           </Link>
-          <WeddingStatusBadge
-            status={wedding.status}
-            banner={null}
-            billingHref={''}
-          />
         </div>
       }
       sidebarTop={
@@ -92,8 +108,17 @@ export default async function WeddingLayout({
           </nav>
         </WeddingSwitcher>
       }
-      sidebarNav={<Navigation base={base} />}
-      sidebarFooterTop={<StorageMeter usage={usage} base={base} />}
+      sidebarNav={<Navigation base={base} features={featureStates} />}
+      sidebarFooterTop={
+        <SidebarResources
+          credits={{
+            starter: wedding.starter_credits_remaining,
+            wallet: profile.wallet_credits_balance,
+          }}
+          storage={{ mb: usage.mb, label: usage.label }}
+          mediaHref={base + '/media'}
+        />
+      }
       headerLeft={<Breadcrumb base={base} slug={wedding.slug} />}
       headerRight={
         <>
@@ -122,62 +147,5 @@ export default async function WeddingLayout({
         {children}
       </StorageProvider>
     </SaasShell>
-  );
-}
-
-const storageBadge = cva('tabular-nums text-xs', {
-  variants: {
-    warning: {
-      true: 'bg-destructive/15 text-destructive',
-      false: 'text-muted-foreground',
-    },
-  },
-});
-function StorageMeter({
-  usage,
-  base,
-}: {
-  usage: Awaited<ReturnType<typeof storage>>;
-  base: string;
-}) {
-  const warning = usage.mb >= 40;
-  return (
-    <div className="space-y-1.5 px-1">
-      <Progress
-        aria-label="Storage in MB"
-        max={50}
-        value={Math.min(50, usage.mb)}>
-        <div className="flex items-center justify-between gap-2 pb-1">
-          <ProgressLabel className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
-            Storage
-          </ProgressLabel>
-          <Badge variant="secondary" className={storageBadge({ warning })}>
-            {usage.label}
-          </Badge>
-        </div>
-      </Progress>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="text-muted-foreground hover:bg-muted/60 hover:text-foreground mt-1 h-8 w-full justify-start gap-2.5 px-2.5 text-sm font-medium"
-        render={<Link href={base + '/media'} />}>
-        <Images className="size-4 shrink-0" aria-hidden="true" />
-        <span>{warning ? 'Clean up media' : 'Manage media'}</span>
-      </Button>
-      {usage.mb >= 50 && (
-        <Alert className="mt-2 py-2">
-          <AlertDescription className="text-xs">
-            <p className="font-medium">
-              Storage full. Delete files to upload more.
-            </p>
-            {Object.entries(usage.categories).map(([name, size]) => (
-              <p key={name} className="text-muted-foreground tabular-nums">
-                {name.replaceAll('_', ' ')} · {(size / 1048576).toFixed(1)} MB
-              </p>
-            ))}
-          </AlertDescription>
-        </Alert>
-      )}
-    </div>
   );
 }

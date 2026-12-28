@@ -12,8 +12,8 @@ import { verifyAgentControls } from './agent-controls';
 import { createAgent } from '@ui-sdk/react/agent';
 import { Attire } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/events/dress';
 import { Preferences } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/settings/preferences';
-import { Stories } from '@/components/content/stories';
-import { Sections } from '@/components/content/sections';
+import { PartnersSection } from '@/components/content/partners';
+import { FaqSection, VideoEmbedSection } from '@/components/content/sections';
 import { MediaPicker } from '@/components/media-picker';
 import * as client from '@/lib/media/client';
 import {
@@ -69,35 +69,24 @@ it('keeps the surviving picker when an agent removes the earlier identical color
   expect(screen.getByLabelText('Hex color 1')).toBe(second);
 });
 it('addresses the second partner independently', async () => {
-  render(
-    <Stories
-      media={media}
-      storyTitle="Story"
-      data={{
-        partners: [],
-        entourage: [],
-        love_story_items: [],
-        quote: null,
-        hero_media_id: null,
-        logo_media_id: null,
-        og_image_media_id: null,
-        logo_adapt_monochrome: false,
-      }}
-    />,
-  );
-  await change('Partner 2 full name', 'Taylor');
+  render(<PartnersSection media={media} partners={[]} />);
+  const result = await editorAgent.act({
+    steps: [
+      {
+        ref: 'Second partner full name',
+        action: 'setValue',
+        args: ['Taylor'],
+      },
+    ],
+  });
+  expect(result.ok, result.error?.message).toBe(true);
   expect(screen.getByDisplayValue('Taylor')).toBe(
-    screen.getByLabelText('Partner 2 full name'),
+    screen.getByLabelText('Partner (Taylor) full name'),
   );
 });
 it('adds a question from the section editor', async () => {
   render(
-    <Sections
-      media={media}
-      data={{ gallery_items: [], video_embed: null, gifts_config: {} }}
-      questions={[]}
-      occasions={[]}
-    />,
+    <FaqSection weddingId={media.weddingId} questions={[]} occasions={[]} />,
   );
   await change('Add question');
   expect(screen.getByLabelText('Question')).toBeTruthy();
@@ -106,19 +95,13 @@ it('trims video URLs on save and persists Clear video immediately', async () => 
   mockSaveContent.mockReset();
   mockSaveContent.mockResolvedValue(null);
   render(
-    <Sections
-      media={media}
-      data={{
-        gallery_items: [],
-        video_embed: {
-          provider: 'vimeo',
-          url: 'https://player.vimeo.com/video/123',
-          placement: 'section',
-        },
-        gifts_config: {},
+    <VideoEmbedSection
+      weddingId={media.weddingId}
+      videoEmbed={{
+        provider: 'vimeo',
+        url: 'https://player.vimeo.com/video/123',
+        placement: 'section',
       }}
-      questions={[]}
-      occasions={[]}
     />,
   );
   await change('Video URL', '  https://vimeo.com/123/ab12cd34ef  ');
@@ -162,7 +145,7 @@ it('clears the settings deadline', async () => {
   ).toBe('');
 });
 it('asks for confirmation before deleting media', async () => {
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  const del = vi.spyOn(client, 'deleteMedia').mockResolvedValueOnce(undefined);
   render(
     <DeleteMedia
       id={crypto.randomUUID()}
@@ -170,15 +153,16 @@ it('asks for confirmation before deleting media', async () => {
       label="logo"
     />,
   );
-  const step = { ref: 'Delete logo', action: 'press' as const };
+  await change('Delete logo permanently');
+  const step = { ref: 'Delete permanently', action: 'press' as const };
   let approve = false;
   const agent = createAgent({ allow: (step) => !step.confirm || approve });
   expect(await agent.act({ steps: [step] })).toMatchObject({ ok: false });
-  expect(ask).not.toHaveBeenCalled();
+  expect(del).not.toHaveBeenCalled();
   approve = true;
   expect(await agent.act({ steps: [step] })).toMatchObject({ ok: true });
-  expect(ask).toHaveBeenCalledOnce();
-  ask.mockRestore();
+  expect(del).toHaveBeenCalledOnce();
+  del.mockRestore();
 });
 
 it('lets an agent choose an existing image from the media picker', async () => {
@@ -202,6 +186,7 @@ it('lets an agent choose an existing image from the media picker', async () => {
   );
   await change('Choose hero photo from library');
   await change('gallery 1 Unused');
+  await change('Use image');
   expect(choose).toHaveBeenCalledWith(image);
 });
 
@@ -258,6 +243,7 @@ it('keeps newer summary and library choices when a dress photo finishes uploadin
   await change('Summary', 'New summary');
   await change('Choose Photo For Men from library');
   await change('gallery 2 Unused');
+  await change('Use image');
   await act(async () =>
     pending.resolve({
       id: uploaded,

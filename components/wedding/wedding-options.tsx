@@ -3,6 +3,7 @@ import { useSearchParams } from 'next/navigation';
 import { Field, FieldLabel, FieldDescription } from '@/components/ui/field';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Checkbox } from '@/components/ui/checkbox';
+import { PaidFeatureIcon } from '@/components/content/paid-feature-icon';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { formatIdr } from '@/lib/billing/idr';
 
@@ -11,7 +12,9 @@ export type WeddingOptions = {
   designs: { id: string; label: string }[];
 };
 
-export function Features({ catalog }: Pick<WeddingOptions, 'catalog'>) {
+export function OnboardingFeatures({
+  catalog,
+}: Pick<WeddingOptions, 'catalog'>) {
   const query = useSearchParams();
   const [selected, setSelected] = useState(
     () => query.get('features')?.split(',') ?? [],
@@ -28,7 +31,7 @@ export function Features({ catalog }: Pick<WeddingOptions, 'catalog'>) {
     <>
       <FieldDescription>
         Included with your invitation — Opening cover, Hero, Couple intro,
-        Entourage, Countdown, Occasions, FAQ and Footer.
+        Entourage, Countdown, Events, FAQ and Footer.
       </FieldDescription>
       {options.map((item) => (
         <FieldLabel key={item.key}>
@@ -45,8 +48,15 @@ export function Features({ catalog }: Pick<WeddingOptions, 'catalog'>) {
                 )
               }
             />
+            <span
+              className="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-md"
+              aria-hidden="true">
+              <PaidFeatureIcon featureKey={item.key} />
+            </span>
             <span className="flex-1 wrap-anywhere">{item.label}</span>
-            {formatIdr(item.price_idr)}
+            <span className="font-mono text-sm tabular-nums">
+              {formatIdr(item.price_idr)}
+            </span>
           </Field>
         </FieldLabel>
       ))}

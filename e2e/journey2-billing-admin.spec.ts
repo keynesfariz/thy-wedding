@@ -13,9 +13,9 @@ const db = createSupabaseAdminClient();
 
 async function approvePendingOrder(adminPage: Page, transferRef: string) {
   await adminPage.goto('/admin/payments');
-  const card = adminPage.locator('[data-slot="card"]', {
-    hasText: transferRef,
-  });
+  const card = adminPage
+    .getByRole('tabpanel')
+    .locator('[data-slot="card"]', { hasText: transferRef });
   await expect(card).toBeVisible();
   await card.getByRole('button', { name: 'Mark Paid' }).click();
   const dialog = adminPage.getByRole('dialog', { name: 'Mark Order Paid' });
@@ -45,7 +45,7 @@ async function verifyEditorReadOnlyGating(editorPage: Page, weddingId: string) {
     editorPage.getByRole('button', { name: 'Publish Live' }),
   ).toBeDisabled();
   await expect(
-    editorPage.getByText('Owner only', { exact: true }),
+    editorPage.getByRole('main').getByText('Owner only', { exact: true }),
   ).toBeVisible();
 
   await editorPage.goto(`/dashboard/weddings/${weddingId}/settings`);
@@ -102,11 +102,15 @@ async function verifyInitialCheckoutAndPublish(params: {
   ).toBeVisible();
 
   await adminPage.goto('/admin');
-  await expect(adminPage.getByText(`/${slug}`)).toBeVisible();
+  await expect(
+    adminPage
+      .getByRole('tabpanel', { name: /Pending Orders/ })
+      .getByText(`/${slug}`),
+  ).toBeVisible();
   await adminPage.goto('/admin/payments');
-  const pendingCard = adminPage.locator('[data-slot="card"]', {
-    hasText: initialRef,
-  });
+  const pendingCard = adminPage
+    .getByRole('tabpanel')
+    .locator('[data-slot="card"]', { hasText: initialRef });
   await expect(pendingCard).toContainText('Base Wedding');
   await expect(pendingCard).toContainText('Smart RSVP');
   await expect(pendingCard).toContainText(/Rp\s+178\.000/);
@@ -212,7 +216,7 @@ async function verifyPricingImmutability(params: {
 }) {
   const { adminPage, ownerPage, weddingId, historicalRef } = params;
   await adminPage.goto('/admin/pricing');
-  const videoRow = adminPage.locator('tr', { hasText: 'feature_video_embed' });
+  const videoRow = adminPage.getByRole('row', { name: /feature_video_embed/ });
   await videoRow.getByRole('button', { name: 'Edit' }).click();
   const dialog = adminPage.getByRole('dialog', { name: 'Edit Catalog Item' });
   await dialog.getByLabel('Price (IDR)').fill('35000');

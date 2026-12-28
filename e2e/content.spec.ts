@@ -7,29 +7,43 @@ import { seedSession, createWedding, sessionClient } from './setup';
 test('reorders Home and edits feature metadata', async ({ page, baseURL }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
-  await page.goto(page.url() + '/content');
-  await page.getByRole('tab', { name: 'Modules & Order' }).click();
+  const wedding = page.url();
+  await page.goto(wedding + '/layout');
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
+  const orderStatus = page
+    .locator('[data-home-order-status]')
+    .getByRole('status');
   await button('Reorder Entourage').dragTo(
     button('Reorder Couple introduction'),
   );
-  await expect(button('Move Entourage up')).toBeDisabled();
+  await expect(orderStatus).toHaveText('Order saved');
+  await expect(button('Move Entourage up')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
   await button('Move Couple introduction up').click();
-  await expect(button('Move Couple introduction up')).toBeDisabled();
+  await expect(orderStatus).toHaveText('Order saved');
+  await expect(button('Move Couple introduction up')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
   await button('Move Couple introduction down').click();
-  await button('Save Home order').click();
-  await expect(page.getByText('Home order saved')).toBeVisible();
-  await page.getByText('Edit Events', { exact: true }).last().click();
-  await page.getByLabel('Events navigation label').fill('Places');
-  await button('Save Events').click();
-  await expect(page.getByText('Events saved')).toBeVisible();
+  await expect(orderStatus).toHaveText('Order saved');
   await page.reload();
-  await page.getByRole('tab', { name: 'Modules & Order' }).click();
-  await expect(button('Move Entourage up')).toBeDisabled();
-  await page.getByText('Edit Events', { exact: true }).last().click();
-  await expect(page.getByLabel('Events navigation label')).toHaveValue(
-    'Places',
+  await expect(button('Move Entourage up')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await page.goto(wedding + '/faqs');
+  await button('Display & page settings').click();
+  await page.getByLabel('FAQ navigation label').fill('Questions');
+  await button('Save FAQ').click();
+  await expect(page.getByText('FAQ saved')).toBeVisible();
+  await page.reload();
+  await button('Display & page settings').click();
+  await expect(page.getByLabel('FAQ navigation label')).toHaveValue(
+    'Questions',
   );
 });
 test('saves partner, entourage, quote, logo and Love Story', async ({
@@ -38,53 +52,66 @@ test('saves partner, entourage, quote, logo and Love Story', async ({
 }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
-  await page.goto(page.url() + '/content');
+  const wedding = page.url();
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
-  const field = (name: string) =>
-    page.getByRole('textbox', { name, exact: true });
+  const field = (name: string) => page.getByRole('textbox', { name });
   async function save(name: string) {
     await button('Save ' + name).click();
     await expect(
       page.getByText(name + ' saved', { exact: true }),
     ).toBeVisible();
   }
-  await expect(field('Partner 1 full name')).toBeVisible();
-  await field('Partner 1 full name').fill('Sam Jones');
+  await page.goto(wedding + '/partners');
+  await expect(field('Bride full name')).toBeVisible();
+  await field('Bride full name').fill('Sam Jones');
   await save('Partners');
+  await page.goto(wedding + '/entourage');
   await button('Add member').click();
-  await field('Name').fill('Lee');
-  await field('Role').fill('Friend');
-  await save('Entourage members');
+  const entourageSheet = page.getByRole('dialog');
+  await entourageSheet.getByLabel(/Name/).fill('Lee');
+  await entourageSheet.getByLabel(/Role/).fill('Friend');
+  await entourageSheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Member saved')).toBeVisible();
+  await page.goto(wedding + '/love-story');
   await button('Add milestone').click();
-  await field('Date label').fill('June');
-  await field('Title').fill('Hello');
-  await field('Story').fill('First date');
-  await save('Milestones');
+  const storySheet = page.getByRole('dialog');
+  await storySheet.getByLabel(/Date label/).fill('June');
+  await storySheet.getByLabel(/Title/).fill('Hello');
+  await storySheet.getByLabel(/Story/).fill('First date');
+  await storySheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Milestone saved')).toBeVisible();
+  await page.goto(wedding + '/hero');
   await field('Quote').fill('Yes');
   await page.getByRole('switch', { name: /Adapt monochrome/ }).click();
-  const chooser = page.waitForEvent('filechooser');
-  await button('Upload logo').click();
-  await (
-    await chooser
-  ).setFiles({
+  await button('Choose or upload logo').click();
+  const logoDialog = page.getByRole('dialog', { name: 'Select logo' });
+  await expect(logoDialog).toBeVisible();
+  await logoDialog.getByRole('tab', { name: 'Upload' }).click();
+  await logoDialog.locator('input[type="file"]').setInputFiles({
     name: 'mark.svg',
     mimeType: 'image/svg+xml',
     buffer: Buffer.from(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1 1L8 8"/></svg>',
     ),
   });
-  await expect(page.getByText('Upload complete')).toBeVisible();
+  const useLogo = logoDialog.getByRole('button', { name: 'Use image' });
+  await expect(useLogo).toBeEnabled();
+  await useLogo.click();
+  await expect(logoDialog).toBeHidden();
   await save('Cover & quote');
   await page.reload();
-  await expect(field('Partner 1 full name')).toHaveValue('Sam Jones');
-  await expect(field('Name')).toHaveValue('Lee');
-  await expect(field('Story')).toHaveValue('First date');
   await expect(field('Quote')).toHaveValue('Yes');
   await expect(
     page.getByRole('switch', { name: /Adapt monochrome/ }),
   ).toBeChecked();
-  await expect(page.getByRole('link', { name: 'View logo' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'logo' })).toBeVisible();
+  await page.goto(wedding + '/partners');
+  await expect(field('Bride full name')).toHaveValue('Sam Jones');
+  await page.goto(wedding + '/entourage');
+  await expect(page.getByRole('main').getByText('Lee')).toBeVisible();
+  await page.goto(wedding + '/love-story');
+  await expect(page.getByRole('main').getByText('Hello')).toBeVisible();
 });
 
 test('visibility saves for owners and paid toggles stay locked for editors', async ({
@@ -95,8 +122,7 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
   const id = page.url().split('/').at(-1)!;
-  await page.goto(page.url() + '/content');
-  await page.getByRole('tab', { name: 'Modules & Order' }).click();
+  await page.goto(page.url() + '/layout');
   const paid = { name: 'Show Love Story', exact: true };
   const toggle = page.getByRole('switch', paid);
   await expect(toggle).not.toBeChecked();
@@ -107,10 +133,15 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
   await expect(toggle).toBeChecked();
   const request = await post;
   const cover = page.getByRole('switch', { name: 'Show Opening cover' });
+  const coverResponse = page.waitForResponse(
+    (res) =>
+      res.request().method() === 'POST' &&
+      res.request().headers()['next-action'] !== undefined,
+  );
   await cover.click();
   await expect(cover).not.toBeChecked();
+  await (await coverResponse).finished();
   await page.reload();
-  await page.getByRole('tab', { name: 'Modules & Order' }).click();
   await expect(toggle).toBeChecked();
   await expect(cover).not.toBeChecked();
   const editor = await browser.newPage();
@@ -122,7 +153,6 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
     .insert({ wedding_id: id, user_id: user.id, role: 'editor' })
     .throwOnError();
   await editor.goto(page.url());
-  await editor.getByRole('tab', { name: 'Modules & Order' }).click();
   await expect(editor.getByRole('switch', paid)).toBeDisabled();
   await expect(editor.getByText('Owner only').first()).toBeVisible();
   const response = await editor.request
@@ -137,7 +167,6 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
     .then(recordApiResponse);
   expect(await response.text()).toContain('Unable to save');
   await editor.reload();
-  await editor.getByRole('tab', { name: 'Modules & Order' }).click();
   await expect(editor.getByRole('switch', paid)).toBeChecked();
   await editor.close();
 });

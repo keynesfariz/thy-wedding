@@ -55,7 +55,7 @@ test('edit a draft URL and keep it locked after first publication', async ({
   await page.reload();
   await expect(url).toHaveValue(slug);
   await expect(url).not.toBeEditable();
-  await expect(page.getByText(/Slug locked/)).toBeVisible();
+  await expect(page.getByRole('main').getByText(/Slug locked/)).toBeVisible();
 });
 
 test('an editor can change invitation and RSVP defaults after publication', async ({
@@ -96,17 +96,25 @@ test('an editor can change invitation and RSVP defaults after publication', asyn
   await field('RSVP deadline').fill('2030-02-03T15:00');
   const toggle = editor.getByRole('switch', { name: 'Show opening cover' });
   await toggle.click();
-  const picker = editor.waitForEvent('filechooser');
-  await button('Upload sharing image').click();
+  await button('Choose or upload sharing image').click();
+  const sharingDialog = editor.getByRole('dialog', {
+    name: 'Select sharing image',
+  });
+  await expect(sharingDialog).toBeVisible();
+  await sharingDialog.getByRole('tab', { name: 'Upload' }).click();
   const buffer = await sharp({
     create: { width: 80, height: 40, channels: 3, background: 'pink' },
   })
     .png()
     .toBuffer();
-  await (
-    await picker
-  ).setFiles({ name: 'invite.png', mimeType: 'image/png', buffer });
-  await expect(button('Detach sharing image')).toBeVisible();
+  await sharingDialog
+    .locator('input[type="file"]')
+    .setInputFiles({ name: 'invite.png', mimeType: 'image/png', buffer });
+  const useSharing = sharingDialog.getByRole('button', { name: 'Use image' });
+  await expect(useSharing).toBeEnabled();
+  await useSharing.click();
+  await expect(sharingDialog).toBeHidden();
+  await expect(button('Remove sharing image')).toBeVisible();
   await save();
   await expect(field('Time zone')).toHaveValue('Asia/Tokyo');
   await expect(field('Invitation language')).toHaveValue('en');
@@ -114,13 +122,13 @@ test('an editor can change invitation and RSVP defaults after publication', asyn
   await expect(field('RSVP deadline')).toHaveValue('2030-02-03T15:00');
   await expect(toggle).not.toBeChecked();
   await expect(
-    editor.getByRole('link', { name: 'View sharing image' }),
+    editor.getByRole('link', { name: 'sharing image' }),
   ).toBeVisible();
   await button('Clear deadline').click();
-  await button('Detach sharing image').click();
-  await expect(button('Detach sharing image')).toBeHidden();
+  await button('Remove sharing image').click();
+  await expect(button('Remove sharing image')).toBeHidden();
   await save();
   await expect(field('RSVP deadline')).toHaveValue('');
-  await expect(button('Detach sharing image')).toBeHidden();
+  await expect(button('Remove sharing image')).toBeHidden();
   await editor.close();
 });

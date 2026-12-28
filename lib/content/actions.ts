@@ -1,4 +1,5 @@
 'use server';
+import { revalidatePath } from 'next/cache';
 import { getWedding } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { cacheTags, invalidateImmediate } from '@/lib/cache/tags';
@@ -16,7 +17,10 @@ async function saveFeature(db: DB, id: string, owner: boolean, input: Feature) {
     .update(fields)
     .eq('wedding_id', id)
     .eq('feature_key', feature);
-  if (!owner && 'enabled' in input) query.eq('is_paid_feature', false);
+  if ('enabled' in input) {
+    if (!owner) query.eq('is_paid_feature', false);
+    query.neq('billing_status', 'pending_verification');
+  }
   return !!(await query.select('id').single()).data;
 }
 
@@ -40,6 +44,13 @@ async function persist(db: DB, id: string, owner: boolean, input: Patch) {
   ).data;
 }
 
+function affectsFeatureVisibility(input: Patch): boolean {
+  return (
+    ('feature' in input && 'enabled' in input) ||
+    'opening_cover_enabled' in input
+  );
+}
+
 export async function saveContent(id: string, input: unknown) {
   const { wedding, role } = await getWedding(id);
   const result = patch.safeParse(input);
@@ -61,5 +72,8 @@ export async function saveContent(id: string, input: unknown) {
     cacheTags.wedding(id),
     cacheTags.weddingSlug(wedding.slug),
   ]);
+  if (affectsFeatureVisibility(result.data)) {
+    revalidatePath('/dashboard/weddings/' + id, 'layout');
+  }
   return null;
 }

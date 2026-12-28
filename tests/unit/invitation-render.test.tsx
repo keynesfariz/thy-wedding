@@ -128,6 +128,40 @@ it('sets YouTube-compatible referrerPolicy and allow attributes on video embeds 
   expect(bothHtml.match(/<iframe /g)).toHaveLength(2);
 });
 
+it('renders identical partner roles, long names, and portraits in the couple section', () => {
+  const sameRoleWedding = {
+    ...wedding,
+    partners: [
+      {
+        role_label: 'Bride',
+        full_name: 'Maya Putri Kusumawardhani',
+        nickname: 'Maya',
+        photo_media_id: 'portrait-1',
+      },
+      {
+        role_label: 'Bride',
+        full_name: 'Sari Dewi Kartikasari',
+        nickname: 'Sari',
+        photo_media_id: 'portrait-2',
+      },
+    ],
+    media: {
+      ...wedding.media,
+      'portrait-1': 'https://example.org/maya.png',
+      'portrait-2': 'https://example.org/sari.png',
+    },
+  } as unknown as Wedding;
+
+  const html = renderToStaticMarkup(
+    <Home wedding={sameRoleWedding} guest={guest} wishes={[]} />,
+  );
+  expect(html).toContain('Maya Putri Kusumawardhani');
+  expect(html).toContain('Sari Dewi Kartikasari');
+  expect(html).toContain('https://example.org/maya.png');
+  expect(html).toContain('https://example.org/sari.png');
+  expect(html.match(/<span>Bride<\/span>/g)).toHaveLength(2);
+});
+
 it('renders long names, love story items with and without photos, and photo-less hero with expected base hooks', () => {
   const longWedding = {
     ...wedding,

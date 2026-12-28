@@ -24,6 +24,8 @@ export default async function AdminLayout({
 
   return (
     <SaasShell
+      mobileMenuLabel="Admin Menu"
+      mobileSheetTitle="SaaS Admin"
       sidebarHeader={
         <div className="mb-3 flex items-center justify-between gap-2 px-1">
           <Link
