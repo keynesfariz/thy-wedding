@@ -402,3 +402,49 @@ it('preserves the effective manual choice even when the stylist repeats then ove
   );
   expect(saved).toContain('color:navy');
 });
+
+it.each([
+  ['Change only the motif', '3px', [], 2],
+  ['Make hero tracking 5px', '5px', ['#tw-hero letter-spacing'], 1],
+] as const)(
+  'preserves grouped styles on other targets in cascade order for "%s"',
+  async (prompt, tracking, cssChanges, retainedCount) => {
+    const director = new MockLanguageModelV4({
+      doGenerate: reply({ ...artDirection, cssChanges }),
+    });
+    const stylist = new MockLanguageModelV4({
+      doGenerate: reply({
+        ...valid,
+        cssOverrides:
+          generatedCss + '#tw-hero{letter-spacing:' + tracking + '}',
+      }),
+    });
+    const run = lifecycle();
+    await generateDesign(
+      {
+        ...brief,
+        starter: false,
+        creative: { ...brief.creative, prompt },
+        parent: {
+          ...brief.parent,
+          sanitizedCss:
+            '.tw-invitation-root #tw-hero,.tw-invitation-root .tw-story-card{padding:7px;letter-spacing:3px;padding-left:11px}',
+        },
+      },
+      { director, stylist },
+      run,
+    );
+    expect(run.complete).toHaveBeenCalledOnce();
+    const saved = run.complete.mock.calls[0][0].sanitized_css;
+    expect(saved).toContain('#tw-hero{letter-spacing:' + tracking + '}');
+    expect(saved).toMatch(/\.tw-story-card\{[^}]*letter-spacing:3px/);
+    expect(saved.match(/letter-spacing:3px/g)).toHaveLength(retainedCount);
+    expect(saved).toContain('padding:7px');
+    expect(saved.lastIndexOf('letter-spacing:3px')).toBeGreaterThan(
+      saved.indexOf('padding:7px'),
+    );
+    expect(saved.indexOf('padding-left:11px')).toBeGreaterThan(
+      saved.lastIndexOf('letter-spacing:3px'),
+    );
+  },
+);

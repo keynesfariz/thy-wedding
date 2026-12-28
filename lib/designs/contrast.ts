@@ -31,11 +31,12 @@ const headings = new Set([
   '.tw-faq-category-title',
   '.tw-block-title',
 ]);
-export function targetsOf(rule: Rule) {
+export function targetOf(selector: CssNode) {
+  return generate(selector).replace(/^\.tw-invitation-root /, '');
+}
+function targetsOf(rule: Rule) {
   if (rule.prelude.type !== 'SelectorList') return [];
-  return rule.prelude.children
-    .toArray()
-    .map((node) => generate(node).replace(/^\.tw-invitation-root /, ''));
+  return rule.prelude.children.toArray().map(targetOf);
 }
 
 export function effectiveRules(ast: StyleSheet) {
@@ -107,7 +108,7 @@ const inverse =
 const mixed =
   /^(?:\.tw-(?:occasion-tab(?:-title|-meta)?|toggle-btn|nav-link)(?:$|[:\[])|\[data-slot="(?:toggle|tabs-tab|button)"\])/;
 const protectedPaint =
-  /^(?:#tw-cover|\.tw-(?:cover(?!-cta)|lightbox|rsvp-radio-dot)|\[data-slot="radio-indicator"\])/;
+  /^(?:#tw-cover|\.tw-(?:cover(?!-cta)|gallery-caption|video-preview|video-frame|lightbox|rsvp-radio-dot)|\[data-slot="radio-indicator"\])/;
 const heroOverlay =
   /^\.tw-(?:hero-(?:content|grid|scrim|quote)|couple-names|ampersand|partner-name|wedding-date|wedding-meta)$/;
 const paintable = new Set(

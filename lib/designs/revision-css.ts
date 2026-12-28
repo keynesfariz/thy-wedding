@@ -1,11 +1,20 @@
 import {
   contrastContext,
   validOverride,
-  targetsOf,
+  targetOf,
   effectiveRules,
 } from './contrast';
 import type { ThemeConfig } from './theme-config';
-import { find, generate, parse, walk, type CssNode } from 'css-tree';
+import {
+  find,
+  generate,
+  parse,
+  walk,
+  List,
+  type CssNode,
+  type Rule,
+  type Declaration,
+} from 'css-tree';
 import { privateDeclaration, privateCondition } from './style-privacy';
 import { hookSelectors, slots } from './hooks';
 
@@ -81,6 +90,40 @@ export function revisionCss(css: string) {
   return generate(ast);
 }
 
+// Split only where the surviving selectors change. Keeping adjacent
+// declarations together also preserves shorthand and longhand order.
+function retainedRules(
+  rule: Rule,
+  keep: (target: string, node: Declaration) => boolean,
+) {
+  const rules = new List<CssNode>();
+  if (rule.prelude.type !== 'SelectorList') return rules;
+  let previous = '';
+  for (const node of rule.block.children) {
+    if (node.type !== 'Declaration') continue;
+    const children = rule.prelude.children.filter((selector) =>
+      keep(targetOf(selector), node),
+    );
+    if (children.isEmpty) continue;
+    const prelude = { ...rule.prelude, children };
+    const selectors = generate(prelude);
+    if (rules.last?.type === 'Rule' && selectors === previous) {
+      rules.last.block.children.appendData(node);
+    } else {
+      rules.appendData({
+        ...rule,
+        prelude,
+        block: {
+          ...rule.block,
+          children: new List<CssNode>().appendData(node),
+        },
+      });
+      previous = selectors;
+    }
+  }
+  return rules;
+}
+
 // Keep verified overrides the stylist omitted or changed without a request.
 // Revalidate the combined stylesheet before saving, including its cascade.
 export function retainedCss(
@@ -103,21 +146,17 @@ export function retainedCss(
   walk(ast, {
     visit: 'Rule',
     enter(rule, item, list) {
-      const targets = targetsOf(rule);
       const conditional = !!this.atrule;
-      rule.block.children.forEach((node, entry, body) => {
-        if (node.type !== 'Declaration') return body.remove(entry);
-        const keep = targets.every((target) => {
-          if (requested.has(target + ' ' + node.property)) return false;
-          if (!validOverride(node, target, context)) return false;
-          if (conditional) return true;
-          if (original.get(target)?.get(node.property) !== node) return false;
-          const replacement = proposed.get(target)?.get(node.property);
-          return !replacement || generate(node) !== generate(replacement);
-        });
-        if (!keep) body.remove(entry);
+      const retained = retainedRules(rule, (target, node) => {
+        if (requested.has(target + ' ' + node.property)) return false;
+        if (!validOverride(node, target, context)) return false;
+        if (conditional) return true;
+        if (original.get(target)?.get(node.property) !== node) return false;
+        const replacement = proposed.get(target)?.get(node.property);
+        return !replacement || generate(node) !== generate(replacement);
       });
-      if (rule.block.children.isEmpty) list.remove(item);
+      list.replace(item, retained);
+      return walk.skip;
     },
   });
   return generate(ast);
