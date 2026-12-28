@@ -6,6 +6,7 @@ import {
   sections,
   labels,
 } from '@/lib/events/schema';
+import { DEFAULT_EVENT_LABELS, resolveEventLabels } from '@/lib/events/labels';
 
 it('accepts coordinate pairs on the boundary and clears both together', () => {
   expect(coordinates.parse(' -90, +180 ')).toEqual({
@@ -96,5 +97,22 @@ it('checks structured schedules, notes and HTTPS travel links', () => {
 it('drops blank overrides so the corresponding locale label applies', () => {
   expect(labels.parse({ venue: '  ', dress_code: ' Attire ' })).toEqual({
     dress_code: 'Attire',
+  });
+});
+
+it('resolves canonical en and id event label fallbacks when overrides are cleared', () => {
+  expect(DEFAULT_EVENT_LABELS.id.venue).toBe('Lokasi');
+  expect(DEFAULT_EVENT_LABELS.id.dress_code).toBe('Busana');
+  expect(
+    resolveEventLabels('id', { venue: '  ', dress_code: 'Pakaian' }),
+  ).toMatchObject({
+    venue: 'Lokasi',
+    dress_code: 'Pakaian',
+    rundown: 'Susunan Acara',
+  });
+  expect(resolveEventLabels('en', {})).toMatchObject({
+    venue: 'Venue',
+    dress_code: 'Dress Code',
+    how_to_travel: 'How to Travel',
   });
 });

@@ -45,6 +45,7 @@ vi.mock('@/components/ui/toast', () => ({
   toast: Object.assign(vi.fn(), {
     error: (...args: unknown[]) => toastErrorMock(...args),
     success: (...args: unknown[]) => toastSuccessMock(...args),
+    dismiss: vi.fn(),
   }),
 }));
 
@@ -297,6 +298,12 @@ describe('Billing FeatureToggleCard & Onboarding feature rows (#114)', () => {
     );
 
     expect(screen.getByRole('switch', { name: 'Show Events' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /Display & page settings/i }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'General Settings' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Countdown' }));
     const countdownSwitch = screen.getByRole('switch', {
       name: 'Show Countdown',
     });
@@ -308,9 +315,5 @@ describe('Billing FeatureToggleCard & Onboarding feature rows (#114)', () => {
         enabled: false,
       });
     });
-
-    expect(
-      screen.getByRole('button', { name: /Display & page settings/i }),
-    ).toBeTruthy();
   });
 });

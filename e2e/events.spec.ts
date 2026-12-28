@@ -19,9 +19,15 @@ test('author a private occasion and place its venue pin explicitly', async ({
   await page.goto(page.url() + '/events');
   const click = (name: string) =>
     page.getByRole('button', { name, exact: true }).click({ timeout: 8000 });
+  const backToEvents = () =>
+    page
+      .getByRole('navigation', { name: 'Breadcrumb' })
+      .getByRole('link', { name: 'Events', exact: true })
+      .click({ timeout: 8000 });
+
   await click('Add event');
-  await page.getByLabel('Title', { exact: true }).fill('After party');
-  await page.getByLabel('Start', { exact: true }).fill('2031-02-03T19:30');
+  await page.getByLabel(/^Title/).fill('After party');
+  await page.getByLabel(/^Start/).fill('2031-02-03T19:30');
   await page.getByLabel('Visibility').selectOption('invite_only');
   await page.getByLabel('Venue address').fill('Jakarta');
   expect(searches).toBe(0);
@@ -29,21 +35,24 @@ test('author a private occasion and place its venue pin explicitly', async ({
   await expect(page.getByLabel('Coordinates')).toHaveValue('-6.2, 106.8');
   expect(searches).toBe(1);
   await click('Save event');
+  await expect(page.getByText('After party created.')).toBeVisible();
   await expect(
-    page.getByText('Invite only', { exact: true }).first(),
+    page.getByText('Private', { exact: true }).first(),
   ).toBeVisible();
+
   await page.reload();
   await expect(
     page.getByRole('button', { name: /Move After party (up|down)/i }),
   ).toHaveCount(0);
   const party = page.getByRole('listitem').filter({
-    has: page.getByRole('button', { name: 'After party', exact: true }),
+    has: page.getByRole('button', { name: 'Edit After party', exact: true }),
   });
   await party.getByRole('button', { name: 'Pin countdown' }).click();
   await expect(
     party.getByRole('button', { name: 'Clear countdown' }),
   ).toBeVisible();
-  await click('After party');
+
+  await click('Edit After party');
   await expect(page.getByLabel('Coordinates')).toHaveValue('-6.2, 106.8');
   const map = page.getByLabel('Venue map');
   await map.click({ position: { x: 132, y: 110 } });
@@ -55,13 +64,15 @@ test('author a private occasion and place its venue pin explicitly', async ({
   await expect(page.getByLabel('Coordinates')).not.toHaveValue(placed);
   await click('Clear pin');
   await click('Save event');
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await expect(page.getByText('After party saved.')).toBeVisible();
+
+  await backToEvents();
   page.once('dialog', (dialog) => dialog.accept());
   await party.getByRole('button', { name: 'Delete' }).click();
   await expect(party).toHaveCount(0);
 });
 
-test('edit occasion sections and wedding defaults', async ({
+test('edit occasion sections and general settings with independent drafts', async ({
   page,
   baseURL,
 }) => {
@@ -73,43 +84,66 @@ test('edit occasion sections and wedding defaults', async ({
   await page.goto(page.url() + '/events');
   const click = (name: string) =>
     page.getByRole('button', { name, exact: true }).click({ timeout: 5000 });
-  const tab = (name: string) =>
+  const tab = (name: string | RegExp) =>
     page.getByRole('tab', { name }).click({ timeout: 8000 });
-  const fill = (label: string, value: string) =>
+  const fill = (label: string | RegExp, value: string) =>
     page
-      .getByLabel(label, { exact: true })
+      .getByLabel(label)
       .filter({ visible: true })
+      .first()
       .fill(value, { timeout: 4000 });
-  const save = async (name: string) => {
-    await click(name);
-    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
-  };
-  await click('Wedding defaults');
-  await fill('Venue', 'Place');
-  await save('Save labels');
-  await click('Wedding defaults');
+  const backToEvents = () =>
+    page
+      .getByRole('navigation', { name: 'Breadcrumb' })
+      .getByRole('link', { name: 'Events', exact: true })
+      .click({ timeout: 8000 });
+
+  await click('General Settings');
+  await fill(/^Venue$/, 'Place');
+  await click('Save labels');
+  await expect(page.getByText('Labels saved for all events.')).toBeVisible();
+  await backToEvents();
+
   await page
-    .getByText('Edit', { exact: true })
+    .getByRole('button', { name: /^Edit / })
     .first()
     .click({ timeout: 8000 });
+
+  await expect(page.getByRole('tab')).toHaveText([
+    'Details & Venue',
+    'Rundown',
+    'Guest Information',
+    'Travel',
+    'Meal Options',
+    'Dress Code',
+  ]);
+
   await tab('Rundown');
   await click('Add rundown item');
   await fill('Start time', '18:00');
-  await fill('Title', 'Toast');
-  await save('Save rundown');
-  await tab('Information');
+  await fill(/^Title/, 'Toast');
+  await click('Save rundown');
+  await expect(page.getByText(/Rundown saved/)).toBeVisible();
+
+  await tab('Guest Information');
   await click('Add note');
-  await fill('Title', 'Access');
+  await fill(/^Title/, 'Access');
   await fill('Body', 'Lift');
-  await save('Save information');
-  await tab('How to Travel');
+  await click('Save information');
+  await expect(page.getByText(/Guest Information saved/)).toBeVisible();
+
+  await tab('Travel');
   await click('Add travel block');
-  await fill('Title', 'Valet');
+  await fill(/^Title/, 'Valet');
   await fill('Description', 'At the entrance');
-  await save('Save travel');
+  await click('Save travel');
+  await expect(page.getByText(/Travel saved/)).toBeVisible();
+
   await tab('Meal Options');
-  await fill('Label', 'Vegan');
-  await save('Add meal');
+  await fill(/^Label/, 'Vegan');
+  await click('Add meal');
+  await expect(page.getByText(/Meal option saved/)).toBeVisible();
+
   await tab('Dress Code');
   await page
     .getByRole('checkbox', { name: 'Customize for this Event' })
@@ -117,27 +151,28 @@ test('edit occasion sections and wedding defaults', async ({
   await click('Add color');
   await fill('Hex color 1', '#123456');
   await page.getByLabel('Hex color 1').blur();
-  await save('Save dress code');
+  await click('Save dress code');
+  await expect(page.getByText(/dress code saved\./)).toBeVisible();
+
   await page.reload();
-  await click('Wedding defaults');
+  await click('General Settings');
   await expect(page.getByLabel('Venue', { exact: true })).toHaveValue('Place');
-  await click('Wedding defaults');
+  await backToEvents();
+
   await page
-    .getByText('Edit', { exact: true })
+    .getByRole('button', { name: /^Edit / })
     .first()
     .click({ timeout: 8000 });
   for (const [name, value] of [
-    ['Information', 'Access'],
+    ['Guest Information', 'Access'],
     ['Rundown', 'Toast'],
-    ['How to Travel', 'Valet'],
+    ['Travel', 'Valet'],
     ['Meal Options', 'Vegan'],
   ]) {
     await tab(name);
     await expect(
       page
-        .getByLabel(name === 'Meal Options' ? 'Label' : 'Title', {
-          exact: true,
-        })
+        .getByLabel(name === 'Meal Options' ? /^Label/ : /^Title/)
         .filter({ visible: true })
         .first(),
     ).toHaveValue(value, { timeout: 2500 });
@@ -158,7 +193,8 @@ test('detaching dress inspiration keeps the library file', async ({
   await page.goto(page.url() + '/events');
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
-  await button('Wedding defaults').click();
+  await button('General Settings').click();
+  await page.getByRole('tab', { name: 'Default dress code' }).click();
   const chooser = page.waitForEvent('filechooser');
   await button('Photo For Men').click();
   const { default: sharp } = await import('sharp');
@@ -172,12 +208,16 @@ test('detaching dress inspiration keeps the library file', async ({
     await chooser
   ).setFiles({ name: 'suit.png', mimeType: 'image/png', buffer });
   await expect(page.getByAltText('For Men inspiration 1')).toBeVisible();
+  await button('Save dress code').click();
+  await expect(page.getByText('Default dress code saved.')).toBeVisible();
   const meter = page.locator('aside');
   await expect(meter).not.toContainText('0.0 / 50 MB');
   await page.reload();
-  await button('Wedding defaults').click();
+  await button('General Settings').click();
+  await page.getByRole('tab', { name: 'Default dress code' }).click();
   await button('Detach photo').click();
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await button('Save dress code').click();
+  await expect(page.getByText('Default dress code saved.')).toBeVisible();
   await expect(page.getByAltText('For Men inspiration 1')).toBeHidden();
   await expect(meter).not.toContainText('0.0 / 50 MB');
 });

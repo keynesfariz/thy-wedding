@@ -95,7 +95,7 @@ describe('Events dashboard schedule chronology', () => {
     ).toBeNull();
 
     // Selecting an event keeps the edited selection keyed by ID after rescheduling
-    fireEvent.click(screen.getByRole('button', { name: 'Tokyo Tea' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Tokyo Tea' }));
     expect(screen.getByDisplayValue('Tokyo Tea')).toBeTruthy();
 
     rerender(
@@ -115,9 +115,10 @@ describe('Events dashboard schedule chronology', () => {
       />,
     );
 
+    expect(screen.getByDisplayValue('Tokyo Tea')).toBeTruthy();
+    fireEvent.click(screen.getByRole('link', { name: 'Events' }));
     const reorderedItems = screen.getAllByRole('listitem');
     expect(reorderedItems[0]?.textContent).toContain('Jakarta Reception');
     expect(reorderedItems[1]?.textContent).toContain('Tokyo Tea');
-    expect(screen.getByDisplayValue('Tokyo Tea')).toBeTruthy();
   });
 });
