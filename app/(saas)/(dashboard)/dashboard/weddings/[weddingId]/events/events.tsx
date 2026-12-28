@@ -1,27 +1,50 @@
 'use client';
-import { useState, useTransition } from 'react';
+
+import { useState, useTransition, type MouseEvent } from 'react';
+import { ChevronRight, Plus, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FieldSet } from '@/components/ui/field';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { PageHeader } from '@/components/saas-page-header';
+import { ShellBreadcrumb } from '@/components/saas-shell-nav';
 import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import {
   FeatureHeader,
   FeatureVisibilitySwitch,
 } from '@/components/content/feature-header';
 import { ReorderList } from '@/components/reorder-list';
+import { toast } from '@/components/ui/toast';
+import { dress, labels as labelsSchema, type Dress } from '@/lib/events/schema';
+import type { EventLabelsDraft } from '@/lib/events/labels';
 import type { Tables } from '@/lib/supabase/database.types';
-import type { Occasion, Save } from './types';
-import {
-  Collapsible,
-  CollapsibleTrigger,
-  CollapsibleContent,
-} from '@/components/ui/collapsible';
-import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
+import type { Change, Occasion } from './types';
 import { Blocks, Meals } from './sections';
 import { Attire, Labels } from './dress';
 import { Core } from './core';
 import { saveEvents } from './actions';
+import { TabbedWorkspace, type WorkspaceSection } from './workspace';
+import {
+  blankDetails,
+  confirmDiscard,
+  detailsFromOccasion,
+  detailsToPayload,
+  formatEventSubtitle,
+  isDetailsDirty,
+  isDressDirty,
+  isLabelsDirty,
+  normalizeDress,
+  normalizeLabels,
+  visibilityLabel,
+  type DetailsDraft,
+} from './drafts';
+
+const NOTICE_ID = 'event-editor';
+
+type Commit = (
+  change: Change,
+  notice: string,
+) => Promise<{ ok: boolean; created?: string }>;
 
 type Props = {
   id: string;
@@ -36,36 +59,47 @@ type Props = {
   occasionsFeature?: Tables<'wedding_features'> | null;
   countdownFeature?: Tables<'wedding_features'> | null;
 };
+
+function breadcrumbClick(action: () => void) {
+  return (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    action();
+  };
+}
+
 function EventRowActions({
   row,
-  isSelected,
   isPinned,
   onSelect,
-  onSave,
+  onCommit,
 }: {
   row: Occasion;
-  isSelected: boolean;
   isPinned: boolean;
   onSelect: (id: string) => void;
-  onSave: Save;
+  onCommit: Commit;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Badge variant="secondary">
-        {row.visibility === 'public' ? 'Public' : 'Invite only'}
-      </Badge>
+      <Badge variant="secondary">{visibilityLabel(row.visibility)}</Badge>
       <Button
         size="sm"
-        aria-label={row.title}
-        variant={isSelected ? 'default' : 'outline'}
+        aria-label={'Edit ' + row.title}
+        variant="outline"
         onClick={() => onSelect(row.id)}>
         Edit
+        <ChevronRight data-icon="inline-end" />
       </Button>
       <Button
         size="sm"
         variant="outline"
         onClick={() =>
-          onSave({ kind: 'pin', event: isPinned ? undefined : row.id })
+          void onCommit(
+            { kind: 'pin', event: isPinned ? undefined : row.id },
+            isPinned
+              ? 'Countdown cleared.'
+              : `Countdown pinned to ${row.title}.`,
+          )
         }>
         {isPinned ? 'Clear countdown' : 'Pin countdown'}
       </Button>
@@ -73,8 +107,12 @@ function EventRowActions({
         size="sm"
         variant="destructive"
         onClick={() => {
-          if (confirm('Delete this event, its meals and RSVPs?'))
-            onSave({ kind: 'delete', event: row.id });
+          if (confirm('Delete this event, its meals and RSVPs?')) {
+            void onCommit(
+              { kind: 'delete', event: row.id },
+              `${row.title} deleted.`,
+            );
+          }
         }}>
         Delete
       </Button>
@@ -82,252 +120,499 @@ function EventRowActions({
   );
 }
 
-function WeddingCountdownCard({
-  weddingId,
-  feature,
-  owner,
+function ScheduleView({
+  props,
+  onOpen,
+  onCommit,
 }: {
-  weddingId: string;
-  feature: Tables<'wedding_features'> | null | undefined;
-  owner: boolean;
+  props: Props;
+  onOpen: (view: string) => void;
+  onCommit: Commit;
 }) {
-  if (!feature) return null;
+  const { id, owner = false, events, pinned } = props;
   return (
-    <Card className="gap-0 py-0">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="min-w-0">
-          <CardTitle className="text-sm font-medium">
-            Wedding countdown
-          </CardTitle>
-          <p className="text-muted-foreground text-xs">
-            Show or hide the Wedding-wide countdown synchronized with Hero &amp;
-            Branding and Home Order.
-          </p>
-        </div>
-        <FeatureVisibilitySwitch
-          weddingId={weddingId}
-          item={feature}
-          owner={owner}
-        />
-      </CardHeader>
-    </Card>
-  );
-}
-
-export function Events(props: Props) {
-  const { events, locale, id, pinned, owner = false } = props;
-  const [selected, select] = useState('');
-  const [pending, start] = useTransition();
-  const [message, report] = useState('');
-
-  const current = events.find((x) => x.id === selected);
-  const save: Save = (change) => {
-    report('Saving…');
-    start(async () => {
-      const result = await saveEvents(id, change);
-      if (result.error) {
-        report(result.error);
-        return;
-      }
-
-      if (change.kind === 'delete') select('');
-      select((prev) => result.created ?? prev);
-      report('Saved');
-    });
-  };
-  return (
-    <FieldSet disabled={pending} className="min-w-0 gap-5">
+    <div className="flex min-w-0 flex-col gap-5">
       <FeatureHeader
         weddingId={id}
         title="Events"
-        description="Reorder events, pin the primary countdown, and edit venue or meal details."
+        description="Manage your schedule, pin an upcoming countdown, and open General Settings for Wedding-wide defaults."
         feature={props.occasionsFeature ?? null}
         owner={owner}
         actions={
           <>
-            <span
-              role="status"
-              className={
-                message
-                  ? 'text-muted-foreground text-xs font-medium'
-                  : 'sr-only'
-              }>
-              {message}
-            </span>
-            <Button size="sm" onClick={() => select('new')}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onOpen('settings')}>
+              <Settings2 data-icon="inline-start" />
+              General Settings
+            </Button>
+            <Button size="sm" onClick={() => onOpen('new')}>
+              <Plus data-icon="inline-start" />
               Add event
             </Button>
           </>
         }
       />
-      <WeddingCountdownCard
-        weddingId={id}
-        feature={props.countdownFeature}
-        owner={owner}
-      />
-      <Collapsible>
-        <Card className="gap-0 py-0">
-          <CardHeader className="flex flex-row items-center justify-between gap-3 px-4 py-3">
-            <div>
-              <CardTitle className="text-sm font-medium">
-                Wedding defaults
-              </CardTitle>
-              <p className="text-muted-foreground text-xs">
-                Shared event labels and default dress code across all events.
-              </p>
-            </div>
-            <CollapsibleTrigger render={<Button size="sm" variant="outline" />}>
-              Wedding defaults
-            </CollapsibleTrigger>
-          </CardHeader>
-          <CollapsibleContent>
-            <CardContent className="flex flex-col gap-5 border-t p-4">
-              <Labels
-                locale={locale}
-                save={save}
-                initial={props.defaults.occasion_labels}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Schedule</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <ReorderList
+            title="Wedding events"
+            items={events}
+            label={(row) => row.title}
+            onChange={(rows) =>
+              void onCommit(
+                { kind: 'order', ids: rows.map((r) => r.id) },
+                'Event order saved.',
+              )
+            }>
+            {(row) => (
+              <EventRowActions
+                row={row}
+                isPinned={pinned === row.id}
+                onSelect={onOpen}
+                onCommit={onCommit}
               />
-              <h3 className="text-sm font-medium">Default dress code</h3>
-              <Attire
-                initial={props.defaults.default_dress_code}
-                save={save}
-                id={id}
-                urls={props.urls}
-              />
-            </CardContent>
-          </CollapsibleContent>
-        </Card>
-      </Collapsible>
-      <div
-        className={
-          selected ? 'grid gap-4 xl:grid-cols-2 xl:items-start' : 'grid gap-4'
-        }>
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Schedule</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <ReorderList
-              title="Wedding events"
-              items={events}
-              label={(row) => row.title}
-              onChange={(rows) =>
-                save({ kind: 'order', ids: rows.map((r) => r.id) })
-              }>
-              {(row) => (
-                <EventRowActions
-                  row={row}
-                  isSelected={current === row}
-                  isPinned={pinned === row.id}
-                  onSelect={select}
-                  onSave={save}
-                />
-              )}
-            </ReorderList>
-          </CardContent>
-        </Card>
-        {selected && (
-          <EventEditorCard
-            key={selected}
-            props={props}
-            current={current}
-            save={save}
-          />
-        )}
-      </div>
+            )}
+          </ReorderList>
+        </CardContent>
+      </Card>
       <FeatureDisplaySettings
         item={props.occasionsFeature ?? null}
         media={{ weddingId: id, urls: props.urls }}
       />
-    </FieldSet>
+    </div>
   );
 }
 
-function EventEditorCard({
-  props,
-  current,
-  save,
-}: {
-  props: Props;
-  current: Occasion | undefined;
-  save: Save;
-}) {
-  return (
-    <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base wrap-anywhere">
-          {current ? current.title : 'New event'}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        {current ? (
-          <Details {...props} save={save} event={current} />
-        ) : (
-          <Core zone={props.zone} save={save} locale={props.locale} />
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function Details({
-  event,
-  save,
-  id,
+function NewEventView({
   zone,
   locale,
-  urls,
-  meals,
-}: Props & { event: Occasion; save: Save }) {
-  const [tab, setTab] = useState('Core & Venue');
-  const panels = {
-    'Core & Venue': (
-      <Core zone={zone} event={event} save={save} locale={locale} />
-    ),
-    Rundown: <Blocks kind="rundown_items" event={event} save={save} />,
-    Information: <Blocks kind="information_items" event={event} save={save} />,
-    'Dress Code': (
-      <Attire
-        initial={event.dress_code}
-        event={event.id}
-        save={save}
-        id={id}
-        urls={urls}
-      />
-    ),
-    'How to Travel': <Blocks kind="travel_blocks" event={event} save={save} />,
-    'Meal Options': (
-      <Meals
-        event={event.id}
-        save={save}
-        rows={meals.filter((x) => x.occasion_id === event.id)}
-      />
-    ),
-  };
+  onCommit,
+  onClose,
+}: {
+  zone: string;
+  locale: string;
+  onCommit: Commit;
+  onClose: () => void;
+}) {
+  const [initial] = useState<DetailsDraft>(() => blankDetails());
+  const [draft, setDraft] = useState<DetailsDraft>(() => blankDetails());
+  const dirty = isDetailsDirty(draft, initial);
+
+  function leave() {
+    if (!dirty || confirm('Discard this new event?')) onClose();
+  }
+
+  async function create() {
+    await onCommit(
+      { kind: 'create', value: detailsToPayload(draft) },
+      `${draft.title.trim() || 'Event'} created.`,
+    );
+  }
+
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(v) => setTab(v ?? 'Core & Venue')}
-      className="flex flex-col gap-5">
-      <TabsList aria-label="Event sections" className="flex flex-wrap gap-2">
-        {Object.keys(panels).map((key) => (
-          <TabsTab
-            value={key}
-            key={key}
-            className="aria-selected:bg-primary aria-selected:text-primary-foreground border px-3 py-2 text-sm">
-            {key}
-          </TabsTab>
-        ))}
-      </TabsList>
-      {Object.entries(panels).map(([key, content]) => (
-        <TabsPanel
-          keepMounted
-          className={tab === key ? undefined : 'hidden'}
-          key={key}
-          value={key}>
-          {content}
-        </TabsPanel>
-      ))}
-    </Tabs>
+    <div className="flex min-w-0 flex-col gap-5">
+      <ShellBreadcrumb
+        parents={[
+          { label: 'Events', href: '#events', onClick: breadcrumbClick(leave) },
+        ]}
+        currentLabel="New event"
+      />
+      <PageHeader
+        title="New event"
+        badge={
+          <span
+            role="status"
+            className="text-primary ml-auto w-16 text-right text-xs font-medium">
+            {dirty && 'Unsaved'}
+          </span>
+        }
+        description="Create the event to add a Rundown, dress code and guest details."
+      />
+      <Core
+        zone={zone}
+        locale={locale}
+        draft={draft}
+        onChange={setDraft}
+        dirty={dirty}
+        isNew
+        submitLabel="Save event"
+        onSave={() => void create()}
+      />
+    </div>
+  );
+}
+
+function EventEditorView({
+  props,
+  event,
+  onCommit,
+  onClose,
+}: {
+  props: Props;
+  event: Occasion;
+  onCommit: Commit;
+  onClose: () => void;
+}) {
+  const { id, zone, locale, urls, meals, pinned, countdownFeature, defaults } =
+    props;
+  const [activeTab, setActiveTab] = useState('details');
+
+  const [savedDetails, setSavedDetails] = useState<DetailsDraft>(() =>
+    detailsFromOccasion(event, zone),
+  );
+  const [detailsDraft, setDetailsDraft] = useState<DetailsDraft>(() =>
+    detailsFromOccasion(event, zone),
+  );
+
+  const dressInvalid =
+    event.dress_code !== null && !dress.safeParse(event.dress_code).success;
+  const [savedDress, setSavedDress] = useState<Dress | null>(() =>
+    normalizeDress(event.dress_code),
+  );
+  const [dressDraft, setDressDraft] = useState<Dress | null>(() =>
+    normalizeDress(event.dress_code),
+  );
+
+  const detailsDirty = isDetailsDirty(detailsDraft, savedDetails);
+  const dressDirty = !dressInvalid && isDressDirty(dressDraft, savedDress);
+  const weddingDefaults = normalizeDress(defaults.default_dress_code);
+
+  const pendingNames = [
+    ...(detailsDirty ? ['Details & Venue'] : []),
+    ...(dressDirty ? ['Dress Code'] : []),
+  ];
+
+  function leave() {
+    if (confirmDiscard(pendingNames)) onClose();
+  }
+
+  async function saveDetails() {
+    const res = await onCommit(
+      {
+        kind: 'core',
+        event: event.id,
+        value: detailsToPayload(detailsDraft),
+      },
+      `${detailsDraft.title.trim() || event.title} saved.`,
+    );
+    if (res.ok) setSavedDetails(detailsDraft);
+  }
+
+  async function saveDress() {
+    const notice = dressDraft
+      ? `${event.title} dress code saved.`
+      : `${event.title} now uses the default dress code.`;
+    const res = await onCommit(
+      { kind: 'dress', event: event.id, value: dressDraft },
+      notice,
+    );
+    if (res.ok) setSavedDress(dressDraft);
+  }
+
+  const saveSection = (change: Change) => {
+    const names: Record<string, string> = {
+      rundown_items: `Rundown saved for ${event.title}.`,
+      information_items: `Guest Information saved for ${event.title}.`,
+      travel_blocks: `Travel saved for ${event.title}.`,
+      meal: `Meal option saved for ${event.title}.`,
+      removeMeal: `Meal option deleted for ${event.title}.`,
+      order: `Meal order saved for ${event.title}.`,
+    };
+    void onCommit(change, names[change.kind] ?? `${event.title} saved.`);
+  };
+
+  const sections: WorkspaceSection[] = [
+    {
+      id: 'details',
+      name: 'Details & Venue',
+      dirty: detailsDirty,
+      keepMounted: true,
+      body: (
+        <Core
+          zone={zone}
+          locale={locale}
+          draft={detailsDraft}
+          onChange={setDetailsDraft}
+          dirty={detailsDirty}
+          onSave={() => void saveDetails()}
+        />
+      ),
+    },
+    {
+      id: 'rundown',
+      name: 'Rundown',
+      body: <Blocks kind="rundown_items" event={event} save={saveSection} />,
+    },
+    {
+      id: 'information',
+      name: 'Guest Information',
+      body: (
+        <Blocks kind="information_items" event={event} save={saveSection} />
+      ),
+    },
+    {
+      id: 'travel',
+      name: 'Travel',
+      body: <Blocks kind="travel_blocks" event={event} save={saveSection} />,
+    },
+    {
+      id: 'meals',
+      name: 'Meal Options',
+      body: (
+        <Meals
+          event={event.id}
+          save={saveSection}
+          rows={meals.filter((x) => x.occasion_id === event.id)}
+        />
+      ),
+    },
+    {
+      id: 'dress',
+      name: 'Dress Code',
+      dirty: dressDirty,
+      keepMounted: true,
+      body: (
+        <Attire
+          draft={dressDraft}
+          saved={savedDress}
+          defaults={weddingDefaults}
+          onChange={setDressDraft}
+          dirty={dressDirty}
+          onSave={() => void saveDress()}
+          event={event.id}
+          id={id}
+          urls={urls}
+          invalid={dressInvalid}
+        />
+      ),
+    },
+  ];
+
+  const isPinned = pinned === event.id && (countdownFeature?.enabled ?? true);
+
+  return (
+    <TabbedWorkspace
+      parents={[
+        { label: 'Events', href: '#events', onClick: breadcrumbClick(leave) },
+      ]}
+      currentLabel={event.title}
+      title={event.title}
+      badge={visibilityLabel(event.visibility)}
+      subtitle={formatEventSubtitle(event, zone, locale, isPinned)}
+      sections={sections}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      tabListLabel="Event sections"
+    />
+  );
+}
+
+function GeneralSettingsView({
+  props,
+  onCommit,
+  onClose,
+}: {
+  props: Props;
+  onCommit: Commit;
+  onClose: () => void;
+}) {
+  const { id, locale, defaults, urls, owner = false, countdownFeature } = props;
+  const [activeTab, setActiveTab] = useState('labels');
+
+  const labelsInvalid = !labelsSchema.safeParse(defaults.occasion_labels)
+    .success;
+  const [savedLabels, setSavedLabels] = useState<EventLabelsDraft>(() =>
+    normalizeLabels(defaults.occasion_labels),
+  );
+  const [labelsDraft, setLabelsDraft] = useState<EventLabelsDraft>(() =>
+    normalizeLabels(defaults.occasion_labels),
+  );
+
+  const dressInvalid =
+    defaults.default_dress_code !== null &&
+    !dress.safeParse(defaults.default_dress_code).success;
+  const initialDress = normalizeDress(defaults.default_dress_code) ?? {
+    title: '',
+    summary: '',
+    color_palette: [],
+  };
+  const [savedDress, setSavedDress] = useState<Dress | null>(
+    () => initialDress,
+  );
+  const [dressDraft, setDressDraft] = useState<Dress | null>(
+    () => initialDress,
+  );
+
+  const labelsDirty = !labelsInvalid && isLabelsDirty(labelsDraft, savedLabels);
+  const dressDirty = !dressInvalid && isDressDirty(dressDraft, savedDress);
+
+  const pendingNames = [
+    ...(labelsDirty ? ['Event labels'] : []),
+    ...(dressDirty ? ['Default dress code'] : []),
+  ];
+
+  function leave() {
+    if (confirmDiscard(pendingNames)) onClose();
+  }
+
+  async function saveLabels() {
+    const res = await onCommit(
+      { kind: 'labels', value: labelsDraft },
+      'Labels saved for all events.',
+    );
+    if (res.ok) setSavedLabels(normalizeLabels(labelsDraft));
+  }
+
+  async function saveDefaultDress() {
+    const res = await onCommit(
+      { kind: 'dress', value: dressDraft },
+      'Default dress code saved.',
+    );
+    if (res.ok) setSavedDress(dressDraft);
+  }
+
+  const sections: WorkspaceSection[] = [
+    {
+      id: 'labels',
+      name: 'Event labels',
+      dirty: labelsDirty,
+      keepMounted: true,
+      body: (
+        <Labels
+          value={labelsDraft}
+          onChange={setLabelsDraft}
+          dirty={labelsDirty}
+          onSave={() => void saveLabels()}
+          locale={locale}
+          invalid={labelsInvalid}
+        />
+      ),
+    },
+    {
+      id: 'dress',
+      name: 'Default dress code',
+      dirty: dressDirty,
+      keepMounted: true,
+      body: (
+        <Attire
+          draft={dressDraft}
+          saved={savedDress}
+          onChange={setDressDraft}
+          dirty={dressDirty}
+          onSave={() => void saveDefaultDress()}
+          id={id}
+          urls={urls}
+          invalid={dressInvalid}
+        />
+      ),
+    },
+    {
+      id: 'countdown',
+      name: 'Countdown',
+      body: countdownFeature ? (
+        <Card className="gap-0 py-0">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 p-4">
+            <div className="min-w-0">
+              <CardTitle className="text-sm font-medium">
+                Wedding countdown
+              </CardTitle>
+              <p className="text-muted-foreground text-xs">
+                Show or hide the Wedding-wide countdown synchronized with Hero
+                &amp; Branding and Home Order.
+              </p>
+            </div>
+            <FeatureVisibilitySwitch
+              weddingId={id}
+              item={countdownFeature}
+              owner={owner}
+            />
+          </CardHeader>
+        </Card>
+      ) : (
+        <p className="text-muted-foreground text-sm">
+          Countdown settings are unavailable for this Wedding.
+        </p>
+      ),
+    },
+  ];
+
+  return (
+    <TabbedWorkspace
+      parents={[
+        { label: 'Events', href: '#events', onClick: breadcrumbClick(leave) },
+      ]}
+      currentLabel="General Settings"
+      title="General Settings"
+      badge="Wedding-wide"
+      subtitle="Manage event labels, the default dress code and the countdown for this wedding."
+      sections={sections}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      tabListLabel="General Settings sections"
+    />
+  );
+}
+
+export function Events(props: Props) {
+  const { events, id, zone, locale } = props;
+  const [view, setView] = useState('');
+  const [pending, start] = useTransition();
+
+  const current = events.find((x) => x.id === view);
+
+  const commit: Commit = (change, notice) =>
+    new Promise((resolve) => {
+      start(async () => {
+        const result = await saveEvents(id, change);
+        if (result.error) {
+          toast.error(result.error, { id: NOTICE_ID });
+          resolve({ ok: false });
+          return;
+        }
+        if (change.kind === 'delete') setView('');
+        if (result.created) setView(result.created);
+        toast.success(notice, { id: NOTICE_ID, duration: 3000 });
+        resolve({ ok: true, created: result.created });
+      });
+    });
+
+  return (
+    <FieldSet
+      disabled={pending}
+      onClickCapture={() => toast.dismiss(NOTICE_ID)}
+      className="min-w-0 gap-5">
+      {!view && (
+        <ScheduleView props={props} onOpen={setView} onCommit={commit} />
+      )}
+      {view === 'new' && (
+        <NewEventView
+          zone={zone}
+          locale={locale}
+          onCommit={commit}
+          onClose={() => setView('')}
+        />
+      )}
+      {view === 'settings' && (
+        <GeneralSettingsView
+          props={props}
+          onCommit={commit}
+          onClose={() => setView('')}
+        />
+      )}
+      {current && (
+        <EventEditorView
+          key={current.id}
+          props={props}
+          event={current}
+          onCommit={commit}
+          onClose={() => setView('')}
+        />
+      )}
+    </FieldSet>
   );
 }

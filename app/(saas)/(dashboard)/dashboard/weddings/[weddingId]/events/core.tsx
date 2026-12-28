@@ -1,6 +1,5 @@
 import dynamic from 'next/dynamic';
-import { useState } from 'react';
-import { Temporal } from '@js-temporal/polyfill';
+import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel, FieldGroup } from '@/components/ui/field';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -10,30 +9,23 @@ import {
 } from '@/components/ui/native-select';
 import { coordinates } from '@/lib/events/schema';
 import { Text } from './fields';
-import type { Occasion, Save } from './types';
+import type { DetailsDraft } from './drafts';
+
 const VenueMap = dynamic(() => import('./map'), { ssr: false });
 
-const blank = {
-  title: '',
-  subtitle: '',
-  visibility: 'public',
-  timezone: '',
-  start_at: '',
-  end_at: '',
-  venue_name: '',
-  venue_address: '',
-  google_maps_url: '',
-  venue_lat: null,
-  venue_lng: null,
-  until_finish: false,
-  id: undefined,
-};
-function Pin({ event }: { event: Occasion | typeof blank }) {
-  const [value, set] = useState(
-    event.venue_lat == null ? '' : event.venue_lat + ', ' + event.venue_lng,
-  );
-  const [address, edit] = useState(event.venue_address);
+function Pin({
+  address,
+  value,
+  onAddressChange,
+  onCoordinatesChange,
+}: {
+  address: string;
+  value: string;
+  onAddressChange: (next: string) => void;
+  onCoordinatesChange: (next: string) => void;
+}) {
   const [message, show] = useState('');
+
   async function find() {
     show('Searching…');
     try {
@@ -44,19 +36,20 @@ function Pin({ event }: { event: Occasion | typeof blank }) {
       const [result] = await response.json();
       const pair = result.lat + ', ' + result.lon;
       coordinates.parse(pair);
-      set(pair);
+      onCoordinatesChange(pair);
       show('');
     } catch {
       show('Location unavailable. Enter coordinates or click the map.');
     }
   }
+
   return (
     <>
       <Text
         name="venue_address"
         label="Venue address"
         value={address}
-        onChange={(e) => edit(e.target.value)}
+        onChange={(e) => onAddressChange(e.target.value)}
       />
       <Button
         type="button"
@@ -66,16 +59,19 @@ function Pin({ event }: { event: Occasion | typeof blank }) {
         Find on Map
       </Button>
       <span role="status">{message}</span>
-      <VenueMap value={value} onChange={set} />
+      <VenueMap value={value} onChange={onCoordinatesChange} />
       <Text
         label="Coordinates"
         name="coordinates"
         placeholder="Latitude, longitude"
         value={value}
         aria-invalid={!coordinates.safeParse(value).success}
-        onChange={(e) => set(e.target.value)}
+        onChange={(e) => onCoordinatesChange(e.target.value)}
       />
-      <Button type="button" variant="outline" onClick={() => set('')}>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => onCoordinatesChange('')}>
         Clear pin
       </Button>
     </>
@@ -84,37 +80,35 @@ function Pin({ event }: { event: Occasion | typeof blank }) {
 
 export function Core({
   zone,
-  event = blank,
-  save,
   locale,
+  draft,
+  onChange,
+  onSave,
+  dirty,
+  isNew = false,
+  submitLabel = 'Save event',
 }: {
   zone: string;
-  event?: Occasion | typeof blank;
-  save: Save;
   locale: string;
+  draft: DetailsDraft;
+  onChange: (next: DetailsDraft) => void;
+  onSave: () => void;
+  dirty: boolean;
+  isNew?: boolean;
+  submitLabel?: string;
 }) {
-  const [until, set] = useState(event.until_finish);
-  function local(value?: string | null) {
-    if (!value) return '';
-    return Temporal.Instant.from(value)
-      .toZonedDateTimeISO(event.timezone || zone)
-      .toPlainDateTime()
-      .toString({ smallestUnit: 'minute' });
+  const visibilityId = useId();
+  const untilId = useId();
+
+  function patch(partial: Partial<DetailsDraft>) {
+    onChange({ ...draft, ...partial });
   }
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        const fields = Object.fromEntries(new FormData(e.currentTarget));
-        save({
-          kind: event.id ? 'core' : 'create',
-          event: event.id,
-          value: {
-            ...fields,
-            until_finish: until,
-            end_at: until ? '' : fields.end_at,
-          },
-        });
+        onSave();
       }}>
       <FieldGroup>
         <Text
@@ -122,69 +116,94 @@ export function Core({
           label="Title"
           required
           maxLength={120}
-          defaultValue={event.title}
+          value={draft.title}
+          onChange={(e) => patch({ title: e.target.value })}
         />
         <Text
           name="subtitle"
           label="Subtitle"
           maxLength={240}
-          defaultValue={event.subtitle!}
+          value={draft.subtitle}
+          onChange={(e) => patch({ subtitle: e.target.value })}
         />
         <Field>
-          <FieldLabel htmlFor="visibility">Visibility</FieldLabel>
+          <FieldLabel htmlFor={visibilityId}>Visibility</FieldLabel>
           <NativeSelect
-            id="visibility"
+            id={visibilityId}
             name="visibility"
-            defaultValue={event.visibility}>
+            value={draft.visibility}
+            onChange={(e) =>
+              patch({
+                visibility:
+                  e.target.value === 'invite_only' ? 'invite_only' : 'public',
+              })
+            }>
             <NativeSelectOption value="public">Public</NativeSelectOption>
-            <NativeSelectOption value="invite_only">
-              Invite only
-            </NativeSelectOption>
+            <NativeSelectOption value="invite_only">Private</NativeSelectOption>
           </NativeSelect>
         </Field>
         <Text
           label="Time zone"
           name="timezone"
-          defaultValue={event.timezone!}
+          value={draft.timezone}
           placeholder={zone}
+          onChange={(e) => patch({ timezone: e.target.value })}
         />
         <Text
           label="Start"
           name="start_at"
           required
           type="datetime-local"
-          defaultValue={local(event.start_at)}
+          value={draft.start_at}
+          onChange={(e) => patch({ start_at: e.target.value })}
         />
         <Text
           label="End"
           name="end_at"
-          disabled={until}
+          disabled={draft.until_finish}
           type="datetime-local"
-          defaultValue={local(event.end_at)}
+          value={draft.until_finish ? '' : draft.end_at}
+          onChange={(e) => patch({ end_at: e.target.value })}
         />
         <Field orientation="horizontal">
           <Checkbox
-            id="until"
-            checked={until}
-            onCheckedChange={(checked) => set(checked === true)}
+            id={untilId}
+            checked={draft.until_finish}
+            onCheckedChange={(checked) =>
+              patch({
+                until_finish: checked === true,
+                end_at: checked === true ? '' : draft.end_at,
+              })
+            }
           />
-          <FieldLabel htmlFor="until">
+          <FieldLabel htmlFor={untilId}>
             {locale === 'id' ? 'Selesai' : 'Until finish'}
           </FieldLabel>
         </Field>
         <Text
           name="venue_name"
           label="Venue name"
-          defaultValue={event.venue_name}
+          value={draft.venue_name}
+          onChange={(e) => patch({ venue_name: e.target.value })}
         />
         <Text
           name="google_maps_url"
           label="Google Maps link"
           type="url"
-          defaultValue={event.google_maps_url!}
+          value={draft.google_maps_url}
+          onChange={(e) => patch({ google_maps_url: e.target.value })}
         />
-        <Pin event={event} />
-        <Button type="submit">Save event</Button>
+        <Pin
+          address={draft.venue_address}
+          value={draft.coordinates}
+          onAddressChange={(venue_address) => patch({ venue_address })}
+          onCoordinatesChange={(coordinates) => patch({ coordinates })}
+        />
+        <div className="flex justify-end border-t pt-4">
+          <Button type="submit" disabled={!isNew && !dirty}>
+            {submitLabel}
+          </Button>
+        </div>
       </FieldGroup>
     </form>
   );

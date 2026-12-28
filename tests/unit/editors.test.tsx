@@ -55,9 +55,37 @@ const editorAgent = createAgent();
 function change(ref: string, value?: string) {
   return verifyAgentControls(editorAgent, [[ref, value]]);
 }
+import { useState } from 'react';
+import type { Dress } from '@/lib/events/schema';
+
+function ControlledAttire({
+  initial,
+  id,
+  save,
+  urls,
+}: {
+  initial: Dress;
+  id: string;
+  save: (payload: { value: Dress | null }) => void;
+  urls: Record<string, string>;
+}) {
+  const [draft, setDraft] = useState<Dress | null>(initial);
+  return (
+    <Attire
+      draft={draft}
+      saved={initial}
+      onChange={setDraft}
+      dirty={JSON.stringify(draft) !== JSON.stringify(initial)}
+      onSave={() => save({ value: draft })}
+      id={id}
+      urls={urls}
+    />
+  );
+}
+
 it('keeps the surviving picker when an agent removes the earlier identical color', async () => {
   render(
-    <Attire
+    <ControlledAttire
       initial={{ color_palette: ['#123456', '#123456'] }}
       id={media.weddingId}
       save={vi.fn()}
@@ -228,7 +256,7 @@ it('keeps newer summary and library choices when a dress photo finishes uploadin
     .mockReturnValueOnce(pending.promise);
   const { container } = render(
     <StorageProvider full={false} images={[image]}>
-      <Attire
+      <ControlledAttire
         initial={{ color_palette: [] }}
         id={media.weddingId}
         save={save}
@@ -251,6 +279,7 @@ it('keeps newer summary and library choices when a dress photo finishes uploadin
       remaining_bytes: 100,
     }),
   );
+  await change('Save dress code');
   expect(save).toHaveBeenLastCalledWith(
     expect.objectContaining({
       value: expect.objectContaining({
