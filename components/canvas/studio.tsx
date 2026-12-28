@@ -248,9 +248,16 @@ export function Studio({ studio }: { studio: StudioModel }) {
           designId={studio.designId}
           references={studio.references}
           parent={working}
+          preview={draft.dirty ? draft.snapshot : undefined}
           weddingId={studio.weddingId}
           generation={generation}
-          blocked={pending || !!preview || draft.pasting || draft.saving}
+          blocked={
+            pending ||
+            !!preview ||
+            draft.pasting ||
+            draft.saving ||
+            (draft.dirty && !draft.result?.ok)
+          }
           full={studio.versions.length >= 50}
           credits={studio.credits}
           usage={studio.usage}

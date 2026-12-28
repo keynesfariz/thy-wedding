@@ -1,3 +1,5 @@
+import type { structuredStyle } from '@/lib/designs/manual';
+import type { z } from 'zod';
 import type { StudioModel } from '@/lib/designs/studio';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -38,7 +40,8 @@ const percent = {
   completed: 100,
   failed: null,
 };
-type Brief = {
+export type GenerationBrief = {
+  preview?: z.infer<typeof structuredStyle>;
   vibes: string[];
   palette: string[];
   prompt: string;
@@ -125,7 +128,7 @@ export function useGeneration(studio: StudioModel) {
   } = useRunStatus(studio, labels);
   const busy = streaming || !!reconnect || pending;
   usePolling(base, streaming ? undefined : reconnect, receive, unavailable);
-  async function generate(brief: Brief) {
+  async function generate(brief: GenerationBrief) {
     if (posting.current || busy) return;
     posting.current = true;
     setStreaming(true);

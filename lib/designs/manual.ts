@@ -29,7 +29,7 @@ export function validateManualStyle(input: Style) {
   return result;
 }
 
-const structured = z.strictObject({
+export const structuredStyle = z.strictObject({
   themeConfig: partialThemeConfigSchema,
   tokens: z.record(z.string(), z.string()),
   googleFonts: z.array(z.string()).max(3),
@@ -50,7 +50,7 @@ function readOutput(raw: string, current: CurrentStyle) {
   } catch {
     return { message: 'Paste valid JSON without Markdown or paste plain CSS.' };
   }
-  const parsed = structured.safeParse(json);
+  const parsed = structuredStyle.safeParse(json);
   if (!parsed.success) {
     const field = parsed.error.issues[0].path.join('.');
     return {

@@ -1,6 +1,6 @@
 import { unreadableTarget, targetsOf } from './contrast';
 import { repairPalette } from './palette';
-import { generate, parse, type Rule, type StyleSheet } from 'css-tree';
+import { find, generate, parse, type Rule, type StyleSheet } from 'css-tree';
 import { hooks } from './hooks';
 import { sanitizeDesign } from './sanitize';
 
@@ -58,6 +58,21 @@ export function sanitizeGeneratedDesign(
         'Unsupported CSS. ' +
         [...new Set(losses.map((warning) => warning.message))].join(' ') +
         ' Use flat, scoped rules without external resources or nesting.',
+      warnings: result.warnings,
+    };
+  const fontOverride = find(
+    ast,
+    (node) =>
+      node.type === 'Declaration' &&
+      node.property === 'font-family' &&
+      !/^var\(--tw-font-(?:display|body|script)\)$/.test(generate(node.value)),
+  );
+  if (fontOverride)
+    return {
+      ok: false as const,
+      code: 'invalid_font',
+      message:
+        'Use only the verified display, body and script font variables for font-family.',
       warnings: result.warnings,
     };
   const missing = missingStyles(ast);

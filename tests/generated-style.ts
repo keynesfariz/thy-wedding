@@ -10,6 +10,7 @@ export const generatedCss =
 .tw-input:focus-visible { outline:2px solid var(--tw-accent) }`;
 
 export const artDirection = {
+  changes: [] as string[],
   polarity: 'light',
   tokens: {
     '--tw-bg': '#ffffff',
@@ -38,3 +39,15 @@ export const artDirection = {
     faq: 'wide tracking',
   },
 };
+
+export function reply(output: unknown) {
+  return {
+    content: [{ type: 'text' as const, text: JSON.stringify(output) }],
+    finishReason: { unified: 'stop' as const, raw: 'STOP' },
+    usage: {
+      inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 500, text: 500, reasoning: 0 },
+    },
+    warnings: [],
+  };
+}

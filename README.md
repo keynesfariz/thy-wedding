@@ -140,8 +140,11 @@ For local tests, point `GOOGLE_GENERATIVE_AI_BASE_URL` at a mock server
 including its API version path and use a dummy key. The automated suites
 supply their own mocks.
 
-Run `bun run eval:ai-canvas` manually to evaluate the four fixed briefs.
-This can incur charges for up to eight Gemini requests including retries.
+Run `bun run eval:ai-canvas` to check all five pages at both viewport sizes
+offline. The Gemini double exercises an Indonesian batik reference, an English
+editorial revision and a repair after unsafe instructions. To include the four
+paid briefs, pass `--live` or set `EVAL_AI_CANVAS_LIVE=1`. This can incur
+charges for up to eight Gemini requests including retries.
 The estimates use a fixed budget of USD 1.25 input and 10 output per million
 tokens for Pro and USD 0.30 input and 2.50 output for Flash, even with custom
 model IDs. Actual billing can vary.

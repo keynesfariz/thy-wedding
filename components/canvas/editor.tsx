@@ -311,7 +311,6 @@ export function EditorPanel({
     updateMany,
     themeConfig,
     updateTheme,
-    raw,
     result,
     dirty,
   } = draft;
@@ -393,10 +392,7 @@ export function EditorPanel({
         draft={{
           designId,
           parentVersionId: version.id,
-          tokens,
-          googleFonts: slots.map((slot) => tokens['--tw-font-' + slot]),
-          cssOverrides: raw,
-          themeConfig,
+          ...draft.snapshot,
         }}
       />
     </section>
@@ -563,6 +559,12 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
       if (pasting) return paste(value);
       edit(true);
       setCss(value);
+    },
+    snapshot: {
+      tokens,
+      googleFonts: slots.map((slot) => tokens['--tw-font-' + slot]),
+      themeConfig,
+      cssOverrides: css,
     },
     result,
     pasting,

@@ -55,6 +55,7 @@ if (process.argv[1] === import.meta.filename) {
       const home = directionFor(payload);
       return {
         ...artDirection,
+        changes: home === 'Navy border' ? ['--tw-accent'] : [],
         pages: { ...artDirection.pages, home },
         tokens: {
           ...artDirection.tokens,

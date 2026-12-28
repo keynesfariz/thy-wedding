@@ -1,4 +1,4 @@
-import { generatedCss, artDirection } from '../generated-style';
+import { generatedCss, artDirection, reply } from '../generated-style';
 import { expect, it, vi } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
 import { generateDesign } from '@/lib/designs/gemini';
@@ -21,6 +21,7 @@ const brief = {
     palette: ['#123456'],
     prompt: 'quiet and floral',
   },
+  starter: true,
   parent: {
     tokens: { '--tw-accent': '#ffeedd' },
     sanitizedCss: '#tw-hero{padding:12px;content:"Alice"}',
@@ -29,17 +30,6 @@ const brief = {
   lineage: ['editorial #123456 Alice', 'Bob https://private'],
   images: [],
 };
-function reply(output: unknown) {
-  return {
-    content: [{ type: 'text' as const, text: JSON.stringify(output) }],
-    finishReason: { unified: 'stop' as const, raw: 'STOP' },
-    usage: {
-      inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
-      outputTokens: { total: 500, text: 500, reasoning: 0 },
-    },
-    warnings: [],
-  };
-}
 const valid = { summary: 'Editorial', cssOverrides: generatedCss };
 function lifecycle() {
   return { phase: vi.fn(), complete: vi.fn(), refund: vi.fn() };
@@ -237,4 +227,78 @@ it('requests the missing pages when a hero and ten rules survive but the subpage
     'Missing styles for Events, RSVP, Gifts, FAQ',
   );
   expect(run.refund).toHaveBeenCalledOnce();
+});
+
+it('sends both stages complete scoped typography, ornaments, responsive CSS and only style-safe context', async () => {
+  const director = flash();
+  const stylist = new MockLanguageModelV4({ doGenerate: reply(valid) });
+  const css =
+    '.tw-invitation-root{--tw-ai-Alice:2px}.tw-invitation-root .tw-story-card{border:2px double var(--tw-accent);font-style:italic;letter-spacing:var(--tw-ai-Alice);content:"Alice";padding:env(Alice);margin:628125553333px}.tw-Alice{color:red}@container tw-page (width<500px){.tw-invitation-root .tw-faq-question{font-weight:600;letter-spacing:3px}}';
+  await generateDesign(
+    {
+      ...brief,
+      parent: {
+        ...brief.parent,
+        sanitizedCss: css,
+        themeConfig: { hero: 'editorial-arch' },
+      },
+      lineage: ['batik kawung jawa sage Alice'],
+    },
+    { director, stylist },
+    lifecycle(),
+  );
+  for (const model of [director, stylist]) {
+    const prompt = JSON.stringify(model.doGenerateCalls[0].prompt);
+    expect(prompt).toContain(
+      'border:2px double var(--tw-accent);font-style:italic;letter-spacing:var(--tw-ai-',
+    );
+    expect(prompt).toContain(
+      '@container tw-page (width<500px){.tw-invitation-root .tw-faq-question{font-weight:600;letter-spacing:3px}}',
+    );
+    expect(prompt).toContain('editorial-arch');
+    expect(prompt).toContain('batik kawung jawa sage');
+    expect(prompt).not.toMatch(/Alice|Bob|private|628125553333|env\(/);
+  }
+});
+
+it('rejects a CSS attempt to undo the preserved typeface after a targeted hero change', async () => {
+  const director = new MockLanguageModelV4({
+    doGenerate: reply({ ...artDirection, changes: ['hero'] }),
+  });
+  const stylist = new MockLanguageModelV4({
+    doGenerate: [
+      reply({
+        ...valid,
+        cssOverrides: generatedCss + '.tw-couple-names{font-family:Arial}',
+      }),
+      reply(valid),
+    ],
+  });
+  const run = lifecycle();
+  await generateDesign(
+    {
+      ...brief,
+      starter: false,
+      parent: {
+        ...brief.parent,
+        themeConfig: { hero: 'editorial-arch', motion: 'subtle' },
+        googleFonts: ['Fraunces'],
+      },
+      creative: { ...brief.creative, prompt: 'Change hero to split' },
+    },
+    { director, stylist },
+    run,
+  );
+  expect(stylist.doGenerateCalls).toHaveLength(2);
+  expect(run.complete).toHaveBeenCalledWith(
+    expect.objectContaining({
+      theme_config_json: expect.objectContaining({
+        hero: 'split',
+        motion: 'subtle',
+      }),
+      google_fonts_json: ['Fraunces', 'Plus Jakarta Sans', 'Pinyon Script'],
+      raw_css: generatedCss,
+    }),
+    expect.anything(),
+  );
 });

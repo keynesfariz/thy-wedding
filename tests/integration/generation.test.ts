@@ -80,7 +80,10 @@ async function login(member: boolean, isAdmin = false) {
 const calls: string[] = [];
 const mock = mockGemini((payload, flash) => {
   calls.push(payload);
-  if (flash) return artDirection;
+  if (flash)
+    return payload.includes('change motif to batik')
+      ? { ...artDirection, changes: ['motif'] }
+      : artDirection;
   if (calls.length === 2) return { cssOverrides: starterCss };
   if (
     calls.length === 3 &&
@@ -889,3 +892,123 @@ it.each(['gemini-2.5-flash', 'gemini-2.5-pro', '/rpc/complete_generation'])(
     ]);
   },
 );
+
+it('keeps color and cultural language when the same words also identify Guests', async () => {
+  await login(true);
+  await admin
+    .from('guests')
+    .insert({
+      wedding_id: weddingId,
+      display_name: 'Rose Sage Gold Ivory',
+      rsvp_token: 'RoseSage1234',
+    })
+    .throwOnError();
+  const response = await events(
+    await generate({
+      prompt:
+        'For Rose and Sage, invite Gold & Ivory. Gunakan batik kawung Jawa dengan palet Rose, Sage, Gold and Ivory. RoseSage1234',
+    }),
+  );
+  expect(response.at(-1).phase).toBe('completed');
+  expect(calls[0]).toContain('palet Rose, Sage, Gold and Ivory');
+  expect(calls[0]).not.toMatch(
+    /For Rose|and Sage|invite Gold|& Ivory|RoseSage1234/,
+  );
+  const { data } = await admin
+    .from('design_versions')
+    .select('prompt_summary')
+    .eq('design_id', designId)
+    .single()
+    .throwOnError();
+  expect(data.prompt_summary).toContain(
+    'batik kawung jawa rose sage gold ivory',
+  );
+});
+
+it('validates unsaved preview overrides before charging and uses the saved working parent for a targeted revision', async () => {
+  await login(true);
+  const { id } = await seedVersion();
+  await admin
+    .from('designs')
+    .update({ current_version_id: id })
+    .eq('id', designId)
+    .throwOnError();
+  const preview = {
+    themeConfig: {
+      hero: 'editorial-arch',
+      header: 'minimal-rule',
+      nav: 'bar',
+      cards: 'framed',
+      motif: 'none',
+      motion: 'editorial',
+    },
+    googleFonts: ['Fraunces', 'Inter', 'Pinyon Script'],
+    tokens: { '--tw-radius': '23px', '--tw-accent': '#214935' },
+    cssOverrides:
+      starterCss +
+      '/* CanaryPartner */#tw-hero{letter-spacing:3px;content:"CanaryPartner"}',
+  };
+  const request = {
+    parentVersionId: id,
+    prompt: 'More romantic, change motif to batik',
+    preview,
+  };
+  for (const invalid of [
+    { themeConfig: { hero: 'invalid' } },
+    { googleFonts: ['CanaryPartner'] },
+    { cssOverrides: starterCss + '#tw-hero{background:url(https://private)}' },
+    { sanitizedCss: 'forged' },
+  ]) {
+    expect(
+      (await generate({ ...request, preview: { ...preview, ...invalid } }))
+        .status,
+    ).toBe(400);
+  }
+  expect(calls).toHaveLength(0);
+  const response = await events(await generate(request));
+  expect(response.at(-1).phase).toBe('completed');
+  for (const call of calls) {
+    expect(call).toContain('padding:6px');
+    expect(call).toContain('letter-spacing:3px');
+    expect(call).toContain('Fraunces');
+    expect(call).not.toMatch(/CanaryPartner|private/);
+  }
+  const { data } = await admin
+    .from('design_versions')
+    .select(
+      'id,source,parent_version_id,theme_config_json,tokens_json,google_fonts_json',
+    )
+    .eq('design_id', designId)
+    .order('version_number')
+    .throwOnError();
+  expect(data).toMatchObject([
+    { id },
+    {
+      source: 'ai',
+      parent_version_id: id,
+      theme_config_json: { ...preview.themeConfig, motif: 'batik-border' },
+      tokens_json: { ...preview.tokens, '--tw-font-display': 'Fraunces' },
+      google_fonts_json: preview.googleFonts,
+    },
+  ]);
+});
+
+it('distinguishes identifying names from the same colors when revising decorative details', async () => {
+  await login(true);
+  await admin
+    .from('guests')
+    .insert({
+      wedding_id: weddingId,
+      display_name: 'Rose Guestname',
+      rsvp_token: 'SECRET123abc',
+    })
+    .throwOnError();
+  await events(
+    await generate({
+      prompt:
+        'Use Rose Guestname for the label. Add Rose Gold lines. Code:SECRET123abcXYZ',
+    }),
+  );
+  expect(calls[0]).not.toMatch(/Use Rose|Guestname|SECRET123abc/);
+  expect(calls[0]).toContain('Rose Gold lines');
+});

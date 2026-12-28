@@ -341,7 +341,27 @@ async function branch(page: Page, parent: string, mobile: boolean) {
     .click();
   await expect(working(page)).toHaveAttribute('data-working-version', parent);
   if (mobile) await button(page, 'Edit Design').click();
-  const revision = await generate(page, 'Navy border');
+  await openSection(page, 'Layout');
+  const arch = page.getByRole('radio', { name: 'Editorial Arch' });
+  if (mobile) await arch.tap();
+  else await arch.press('Space');
+  await openSection(page, 'Typography');
+  await page.getByLabel('Display font').selectOption('Fraunces');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(stage(page)).toHaveAttribute('data-tw-hero', 'editorial-arch');
+  const failed = await generate(page, 'Unusable CSS');
+  expect(failed.last).toMatchObject({ phase: 'failed', refunded: true });
+  await dismissNotice(
+    page,
+    'Generation failed. Select Generate to retry. 1 AI Credit refunded.',
+  );
+  await expect(working(page)).toHaveText('History · v2 · ai');
+  await expect(arch).toBeChecked();
+  await expect(page.getByLabel('Display font')).toHaveValue('Fraunces');
+  const revision = await generate(
+    page,
+    'More romantic. Navy border and accent',
+  );
   expect(revision.phases).toEqual([
     'reserving_credit',
     'generating',
@@ -349,6 +369,11 @@ async function branch(page: Page, parent: string, mobile: boolean) {
     'completed',
   ]);
   await expect(working(page)).toHaveText('History · v5 · ai');
+  await expect(stage(page)).toHaveAttribute('data-tw-hero', 'editorial-arch');
+  await expect(frame(page).locator('.tw-couple-names').first()).toHaveCSS(
+    'font-family',
+    /Fraunces/,
+  );
   await dismissNotice(page, 'Generation completed');
   await expect(stage(page)).toHaveCSS('--tw-accent', '#234567');
   if (mobile) await button(page, 'Close controls').click();

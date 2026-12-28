@@ -589,3 +589,36 @@ it('places the live generation stage by the browsable preview, including outside
   setDesktop(false);
   expect(screen.getByRole('progressbar', { name: label })).toBeDefined();
 });
+
+it('only submits a validated unsaved preview against its working parent', async () => {
+  const studio = makeStudio();
+  render(<Studio studio={studio} />);
+  const submit = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Generate (1 AI Credit)',
+  });
+  const radius = screen.getByLabelText('Corner radius');
+  fireEvent.change(radius, { target: { value: 'invalid' } });
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(radius, { target: { value: '29px' } });
+  fireEvent.click(submit);
+  expect(mocks.generate).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      parentVersionId: studio.working.id,
+      preview: expect.objectContaining({
+        tokens: expect.objectContaining({ '--tw-radius': '29px' }),
+        themeConfig: defaultThemeConfig,
+        cssOverrides: expect.stringContaining('#tw-hero'),
+      }),
+    }),
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Advanced CSS & External AI' }),
+  );
+  fireEvent.input(screen.getByLabelText('Advanced CSS'), {
+    target: { value: 'body{}' },
+  });
+  expect(submit.disabled).toBe(true);
+  await screen.findByText(/ten valid style rules/);
+  expect(submit.disabled).toBe(true);
+  expect(mocks.saveManualVersion).not.toHaveBeenCalled();
+});

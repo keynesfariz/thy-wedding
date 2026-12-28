@@ -15,7 +15,7 @@ import { Toggle as SwitchField } from '@/components/content/fields';
 import { vibePresets } from '@/lib/designs/generation';
 import { References } from './references';
 import { Swatch } from './swatch';
-import type { useGeneration } from './generate';
+import type { GenerationBrief, useGeneration } from './generate';
 
 type ComposerState = {
   prompt: string;
@@ -70,6 +70,7 @@ type Props = {
   references: string[];
   weddingId: string | null;
   parent: string;
+  preview?: GenerationBrief['preview'];
   usage: number;
   credits: number | null;
   full: boolean;
@@ -225,6 +226,7 @@ export function Composer({
   designId,
   references,
   parent,
+  preview,
   weddingId,
   usage,
   credits,
@@ -239,6 +241,7 @@ export function Composer({
   const submit = () =>
     generation.generate({
       parentVersionId: parent,
+      preview,
       prompt: state.prompt,
       palette: state.palette,
       vibes: state.vibes,

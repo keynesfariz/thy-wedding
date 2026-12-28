@@ -4,9 +4,21 @@ import { referenceImages } from './references';
 import type { createSupabaseServerClient } from '@/lib/supabase/server';
 import { vibePresets } from './generation';
 import { loadDesignStructure } from './structure';
-import { resolveThemeConfig } from './theme-config';
+import { structuredStyle, validateManualStyle } from './manual';
+import { partialThemeConfigSchema, resolveThemeConfig } from './theme-config';
 
 const inputSchema = z.strictObject({
+  preview: structuredStyle
+    .extend({ themeConfig: partialThemeConfigSchema.required() })
+    .transform((input, ctx) => {
+      const result = validateManualStyle(input);
+      if (!result.ok) {
+        ctx.addIssue({ code: 'custom', message: result.message });
+        return z.NEVER;
+      }
+      return { ...result, themeConfig: input.themeConfig };
+    })
+    .optional(),
   runId: z.uuidv4().optional(),
   parentVersionId: z.uuid().optional(),
   vibes: z.array(z.enum(vibePresets)).max(vibePresets.length).default([]),
@@ -30,7 +42,9 @@ async function history({ client, designId }: Access, id: string | null) {
   const [{ data: version }, { data: versions }] = await Promise.all([
     client
       .from('design_versions')
-      .select('tokens_json,google_fonts_json,theme_config_json,sanitized_css')
+      .select(
+        'source,tokens_json,google_fonts_json,theme_config_json,sanitized_css',
+      )
       .eq('design_id', designId)
       .eq('id', id)
       .maybeSingle()
@@ -56,13 +70,20 @@ async function history({ client, designId }: Access, id: string | null) {
     branch.delete(cursor.id);
     cursor = branch.get(cursor.parent_version_id ?? '');
   }
-  return { parent, lineage };
+  return {
+    parent,
+    lineage,
+    starter: ['starter', 'studio_seed'].includes(version.source),
+  };
 }
 export async function prepareBrief(request: Request, access: Access) {
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return null;
-  const { runId, parentVersionId, referenceIds, ...creative } = parsed.data;
+  const { runId, parentVersionId, referenceIds, preview, ...creative } =
+    parsed.data;
   const parent = parentVersionId ?? access.parent;
+  if (preview && (!parentVersionId || parentVersionId !== access.parent))
+    return null;
   const [images, branch, structure, prompt] = await Promise.all([
     referenceImages(access, referenceIds),
     history(access, parent),
@@ -73,6 +94,12 @@ export async function prepareBrief(request: Request, access: Access) {
   return {
     parent,
     runId,
-    brief: { creative: { ...creative, prompt }, structure, images, ...branch },
+    brief: {
+      creative: { ...creative, prompt },
+      structure,
+      images,
+      ...branch,
+      preview,
+    },
   };
 }
