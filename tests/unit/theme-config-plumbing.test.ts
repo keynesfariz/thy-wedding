@@ -185,3 +185,28 @@ describe('themeConfig plumbing across save and preview actions', () => {
     });
   });
 });
+
+it.each([
+  {
+    cssOverrides:
+      starterCss + '#tw-hero{background:url(https://private.example)}',
+  },
+  { googleFonts: ['Unknown'] },
+  { googleFonts: ['Lora'], tokens: { '--tw-font-display': 'Fraunces' } },
+])(
+  'rejects tampered manual style fields before persistence (%j)',
+  async (fields) => {
+    mockAuthorizeDesign.mockResolvedValue({ actor: ACTOR_ID });
+    mockAdminClient.mockClear();
+    const error = await saveManualVersion({
+      designId: DESIGN_ID,
+      parentVersionId: VERSION_ID,
+      tokens: {},
+      googleFonts: [],
+      cssOverrides: starterCss,
+      ...fields,
+    });
+    expect(error).toMatch(/font|CSS/i);
+    expect(mockAdminClient).not.toHaveBeenCalled();
+  },
+);

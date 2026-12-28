@@ -20,7 +20,7 @@ const fontStacks = new Map([
   ['--tw-font-body', 'sans-serif'],
   ['--tw-font-script', 'cursive'],
 ]);
-const slots = Array.from(fontStacks.keys());
+export const fontTokens = Array.from(fontStacks.keys());
 function validRadius(value: string) {
   if (value === '0') return true;
   const match = /^(\d+(?:\.\d+)?|\.\d+)(px|rem|em|%)$/.exec(value);
@@ -44,7 +44,7 @@ const validators = new Map(
   Object.keys(defaultTokens).map((key) => [key, validColor]),
 );
 validators.set('--tw-radius', validRadius);
-for (const key of slots) validators.set(key, () => true);
+for (const key of fontTokens) validators.set(key, () => true);
 
 export function compileTokens(
   supplied: Record<string, string> = {},
@@ -54,7 +54,7 @@ export function compileTokens(
   const tokens = { ...defaultTokens };
   for (const [key, value] of Object.entries(supplied)) {
     if (typeof value !== 'string' || !validators.get(key)?.(value)) return null;
-    if (slots.includes(key)) continue;
+    if (fontTokens.includes(key)) continue;
     tokens[key] = value;
   }
   if (families.length > 3)
@@ -62,7 +62,7 @@ export function compileTokens(
       code: 'font_limit',
       message: 'Only the first three font families are used.',
     });
-  const googleFonts = slots.map((key, i) => {
+  const googleFonts = fontTokens.map((key, i) => {
     const family = supplied[key] ?? families[i] ?? defaultTokens[key];
     if (fontFamilies.includes(family)) tokens[key] = family;
     else

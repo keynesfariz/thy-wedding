@@ -226,3 +226,26 @@ it('accounts for root aliases consistently and keeps only valid animation steps'
   ).sanitizedCss;
   expect(css).toContain('@keyframes spin{.5%{opacity:0}}');
 });
+
+it('keeps typed AI variables, nested token fallbacks and exact invitation slots', () => {
+  const result = accepted(
+    ':root{--tw-ai-rose:#812345;--tw-ai-space:2px}[data-slot="guest-greeting"],[data-slot="accordion-trigger"]{padding:var(--tw-ai-space);color:var(--tw-ai-rose,var(--tw-ink,#111))}',
+  );
+  expect(result.warnings).toEqual([]);
+  expect(result.sanitizedCss).toContain(
+    '--tw-ai-rose:#812345;--tw-ai-space:2px',
+  );
+  expect(result.sanitizedCss).toContain(
+    '[data-slot="accordion-trigger"]{padding:var(--tw-ai-space);color:var(--tw-ai-rose,var(--tw-ink,#111))}',
+  );
+});
+
+it('accepts exact button and tabs slots but rejects unknown slots and untyped variable fallbacks', () => {
+  const result = accepted(
+    '[data-slot="button"],[data-slot="tabs-tab"],[data-slot="bogus"]{padding:var(--tw-radius,2px);color:var(--tw-ink,5px)}',
+  );
+  expect(result.sanitizedCss).toContain(
+    '[data-slot="button"],.tw-invitation-root [data-slot="tabs-tab"]{padding:var(--tw-radius,2px)}',
+  );
+  expect(result.warnings).toHaveLength(2);
+});

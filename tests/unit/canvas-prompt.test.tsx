@@ -10,6 +10,8 @@ it('leads with prompt, quick access to References and Palette, vibes, cost, and 
   const openPalette = vi.fn();
   render(
     <Composer
+      designId="d"
+      references={[]}
       parent="version"
       weddingId="w"
       credits={1}
@@ -62,6 +64,8 @@ it('leads with prompt, quick access to References and Palette, vibes, cost, and 
 it('offers free editing when starter and wallet credits run out and enforces the 50-version limit', () => {
   const { rerender } = render(
     <Composer
+      designId="d"
+      references={[]}
       parent="version"
       weddingId="w"
       credits={0}
@@ -84,6 +88,8 @@ it('offers free editing when starter and wallet credits run out and enforces the
 
   rerender(
     <Composer
+      designId="d"
+      references={[]}
       parent="version"
       weddingId="w"
       credits={2}
@@ -102,10 +108,12 @@ it('offers free editing when starter and wallet credits run out and enforces the
   ).toBeDefined();
 });
 
-it('shows zero AI Credit cost for Studio generation without a Wedding or reference uploads', () => {
+it('shows zero AI Credit cost for Studio generation and offers private references outside Wedding storage', () => {
   const generate = vi.fn();
   render(
     <Composer
+      designId="d"
+      references={[]}
       parent="v1"
       weddingId={null}
       usage={0}
@@ -114,8 +122,9 @@ it('shows zero AI Credit cost for Studio generation without a Wedding or referen
       generation={{ message: '', busy: false, generate }}
     />,
   );
-  expect(screen.queryByText('Add reference')).toBeNull();
-  expect(screen.queryByRole('button', { name: /References/i })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /References/i }));
+  expect(screen.getByRole('button', { name: 'Add reference' })).toBeDefined();
+  expect(screen.queryByRole('progressbar')).toBeNull();
   expect(screen.getByText(/0 AI Credits per generation/)).toBeDefined();
   fireEvent.click(
     screen.getByRole('button', { name: 'Generate (0 AI Credits)' }),

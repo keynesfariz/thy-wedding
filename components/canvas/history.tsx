@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
+import { FieldSet } from '@/components/ui/field';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
@@ -223,12 +224,14 @@ function HistoryRow({
       {parent && (
         <p className="text-muted-foreground text-xs">Branched from v{parent}</p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <FieldSet
+        disabled={busy}
+        className="flex-row flex-wrap items-center gap-2">
         <Button
           variant="outline"
           size="sm"
           aria-label={'Preview ' + number}
-          disabled={pending}
+          disabled={pending || busy}
           onClick={() => preview(version.id)}>
           Preview
         </Button>
@@ -241,7 +244,7 @@ function HistoryRow({
           Use version
         </Button>
         <Publish studio={studio} version={version} history />
-      </div>
+      </FieldSet>
     </li>
   );
 }
@@ -340,7 +343,7 @@ export function History({
         ))}
       </ol>
       <DiscardVersionDialog
-        target={confirmTarget}
+        target={busy ? null : confirmTarget}
         workingNumber={studio.working.version_number}
         onCancel={() => setConfirmTarget(null)}
         onConfirm={(id) => {

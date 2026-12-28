@@ -1726,6 +1726,7 @@ export type Database = {
           p_actor_user_id: string;
           p_design_id: string;
           p_parent_version_id?: string;
+          p_run_id?: string;
         };
         Returns: {
           credit_source: string;

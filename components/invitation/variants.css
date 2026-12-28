@@ -19,6 +19,16 @@
     align-items: end;
     overflow: hidden;
     border-radius: var(--tw-radius);
+
+    &:has(.tw-hero-media) {
+      --tw-ink: #ffffff;
+      --tw-ink-muted: #f5f2eb;
+      --tw-accent: #fff;
+
+      & .tw-hero-content {
+        background-color: rgba(12, 11, 10, 0.65);
+      }
+    }
   }
   [data-tw-hero='full-bleed'] .tw-hero-media {
     position: absolute;
@@ -51,10 +61,6 @@
     text-align: center;
     margin: 0 auto;
     padding: 2.5rem 1.5rem;
-  }
-  [data-tw-hero='full-bleed'] .tw-hero-grid:has(.tw-hero-media) {
-    --tw-ink: #ffffff;
-    --tw-ink-muted: #f5f2eb;
   }
   [data-tw-hero='full-bleed'] .tw-wedding-meta {
     justify-content: center;
@@ -260,17 +266,18 @@
     width: 6rem;
     height: 1px;
     background-color: color-mix(in srgb, var(--tw-accent) 60%, var(--tw-border));
-  }
-  [data-tw-motif='botanical-line'] .tw-section-rule::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 7px;
-    height: 7px;
-    transform: translate(-50%, -50%) rotate(45deg);
-    background-color: var(--tw-bg);
-    border: 1.5px solid var(--tw-accent);
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 7px;
+      height: 7px;
+      transform: translate(-50%, -50%) rotate(45deg);
+      background-color: var(--tw-bg);
+      border: 1.5px solid var(--tw-accent);
+    }
   }
 
   /* ==========================================================================
@@ -457,11 +464,13 @@
       320ms ease-out both tw-vt-slide-y;
   }
 
-  :root:has([data-tw-motion='none']) ::view-transition-old(*),
-  :root:has([data-tw-motion='none']) ::view-transition-new(*),
-  :root:has([data-tw-motion='none']) ::view-transition-group(*) {
-    animation-duration: 0s;
-    animation-delay: 0s;
+  :root:has([data-tw-motion='none']) {
+    &::view-transition-old(*),
+    &::view-transition-new(*),
+    &::view-transition-group(*) {
+      animation-duration: 0s;
+      animation-delay: 0s;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

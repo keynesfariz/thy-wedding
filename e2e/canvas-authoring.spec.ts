@@ -9,6 +9,7 @@ import {
   stubExternalNetwork,
 } from './slice5-fixture';
 
+test.use({ hasTouch: true });
 const db = createSupabaseAdminClient();
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
@@ -34,13 +35,11 @@ async function generate(page: Page, prompt: string) {
     page.waitForResponse('**/generate'),
     // Next's dev overlay can cover the desktop submit button. Exercise keyboard
     // activation in the split pane and pointer activation in the mobile Drawer.
-    page.viewportSize()!.width === 390 ? submit.click() : submit.press('Enter'),
+    page.viewportSize()!.width === 390 ? submit.tap() : submit.press('Enter'),
   ]);
   if (prompt === 'Rose garden') {
     await expect(
-      page
-        .getByRole('region', { name: 'AI Prompt' })
-        .getByText('Generating', { exact: true }),
+      page.getByRole('progressbar', { name: '2 of 3 · Creating your design' }),
     ).toBeVisible();
     await expect(submit).toBeDisabled();
   }
@@ -64,8 +63,6 @@ async function repair(page: Page) {
   const repaired = await generate(page, 'Rose garden');
   expect(repaired.phases).toEqual([
     'reserving_credit',
-    'generating',
-    'sanitizing',
     'generating',
     'sanitizing',
     'completed',
@@ -98,12 +95,16 @@ async function refund(page: Page, owner: string) {
     refunded: true,
     errorCode: 'invalid_output',
   });
+  const feedback =
+    'Generation failed. Select Generate to retry. 1 AI Credit refunded.';
   await expect(
-    page
-      .getByRole('region', { name: 'AI Prompt' })
-      .getByText('Generation failed. 1 AI Credit refunded.'),
+    page.getByRole('status').filter({ hasText: feedback }).first(),
   ).toBeVisible();
-  await dismissNotice(page, 'Generation failed. 1 AI Credit refunded.');
+  await dismissNotice(page, feedback);
+  await expect(working(page)).toHaveText('History · v2 · ai');
+  await expect(
+    page.getByRole('textbox', { name: 'Creative prompt' }),
+  ).toHaveValue('Unusable CSS');
   const { data: run } = await db
     .from('generation_runs')
     .select('status,credit_source,repair_retry_triggered')
@@ -161,6 +162,11 @@ async function checkPages(
     await button(page, name).click();
     await expect(frame(page).locator(selector)).toBeVisible();
     await expect(stage(page)).toHaveCSS('--tw-accent', '#862344');
+    if (name === 'FAQ' && mode === 'Gallery Demo')
+      await expect(frame(page).locator('.tw-faq-question').first()).toHaveCSS(
+        'letter-spacing',
+        '1px',
+      );
     const fits = await frame(page)
       .locator('html')
       .evaluate((el) => el.scrollWidth <= el.clientWidth);
@@ -218,6 +224,8 @@ async function customize(page: Page, mobile: boolean) {
     page.getByRole('link', { name: 'Open Full Preview (v2 · saved)' }),
   ).toBeVisible();
   const replay = button(page, 'Replay motion');
+  await expect(replay).toBeDisabled();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(replay).toBeEnabled();
   await replay.click();
   await expect(frame(page).locator('body')).toHaveAttribute(
@@ -251,15 +259,15 @@ async function customize(page: Page, mobile: boolean) {
 
   await dismissNotice(page, 'Saved as a new Design Version');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await button(page, 'Copy Prompt for External AI').click();
+  await button(page, 'Copy prompt').click();
   await dismissNotice(page, 'Prompt copied');
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  expect(prompt).toContain('Return pure CSS only');
+  expect(prompt).toContain('Return one JSON object');
   expect(prompt).toContain('#216135');
   expect(prompt).not.toMatch(/\b(Ari|Lee)\b/);
-  await button(page, 'BYO-AI Paste-Back').click();
+  await button(page, 'Paste styles').click();
   await page
-    .getByRole('textbox', { name: 'External AI CSS' })
+    .getByRole('textbox', { name: 'External AI output' })
     .fill(
       '@import "https://example.com/evil";' +
         raw +
@@ -270,6 +278,15 @@ async function customize(page: Page, mobile: boolean) {
       page.getByText('Removed an invalid or unsafe ' + reason + '.'),
     ).toBeVisible();
   }
+  await expect(button(page, 'Apply to preview')).toBeDisabled();
+  await expect(button(page, 'Save version')).toBeDisabled();
+  await expect(frame(page).locator('#tw-hero')).toHaveCSS(
+    'letter-spacing',
+    '2px',
+  );
+  await page
+    .getByRole('textbox', { name: 'External AI output' })
+    .fill(raw + '#tw-hero{letter-spacing:3px}');
   await button(page, 'Apply to preview').click();
   await expect(frame(page).locator('#tw-hero')).toHaveCSS(
     'letter-spacing',
@@ -277,6 +294,7 @@ async function customize(page: Page, mobile: boolean) {
   );
   await button(page, 'Save version').click();
   await expect(working(page)).toHaveText('History · v4 · manual');
+  await expect(stage(page)).toHaveAttribute('data-tw-hero', 'editorial-arch');
   const response = await page.request.get(
     '/api/designs/' +
       (await working(page).getAttribute('data-working-version')) +
@@ -323,7 +341,41 @@ async function branch(page: Page, parent: string, mobile: boolean) {
     .click();
   await expect(working(page)).toHaveAttribute('data-working-version', parent);
   if (mobile) await button(page, 'Edit Design').click();
-  const revision = await generate(page, 'Navy border');
+  await openSection(page, 'Layout');
+  const arch = page.getByRole('radio', { name: 'Editorial Arch' });
+  await expect(page.getByText(/1 AI Credit refunded/)).toHaveCount(0);
+  if (mobile) {
+    await arch.scrollIntoViewIfNeeded();
+    await expect(arch).toBeInViewport({ ratio: 0.95 });
+    await arch.tap();
+  } else await arch.press('Space');
+  await expect(arch).toBeChecked();
+  await openSection(page, 'Typography');
+  await page.getByLabel('Display font').selectOption('Fraunces');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(stage(page)).toHaveAttribute('data-tw-hero', 'editorial-arch');
+  await openSection(page, 'Advanced CSS & External AI');
+  const styles = page.getByRole('textbox', { name: 'Advanced CSS' });
+  await styles.fill(
+    (await styles.inputValue()) + '#tw-hero{letter-spacing:3px}',
+  );
+  await expect(frame(page).locator('#tw-hero')).toHaveCSS(
+    'letter-spacing',
+    '3px',
+  );
+  const failed = await generate(page, 'Unusable CSS');
+  expect(failed.last).toMatchObject({ phase: 'failed', refunded: true });
+  await dismissNotice(
+    page,
+    'Generation failed. Select Generate to retry. 1 AI Credit refunded.',
+  );
+  await expect(working(page)).toHaveText('History · v2 · ai');
+  await expect(arch).toBeChecked();
+  await expect(page.getByLabel('Display font')).toHaveValue('Fraunces');
+  const revision = await generate(
+    page,
+    'More romantic. Navy border and accent',
+  );
   expect(revision.phases).toEqual([
     'reserving_credit',
     'generating',
@@ -331,6 +383,15 @@ async function branch(page: Page, parent: string, mobile: boolean) {
     'completed',
   ]);
   await expect(working(page)).toHaveText('History · v5 · ai');
+  await expect(frame(page).locator('#tw-hero')).toHaveCSS(
+    'letter-spacing',
+    '3px',
+  );
+  await expect(stage(page)).toHaveAttribute('data-tw-hero', 'editorial-arch');
+  await expect(frame(page).locator('.tw-couple-names').first()).toHaveCSS(
+    'font-family',
+    /Fraunces/,
+  );
   await dismissNotice(page, 'Generation completed');
   await expect(stage(page)).toHaveCSS('--tw-accent', '#234567');
   if (mobile) await button(page, 'Close controls').click();
@@ -366,6 +427,19 @@ async function publish(
   expect(await publicCss.text()).toContain('--tw-accent:#862344');
   const live = await guest.get(home);
   expect(await live.text()).toContain(css);
+  const cover = await page.context().newPage();
+  await stubExternalNetwork(cover);
+  await cover.goto(home);
+  await expect(cover.locator('#tw-cover:visible .tw-cover-bg')).toHaveCount(0);
+  await expect(cover.locator('#tw-cover:visible .tw-cover-names')).toHaveCSS(
+    'color',
+    'rgb(255, 255, 255)',
+  );
+  await expect(cover.locator('#tw-cover:visible')).toHaveCSS(
+    'background-color',
+    'rgb(22, 24, 21)',
+  );
+  await cover.close();
 }
 
 async function checkEditor(
@@ -381,6 +455,10 @@ async function checkEditor(
   await page.goto(canvasURL);
   await expect(button(page, 'Owner only')).toBeDisabled();
   await expect(stage(page)).toHaveCSS('--tw-accent', '#234567');
+  await expect(frame(page).locator('#tw-hero')).toHaveCSS(
+    'letter-spacing',
+    '3px',
+  );
   if (page.viewportSize()!.width === 390)
     await button(page, 'Edit Design').click();
   await openSection(page, 'Colors');
@@ -392,10 +470,100 @@ async function checkEditor(
 
 for (const width of [1280, 390]) {
   test(
+    'External styles at zero AI Credits at ' + width + 'px',
+    async ({ page, baseURL }) => {
+      const mobile = width === 390;
+      await page.setViewportSize({ width, height: mobile ? 844 : 800 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await stubExternalNetwork(page);
+      const ownerUserId = await seedOwnerSession(page, baseURL!);
+      const wedding = await seedSlice5Wedding({ ownerUserId });
+      try {
+        await db
+          .from('weddings')
+          .update({ starter_credits_remaining: 0, locale: 'id' })
+          .eq('id', wedding.weddingId)
+          .throwOnError();
+        await db
+          .from('profiles')
+          .update({ wallet_credits_balance: 0 })
+          .eq('id', ownerUserId)
+          .throwOnError();
+        await page.goto(
+          '/dashboard/weddings/' + wedding.weddingId + '/designs',
+        );
+        await button(page, 'New Design from Scratch').click();
+        await page.getByRole('link', { name: 'Open AI Design Canvas' }).click();
+        if (mobile) await button(page, 'Edit Design').tap();
+        await expect(button(page, 'Generate (1 AI Credit)')).toBeDisabled();
+        await openSection(page, 'CSS lanjutan & AI eksternal');
+        const cssOverrides = await page
+          .getByRole('textbox', { name: 'CSS lanjutan' })
+          .inputValue();
+        const paste = button(page, 'Tempel gaya');
+        if (mobile) await paste.tap();
+        else await paste.press('Enter');
+        const field = page.getByRole('textbox', { name: 'Hasil AI eksternal' });
+        await expect(field).toBeFocused();
+        const style = {
+          themeConfig: { hero: 'editorial-arch', motion: 'subtle' },
+          tokens: { '--tw-radius': '27px' },
+          googleFonts: ['Fraunces'],
+          cssOverrides,
+        };
+        await field.fill(
+          JSON.stringify({ ...style, themeConfig: { hero: 'bad' } }),
+        );
+        await expect(page.getByText(/Periksa themeConfig.hero/)).toBeVisible();
+        const apply = button(page, 'Terapkan ke pratinjau');
+        await expect(apply).toBeDisabled();
+        await field.fill(JSON.stringify(style));
+        await expect(apply).toBeEnabled();
+        await expect(button(page, 'Save version')).toBeDisabled();
+        await expect(stage(page)).toHaveAttribute('data-tw-hero', 'split');
+        if (mobile) await apply.tap();
+        else await apply.press('Enter');
+        await expect(stage(page)).toHaveAttribute(
+          'data-tw-hero',
+          'editorial-arch',
+        );
+        await expect(stage(page)).toHaveCSS('--tw-radius', '27px');
+        await button(page, 'Save version').click();
+        await expect(working(page)).toHaveText('History · v2 · manual');
+        await page.reload();
+        await expect(stage(page)).toHaveAttribute(
+          'data-tw-hero',
+          'editorial-arch',
+        );
+        await expect(stage(page)).toHaveCSS('--tw-radius', '27px');
+        await expect(frame(page).locator('.tw-nav-brand-text')).toContainText(
+          /Ari.*Lee/,
+        );
+        await expect(frame(page).locator('#tw-nav')).toContainText('Acara');
+        await expect(button(page, 'Replay motion')).toBeDisabled();
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        const { data } = await db
+          .from('ai_credit_transactions')
+          .select('delta')
+          .eq('actor_user_id', ownerUserId)
+          .throwOnError();
+        expect(data).toEqual([]);
+      } finally {
+        await wedding.cleanup();
+      }
+    },
+  );
+
+  test(
     'Generate and publish from Canvas at ' + width + 'px',
     async ({ page, baseURL, request, browser }) => {
       const mobile = width === 390;
       await page.setViewportSize({ width, height: mobile ? 844 : 800 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       await stubExternalNetwork(page);
       const ownerUserId = await seedOwnerSession(page, baseURL!);
       const guestEditor = await browser.newPage({

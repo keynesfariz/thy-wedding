@@ -1,4 +1,5 @@
 import {
+  useRef,
   useMemo,
   useState,
   useEffect,
@@ -6,6 +7,8 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { Textarea as TextareaPrimitive } from '@ui-sdk/react/textarea';
+import { formatColor, parseColor } from '@ui-sdk/core/color';
 import { ChevronDown } from 'lucide-react';
 import type { PreviewStyle } from './frame';
 import { saveManualVersion } from './save';
@@ -26,6 +29,10 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { fontFamilies } from '@/components/invitation/fonts';
 import { compileTokens, defaultTokens } from '@/lib/designs/tokens';
+import {
+  validateManualStyle,
+  validateExternalOutput,
+} from '@/lib/designs/manual';
 import { sanitizeDesign } from '@/lib/designs/sanitize';
 import { starterCss } from '@/lib/designs/starter';
 import { buildExternalPrompt } from '@/lib/designs/prompt';
@@ -35,6 +42,7 @@ import {
 } from '@/lib/designs/theme-config';
 import { Palette } from './composer';
 import { MotionControls } from './motion-controls';
+import { styleCopy, diagnostic } from './style-copy';
 import { Swatch } from './swatch';
 import { DecorationControls, LayoutControls } from './theme-controls';
 
@@ -178,32 +186,37 @@ type Props = {
   colorsRef?: RefObject<HTMLDivElement | null>;
 };
 
-function useCss(css: string, tokens: Record<string, string>) {
+function useDebouncedCss(css: string) {
   const [checked, setChecked] = useState(css);
   useEffect(() => {
     if (checked === css) return;
     const timer = setTimeout(() => setChecked(css), 300);
     return () => clearTimeout(timer);
   }, [checked, css]);
-  const result = useMemo(
-    () => sanitizeDesign({ tokens, cssOverrides: checked }),
-    [tokens, checked],
-  );
-  return checked === css ? result : null;
+  return [checked === css ? checked : null, setChecked] as const;
 }
 
-function Diagnostics({ result }: { result: ReturnType<typeof useCss> }) {
+function Diagnostics({
+  locale,
+  result,
+}: {
+  locale: string;
+  result: EditorDraft['result'] | EditorDraft['importResult'];
+}) {
   return (
-    <div role="status" className="text-muted-foreground text-sm">
-      {!result && 'Checking CSS…'}
+    <div
+      id="css-status"
+      role="status"
+      className="text-muted-foreground text-sm">
+      {!result && styleCopy(locale).checking}
       {result && !result.ok && (
-        <p className="text-destructive">{result.message}</p>
+        <p className="text-destructive">{diagnostic(result, locale)}</p>
       )}
-      {Array.from(new Set(result?.warnings.map((w) => w.message))).map(
-        (message) => (
-          <p key={message}>{message}</p>
-        ),
-      )}
+      {Array.from(
+        new Set(result?.warnings.map((w) => diagnostic(w, locale))),
+      ).map((message) => (
+        <p key={message}>{message}</p>
+      ))}
     </div>
   );
 }
@@ -212,12 +225,18 @@ function AdvancedCssControls({
   draft,
   structure,
   current,
+  syncPalette,
 }: {
+  syncPalette: (patch: Record<string, string>) => void;
   draft: EditorDraft;
   structure: Props['structure'];
   current: Parameters<typeof buildExternalPrompt>[1];
 }) {
-  const { raw, paste, apply, changeCss, result, pasting } = draft;
+  const field = useRef<HTMLTextAreaElement>(null);
+  const copy = styleCopy(structure.locale);
+  const { raw, paste, apply, changeCss, pasting, external } = draft;
+  const result = pasting ? draft.importResult : draft.result;
+  const invalid = result?.ok === false;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
@@ -225,32 +244,50 @@ function AdvancedCssControls({
           size="sm"
           variant="outline"
           onClick={() => copyPrompt(structure, current)}>
-          Copy Prompt for External AI
+          {copy.copy}
         </Button>
         <Button
           size="sm"
           variant="outline"
-          onClick={() => paste(pasting ? null : '')}>
-          {pasting ? 'Cancel paste' : 'BYO-AI Paste-Back'}
+          onClick={() => {
+            paste(pasting ? null : '');
+            field.current?.focus();
+          }}>
+          {pasting ? copy.cancel : copy.paste}
         </Button>
       </div>
-      <Field data-invalid={result?.ok === false}>
+      <Field data-invalid={invalid}>
         <FieldLabel htmlFor="css">
-          {pasting ? 'External AI CSS' : 'Advanced CSS'}
+          {pasting ? copy.output : copy.css}
         </FieldLabel>
-        <Textarea
+        <TextareaPrimitive
+          render={<Textarea />}
           id="css"
-          aria-invalid={result?.ok === false}
+          ref={field}
+          aria-describedby="css-status"
+          aria-invalid={invalid}
           spellCheck={false}
           className="field-sizing-fixed h-52 resize-y font-mono"
-          value={raw}
-          onChange={(e) => changeCss(e.target.value)}
+          value={external ?? raw}
+          onValueChange={changeCss}
         />
-        <Diagnostics result={result} />
+        {external === '' ? (
+          <p id="css-status" className="text-muted-foreground text-sm">
+            {copy.instructions}
+          </p>
+        ) : (
+          <Diagnostics locale={structure.locale} result={result} />
+        )}
       </Field>
       {pasting && (
-        <Button variant="outline" disabled={!result?.ok} onClick={apply}>
-          Apply to preview
+        <Button
+          variant="outline"
+          disabled={!result?.ok}
+          onClick={() => {
+            apply(syncPalette);
+            field.current?.focus();
+          }}>
+          {copy.apply}
         </Button>
       )}
     </div>
@@ -277,11 +314,10 @@ export function EditorPanel({
     updateMany,
     themeConfig,
     updateTheme,
-    raw,
     result,
     dirty,
   } = draft;
-  const current = result?.ok ? result : version;
+  const current = result?.ok ? { ...result, themeConfig } : version;
 
   function handlePaletteChange(next: string[]) {
     onPaletteChange?.(next);
@@ -293,15 +329,20 @@ export function EditorPanel({
     if (Object.keys(patch).length > 0) updateMany(patch);
   }
 
+  function syncPalette(patch: Record<string, string>) {
+    if (!palette?.length || !onPaletteChange) return;
+    const next = palette.map((current, i) => {
+      const value = patch[PALETTE_TOKENS[i]];
+      if (!value || value === tokens[PALETTE_TOKENS[i]]) return current;
+      const color = parseColor(value);
+      return color ? formatColor(color, 'hex').slice(0, 7) : current;
+    });
+    if (next.some((value, i) => value !== palette[i])) onPaletteChange(next);
+  }
+
   function handleColorUpdate(token: string, value: string) {
     update(token, value);
-    if (!palette || !onPaletteChange) return;
-    const index = PALETTE_TOKENS.indexOf(
-      token as (typeof PALETTE_TOKENS)[number],
-    );
-    if (index !== -1 && index < palette.length && palette[index] !== value) {
-      onPaletteChange(palette.with(index, value.slice(0, 7)));
-    }
+    syncPalette({ [token]: value });
   }
 
   return (
@@ -338,23 +379,23 @@ export function EditorPanel({
           onChange={(motion) => updateTheme('motion', motion)}
         />
       </CanvasSection>
-      <CanvasSection title="Advanced CSS & External AI">
+      <CanvasSection title={styleCopy(structure.locale).section}>
         <AdvancedCssControls
           draft={draft}
           structure={structure}
           current={current}
+          syncPalette={syncPalette}
         />
       </CanvasSection>
       <Save
-        disabled={!result?.ok}
+        pending={draft.saving}
+        start={draft.startSaving}
+        disabled={draft.pasting || !result?.ok}
         full={full}
         draft={{
           designId,
           parentVersionId: version.id,
-          tokens,
-          googleFonts: slots.map((slot) => tokens['--tw-font-' + slot]),
-          cssOverrides: raw,
-          themeConfig,
+          ...draft.snapshot,
         }}
       />
     </section>
@@ -369,22 +410,25 @@ export function Editor({ preview, ...props }: Props) {
 async function copyPrompt(...args: Parameters<typeof buildExternalPrompt>) {
   try {
     await navigator.clipboard.writeText(buildExternalPrompt(...args));
-    toast.success('Prompt copied');
+    toast.success(styleCopy(args[0].locale).copied);
   } catch {
-    toast.error('Clipboard unavailable. Allow clipboard access to copy.');
+    toast.error(styleCopy(args[0].locale).clipboard);
   }
 }
 
 function Save({
+  pending,
+  start,
   draft,
   full,
   disabled,
 }: {
+  pending: boolean;
+  start: EditorDraft['startSaving'];
   draft: Parameters<typeof saveManualVersion>[0];
   full: boolean;
   disabled: boolean;
 }) {
-  const [pending, start] = useTransition();
   function save() {
     start(async () => {
       const error = await saveManualVersion(draft);
@@ -428,13 +472,19 @@ function editableTokens({ tokens, googleFonts }: EditableVersion) {
 }
 
 function editableCss({ rawCss, sanitizedCss }: EditableVersion) {
-  if (rawCss) return rawCss;
-  if (!sanitizedCss) return starterCss;
-  return sanitizedCss
-    .replace(/\.tw-hero(?=\s*\{)/g, '#tw-hero')
-    .replaceAll('var(--tw-background-color)', 'var(--tw-bg)')
-    .replaceAll('var(--tw-color)', 'var(--tw-ink)')
-    .replaceAll('var(--tw-font-family)', 'var(--tw-font-body)');
+  if (!rawCss && !sanitizedCss) return starterCss;
+  const cssOverrides =
+    rawCss ||
+    sanitizedCss
+      .replace(/\.tw-hero(?=\s*\{)/g, '#tw-hero')
+      .replaceAll('var(--tw-background-color)', 'var(--tw-bg)')
+      .replaceAll('var(--tw-color)', 'var(--tw-ink)')
+      .replaceAll('var(--tw-font-family)', 'var(--tw-font-body)');
+  // Legacy snapshots may include obsolete token declarations or rules dropped
+  // by the current policy. Start those drafts from their effective overrides.
+  const legacy = sanitizeDesign({ cssOverrides });
+  if (!legacy.ok || !legacy.warnings.length) return cssOverrides;
+  return legacy.sanitizedCss.slice(legacy.sanitizedCss.indexOf('}') + 1);
 }
 
 export function useDraft(version: EditableVersion, preview: Props['preview']) {
@@ -446,6 +496,9 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
   const [css, setCss] = useState(() => editableCss(version));
   const [external, paste] = useState<string | null>(null);
   const [edited, edit] = useState(false);
+  const [saving, startSaving] = useTransition();
+  const [checked, setChecked] = useDebouncedCss(css);
+  const [candidate] = useDebouncedCss(external ?? '');
 
   if (versionId !== version.id) {
     setVersionId(version.id);
@@ -457,19 +510,26 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
   }
 
   const pasting = external !== null;
-  const raw = external ?? css;
-  function apply(value: string) {
-    edit(true);
-    setCss(value);
-    paste(null);
-  }
-  const result = useCss(raw, tokens);
+  const result = useMemo(
+    () =>
+      checked === null
+        ? null
+        : validateManualStyle({ tokens, cssOverrides: checked }),
+    [tokens, checked],
+  );
+  const importResult = useMemo(
+    () =>
+      !candidate
+        ? null
+        : validateExternalOutput(candidate, { tokens, themeConfig }),
+    [tokens, themeConfig, candidate],
+  );
   useEffect(() => {
-    if (edited && result?.ok && external === null) {
-      preview({ ...result, themeConfig });
-    }
-  }, [edited, result, preview, external, themeConfig]);
+    if (edited && result?.ok) preview({ ...result, themeConfig });
+  }, [edited, result, preview, themeConfig]);
   return {
+    saving,
+    startSaving,
     tokens,
     update(key: string, value: string) {
       edit(true);
@@ -484,12 +544,33 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
       edit(true);
       setThemeConfig((current) => ({ ...current, [axis]: value }));
     },
-    raw,
+    raw: css,
+    external,
+    importResult,
     paste,
-    apply: () => apply(raw),
-    changeCss: pasting ? paste : apply,
+    apply(syncPalette: (patch: Record<string, string>) => void) {
+      if (!importResult?.ok) return;
+      syncPalette(importResult.tokens);
+      edit(true);
+      setTokens(importResult.tokens);
+      setThemeConfig(importResult.themeConfig);
+      setCss(importResult.cssOverrides);
+      setChecked(importResult.cssOverrides);
+      paste(null);
+    },
+    changeCss(value: string) {
+      if (pasting) return paste(value);
+      edit(true);
+      setCss(value);
+    },
+    snapshot: {
+      tokens,
+      googleFonts: slots.map((slot) => tokens['--tw-font-' + slot]),
+      themeConfig,
+      cssOverrides: css,
+    },
     result,
     pasting,
-    dirty: edited,
+    dirty: edited || Boolean(external),
   };
 }

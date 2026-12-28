@@ -27,7 +27,9 @@ import {
 } from 'react';
 
 import { StorageProvider } from '@/components/media-upload';
+import { FieldSet } from '@/components/ui/field';
 import { Button } from '@/components/ui/button';
+import { Progress, ProgressLabel } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { toast } from '@/components/ui/toast';
 import { previewLink } from '@/lib/designs/preview-link';
@@ -66,18 +68,47 @@ function useMediaQuery(query: string) {
   );
 }
 
+function GenerationProgress({
+  message,
+  progress,
+}: Pick<ReturnType<typeof useGeneration>, 'message' | 'progress'>) {
+  return (
+    <div
+      role="status"
+      aria-atomic="true"
+      className="w-full max-w-7xl text-sm empty:hidden">
+      {progress === null ? (
+        message
+      ) : (
+        <Progress
+          value={progress}
+          className="gap-1 **:data-[slot=progress-track]:h-1 motion-reduce:[&_[data-slot=progress-track]>*]:transition-none">
+          <ProgressLabel>{message}</ProgressLabel>
+        </Progress>
+      )}
+    </div>
+  );
+}
 function Workspace({
+  status,
   controls,
   children,
   open,
   setOpen,
 }: {
   controls: ReactNode;
+  status: ReactNode;
   children: ReactNode;
   open: boolean;
   setOpen: (open: boolean) => void;
 }) {
   const wide = useMediaQuery(desktop);
+  const preview = (
+    <div className="bg-muted flex size-full flex-col items-center justify-center gap-2 lg:p-4">
+      {(wide || !open) && status}
+      {children}
+    </div>
+  );
   if (wide)
     return (
       <Resizable className="min-h-0 flex-1">
@@ -89,12 +120,12 @@ function Workspace({
           className="bg-border focus-visible:bg-ring flex w-3 items-center justify-center">
           <GripVertical aria-hidden />
         </ResizableHandle>
-        <ResizablePanel minSize="360px">{children}</ResizablePanel>
+        <ResizablePanel minSize="360px">{preview}</ResizablePanel>
       </Resizable>
     );
   return (
     <>
-      <div className="min-h-0 flex-1">{children}</div>
+      <div className="min-h-0 flex-1">{preview}</div>
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerTrigger render={<Button className="w-full" />}>
           <SlidersHorizontal data-icon="inline-start" />
@@ -112,7 +143,8 @@ function Workspace({
               <X />
             </DrawerClose>
           </div>
-          <div className="overflow-y-auto pb-4">{controls}</div>
+          {open && status}
+          <div className="min-h-0 flex-1 overflow-y-auto pb-4">{controls}</div>
         </DrawerContent>
       </Drawer>
     </>
@@ -134,11 +166,14 @@ export function Studio({ studio }: { studio: StudioModel }) {
     },
     [],
   );
-  const generation = useGeneration(
-    studio.designId,
-    studio.activeRun?.id ?? null,
+  const generation = useGeneration(studio);
+  const status = (
+    <GenerationProgress
+      message={generation.message}
+      progress={generation.progress}
+    />
   );
-  const composer = useComposerState();
+  const composer = useComposerState(studio.references);
   const [colorsOpen, setColorsOpen] = useState(true);
   const [focusColorsTick, setFocusColorsTick] = useState(0);
   const colorsRef = useRef<HTMLDivElement | null>(null);
@@ -204,12 +239,26 @@ export function Studio({ studio }: { studio: StudioModel }) {
   }
   const href = previewLink(studio.weddingId, style.id, view.demo, view.page);
   const controls = (
-    <div className="flex flex-col gap-5">
+    <FieldSet
+      disabled={generation.busy}
+      inert={generation.busy}
+      className="flex min-w-0 flex-col gap-5">
       <StorageProvider images={[]} full={studio.usage >= 50}>
         <Composer
+          locale={studio.structure.locale}
+          designId={studio.designId}
+          references={studio.references}
           parent={working}
+          preview={draft.dirty ? draft.snapshot : undefined}
           weddingId={studio.weddingId}
           generation={generation}
+          blocked={
+            pending ||
+            !!preview ||
+            draft.pasting ||
+            draft.saving ||
+            (draft.dirty && !draft.result?.ok)
+          }
           full={studio.versions.length >= 50}
           credits={studio.credits}
           usage={studio.usage}
@@ -230,11 +279,12 @@ export function Studio({ studio }: { studio: StudioModel }) {
         onColorsOpenChange={setColorsOpen}
         colorsRef={colorsRef}
       />
-    </div>
+    </FieldSet>
   );
   return (
     <>
       <Toolbar
+        busy={generation.busy}
         selected={style.id}
         studio={studio}
         href={href}
@@ -261,28 +311,27 @@ export function Studio({ studio }: { studio: StudioModel }) {
         view={view}
         onChange={setView}
       />
-      <Workspace controls={controls} open={open} setOpen={setOpen}>
-        <div className="bg-muted flex size-full flex-col items-center justify-center gap-2 lg:p-4">
-          {preview && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPreview(null)}>
-              Previewing v{preview.version_number} · Return to working version
-            </Button>
-          )}
-          <div
-            data-mobile={view.mobile}
-            className="bg-background min-h-0 w-full max-w-7xl flex-1 shadow-sm data-[mobile=true]:max-w-97.5">
-            <Frame
-              wedding={studio.wedding}
-              style={style}
-              baseCss={studio.baseCss}
-              page={view.page}
-              demo={view.demo}
-              replayKey={replayKey}
-            />
-          </div>
+      <Workspace
+        status={status}
+        controls={controls}
+        open={open}
+        setOpen={setOpen}>
+        {preview && (
+          <Button variant="outline" size="sm" onClick={() => setPreview(null)}>
+            Previewing v{preview.version_number} · Return to working version
+          </Button>
+        )}
+        <div
+          data-mobile={view.mobile}
+          className="bg-background min-h-0 w-full max-w-7xl flex-1 shadow-sm data-[mobile=true]:max-w-97.5">
+          <Frame
+            wedding={studio.wedding}
+            style={style}
+            baseCss={studio.baseCss}
+            page={view.page}
+            demo={view.demo}
+            replayKey={replayKey}
+          />
         </div>
       </Workspace>
     </>

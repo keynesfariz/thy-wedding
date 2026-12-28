@@ -23,6 +23,9 @@ BEGIN
       OR NEW.root_design_id IS DISTINCT FROM OLD.root_design_id
       OR NEW.wedding_id IS DISTINCT FROM OLD.wedding_id
     THEN RAISE insufficient_privilege; END IF;
+    IF NEW.current_version_id IS DISTINCT FROM OLD.current_version_id AND EXISTS (
+      SELECT FROM public.generation_runs WHERE design_id=NEW.id AND status='running'
+    ) THEN RAISE EXCEPTION 'generation_in_progress' USING ERRCODE='23505'; END IF;
     IF NEW.current_version_id IS DISTINCT FROM OLD.current_version_id AND NOT EXISTS (
       SELECT FROM public.design_versions WHERE id=NEW.current_version_id AND design_id=NEW.id
     ) THEN RAISE insufficient_privilege; END IF;

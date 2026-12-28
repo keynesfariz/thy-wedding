@@ -3,6 +3,7 @@ import { ArrowLeft, Check, ExternalLink, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@ui-sdk/react/tooltip';
 import { Badge } from '@/components/ui/badge';
+import { FieldSet } from '@/components/ui/field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/toast';
@@ -47,6 +48,7 @@ function Rename({ studio }: { studio: StudioModel }) {
 }
 
 export function Toolbar({
+  busy = false,
   studio,
   href,
   selected,
@@ -62,6 +64,7 @@ export function Toolbar({
   canReplayMotion?: boolean;
   onReplayMotion?: () => void;
   history: ReactNode;
+  busy?: boolean;
 }) {
   const version =
     studio.versions.find((v) => v.id === selected) ?? studio.working;
@@ -118,7 +121,9 @@ export function Toolbar({
           render={<a target="_blank" rel="noopener noreferrer" href={href} />}>
           <ExternalLink />
         </Button>
-        <Publish studio={studio} version={version} />
+        <FieldSet disabled={busy}>
+          <Publish studio={studio} version={version} />
+        </FieldSet>
       </div>
     </header>
   );

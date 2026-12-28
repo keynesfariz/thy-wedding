@@ -30,7 +30,9 @@ SELECT is((SELECT error_code FROM public.generation_runs JOIN starter USING(id))
 CREATE TEMP TABLE paid AS SELECT pg_temp.reserve() id;
 SELECT public.complete_generation(id,'{"summary":"Design","tokens_json":{},"google_fonts_json":[],"sanitized_css":"safe","raw_css":"raw","sanitizer_version":"test"}') FROM paid;
 SELECT throws_ok($$SELECT public.refund_generation_credit(id,'late') FROM paid$$,'23514',NULL,'cannot refund successful generation');
+SELECT throws_ok($$SELECT public.reserve_generation_credit('20000000-0000-0000-0000-000000000053','00000000-0000-0000-0000-000000000054',NULL,id) FROM paid$$,'23505',NULL,'a completed request ID cannot be spent again');
 CREATE TEMP TABLE wallet AS SELECT pg_temp.reserve() id;
+SELECT throws_ok($$SELECT public.save_manual_version(id,'00000000-0000-0000-0000-000000000054',current_version_id,'{"tokens":{},"googleFonts":[],"sanitizedCss":"test","sanitizerVersion":"test"}') FROM public.designs WHERE name='Draft'$$,'23505','generation_in_progress','blocks concurrent manual saves');
 SELECT is((SELECT wallet_credits_balance FROM public.profiles WHERE id='00000000-0000-0000-0000-000000000054'),0,'Collaborator spends own wallet');
 SELECT is((SELECT wallet_credits_balance FROM public.profiles WHERE id='00000000-0000-0000-0000-000000000053'),1,'Owner wallet untouched');
 UPDATE public.generation_runs SET started_at=now()-interval '3 minutes' WHERE id IN (SELECT id FROM wallet);
@@ -56,7 +58,7 @@ SELECT throws_ok('SELECT pg_temp.reserve()','23514','version_limit_reached','cap
 RESET ROLE;
 SELECT ok(has_function_privilege('service_role',f,'EXECUTE') AND NOT has_function_privilege('anon',f,'EXECUTE')
   AND NOT has_function_privilege('authenticated',f,'EXECUTE'),f || ' is service only')
-FROM unnest(ARRAY['public.reserve_generation_credit(uuid,uuid,uuid)','public.refund_generation_credit(uuid,text)',
+FROM unnest(ARRAY['public.reserve_generation_credit(uuid,uuid,uuid,uuid)','public.refund_generation_credit(uuid,text)',
 'public.reclaim_stale_generation_runs(uuid)','public.complete_generation(uuid,jsonb)']) f;
 SELECT * FROM finish();
 ROLLBACK;

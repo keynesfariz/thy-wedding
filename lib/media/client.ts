@@ -2,6 +2,8 @@
 import { z } from 'zod';
 import { categories, maxRaster, maxSvg, raster } from './common';
 
+export type MediaScope = { weddingId: string } | { studioDesignId: string };
+
 type Category = (typeof categories)[number] | 'logo';
 async function request(route: string, body: FormData | object) {
   const result = await fetch('/api/media/' + route, {
@@ -68,33 +70,34 @@ function put(url: string, blob: Blob, progress: (percent: number) => void) {
   });
 }
 export async function uploadMedia(
-  weddingId: string,
+  scope: MediaScope,
   category: Category,
   file: File,
   progress: (percent: number) => void,
-): Promise<{ id: string; url: string; remaining_bytes: number }> {
+): Promise<{ id: string; url: string; remaining_bytes?: number }> {
   if (category === 'logo') {
     const form = new FormData();
-    form.set('weddingId', weddingId);
+    if (!('weddingId' in scope)) throw Error('A logo requires a Wedding.');
+    form.set('weddingId', scope.weddingId);
     form.set('file', await logoFile(file));
     return request('logo', form);
   }
   const blob = await resize(file, false);
   const { asset_id, signedUrl } = await request('reserve', {
-    weddingId,
+    ...scope,
     category,
     sizeBytes: blob.size,
     mimeType: blob.type,
   });
   await put(signedUrl, blob, progress);
-  return request('confirm', { weddingId, assetId: asset_id });
+  return request('confirm', { ...scope, assetId: asset_id });
 }
 
 export async function deleteMedia(
-  weddingId: string,
+  scope: MediaScope,
   assetId: string,
   confirmedUses: string[],
 ) {
-  await request('delete', { weddingId, assetId, confirmedUses });
+  await request('delete', { ...scope, assetId, confirmedUses });
   window.dispatchEvent(new Event('media-change'));
 }

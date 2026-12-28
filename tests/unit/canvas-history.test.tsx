@@ -48,6 +48,7 @@ it('renders text-only version rows with creation time, independent Working/Publi
     wedding: demoWedding,
     baseCss: '',
     activeRun: null,
+    references: [],
     usage: 0,
     structure: {
       locale: 'en',
@@ -190,6 +191,7 @@ it('supports publishing and unpublishing Studio Design versions in Admin mode (w
     wedding: demoWedding,
     baseCss: '',
     activeRun: null,
+    references: [],
     usage: 0,
     structure: {
       locale: 'en',
@@ -295,6 +297,7 @@ it('shows a cancellable discard warning before using another version when unsave
     wedding: demoWedding,
     baseCss: '',
     activeRun: null,
+    references: [],
     usage: 0,
     structure: {
       locale: 'en',

@@ -10,6 +10,7 @@ export async function reserve(
     client,
   }: { designId: string; actor: string; client: Client },
   parent: string | null,
+  runId?: string,
 ) {
   const admin = createSupabaseAdminClient();
   // Independent transaction so a rejected reservation cannot undo recovery.
@@ -19,11 +20,14 @@ export async function reserve(
   const { data, error } = await admin
     .rpc('reserve_generation_credit', {
       p_design_id: designId,
+      p_run_id: runId,
       p_actor_user_id: actor,
       p_parent_version_id: parent ?? undefined,
     })
     .single();
   if (!error) return data.run_id;
+  if (runId && (await statusOf(client, designId, runId)))
+    return failure(409, 'generation_in_progress', runId);
   if (error.code === '23505') {
     const { data: active } = await client
       .from('generation_runs')
@@ -33,11 +37,12 @@ export async function reserve(
       .maybeSingle();
     return failure(409, 'generation_in_progress', active?.id);
   }
-  if (error.message === 'version_limit_reached')
-    return failure(409, error.message);
-  if (error.message === 'insufficient_credits')
-    return failure(402, error.message);
-  if (error.message === 'invalid_parent') return failure(400, error.message);
+  const status = new Map([
+    ['version_limit_reached', 409],
+    ['insufficient_credits', 402],
+    ['invalid_parent', 400],
+  ]).get(error.message);
+  if (status) return failure(status, error.message);
   if (error.code === '42501') return failure(403, 'forbidden');
   return failure(500, 'reservation_failed');
 }

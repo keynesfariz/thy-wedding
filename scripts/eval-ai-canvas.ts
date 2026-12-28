@@ -17,6 +17,8 @@ import {
   type BrowserFixtureResult,
 } from './eval-ai-canvas-browser';
 
+import { pipelineFixtures } from './eval-ai-canvas-generation';
+
 const LIVE_FIXTURES = [
   {
     id: 'live-indonesian-batik',
@@ -90,9 +92,13 @@ async function evaluateOneOfflineFixture(
   return { ok, result };
 }
 
-function selectOfflineFixtures(fixtureFilter: string | null) {
-  if (!fixtureFilter) return offlineEvalFixtures;
-  const selected = offlineEvalFixtures.filter((f) => f.id === fixtureFilter);
+async function selectOfflineFixtures(fixtureFilter: string | null) {
+  const fixtures = [
+    ...offlineEvalFixtures,
+    ...(await pipelineFixtures(fixtureFilter)),
+  ];
+  if (!fixtureFilter) return fixtures;
+  const selected = fixtures.filter((f) => f.id === fixtureFilter);
   if (selected.length === 0) {
     throw new Error(`No offline fixture matches "${fixtureFilter}"`);
   }
@@ -104,7 +110,7 @@ async function runOfflineFixtures(
   screenshotDir: string | null,
   fixtureFilter: string | null,
 ): Promise<{ failed: boolean; results: BrowserFixtureResult[] }> {
-  const selected = selectOfflineFixtures(fixtureFilter);
+  const selected = await selectOfflineFixtures(fixtureFilter);
   const outcomes: { ok: boolean; result: BrowserFixtureResult | null }[] = [];
   for (const fixture of selected) {
     outcomes.push(
@@ -205,6 +211,7 @@ async function runLiveFixtures(
               id: fixture.id,
               locale: fixture.locale,
               sanitizedCss: result.sanitized_css,
+              themeConfig: result.theme_config_json,
             },
             screenshotDir,
           );

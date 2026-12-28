@@ -387,3 +387,16 @@ describe('eval-checks CLI parsing, visual math, and probe verification', () => {
     expect(distinct).toEqual([]);
   });
 });
+
+it('evaluates the actual two-stage offline revision and restored editorial treatment', async () => {
+  const { pipelineFixtures } =
+    await import('../../scripts/eval-ai-canvas-generation');
+  const fixtures = await pipelineFixtures('english-editorial-revision');
+  expect(fixtures).toHaveLength(1);
+  const result = compileEvalFixture(fixtures[0]);
+  expect(result).toMatchObject({
+    ok: true,
+    themeConfig: { hero: 'editorial-arch', motif: 'batik-border' },
+    sanitizedCss: expect.stringContaining('--tw-font-display:"Fraunces",serif'),
+  });
+});

@@ -473,7 +473,10 @@ CREATE POLICY "media_assets_select_authenticated"
       wedding_id IS NOT NULL
       AND (SELECT private.is_wedding_member(wedding_id))
     )
-    OR (SELECT private.is_saas_admin())
+    OR (
+      (SELECT private.is_saas_admin())
+      AND (wedding_id IS NULL OR bucket_id <> 'design-references')
+    )
   );
 
 CREATE POLICY "media_assets_insert_authenticated"
@@ -481,6 +484,7 @@ CREATE POLICY "media_assets_insert_authenticated"
   TO authenticated
   WITH CHECK (
     (SELECT private.is_saas_admin())
+    AND bucket_id = 'wedding-media' AND category <> 'ai_reference'
   );
 
 CREATE POLICY "media_assets_update_authenticated"
@@ -488,9 +492,11 @@ CREATE POLICY "media_assets_update_authenticated"
   TO authenticated
   USING (
     (SELECT private.is_saas_admin())
+    AND bucket_id = 'wedding-media' AND category <> 'ai_reference'
   )
   WITH CHECK (
     (SELECT private.is_saas_admin())
+    AND bucket_id = 'wedding-media' AND category <> 'ai_reference'
   );
 
 CREATE POLICY "media_assets_delete_authenticated"
@@ -498,6 +504,7 @@ CREATE POLICY "media_assets_delete_authenticated"
   TO authenticated
   USING (
     (SELECT private.is_saas_admin())
+    AND bucket_id = 'wedding-media' AND category <> 'ai_reference'
   );
 
 -- -----------------------------------------------------------------------------
@@ -599,30 +606,6 @@ CREATE POLICY "generation_runs_select_authenticated"
       AND (SELECT private.is_wedding_member(wedding_id))
     )
     OR (SELECT private.is_saas_admin())
-  );
-
-CREATE POLICY "generation_runs_insert_authenticated"
-  ON public.generation_runs FOR INSERT
-  TO authenticated
-  WITH CHECK (
-    (SELECT private.is_saas_admin())
-  );
-
-CREATE POLICY "generation_runs_update_authenticated"
-  ON public.generation_runs FOR UPDATE
-  TO authenticated
-  USING (
-    (SELECT private.is_saas_admin())
-  )
-  WITH CHECK (
-    (SELECT private.is_saas_admin())
-  );
-
-CREATE POLICY "generation_runs_delete_authenticated"
-  ON public.generation_runs FOR DELETE
-  TO authenticated
-  USING (
-    (SELECT private.is_saas_admin())
   );
 
 -- -----------------------------------------------------------------------------

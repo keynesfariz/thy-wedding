@@ -35,7 +35,7 @@ import {
 } from '@/lib/designs/theme-config';
 import { createAgent } from '@ui-sdk/react/agent';
 import { within } from '@testing-library/react';
-import { expectNamedControls } from './agent-controls';
+import { expectNamedControls, verifyAgentControls } from './agent-controls';
 
 afterEach(() => {
   cleanup();
@@ -49,6 +49,7 @@ function edit(
   tokens: Record<string, string> = {},
   sanitizedCss = '',
   full = false,
+  onPaletteChange?: (value: string[]) => void,
 ) {
   const preview = vi.fn();
   render(
@@ -71,6 +72,8 @@ function edit(
       }}
       preview={preview}
       full={full}
+      palette={onPaletteChange ? ['#545f43'] : undefined}
+      onPaletteChange={onPaletteChange}
     />,
   );
   return preview;
@@ -111,27 +114,25 @@ it('groups controls under Customize, previews edits immediately, and marks unsav
   );
 });
 
-it.each(['Advanced CSS', 'External AI CSS'])(
+it.each(['Advanced CSS', 'External AI output'])(
   'debounces %s with identical diagnostics and keeps invalid CSS out of the preview',
   (label) => {
     vi.useFakeTimers();
     const preview = edit();
     openGroup('Advanced CSS & External AI');
-    const paste = label === 'External AI CSS';
+    const paste = label === 'External AI output';
     if (paste)
-      fireEvent.click(
-        screen.getByRole('button', { name: 'BYO-AI Paste-Back' }),
-      );
+      fireEvent.click(screen.getByRole('button', { name: 'Paste styles' }));
     const textarea = screen.getByLabelText(label);
     const save = screen.getByRole<HTMLButtonElement>('button', {
       name: 'Save version',
     });
-    fireEvent.change(textarea, { target: { value: 'body{color:red}' } });
+    fireEvent.input(textarea, { target: { value: 'body{color:red}' } });
     expect(save.disabled).toBe(true);
     act(() => vi.advanceTimersByTime(310));
     expect(screen.getByText(/at least ten valid/)).toBeDefined();
     expect(preview).not.toHaveBeenCalled();
-    fireEvent.change(textarea, {
+    fireEvent.input(textarea, {
       target: {
         value:
           starterCss + '#tw-hero{z-index:51;position:fixed;background:url(a)}',
@@ -144,7 +145,13 @@ it.each(['Advanced CSS', 'External AI CSS'])(
     expect(
       screen.getAllByText('Removed an invalid or unsafe declaration.'),
     ).toHaveLength(1);
-    expect(save.disabled).toBe(false);
+    expect(save.disabled).toBe(true);
+    expect(preview).not.toHaveBeenCalled();
+    fireEvent.input(textarea, {
+      target: { value: starterCss + '#tw-hero{z-index:51}' },
+    });
+    act(() => vi.advanceTimersByTime(310));
+    expect(save.disabled).toBe(paste);
     if (paste) {
       expect(preview).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole('button', { name: 'Apply to preview' }));
@@ -193,15 +200,21 @@ it.each<{
     expect(style).toContain('--tw-bg:' + bg);
     if (css) expect(style).toContain('.tw-hero-grid');
     openGroup('Advanced CSS & External AI');
-    fireEvent.click(screen.getByRole('button', { name: 'BYO-AI Paste-Back' }));
-    fireEvent.change(screen.getByLabelText('External AI CSS'), {
+    fireEvent.click(screen.getByRole('button', { name: 'Paste styles' }));
+    fireEvent.input(screen.getByLabelText('External AI output'), {
       target: { value: starterCss },
     });
     act(() => vi.advanceTimersByTime(310));
-    for (const name of ['Apply to preview', 'Save version'])
-      expect(
-        screen.getByRole<HTMLButtonElement>('button', { name }).disabled,
-      ).toBe(false);
+    const apply = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Apply to preview',
+    });
+    expect(apply.disabled).toBe(false);
+    fireEvent.click(apply);
+    expect(preview.mock.lastCall?.[0]?.tokens['--tw-radius']).toBe('18px');
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Save version' })
+        .disabled,
+    ).toBe(false);
   },
 );
 
@@ -381,4 +394,119 @@ it('renders Customize groups in Spec order with visual Layout and Decoration sel
       }),
     );
   });
+});
+
+it('checks external JSON before applying and keeps its settings through a CSS-only paste and save', async () => {
+  vi.useFakeTimers();
+  const changePalette = vi.fn();
+  const preview = edit({}, '', false, changePalette);
+  openGroup('Advanced CSS & External AI');
+  const enter = () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Paste styles' }));
+  const apply = () =>
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Apply to preview' });
+  const fill = (value: string) => {
+    fireEvent.input(screen.getByLabelText('External AI output'), {
+      target: { value },
+    });
+    act(() => vi.advanceTimersByTime(310));
+  };
+  enter();
+  expect(document.activeElement).toBe(
+    screen.getByLabelText('External AI output'),
+  );
+  expectNamedControls(createAgent());
+  const style = {
+    tokens: { '--tw-radius': '16px', '--tw-accent': '#123456' },
+    themeConfig: { hero: 'editorial-arch', motion: 'subtle' },
+    googleFonts: ['Fraunces', 'Lora', 'Pinyon Script'],
+    cssOverrides: starterCss + '#tw-hero{padding:45px}',
+  };
+  fill(JSON.stringify(style));
+  expect(preview).not.toHaveBeenCalled();
+  expect(apply().disabled).toBe(false);
+  fireEvent.click(apply());
+  expect(changePalette).toHaveBeenCalledWith(['#123456']);
+  expect(screen.getByLabelText('Advanced CSS')).toHaveProperty(
+    'value',
+    style.cssOverrides,
+  );
+  expect(preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      themeConfig: expect.objectContaining(style.themeConfig),
+      googleFonts: style.googleFonts,
+      sanitizedCss: expect.stringContaining('--tw-radius:16px'),
+    }),
+  );
+  const calls = preview.mock.calls.length;
+  enter();
+  for (const [value, message] of [
+    ['{', /valid JSON/],
+    [
+      JSON.stringify({ ...style, themeConfig: { hero: 'bogus' } }),
+      /themeConfig.hero/,
+    ],
+    [
+      JSON.stringify({ ...style, tokens: { '--tw-secret': 'x' } }),
+      /Invalid token/,
+    ],
+    [JSON.stringify({ ...style, googleFonts: ['Unknown'] }), /approved fonts/],
+    [starterCss + '#tw-hero{background:url(secret)}', /external resources/],
+  ] as const) {
+    fill(value);
+    expect(screen.getByText(message)).toBeDefined();
+    expect(apply().disabled).toBe(true);
+    expect(preview).toHaveBeenCalledTimes(calls);
+  }
+  fill(starterCss);
+  fireEvent.click(apply());
+  expect(preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      themeConfig: expect.objectContaining(style.themeConfig),
+      googleFonts: style.googleFonts,
+      sanitizedCss: expect.stringContaining('--tw-radius:16px'),
+    }),
+  );
+  vi.useRealTimers();
+  fireEvent.click(screen.getByRole('button', { name: 'Save version' }));
+  await waitFor(() =>
+    expect(saveManualVersionMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cssOverrides: starterCss,
+        themeConfig: expect.objectContaining(style.themeConfig),
+        tokens: expect.objectContaining(style.tokens),
+        googleFonts: style.googleFonts,
+      }),
+    ),
+  );
+});
+
+it('copies the active style while an unapplied paste is open and restores that style on cancel', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText },
+    configurable: true,
+  });
+  try {
+    edit();
+    openGroup('Advanced CSS & External AI');
+    const button = (name: string) => screen.getByRole('button', { name });
+    fireEvent.click(button('Paste styles'));
+    await verifyAgentControls(createAgent(), [
+      ['External AI output', 'Private text'],
+    ]);
+    fireEvent.click(button('Copy prompt'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    expect(writeText.mock.calls[0][0]).not.toContain('Private text');
+    fireEvent.click(button('Cancel paste'));
+    expect(screen.getByLabelText('Advanced CSS')).toHaveProperty(
+      'value',
+      starterCss,
+    );
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+  } finally {
+    if (before) Object.defineProperty(navigator, 'clipboard', before);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  }
 });

@@ -2,7 +2,7 @@
 import { refresh } from 'next/cache';
 import { z } from 'zod';
 import { authorizeDesign } from '@/lib/designs/access';
-import { sanitizeDesign } from '@/lib/designs/sanitize';
+import { validateManualStyle } from '@/lib/designs/manual';
 import {
   defaultThemeConfig,
   partialThemeConfigSchema,
@@ -25,7 +25,7 @@ export async function saveManualVersion(input: z.infer<typeof manual>) {
   const themeConfig = { ...defaultThemeConfig, ...parsed.data.themeConfig };
   const access = await authorizeDesign(designId);
   if (access instanceof Response) return 'Design unavailable.';
-  const result = sanitizeDesign(parsed.data);
+  const result = validateManualStyle(parsed.data);
   if (!result.ok) return result.message;
   const { tokens, googleFonts, sanitizedCss, sanitizerVersion } = result;
   const { error } = await createSupabaseAdminClient()

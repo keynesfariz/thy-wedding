@@ -1,4 +1,5 @@
 import { it, expect } from 'vitest';
+import { fontFamilies } from '@/components/invitation/fonts';
 import {
   buildExternalPrompt,
   semanticHookManifest,
@@ -26,8 +27,10 @@ it('copies only structural context, validated tokens and styles for external AI'
   };
   const prompt = buildExternalPrompt(context, {
     tokens: { '--tw-ink': '#123456' },
+    googleFonts: ['Fraunces', 'Lila'],
+    themeConfig: { hero: 'editorial-arch', motif: 'Darren' },
     sanitizedCss:
-      '/* Elin */#tw-hero{padding:4px;content:"Darren"}#tw-story{background:url(https://example.org/photo)}',
+      '.tw-Darren{color:#fff}#tw-hero[data-page="Lila"]{padding:1px}/* Elin */#tw-hero{padding:4px;content:"Darren"}#tw-story{background:url(https://example.org/photo)}',
   });
   expect(prompt).not.toMatch(/Darren|Lila|Elin|example.org/);
   for (const key of [
@@ -39,7 +42,20 @@ it('copies only structural context, validated tokens and styles for external AI'
     'var(--tw-hero-photo)',
     '.tw-portal-root',
     '#tw-cash-fund',
-    'pure CSS',
+    'Return one JSON object',
+    '"hero":"editorial-arch"',
+    '"googleFonts":["Fraunces","Plus Jakarta Sans","Pinyon Script"]',
+    '"cssOverrides"',
+    '"themeConfig"',
+    '"tokens"',
+    'tw-base → tw-variants → scoped overrides',
+    'centered-frame',
+    'minimal-rule',
+    'hairline',
+    'floating-pill',
+    'batik-border',
+    'expressive',
+    ...fontFamilies,
     '10',
     '600',
     '128',
@@ -101,11 +117,12 @@ it('keeps safe spacing under its original responsive conditions', () => {
     {
       tokens: {},
       sanitizedCss:
-        '#tw-hero{gap:10px}@media (max-width:640px){@container tw-page (width<500px){#tw-hero{padding:4px;gap:3px;content:"Darren"}}}@container Darren (width>100px){#tw-hero{padding:33px}}',
+        '#tw-hero{gap:10px}@media (max-width:640px){@container tw-page (width<500px){#tw-hero{padding:4px;gap:3px;content:"Darren"}}}.tw-story-card{margin:628125553333px;padding:9px}@media (width<628125553333px){#tw-hero{gap:3px}}@container Darren (width>100px){#tw-hero{padding:33px}}',
     },
   );
   expect(prompt).toContain(
     '#tw-hero{gap:10px}@media (max-width:640px){@container tw-page (width<500px){#tw-hero{padding:4px;gap:3px}}}',
   );
-  expect(prompt).not.toMatch(/Darren|33px/);
+  expect(prompt).toContain('.tw-story-card{padding:9px}');
+  expect(prompt).not.toMatch(/Darren|33px|628125553333/);
 });

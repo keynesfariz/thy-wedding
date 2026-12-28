@@ -42,7 +42,8 @@ vi.mock('@/components/canvas/actions', () => ({
 }));
 vi.mock('@/components/canvas/generate', () => ({
   useGeneration: () => ({
-    message: mocks.generationBusy ? 'Generating' : '',
+    message: mocks.generationBusy ? '2 of 3 · Creating your design' : '',
+    progress: mocks.generationBusy ? 50 : null,
     busy: mocks.generationBusy,
     generate: mocks.generate,
   }),
@@ -111,6 +112,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 function makeStudio(overrides: Record<string, unknown> = {}): StudioModel {
@@ -136,6 +138,7 @@ function makeStudio(overrides: Record<string, unknown> = {}): StudioModel {
     wedding: demoWedding,
     baseCss: '',
     activeRun: null,
+    references: [],
     usage: 4,
     structure: {
       locale: 'en',
@@ -516,4 +519,139 @@ it('syncs Palette swatches with manual Colors tokens and live preview while allo
       palette: ['#216135'],
     }),
   );
+});
+
+it('keeps up to three references selected across workspace changes and detaches without deleting', () => {
+  Element.prototype.checkVisibility = () => true;
+  const studio = makeStudio({
+    references: ['first', 'second', 'third', 'fourth'],
+  });
+  const { rerender } = render(<Studio studio={studio} />);
+  const button = (name: string) =>
+    screen.getByRole<HTMLButtonElement>('button', { name });
+  fireEvent.click(button('References'));
+  expect(expectNamedControls(createAgent())).toContain('Select reference 1');
+  for (const i of [1, 2, 3]) fireEvent.click(button('Select reference ' + i));
+  expect(button('Select reference 4').disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Add reference' })).toBeNull();
+  fireEvent.click(button('Detach reference 2'));
+  expect(button('Select reference 2').disabled).toBe(false);
+  fireEvent.click(button('Select reference 4'));
+  fireEvent.click(button('Generate (1 AI Credit)'));
+  expect(mocks.generate).toHaveBeenCalledWith(
+    expect.objectContaining({ referenceIds: ['first', 'third', 'fourth'] }),
+  );
+  mocks.generationBusy = true;
+  rerender(<Studio studio={studio} />);
+  expect(button('Detach reference 1').disabled).toBe(true);
+  expect(button('Delete reference 2').disabled).toBe(true);
+  mocks.generationBusy = false;
+  rerender(
+    <Studio
+      studio={{ ...studio, references: ['first', 'second', 'fourth'] }}
+    />,
+  );
+  expect(button('References (2/3)')).toBeDefined();
+  expect(screen.getAllByRole('img', { name: /Reference/ })).toHaveLength(3);
+});
+
+it('places the live generation stage by the browsable preview, including outside closed mobile controls', async () => {
+  mocks.generationBusy = true;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  const agent = createAgent();
+  render(<Studio studio={makeStudio()} />);
+  const label = '2 of 3 · Creating your design';
+  const bar = screen.getByRole('progressbar', { name: label });
+  expect(bar.getAttribute('aria-valuenow')).toBe('50');
+  expect(
+    screen.getByLabelText('Creative prompt').closest('fieldset')?.disabled,
+  ).toBe(true);
+  expect(
+    screen.getByRole('button', { name: 'Save version' }).closest('fieldset')
+      ?.disabled,
+  ).toBe(true);
+  expect(
+    screen.getByRole('button', { name: 'Publish Design' }).closest('fieldset')
+      ?.disabled,
+  ).toBe(true);
+  expectNamedControls(agent);
+  fireEvent.click(screen.getByRole('button', { name: 'Events' }));
+  expect(screen.getByTestId('canvas-frame').getAttribute('data-page')).toBe(
+    'events',
+  );
+  setDesktop(false);
+  expect(screen.getByRole('progressbar', { name: label })).toBeDefined();
+});
+
+it('only submits a validated unsaved preview against its working parent', async () => {
+  const studio = makeStudio();
+  render(<Studio studio={studio} />);
+  const submit = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Generate (1 AI Credit)',
+  });
+  const radius = screen.getByLabelText('Corner radius');
+  fireEvent.change(radius, { target: { value: 'invalid' } });
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(radius, { target: { value: '29px' } });
+  fireEvent.click(submit);
+  expect(mocks.generate).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      parentVersionId: studio.working.id,
+      preview: expect.objectContaining({
+        tokens: expect.objectContaining({ '--tw-radius': '29px' }),
+        themeConfig: defaultThemeConfig,
+        cssOverrides: expect.stringContaining('#tw-hero'),
+      }),
+    }),
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Advanced CSS & External AI' }),
+  );
+  fireEvent.input(screen.getByLabelText('Advanced CSS'), {
+    target: { value: 'body{}' },
+  });
+  expect(submit.disabled).toBe(true);
+  await screen.findByText(/ten valid style rules/);
+  expect(submit.disabled).toBe(true);
+  expect(mocks.saveManualVersion).not.toHaveBeenCalled();
+});
+
+it('names the private reference and external import controls and diagnoses invalid choices in Indonesian', async () => {
+  Element.prototype.checkVisibility = () => true;
+  const studio = makeStudio({ references: ['file'] });
+  render(
+    <Studio
+      studio={{ ...studio, structure: { ...studio.structure, locale: 'id' } }}
+    />,
+  );
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole('button', { name }));
+  click('Referensi');
+  expect(expectNamedControls(createAgent())).toContain('Pilih referensi 1');
+  click('Pilih referensi 1');
+  click('Lepas referensi 1');
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  click('Hapus referensi 1');
+  expect(confirm).toHaveBeenCalledWith(
+    'Hapus referensi 1 secara permanen? Tindakan ini tidak dapat dibatalkan.',
+  );
+  confirm.mockRestore();
+  click('CSS lanjutan & AI eksternal');
+  click('Tempel gaya');
+  const output = screen.getByLabelText('Hasil AI eksternal');
+  expect(output).toBe(document.activeElement);
+  fireEvent.input(output, {
+    target: { value: '{"themeConfig":{"hero":"bad"}}' },
+  });
+  expect(await screen.findByText(/Periksa themeConfig.hero/)).toBeDefined();
+  expect(
+    screen.getByRole('button', { name: 'Terapkan ke pratinjau' }),
+  ).toHaveProperty('disabled', true);
 });

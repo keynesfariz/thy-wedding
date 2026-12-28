@@ -133,13 +133,18 @@ The sweep removes unconfirmed files only after their reservations expire. Check
 
 Set the server-only `GOOGLE_GENERATIVE_AI_API_KEY` for a paid-tier project.
 `GOOGLE_GENERATIVE_AI_MODEL` and `GOOGLE_GENERATIVE_AI_FALLBACK_MODEL` select
-the primary and fallback models. The defaults are Gemini 2.5 Pro and Flash.
+the CSS and art direction models. Gemini 2.5 Flash interprets the brief and
+private images first. After palette repair, Gemini 2.5 Pro writes scoped CSS.
+Both stages and one optional validation retry share a single reservation.
 For local tests, point `GOOGLE_GENERATIVE_AI_BASE_URL` at a mock server
 including its API version path and use a dummy key. The automated suites
 supply their own mocks.
 
-Run `bun run eval:ai-canvas` manually to evaluate the four fixed briefs.
-This can incur charges for up to eight Gemini requests including retries.
+Run `bun run eval:ai-canvas` to check all five pages at both viewport sizes
+offline. The Gemini double exercises an Indonesian batik reference, an English
+editorial revision and a repair after unsafe instructions. To include the four
+paid briefs, pass `--live` or set `EVAL_AI_CANVAS_LIVE=1`. This can incur
+charges for up to eight Gemini requests including retries.
 The estimates use a fixed budget of USD 1.25 input and 10 output per million
 tokens for Pro and USD 0.30 input and 2.50 output for Flash, even with custom
 model IDs. Actual billing can vary.
