@@ -2,6 +2,7 @@ import { useTransition } from 'react';
 import { ArrowLeft, Check, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@ui-sdk/react/tooltip';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -54,12 +55,14 @@ export function Toolbar({
   href,
   selected,
   pending,
+  unsaved = false,
   select,
 }: {
   studio: StudioModel;
   href: string;
   selected: string;
   pending: boolean;
+  unsaved?: boolean;
   select: (id: string) => void;
 }) {
   return (
@@ -93,6 +96,7 @@ export function Toolbar({
           </NativeSelectOption>
         ))}
       </NativeSelect>
+      {unsaved && <Badge variant="secondary">Unsaved changes</Badge>}
       <div className="ml-auto flex flex-wrap items-center justify-center gap-2 lg:gap-4">
         {studio.credits !== null ? (
           <Tooltip>

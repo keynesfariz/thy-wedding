@@ -49,9 +49,15 @@ test('authenticated Canvas and standalone Demo isolate styles, names and Guest a
       .evaluate((el) => el.scrollWidth <= el.clientWidth),
   ).toBe(true);
   await page.getByRole('button', { name: 'Edit Design' }).click();
-  await expect(page.getByRole('tab', { name: 'History' })).toBeVisible();
+  const prompt = page.getByRole('textbox', { name: 'Creative prompt' });
+  await expect(prompt).toBeVisible();
+  await prompt.fill('Warm morning garden');
   await page.getByRole('button', { name: 'Close controls' }).click();
-  await expect(page.getByRole('tab', { name: 'History' })).toBeHidden();
+  await expect(prompt).toBeHidden();
+  await page.getByRole('button', { name: 'Edit Design' }).click();
+  await expect(prompt).toHaveValue('Warm morning garden');
+  await page.getByRole('button', { name: 'Close controls' }).click();
+  await expect(prompt).toBeHidden();
   const href = await page
     .getByRole('link', { name: 'Open Full Preview' })
     .getAttribute('href');
