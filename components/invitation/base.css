@@ -1,9 +1,27 @@
 @import '@ui-sdk/core/layer.css';
+@layer ui-sdk, tw-base, tw-variants;
+
+@layer tw-base {
 .tw-invitation-root {
+  --tw-bg: #faf7f1;
+  --tw-surface: #ffffff;
+  --tw-ink: #292820;
+  --tw-ink-muted: #655e52;
+  --tw-accent: #545f43;
+  --tw-accent-ink: #ffffff;
+  --tw-border: #d9d4c7;
+  --tw-radius: 12px;
+  --tw-font-display: 'Cormorant Garamond', Georgia, serif;
+  --tw-font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --tw-font-script: 'Pinyon Script', Georgia, cursive;
   container-type: inline-size;
   container-name: tw-page;
   width: 100%;
   overflow-x: hidden;
+  background-color: var(--tw-bg);
+  color: var(--tw-ink);
+  font-family: var(--tw-font-body);
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -27,6 +45,24 @@
 .tw-invitation-root textarea {
   font: inherit;
   color: inherit;
+}
+.tw-invitation-root option,
+.tw-invitation-root optgroup {
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+}
+.tw-invitation-root ::placeholder {
+  color: var(--tw-ink-muted);
+  opacity: 0.85;
+}
+.tw-invitation-root a:focus-visible,
+.tw-invitation-root button:focus-visible,
+.tw-invitation-root input:focus-visible,
+.tw-invitation-root select:focus-visible,
+.tw-invitation-root textarea:focus-visible,
+.tw-invitation-root [tabindex]:focus-visible {
+  outline: 2px solid var(--tw-accent);
+  outline-offset: 2px;
 }
 .tw-invitation-root .tw-icon-xs {
   width: 14px;
@@ -72,6 +108,11 @@
 }
 .tw-invitation-root .tw-section-title {
   margin: 0;
+  font-family: var(--tw-font-display);
+  font-size: clamp(1.85rem, 4.5cqi, 3.25rem);
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--tw-ink);
   text-wrap: balance;
 }
 .tw-invitation-root .tw-section-subtitle {
@@ -79,11 +120,13 @@
   max-width: 38rem;
   font-size: 0.95rem;
   line-height: 1.6;
+  color: var(--tw-ink-muted);
 }
 .tw-invitation-root .tw-section-rule {
   width: 3rem;
   height: 2px;
   margin-top: 1.15rem;
+  background-color: var(--tw-accent);
 }
 .tw-invitation-root .tw-countdown-value,
 .tw-invitation-root .tw-bank-account,
@@ -96,12 +139,41 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  padding: 0.78rem 1.45rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-radius: var(--tw-radius);
   cursor: pointer;
   transition:
     background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
     color 180ms cubic-bezier(0.16, 1, 0.3, 1),
     border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
     transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tw-invitation-root .tw-btn-primary {
+  background-color: var(--tw-accent);
+  color: var(--tw-accent-ink);
+  border: 1px solid var(--tw-accent);
+}
+.tw-invitation-root .tw-btn-primary:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--tw-accent) 88%, var(--tw-ink));
+  border-color: color-mix(in srgb, var(--tw-accent) 88%, var(--tw-ink));
+}
+.tw-invitation-root .tw-btn-secondary {
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+}
+.tw-invitation-root .tw-btn-secondary:hover:not(:disabled) {
+  border-color: var(--tw-accent);
+  color: var(--tw-accent);
+}
+.tw-invitation-root .tw-btn-primary:disabled,
+.tw-invitation-root .tw-btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 .tw-invitation-root .tw-btn-primary:active,
 .tw-invitation-root .tw-btn-secondary:active {
@@ -117,6 +189,7 @@
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  color: var(--tw-ink-muted);
 }
 .tw-invitation-root .tw-input,
 .tw-invitation-root .tw-select,
@@ -128,11 +201,24 @@
   padding: 0.72rem 1rem;
   font-size: 0.95rem;
   line-height: 1.5;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
+  caret-color: var(--tw-accent);
+  accent-color: var(--tw-accent);
   outline: none;
   transition:
     border-color 160ms ease,
     box-shadow 160ms ease,
     background-color 160ms ease;
+}
+.tw-invitation-root .tw-input:focus,
+.tw-invitation-root .tw-select:focus,
+.tw-invitation-root .tw-textarea:focus,
+.tw-invitation-root .tw-field .tw-select-trigger:focus-visible {
+  border-color: var(--tw-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tw-accent) 18%, transparent);
 }
 .tw-invitation-root .tw-field .tw-select-trigger {
   display: flex;
@@ -146,6 +232,11 @@
   z-index: 60;
   padding: 0.25rem;
   overflow: hidden;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
 }
 .tw-invitation-root .tw-portal-root .tw-select-group {
   padding: 0.2rem;
@@ -178,6 +269,12 @@
   width: 100%;
   padding: 0.95rem 1.5rem;
 }
+.tw-invitation-root .tw-footer {
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border-top: 1px solid var(--tw-border);
+  padding-top: 3rem;
+}
 .tw-invitation-root .tw-footer-inner {
   display: flex;
   flex-direction: column;
@@ -188,16 +285,23 @@
 }
 .tw-invitation-root .tw-footer-names {
   margin: 0.5rem 0 0;
+  font-family: var(--tw-font-script);
+  font-size: clamp(2rem, 5cqi, 2.75rem);
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--tw-ink);
 }
 .tw-invitation-root .tw-footer-sub {
   margin: 0;
   font-style: italic;
+  color: var(--tw-ink-muted);
 }
 .tw-invitation-root .tw-footer-date {
   margin: 0.5rem 0 0;
   font-size: 0.78rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  color: var(--tw-ink-muted);
 }
 @keyframes tw-pulse {
   0%,
@@ -337,6 +441,11 @@
   position: absolute;
   inset: 0;
   z-index: 1;
+  background: linear-gradient(
+    to bottom,
+    rgba(16, 18, 16, 0.45),
+    rgba(16, 18, 16, 0.75)
+  );
 }
 .tw-invitation-root .tw-cover-inner {
   position: relative;
@@ -348,6 +457,10 @@
   align-items: center;
   gap: 1.05rem;
   padding: 2.35rem 1.75rem;
+  background-color: color-mix(in srgb, #161815 62%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--tw-radius);
 }
 .tw-invitation-root .tw-cover-eyebrow {
   margin: 0;
@@ -355,6 +468,7 @@
   font-weight: 600;
   letter-spacing: 0.22em;
   text-transform: uppercase;
+  opacity: 0.85;
 }
 .tw-invitation-root .tw-cover-names {
   margin: 0;
@@ -363,13 +477,18 @@
   align-items: baseline;
   justify-content: center;
   gap: 0.4rem 0.65rem;
+  font-family: var(--tw-font-display);
+  font-size: clamp(2.1rem, 7cqi, 4.25rem);
+  font-weight: 500;
   line-height: 1.05;
+  overflow-wrap: anywhere;
 }
 .tw-invitation-root .tw-cover-meta {
   margin: 0;
   font-size: 0.84rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+  opacity: 0.85;
 }
 .tw-invitation-root .tw-cover-guest {
   display: flex;
@@ -379,6 +498,9 @@
   margin: 0.25rem 0;
   padding: 0.9rem 1.35rem;
   width: 100%;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: var(--tw-radius);
 }
 .tw-invitation-root .tw-cover-guest-label {
   font-size: 0.68rem;
@@ -437,6 +559,36 @@
   width: 5.25rem;
   height: 3.5rem;
 }
+.tw-invitation-root .tw-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 999px;
+  border: 1px solid var(--tw-border);
+  background-color: var(--tw-surface);
+  color: var(--tw-accent);
+  font-family: var(--tw-font-display);
+  font-weight: 600;
+  font-size: 1.25rem;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.tw-invitation-root .tw-monogram-inner {
+  display: inline-block;
+  line-height: 1;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tw-invitation-root .tw-logo--cover .tw-monogram {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+}
 .tw-invitation-root .tw-logo--nav .tw-monogram {
   width: 2.25rem;
   height: 2.25rem;
@@ -482,6 +634,10 @@
   top: 0;
   z-index: 30;
   width: 100%;
+  background-color: color-mix(in srgb, var(--tw-surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--tw-border);
+  color: var(--tw-ink);
 }
 .tw-invitation-root .tw-nav-inner {
   display: flex;
@@ -498,9 +654,11 @@
   flex-shrink: 0;
 }
 .tw-invitation-root .tw-nav-brand-text {
-  font-size: 0.92rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
+  font-family: var(--tw-font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--tw-ink);
   white-space: nowrap;
 }
 .tw-invitation-root .tw-nav-landmark {
@@ -517,7 +675,10 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   cursor: pointer;
-  background: transparent;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
 }
 .tw-invitation-root .tw-nav-list {
   list-style: none;
@@ -534,6 +695,9 @@
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.85rem 1.25rem 1.15rem;
+  background-color: var(--tw-surface);
+  border-bottom: 1px solid var(--tw-border);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
   z-index: 32;
 }
 .tw-invitation-root .tw-nav-link {
@@ -547,10 +711,33 @@
   font-weight: 500;
   letter-spacing: 0.11em;
   text-transform: uppercase;
+  color: var(--tw-ink-muted);
+  border-radius: var(--tw-radius);
   transition:
     color 160ms ease,
     background-color 160ms ease,
     border-color 160ms ease;
+}
+.tw-invitation-root .tw-nav-link:hover {
+  color: var(--tw-ink);
+  background-color: color-mix(in srgb, var(--tw-accent) 8%, transparent);
+}
+.tw-invitation-root .tw-nav-link[aria-current='page'] {
+  color: var(--tw-accent);
+  font-weight: 600;
+}
+.tw-invitation-root .tw-nav-link--cta {
+  background-color: var(--tw-accent);
+  color: var(--tw-accent-ink);
+}
+.tw-invitation-root .tw-nav-link--cta:hover {
+  background-color: color-mix(in srgb, var(--tw-accent) 88%, var(--tw-ink));
+  color: var(--tw-accent-ink);
+}
+.tw-invitation-root .tw-nav-link--cta[aria-current='page'] {
+  color: var(--tw-accent-ink);
+  box-shadow: inset 0 0 0 2px
+    color-mix(in srgb, var(--tw-accent-ink) 35%, transparent);
 }
 @container tw-page (min-width: 720px) {
   .tw-invitation-root .tw-nav-toggle {
@@ -577,6 +764,7 @@
 /* 4. Fluid Editorial Subpage Hero */
 .tw-invitation-root .tw-page-hero {
   padding: 2.5rem 0 2.75rem;
+  border-bottom: 1px solid var(--tw-border);
 }
 @container tw-page (min-width: 780px) {
   .tw-invitation-root .tw-page-hero {
@@ -625,6 +813,7 @@
   font-weight: 600;
   letter-spacing: 0.18em;
   text-transform: uppercase;
+  color: var(--tw-accent);
   margin-bottom: 0.55rem;
 }
 .tw-invitation-root .tw-page-hero-rule {
@@ -635,6 +824,7 @@
   margin: 0;
   font-size: 0.98rem;
   line-height: 1.7;
+  color: var(--tw-ink-muted);
   max-width: 36rem;
 }
 .tw-invitation-root .tw-page-hero-media {
@@ -643,6 +833,9 @@
 .tw-invitation-root .tw-page-hero-frame {
   position: relative;
   overflow: hidden;
+  border-radius: var(--tw-radius);
+  border: 1px solid var(--tw-border);
+  background-color: var(--tw-surface);
 }
 .tw-invitation-root .tw-page-hero-img {
   width: 100%;
@@ -684,24 +877,39 @@
   max-width: 100%;
   margin: 0;
 }
+.tw-invitation-root .tw-rsvp-form {
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
+  padding: 1.75rem;
+}
 .tw-invitation-root .tw-rsvp-salutation {
-  margin: 0 0 0.35rem;
+  margin: 0 0 0.85rem;
   padding-bottom: 0.9rem;
   font-size: 0.92rem;
   line-height: 1.5;
+  border-bottom: 1px solid var(--tw-border);
 }
 
 /* 5. Homepage Featured Event Card */
 .tw-invitation-root .tw-home-events-count {
-  margin: 0.55rem 0 0;
+  margin: 0 0 1.25rem;
+  text-align: center;
   font-size: 0.76rem;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  color: var(--tw-ink-muted);
 }
 .tw-invitation-root .tw-home-event-card {
   max-width: 64rem;
   margin: 0 auto;
+  padding: 1.5rem;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
   display: flex;
   flex-direction: column;
   gap: 1.35rem;
@@ -709,6 +917,7 @@
 .tw-invitation-root .tw-home-event-footer {
   margin-top: 0.5rem;
   padding-top: 1.35rem;
+  border-top: 1px solid var(--tw-border);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -778,11 +987,23 @@
   padding: 0.85rem 1.25rem;
   text-align: left;
   cursor: pointer;
-  background: transparent;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
   transition:
     color 160ms ease,
     background-color 160ms ease,
     border-color 160ms ease;
+}
+.tw-invitation-root .tw-occasion-tab:hover {
+  border-color: var(--tw-accent);
+}
+.tw-invitation-root .tw-occasion-tab[aria-selected='true'],
+.tw-invitation-root .tw-occasion-tab[data-selected] {
+  background-color: var(--tw-accent);
+  color: var(--tw-accent-ink);
+  border-color: var(--tw-accent);
 }
 .tw-invitation-root .tw-occasion-tab-title {
   font-size: 0.95rem;
@@ -793,7 +1014,13 @@
   font-size: 0.72rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  color: var(--tw-ink-muted);
   white-space: nowrap;
+}
+.tw-invitation-root .tw-occasion-tab[aria-selected='true'] .tw-occasion-tab-meta,
+.tw-invitation-root .tw-occasion-tab[data-selected] .tw-occasion-tab-meta {
+  color: inherit;
+  opacity: 0.85;
 }
 .tw-invitation-root .tw-occasion-panels {
   display: grid;
@@ -821,9 +1048,80 @@
     gap: 2.25rem;
   }
 }
+.tw-invitation-root .tw-occasion-venue {
+  padding: 1.5rem;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
+}
 .tw-invitation-root .tw-occasion-venue-info {
   display: flex;
   flex-direction: column;
+}
+.tw-invitation-root .tw-occasion-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.45rem;
+}
+.tw-invitation-root .tw-occasion-date {
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tw-accent);
+}
+.tw-invitation-root .tw-occasion-name {
+  margin: 0 0 0.5rem;
+  font-family: var(--tw-font-display);
+  font-size: clamp(1.5rem, 3.4cqi, 2.25rem);
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--tw-ink);
+  overflow-wrap: anywhere;
+}
+.tw-invitation-root .tw-occasion-details {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 1rem 0 1.5rem;
+}
+.tw-invitation-root .tw-occasion-detail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.tw-invitation-root .tw-occasion-detail-row svg {
+  color: var(--tw-accent);
+  margin-top: 0.15rem;
+}
+.tw-invitation-root .tw-detail-label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tw-ink-muted);
+}
+.tw-invitation-root .tw-detail-value {
+  margin: 0.15rem 0 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--tw-ink);
+}
+.tw-invitation-root .tw-detail-note {
+  margin: 0.2rem 0 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--tw-ink-muted);
+}
+.tw-invitation-root .tw-occasion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: auto;
 }
 .tw-invitation-root .tw-occasion-venue-map {
   display: flex;
@@ -840,6 +1138,9 @@
   overflow: hidden;
   height: 100%;
   min-height: 250px;
+  background-color: var(--tw-surface);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
 }
 .tw-invitation-root .tw-venue-map-canvas {
   width: 100%;
@@ -855,6 +1156,7 @@
   width: 20px;
   height: 20px;
   border-radius: 999px;
+  background-color: var(--tw-accent);
   border: 3px solid #ffffff;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
@@ -865,6 +1167,9 @@
   gap: 0.75rem;
   padding: 0.65rem 0.9rem;
   font-size: 0.78rem;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border-top: 1px solid var(--tw-border);
 }
 .tw-invitation-root .tw-venue-map-caption {
   display: inline-flex;
@@ -883,6 +1188,7 @@
   align-items: center;
   gap: 0.3rem;
   font-weight: 600;
+  color: var(--tw-accent);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -891,6 +1197,7 @@
   margin: 0 0 1.25rem;
   font-size: 0.95rem;
   line-height: 1.55;
+  color: var(--tw-ink-muted);
 }
 .tw-invitation-root .tw-copy-inline-btn {
   margin-top: 0.5rem;
@@ -902,6 +1209,7 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  color: var(--tw-accent);
   background: transparent;
   border: 0;
   text-decoration: underline;
@@ -930,6 +1238,11 @@
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
+  padding: 1.5rem;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
 }
 .tw-invitation-root .tw-block-header {
   display: flex;
@@ -938,6 +1251,10 @@
 }
 .tw-invitation-root .tw-block-title {
   margin: 0;
+  font-family: var(--tw-font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--tw-ink);
 }
 
 /* Rundown */
@@ -965,6 +1282,7 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
+  color: var(--tw-accent);
   white-space: nowrap;
 }
 .tw-invitation-root .tw-rundown-title {
@@ -977,6 +1295,7 @@
   margin: 0.2rem 0 0;
   font-size: 0.85rem;
   line-height: 1.55;
+  color: var(--tw-ink-muted);
 }
 
 /* Information Notes */
@@ -1090,6 +1409,11 @@
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+  padding: 1.15rem;
+  background-color: var(--tw-bg);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
 }
 .tw-invitation-root .tw-travel-category {
   display: inline-flex;
@@ -1099,6 +1423,7 @@
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  color: var(--tw-accent);
 }
 .tw-invitation-root .tw-travel-title {
   margin: 0;
@@ -1110,6 +1435,7 @@
   margin: 0;
   font-size: 0.85rem;
   line-height: 1.58;
+  color: var(--tw-ink-muted);
   flex: 1 1 auto;
 }
 .tw-invitation-root .tw-travel-link {
@@ -1120,6 +1446,7 @@
   font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.06em;
+  color: var(--tw-accent);
 }
 
 /* 7. Gifts Page (Zero pill spam, calm typographic hierarchy) */
@@ -1158,6 +1485,10 @@
   flex-direction: column;
   gap: 0.95rem;
   padding: 1.45rem;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
 }
 .tw-invitation-root .tw-bank-card-top {
   display: flex;
@@ -1190,6 +1521,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding-top: 0.85rem;
+  border-top: 1px solid var(--tw-border);
 }
 
 /* Full-Width Balanced QRIS Companion Card */
@@ -1199,6 +1531,10 @@
   gap: 1.5rem;
   align-items: center;
   padding: 1.5rem;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
 }
 @container tw-page (min-width: 640px) {
   .tw-invitation-root .tw-qris-feature-card {
@@ -1259,6 +1595,10 @@
   align-items: flex-start;
   gap: 1rem;
   padding: 1.4rem 1.5rem;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
 }
 @container tw-page (min-width: 680px) {
   .tw-invitation-root .tw-delivery-strip {
@@ -1275,6 +1615,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  background-color: color-mix(in srgb, var(--tw-accent) 12%, var(--tw-bg));
+  color: var(--tw-accent);
   flex-shrink: 0;
 }
 .tw-invitation-root .tw-delivery-content {
@@ -1339,12 +1681,18 @@
   letter-spacing: 0.04em;
   white-space: nowrap;
   cursor: pointer;
+  color: var(--tw-ink-muted);
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
   transition:
     color 150ms ease,
     border-color 150ms ease;
+}
+.tw-invitation-root .tw-filter-tab[data-active='true'] {
+  color: var(--tw-ink);
+  border-bottom-color: var(--tw-accent);
+  font-weight: 600;
 }
 .tw-invitation-root .tw-filter-count {
   font-size: 0.74rem;
@@ -1373,6 +1721,10 @@
   display: grid;
   grid-template-columns: 6.25rem 1fr;
   overflow: hidden;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
   transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .tw-invitation-root .tw-wishlist-media {
@@ -1422,11 +1774,13 @@
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  color: var(--tw-accent);
 }
 .tw-invitation-root .tw-wishlist-price {
   font-size: 0.76rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  color: var(--tw-ink-muted);
 }
 .tw-invitation-root .tw-wishlist-card-title {
   margin: 0;
@@ -1438,6 +1792,7 @@
   margin: 0;
   font-size: 0.82rem;
   line-height: 1.5;
+  color: var(--tw-ink-muted);
   flex: 1 1 auto;
 }
 .tw-invitation-root .tw-wishlist-link {
@@ -1448,6 +1803,7 @@
   font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.05em;
+  color: var(--tw-accent);
 }
 .tw-invitation-root .tw-wishlist-more-wrap {
   display: flex;
@@ -1468,6 +1824,10 @@
   align-items: center;
   gap: 1rem;
   padding: 2.5rem 1.75rem;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
 }
 .tw-invitation-root .tw-notice-icon {
   width: 3rem;
@@ -1476,9 +1836,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  background-color: color-mix(in srgb, var(--tw-accent) 12%, var(--tw-bg));
+  color: var(--tw-accent);
 }
 .tw-invitation-root .tw-notice-title {
   margin: 0;
+  font-family: var(--tw-font-display);
   font-size: 1.35rem;
   font-weight: 500;
 }
@@ -1486,6 +1849,7 @@
   margin: 0;
   font-size: 0.92rem;
   line-height: 1.65;
+  color: var(--tw-ink-muted);
 }
 .tw-invitation-root .tw-rsvp-occ-info {
   display: flex;
@@ -1523,11 +1887,19 @@
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
+  color: var(--tw-accent);
 }
 .tw-invitation-root .tw-faq-accordion {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+}
+.tw-invitation-root .tw-faq-item {
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
+  overflow: hidden;
 }
 .tw-invitation-root .tw-faq-header {
   margin: 0;
@@ -1582,6 +1954,7 @@
   padding: 0 1.25rem 1.15rem;
   font-size: 0.9rem;
   line-height: 1.65;
+  color: var(--tw-ink-muted);
 }
 .tw-invitation-root .tw-faq-answer p {
   margin: 0;
@@ -1589,8 +1962,12 @@
 @media (prefers-reduced-motion: reduce) {
   .tw-invitation-root .tw-faq-chevron,
   .tw-invitation-root .tw-faq-panel,
-  .tw-invitation-root .tw-wishlist-card {
+  .tw-invitation-root .tw-wishlist-card,
+  .tw-invitation-root .tw-gallery-img {
     transition: none;
+  }
+  .tw-invitation-root .tw-pulse-dot {
+    animation: none;
   }
 }
 
@@ -1632,11 +2009,6 @@ body:has(.tw-invitation-root) {
 .tw-invitation-root .tw-cover-inner > * {
   flex-shrink: 0;
 }
-.tw-invitation-root .tw-gallery-card {
-  padding: 0;
-  border: 0;
-  cursor: zoom-in;
-}
 .tw-invitation-root .tw-lightbox {
   position: fixed;
   inset: 0;
@@ -1677,14 +2049,437 @@ body:has(.tw-invitation-root) {
   max-height: calc(100dvh - 5rem);
   overflow-y: auto;
 }
-.tw-invitation-root .tw-page-hero-grid:not(:has(.tw-page-hero-media)),
-.tw-invitation-root .tw-hero-grid:not(:has(.tw-hero-media)) {
-  grid-template-columns: 1fr;
+.tw-invitation-root .tw-hero {
+  padding-top: 2.75rem;
+  padding-bottom: 3rem;
+}
+@container tw-page (min-width: 780px) {
+  .tw-invitation-root .tw-hero {
+    padding-top: 4rem;
+    padding-bottom: 4rem;
+  }
 }
 .tw-invitation-root .tw-hero-stage,
 .tw-invitation-root .tw-greeting-band {
   width: 100%;
 }
+.tw-invitation-root .tw-hero-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2rem;
+  align-items: center;
+}
+@container tw-page (min-width: 780px) {
+  .tw-invitation-root .tw-hero-grid {
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 3rem;
+  }
+}
+.tw-invitation-root .tw-page-hero-grid:not(:has(.tw-page-hero-media)),
+.tw-invitation-root .tw-hero-grid:not(:has(.tw-hero-media)) {
+  grid-template-columns: 1fr;
+  justify-items: center;
+}
+.tw-invitation-root .tw-hero-content,
+.tw-invitation-root .tw-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 38rem;
+  margin: 0 auto;
+}
+@container tw-page (min-width: 780px) {
+  .tw-invitation-root .tw-hero-grid:has(.tw-hero-media) .tw-hero-content,
+  .tw-invitation-root .tw-hero-grid:has(.tw-hero-media) .tw-hero-copy {
+    align-items: flex-start;
+    text-align: left;
+    margin: 0;
+  }
+  .tw-invitation-root .tw-hero-grid:has(.tw-hero-media) .tw-wedding-meta {
+    justify-content: flex-start;
+  }
+}
+.tw-invitation-root .tw-hero-eyebrow {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--tw-ink-muted);
+}
+.tw-invitation-root .tw-couple-names,
+.tw-invitation-root .tw-hero-names {
+  margin: 0;
+  font-family: var(--tw-font-display);
+  font-size: clamp(2.15rem, 6.5cqi, 4.75rem);
+  font-weight: 500;
+  line-height: 1.08;
+  color: var(--tw-ink);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.tw-invitation-root .tw-partner-name {
+  display: inline;
+}
+.tw-invitation-root .tw-ampersand {
+  font-family: var(--tw-font-script);
+  color: var(--tw-accent);
+  font-weight: 400;
+  font-size: 1.05em;
+  margin: 0 0.2em;
+}
+.tw-invitation-root .tw-wedding-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.85rem;
+}
+.tw-invitation-root .tw-wedding-date,
+.tw-invitation-root .tw-hero-date,
+.tw-invitation-root .tw-hero-venue {
+  margin: 0;
+  font-size: 0.86rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tw-ink-muted);
+}
+.tw-invitation-root .tw-hero-quote {
+  margin: 0.35rem 0 0;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: var(--tw-ink-muted);
+  max-width: 34rem;
+}
+.tw-invitation-root .tw-hero-media {
+  margin: 0;
+  width: 100%;
+}
+.tw-invitation-root .tw-hero-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--tw-radius);
+  border: 1px solid var(--tw-border);
+  background-color: var(--tw-surface);
+}
+.tw-invitation-root .tw-hero-img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  max-height: 68svh;
+  object-fit: cover;
+}
+.tw-invitation-root .tw-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.18), transparent 40%);
+  pointer-events: none;
+}
+
+/* Desktop & Mobile Guest Greeting */
+.tw-invitation-root .tw-greeting-band {
+  margin-top: 2.5rem;
+}
+.tw-invitation-root .tw-guest-greeting {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.75rem;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1rem;
+}
+@container tw-page (min-width: 720px) {
+  .tw-invitation-root .tw-guest-greeting {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+    gap: 2rem;
+    padding: 1.65rem 2.25rem;
+  }
+}
+.tw-invitation-root .tw-guest-name-plate {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.75rem 1.15rem;
+  background-color: var(--tw-bg);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.tw-invitation-root .tw-guest-name-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--tw-ink-muted);
+}
+.tw-invitation-root .tw-guest-name-value {
+  font-family: var(--tw-font-display);
+  font-size: clamp(1.25rem, 2.8cqi, 1.65rem);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--tw-ink);
+  overflow-wrap: anywhere;
+}
+.tw-invitation-root .tw-guest-copy {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.6;
+  color: var(--tw-ink-muted);
+  max-width: 34rem;
+}
+
+/* Quote */
+.tw-invitation-root .tw-story-quote {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 2rem 2.25rem;
+  text-align: center;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
+}
+.tw-invitation-root .tw-story-quote-text {
+  margin: 0;
+  font-family: var(--tw-font-display);
+  font-size: clamp(1.25rem, 3cqi, 1.8rem);
+  font-style: italic;
+  line-height: 1.5;
+  color: var(--tw-ink);
+}
+.tw-invitation-root .tw-story-quote-ref {
+  margin-top: 0.85rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tw-ink-muted);
+}
+
+/* Countdown */
+.tw-invitation-root .tw-countdown-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  max-width: 42rem;
+  margin: 0 auto;
+}
+@container tw-page (min-width: 520px) {
+  .tw-invitation-root .tw-countdown-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.15rem;
+  }
+}
+.tw-invitation-root .tw-countdown-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 1.35rem 0.75rem;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
+}
+.tw-invitation-root .tw-countdown-value {
+  font-family: var(--tw-font-display);
+  font-size: clamp(1.85rem, 5cqi, 2.85rem);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--tw-ink);
+}
+.tw-invitation-root .tw-countdown-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tw-ink-muted);
+}
+
+/* Love Story Timeline */
+.tw-invitation-root .tw-story-timeline {
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  max-width: 56rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  position: relative;
+}
+.tw-invitation-root .tw-story-timeline::before {
+  content: '';
+  position: absolute;
+  top: 0.75rem;
+  bottom: 0.75rem;
+  left: 0.45rem;
+  width: 2px;
+  background-color: var(--tw-border);
+}
+.tw-invitation-root .tw-story-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  gap: 0.85rem 1rem;
+  align-items: start;
+}
+.tw-invitation-root .tw-story-pin {
+  grid-column: 1;
+  grid-row: 1;
+  width: 0.9rem;
+  height: 0.9rem;
+  margin-top: 0.45rem;
+  border-radius: 999px;
+  background-color: var(--tw-accent);
+  border: 2px solid var(--tw-bg);
+  box-shadow: 0 0 0 1px var(--tw-border);
+  position: relative;
+  z-index: 1;
+}
+.tw-invitation-root .tw-story-photo-wrap {
+  grid-column: 2;
+  border-radius: var(--tw-radius);
+  overflow: hidden;
+  border: 1px solid var(--tw-border);
+  background-color: var(--tw-surface);
+}
+.tw-invitation-root .tw-story-img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.tw-invitation-root .tw-story-card {
+  grid-column: 2;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
+  padding: 1.35rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+@container tw-page (min-width: 720px) {
+  .tw-invitation-root .tw-story-timeline::before {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .tw-invitation-root .tw-story-item {
+    grid-template-columns: minmax(0, 1fr) 1.5rem minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: center;
+  }
+  .tw-invitation-root .tw-story-photo-wrap {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .tw-invitation-root .tw-story-pin {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+    margin-top: 0;
+  }
+  .tw-invitation-root .tw-story-card {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .tw-invitation-root .tw-story-item:not(:has(.tw-story-photo-wrap)) .tw-story-card {
+    grid-column: 3;
+  }
+}
+.tw-invitation-root .tw-story-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.tw-invitation-root .tw-story-year {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tw-accent);
+}
+.tw-invitation-root .tw-story-heading {
+  margin: 0;
+  font-family: var(--tw-font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--tw-ink);
+}
+.tw-invitation-root .tw-story-text {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--tw-ink-muted);
+  white-space: pre-line;
+}
+
+/* Photo Gallery Grid */
+.tw-invitation-root .tw-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+@container tw-page (min-width: 720px) {
+  .tw-invitation-root .tw-gallery-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.15rem;
+  }
+}
+.tw-invitation-root .tw-gallery-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
+  background-color: var(--tw-surface);
+  cursor: zoom-in;
+  text-align: left;
+}
+.tw-invitation-root .tw-gallery-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 240ms ease;
+}
+.tw-invitation-root .tw-gallery-card:hover .tw-gallery-img {
+  transform: scale(1.03);
+}
+.tw-invitation-root .tw-gallery-scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 42%;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.58), transparent);
+  pointer-events: none;
+}
+.tw-invitation-root .tw-gallery-caption {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 0.75rem 0.9rem;
+  color: #ffffff;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  z-index: 1;
+}
+
+/* Portraits */
 .tw-invitation-root .tw-portraits {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
@@ -1695,16 +2490,40 @@ body:has(.tw-invitation-root) {
   max-width: 22rem;
   width: 100%;
   margin: auto;
+  padding: 1.35rem;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border: 1px solid var(--tw-border);
+  border-radius: var(--tw-radius);
+}
+.tw-invitation-root .tw-portraits span {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--tw-accent);
 }
 .tw-invitation-root .tw-portraits h3 {
+  font-family: var(--tw-font-display);
   font-size: clamp(1.3rem, 3cqi, 2rem);
   margin: 0.5em auto;
+  color: var(--tw-ink);
+  overflow-wrap: anywhere;
+}
+.tw-invitation-root .tw-portraits p {
+  margin: 0.25rem 0 0;
+  font-size: 0.88rem;
+  color: var(--tw-ink-muted);
+  overflow-wrap: anywhere;
 }
 .tw-invitation-root .tw-portraits img {
   aspect-ratio: 4/5;
   width: 100%;
   object-fit: cover;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.25rem;
+  border-radius: var(--tw-radius);
+  border: 1px solid var(--tw-border);
 }
 .tw-invitation-root .tw-video-frame {
   display: block;
@@ -1755,6 +2574,9 @@ body:has(.tw-invitation-root) {
 .tw-invitation-root .tw-invite-notice {
   padding: 1rem;
   text-align: center;
+  background-color: var(--tw-surface);
+  color: var(--tw-ink);
+  border-bottom: 1px solid var(--tw-border);
 }
 .tw-invitation-root .tw-wishes-list {
   max-width: 48rem;
@@ -1763,7 +2585,7 @@ body:has(.tw-invitation-root) {
 .tw-invitation-root .tw-wish-card blockquote {
   margin: 1rem 0 0;
   padding-left: 1rem;
-  border-left: 1px solid currentColor;
+  border-left: 2px solid var(--tw-accent);
 }
 .tw-invitation-root .tw-wish-message,
 .tw-invitation-root .tw-story-text {
@@ -1787,4 +2609,5 @@ body:has(.tw-invitation-root) {
 }
 .tw-invitation-root .tw-occasion-venue-info:only-child {
   grid-column: 1 / -1;
+}
 }
