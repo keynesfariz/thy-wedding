@@ -27,14 +27,18 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await field('Placement').selectOption('both');
   await save('Video');
   await button('Add account').click();
-  await field('Bank or e-wallet').fill('Cash');
-  await field('Account holder').fill('Sam');
-  await field('Account number').fill('00123');
+  const giftSheet = page.getByRole('dialog');
+  await giftSheet.getByLabel(/Bank or e-wallet/).fill('Cash');
+  await giftSheet.getByLabel(/Account holder/).fill('Sam');
+  await giftSheet.getByLabel(/Account number/).fill('00123');
+  await giftSheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(giftSheet).toBeHidden();
   await button('Add gift').click();
-  await field('Gift category').fill('Kitchen');
-  await field('Item name').fill('Pot');
-  await field('Gift URL').fill('https://shop.test/pot');
-  await save('Gifts');
+  await giftSheet.getByLabel(/Gift category/).fill('Kitchen');
+  await giftSheet.getByLabel(/Item name/).fill('Pot');
+  await giftSheet.getByLabel(/Gift URL/).fill('https://shop.test/pot');
+  await giftSheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(giftSheet).toBeHidden();
   await button('Add question').click();
   await field('Question').fill('What time?');
   await field('Answer').fill('At noon');
@@ -43,13 +47,15 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await page.reload();
   await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
   await expect(field('Audience')).toHaveValue(occasion);
-  await page.getByText('Kitchen · Pot · Edit').click();
-  await expect(field('Item name')).toHaveValue('Pot');
+  await page.getByRole('button', { name: 'Edit Pot' }).click();
+  await expect(giftSheet.getByLabel(/Item name/)).toHaveValue('Pot');
+  await giftSheet.getByRole('button', { name: 'Cancel' }).click();
+  await expect(giftSheet).toBeHidden();
   await expect(field('Video URL')).toHaveValue(
     'https://player.vimeo.com/video/123?h=ab12cd34ef',
   );
   await expect(field('Placement')).toHaveValue('both');
-  await expect(field('Account number')).toHaveValue('00123');
+  await expect(page.getByText('Sam · 00123')).toBeVisible();
   await button('Clear video').click();
   await expect(page.getByText('Video cleared', { exact: true })).toBeVisible();
   await button('Remove question').click();
