@@ -25,7 +25,8 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await expect(page).toHaveURL(weddings[0]);
   const id = weddings[0].split('/').pop();
   for (const name of [
-    'Content & Layout',
+    'Hero & Branding',
+    'Home Order & Features',
     'Events',
     'Guests & RSVP',
     'Wishes',

@@ -300,6 +300,77 @@ type Content = CoverData &
     Tables<'weddings'>,
     'partners' | 'entourage' | 'quote' | 'love_story_items'
   >;
+export function HeroBrandingSection({
+  data,
+  media,
+}: {
+  data: CoverData & Pick<Tables<'weddings'>, 'quote'>;
+  media: Media;
+}) {
+  return (
+    <Section
+      title="Hero, Wedding Logo & quote"
+      result={quote.safeParse(data.quote)}>
+      {(initial) => <Cover data={data} initial={initial} media={media} />}
+    </Section>
+  );
+}
+
+export function PartnersSection({
+  partners: raw,
+  media,
+}: {
+  partners: Tables<'weddings'>['partners'];
+  media: Media;
+}) {
+  const couple =
+    Array.isArray(raw) && raw.length === 0
+      ? [
+          { full_name: '', nickname: '', role_label: 'Partner' },
+          { full_name: '', nickname: '', role_label: 'Partner' },
+        ]
+      : null;
+  return (
+    <Section
+      title="Partners"
+      result={
+        couple ? { success: true, data: couple } : partners.safeParse(raw)
+      }>
+      {(initial) => <Couple initial={initial} media={media} />}
+    </Section>
+  );
+}
+
+export function EntourageSection({
+  entourage: raw,
+  media,
+}: {
+  entourage: Tables<'weddings'>['entourage'];
+  media: Media;
+}) {
+  return (
+    <Section title="Entourage" result={entourage.safeParse(raw)}>
+      {(initial) => <Entries initial={initial} media={media} story={false} />}
+    </Section>
+  );
+}
+
+export function LoveStorySection({
+  items,
+  media,
+  title,
+}: {
+  items: Tables<'weddings'>['love_story_items'];
+  media: Media;
+  title: string;
+}) {
+  return (
+    <Section title={title} result={loveStory.safeParse(items)}>
+      {(initial) => <Entries initial={initial} media={media} story />}
+    </Section>
+  );
+}
+
 export function Stories({
   data,
   media,
@@ -309,37 +380,16 @@ export function Stories({
   media: Media;
   storyTitle: string;
 }) {
-  const couple =
-    Array.isArray(data.partners) && data.partners.length === 0
-      ? [
-          { full_name: '', nickname: '', role_label: 'Partner' },
-          { full_name: '', nickname: '', role_label: 'Partner' },
-        ]
-      : null;
   return (
     <>
-      <Section
-        title="Hero, Wedding Logo & quote"
-        result={quote.safeParse(data.quote)}>
-        {(initial) => <Cover data={data} initial={initial} media={media} />}
-      </Section>
-      <Section
-        title="Partners"
-        result={
-          couple
-            ? { success: true, data: couple }
-            : partners.safeParse(data.partners)
-        }>
-        {(initial) => <Couple initial={initial} media={media} />}
-      </Section>
-      <Section title="Entourage" result={entourage.safeParse(data.entourage)}>
-        {(initial) => <Entries initial={initial} media={media} story={false} />}
-      </Section>
-      <Section
+      <HeroBrandingSection data={data} media={media} />
+      <PartnersSection partners={data.partners} media={media} />
+      <EntourageSection entourage={data.entourage} media={media} />
+      <LoveStorySection
+        items={data.love_story_items}
+        media={media}
         title={storyTitle}
-        result={loveStory.safeParse(data.love_story_items)}>
-        {(initial) => <Entries initial={initial} media={media} story />}
-      </Section>
+      />
     </>
   );
 }

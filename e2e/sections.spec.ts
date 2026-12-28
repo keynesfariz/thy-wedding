@@ -7,8 +7,7 @@ import { seedSession, createWedding } from './setup';
 test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
-  await page.goto(page.url() + '/content');
-  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
+  const wedding = page.url();
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
   const field = (name: string) => page.getByLabel(name, { exact: true });
@@ -18,6 +17,7 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
       page.getByText(label + ' saved', { exact: true }),
     ).toBeVisible();
   }
+  await page.goto(wedding + '/video');
   await field('Video URL').fill('bad link');
   await button('Save Video').click();
   await expect(
@@ -26,6 +26,17 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await field('Video URL').fill('  https://vimeo.com/123/ab12cd34ef  ');
   await field('Placement').selectOption('both');
   await save('Video');
+  await page.reload();
+  await expect(field('Video URL')).toHaveValue(
+    'https://player.vimeo.com/video/123?h=ab12cd34ef',
+  );
+  await expect(field('Placement')).toHaveValue('both');
+  await button('Clear video').click();
+  await expect(page.getByText('Video cleared', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(field('Video URL')).toHaveValue('');
+
+  await page.goto(wedding + '/gifts');
   await button('Add account').click();
   await field('Bank or e-wallet').fill('Cash');
   await field('Account holder').fill('Sam');
@@ -35,28 +46,22 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await field('Item name').fill('Pot');
   await field('Gift URL').fill('https://shop.test/pot');
   await save('Gifts');
+  await page.reload();
+  await page.getByText('Kitchen · Pot · Edit').click();
+  await expect(field('Item name')).toHaveValue('Pot');
+  await expect(field('Account number')).toHaveValue('00123');
+
+  await page.goto(wedding + '/faqs');
   await button('Add question').click();
   await field('Question').fill('What time?');
   await field('Answer').fill('At noon');
   const [occasion] = await field('Audience').selectOption({ index: 1 });
   await save('FAQ');
   await page.reload();
-  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
   await expect(field('Audience')).toHaveValue(occasion);
-  await page.getByText('Kitchen · Pot · Edit').click();
-  await expect(field('Item name')).toHaveValue('Pot');
-  await expect(field('Video URL')).toHaveValue(
-    'https://player.vimeo.com/video/123?h=ab12cd34ef',
-  );
-  await expect(field('Placement')).toHaveValue('both');
-  await expect(field('Account number')).toHaveValue('00123');
-  await button('Clear video').click();
-  await expect(page.getByText('Video cleared', { exact: true })).toBeVisible();
   await button('Remove question').click();
   await save('FAQ');
   await page.reload();
-  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
-  await expect(field('Video URL')).toHaveValue('');
   await expect(field('Question')).toHaveCount(0);
 });
 
@@ -66,8 +71,7 @@ test('resizes multiple gallery photos, saves order and keeps detached files', as
 }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
-  await page.goto(page.url() + '/content');
-  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
+  await page.goto(page.url() + '/gallery');
   const image = await sharp(randomBytes(2200 * 180 * 3), {
     raw: { width: 2200, height: 180, channels: 3 },
   })
@@ -92,7 +96,6 @@ test('resizes multiple gallery photos, saves order and keeps detached files', as
   await page.getByRole('button', { name: 'Save Gallery' }).click();
   await expect(page.getByText('Gallery saved', { exact: true })).toBeVisible();
   await page.reload();
-  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
   const preview = page.getByRole('img', { name: 'View photo 1' });
   await preview.scrollIntoViewIfNeeded();
   await expect
@@ -113,7 +116,6 @@ test('resizes multiple gallery photos, saves order and keeps detached files', as
   await expect(page.getByText('Gallery saved', { exact: true })).toBeVisible();
   await expect(meter).not.toContainText('0.0 / 50 MB');
   await page.reload();
-  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
   await expect(
     page.getByRole('button', { name: 'Save Gallery' }),
   ).toBeVisible();
@@ -146,7 +148,7 @@ test('discarding a new entourage member keeps their unused portrait', async ({
 }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
-  await page.goto(page.url() + '/content');
+  await page.goto(page.url() + '/entourage');
   await page.getByRole('button', { name: 'Add member' }).click();
   await upload(page, 'member photo');
   await page.getByRole('button', { name: 'Remove member' }).click();
@@ -161,7 +163,7 @@ test('saving Cover after detaching a photo sends no delete', async ({
 }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
-  await page.goto(page.url() + '/content');
+  await page.goto(page.url() + '/hero');
   await upload(page, 'hero photo');
   const save = page.getByRole('button', { name: 'Save Cover & quote' });
   await save.click();
@@ -191,8 +193,7 @@ test('gallery shows file progress and stops when the first confirmation fills st
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
   const id = page.url().split('/').at(-1)!;
-  await page.goto(page.url() + '/content');
-  await page.getByRole('tab', { name: 'Sections & FAQ' }).click();
+  await page.goto(page.url() + '/gallery');
   let reservations = 0;
   await page.route('**/api/media/reserve', async (route) => {
     if (++reservations === 1) {

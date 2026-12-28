@@ -39,7 +39,7 @@ test('storage tracks uploaded and removed wedding logos', async ({
   });
   const meter = page.locator('aside');
   await expect(meter).toContainText('0.1 / 50 MB');
-  await page.getByRole('link', { name: 'Content & Layout' }).click();
+  await page.getByRole('link', { name: 'Hero & Branding' }).click();
   await page.getByRole('button', { name: 'Detach logo' }).click();
   await expect(page.getByRole('button', { name: 'Detach logo' })).toBeHidden();
   await page
@@ -98,7 +98,7 @@ test('full storage blocks uploads and shows category totals', async ({
   await expect(
     page.getByRole('button', { name: 'Upload logo' }),
   ).toBeDisabled();
-  await page.goto(page.url().replace('/media', '/content'));
+  await page.goto(page.url().replace('/media', '/hero'));
   await page
     .getByRole('button', { name: 'Choose hero photo from library' })
     .click();
@@ -133,7 +133,7 @@ test('reuses one image across sections and confirms every placement before delet
   ).setFiles({ name: 'green.png', mimeType: 'image/png', buffer });
   await page.getByRole('tab', { name: /^Saved Images/ }).click();
   await expect(page.getByRole('article')).toContainText('Unused');
-  await page.getByRole('link', { name: 'Content & Layout' }).click();
+  await page.getByRole('link', { name: 'Hero & Branding' }).click();
   for (const field of ['hero photo', 'social preview']) {
     await button('Choose ' + field + ' from library').click();
     await page
@@ -164,7 +164,7 @@ test('reuses one image across sections and confirms every placement before delet
   page.once('dialog', (d) => d.accept());
   await button('Delete gallery 1').click();
   await expect(page.getByText('Saved images (0)')).toBeVisible();
-  await page.getByRole('link', { name: 'Content & Layout' }).click();
+  await page.getByRole('link', { name: 'Hero & Branding' }).click();
   await expect(button('Save Cover & quote')).toBeVisible();
   await expect(button('Detach hero photo')).toBeHidden();
   await expect(button('Detach social preview')).toBeHidden();
