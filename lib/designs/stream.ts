@@ -1,5 +1,3 @@
-import { invalidateRouteHandlerImmediate } from '@/lib/cache/tags';
-import { invalidateStudio } from './studio-tags';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { geminiModels, generateDesign } from './gemini';
 import type { GenerationEvent } from './generation';
@@ -33,12 +31,6 @@ function settlement(
         .rpc('complete_generation', { p_run_id: runId, p_result: result })
         .single()
         .throwOnError();
-      if (data.listed)
-        invalidateStudio(
-          designId,
-          [data.saved, data.replaced],
-          invalidateRouteHandlerImmediate,
-        );
       send({ phase: 'completed', runId, versionId: data.saved });
     },
     async refund(code, stats) {

@@ -48,7 +48,7 @@ const GALLERY_COLUMNS =
   'design_id,design_version_id,kind,name,tier,studio_price_idr,remix_count,creator_display_name,creator_avatar_url,published_at';
 
 const DESIGN_DETAIL_COLUMNS =
-  'id,wedding_id,creator_id,kind,name,tier,studio_published,studio_price_idr,current_version_id,remix_count,updated_at';
+  'id,wedding_id,creator_id,kind,name,tier,studio_published,studio_published_version_id,studio_price_idr,current_version_id,remix_count,updated_at';
 
 const uuidSchema = z.uuid();
 
@@ -152,6 +152,7 @@ type DesignRow = Pick<
   | 'name'
   | 'tier'
   | 'studio_published'
+  | 'studio_published_version_id'
   | 'studio_price_idr'
   | 'current_version_id'
   | 'remix_count'
@@ -163,9 +164,10 @@ async function resolvePublishedVersion(
   design: DesignRow,
 ): Promise<{ versionId: string; publishedAt: string | null } | null> {
   if (design.kind === 'studio') {
-    if (!design.studio_published || !design.current_version_id) return null;
+    if (!design.studio_published || !design.studio_published_version_id)
+      return null;
     return {
-      versionId: design.current_version_id,
+      versionId: design.studio_published_version_id,
       publishedAt: design.updated_at,
     };
   }

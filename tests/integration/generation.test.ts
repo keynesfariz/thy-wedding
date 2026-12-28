@@ -499,7 +499,7 @@ it('stops at 50 immutable versions when two manual saves race for the last slot'
     .throwOnError();
   expect(data.designs?.current_version_id).toBe(data.id);
 });
-it('restricts Studio editing to SaaS Admins and refreshes public CSS on each change', async () => {
+it('restricts Studio editing to SaaS Admins and keeps published Studio selection isolated from working edits', async () => {
   const studio = crypto.randomUUID();
   await admin
     .from('designs')
@@ -509,7 +509,11 @@ it('restricts Studio editing to SaaS Admins and refreshes public CSS on each cha
     const { id } = await seedVersion(studio);
     await admin
       .from('designs')
-      .update({ current_version_id: id, studio_published: true })
+      .update({
+        current_version_id: id,
+        studio_published: true,
+        studio_published_version_id: id,
+      })
       .eq('id', studio)
       .throwOnError();
     const draft = {
@@ -525,6 +529,8 @@ it('restricts Studio editing to SaaS Admins and refreshes public CSS on each cha
     expect(await switchVersion(target)).toBeTruthy();
     expect(await saveManualVersion(draft)).toBe('Design unavailable.');
     await login(false, true);
+    vi.mocked(updateTag).mockClear();
+    vi.mocked(revalidateTag).mockClear();
     expect(await saveManualVersion(draft)).toBeNull();
     const { data: manual } = await admin
       .from('design_versions')
@@ -534,30 +540,23 @@ it('restricts Studio editing to SaaS Admins and refreshes public CSS on each cha
       .eq('version_number', 2)
       .single()
       .throwOnError();
-    for (const tag of [
-      'gallery:' + studio,
-      'design-version:' + id,
-      'design-version:' + manual.id,
-    ])
-      expect(updateTag).toHaveBeenCalledWith(tag);
-    expect(revalidateTag).toHaveBeenCalledWith('gallery', 'max');
-    vi.mocked(revalidateTag).mockClear();
+    expect(updateTag).not.toHaveBeenCalled();
+    expect(revalidateTag).not.toHaveBeenCalled();
     const result = (await events(await generate({}, studio))).at(-1);
     expect(result.phase).toBe('completed');
-    for (const tag of [
-      'gallery:' + studio,
-      'design-version:' + manual.id,
-      'design-version:' + result.versionId,
-    ])
-      expect(revalidateTag).toHaveBeenCalledWith(tag, { expire: 0 });
-    expect(revalidateTag).toHaveBeenCalledWith('gallery', 'max');
-    vi.mocked(updateTag).mockClear();
+    expect(revalidateTag).not.toHaveBeenCalled();
     expect(await previewVersion(target)).toMatchObject({ id });
     expect(await switchVersion(target)).toBeNull();
-    expect(updateTag).toHaveBeenCalledWith(
-      'design-version:' + result.versionId,
-    );
-    expect(updateTag).toHaveBeenCalledWith('design-version:' + id);
+    expect(updateTag).not.toHaveBeenCalled();
+    const { data: designRow } = await admin
+      .from('designs')
+      .select('current_version_id, studio_published_version_id')
+      .eq('id', studio)
+      .single()
+      .throwOnError();
+    expect(designRow.current_version_id).toBe(id);
+    expect(designRow.studio_published_version_id).toBe(id);
+    expect(manual.id).not.toBe(id);
   } finally {
     await admin.from('designs').delete().eq('id', studio).throwOnError();
   }

@@ -1,6 +1,8 @@
 import { recordApiResponse } from './diagnostics';
 import { test, designs } from './invitation';
 import { inspectStyles } from './styles';
+import { createSupabaseAdminClient } from '../lib/supabase/admin';
+import { defaultTokens } from '../lib/designs/tokens';
 import { expect, type Page } from '@playwright/test';
 
 async function logo(page: Page, slot: string, design: number) {
@@ -61,15 +63,18 @@ async function layout(page: Page, version: string, invite: string) {
       const local = sheets.filter(
         (sheet) => !sheet.href || sheet.href.startsWith(location.origin),
       );
+      const hasContainerRule = (rules: CSSRuleList): boolean =>
+        Array.from(rules).some(
+          (rule) =>
+            rule.cssText.startsWith('@container tw-page') ||
+            ('cssRules' in rule &&
+              hasContainerRule((rule as CSSGroupingRule).cssRules)),
+        );
       return {
         design: sheets.some((sheet) =>
           sheet.href?.endsWith('/api/designs/' + version + '/style.css'),
         ),
-        container: local.some((sheet) =>
-          Array.from(sheet.cssRules).some((rule) =>
-            rule.cssText.startsWith('@container tw-page'),
-          ),
-        ),
+        container: local.some((sheet) => hasContainerRule(sheet.cssRules)),
         color: style.getPropertyValue('--tw-color').trim(),
         overflow: [document.documentElement, element].some(
           (el) => el.scrollWidth > el.clientWidth,
@@ -395,5 +400,130 @@ test('Navigating between wedding pages keeps the invitation shell mounted withou
     navDisappearCount: 0,
     blankLoadingCount: 0,
     navRemounted: false,
+  });
+});
+
+async function assertBasePage(page: Page, path: string, expectedBg: string) {
+  const root = page.locator('.tw-invitation-root:visible');
+  await expect(root).toBeVisible();
+  const metrics = await root.evaluate((element, tokens) => {
+    const style = getComputedStyle(element);
+    const resolved = Object.fromEntries(
+      tokens.map((key) => [key, style.getPropertyValue(key).trim()]),
+    );
+    return {
+      resolved,
+      bg: style.backgroundColor,
+      overflow: [document.documentElement, element].some(
+        (el) => el.scrollWidth > el.clientWidth,
+      ),
+    };
+  }, Object.keys(defaultTokens));
+  for (const key of Object.keys(defaultTokens)) {
+    expect(metrics.resolved[key], key).not.toBe('');
+  }
+  expect(metrics.bg).toBe(expectedBg);
+  expect(metrics.overflow).toBe(false);
+  await interactions(page, path);
+}
+
+async function verifyBaseLayerVariant(
+  page: Page,
+  home: string,
+  invite: string,
+  variant: {
+    summary: string;
+    tokens: Record<string, string>;
+    css: string;
+    expectedBg: string;
+  },
+) {
+  const db = createSupabaseAdminClient();
+  const weddingId = home.replace('/wedding/', '');
+  const designId = crypto.randomUUID();
+  const versionId = crypto.randomUUID();
+
+  await db
+    .from('designs')
+    .insert({
+      id: designId,
+      wedding_id: weddingId,
+      kind: 'community',
+      name: variant.summary,
+    })
+    .throwOnError();
+  await db
+    .from('design_versions')
+    .insert({
+      id: versionId,
+      design_id: designId,
+      version_number: 1,
+      source: 'manual',
+      summary: variant.summary,
+      tokens_json: variant.tokens,
+      google_fonts_json: [],
+      sanitized_css: variant.css,
+      sanitizer_version: '1',
+    })
+    .throwOnError();
+
+  try {
+    await db
+      .from('weddings')
+      .update({
+        published_design_version_id: versionId,
+        opening_cover_enabled: false,
+      })
+      .eq('id', weddingId)
+      .throwOnError();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      for (const path of routes) {
+        await page.goto(home + path + '?invite=' + invite);
+        await assertBasePage(page, path, variant.expectedBg);
+      }
+    }
+  } finally {
+    await db
+      .from('weddings')
+      .update({ published_design_version_id: null })
+      .eq('id', weddingId);
+    await db.from('designs').delete().eq('id', designId);
+  }
+}
+
+test('Zero-override Design Version renders all five pages cleanly across viewports', async ({
+  page,
+  invitation: { home, invite },
+}) => {
+  await verifyBaseLayerVariant(page, home, invite, {
+    summary: 'Zero custom CSS',
+    tokens: {},
+    css: '',
+    expectedBg: 'rgb(250, 247, 241)',
+  });
+});
+
+test('Dark-palette token-only Design Version renders all five pages cleanly across viewports', async ({
+  page,
+  invitation: { home, invite },
+}) => {
+  await verifyBaseLayerVariant(page, home, invite, {
+    summary: 'Dark tokens only',
+    tokens: {
+      '--tw-bg': '#12151f',
+      '--tw-surface': '#1b2030',
+      '--tw-ink': '#f5f1e8',
+      '--tw-ink-muted': '#c4bfb2',
+      '--tw-accent': '#d4af6a',
+      '--tw-accent-ink': '#12151f',
+      '--tw-border': '#31384d',
+    },
+    css: '.tw-invitation-root{--tw-bg:#12151f;--tw-surface:#1b2030;--tw-ink:#f5f1e8;--tw-ink-muted:#c4bfb2;--tw-accent:#d4af6a;--tw-accent-ink:#12151f;--tw-border:#31384d}',
+    expectedBg: 'rgb(18, 21, 31)',
   });
 });

@@ -58,6 +58,8 @@ describe('StudioDesignsManager UI', () => {
             remix_count: 14,
             current_version_id: '019c0000-0000-7000-8000-000000000501',
             active_version_number: 3,
+            studio_published_version_id: '019c0000-0000-7000-8000-000000000500',
+            published_version_number: 1,
             updated_at: '2026-04-01T10:00:00Z',
           },
           {
@@ -68,6 +70,8 @@ describe('StudioDesignsManager UI', () => {
             remix_count: 2,
             current_version_id: null,
             active_version_number: null,
+            studio_published_version_id: null,
+            published_version_number: null,
             updated_at: '2026-04-02T10:00:00Z',
           },
         ]}
@@ -77,6 +81,7 @@ describe('StudioDesignsManager UI', () => {
     expect(screen.getByText('Botanical Sage')).toBeDefined();
     expect(screen.getByText('Free')).toBeDefined();
     expect(screen.getByText('v3')).toBeDefined();
+    expect(screen.getByText('Gallery v1')).toBeDefined();
     expect(screen.getByText('Royal Javanese Gold')).toBeDefined();
     expect(screen.getByText(/Rp\s+79\.000/)).toBeDefined();
 

@@ -11,16 +11,23 @@ export default async function AdminStudioDesignsPage() {
   const { data: designs } = await supabase
     .from('designs')
     .select(
-      'id, name, studio_price_idr, studio_published, remix_count, current_version_id, updated_at',
+      'id, name, studio_price_idr, studio_published, studio_published_version_id, remix_count, current_version_id, updated_at',
     )
     .eq('kind', 'studio')
     .is('wedding_id', null)
     .order('updated_at', { ascending: false })
     .throwOnError();
 
-  const versionIds = designs
-    .map((design) => design.current_version_id)
-    .filter((id): id is string => Boolean(id));
+  const versionIds = Array.from(
+    new Set(
+      designs
+        .flatMap((design) => [
+          design.current_version_id,
+          design.studio_published_version_id,
+        ])
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
 
   const versionNumberById = new Map<string, number>();
   if (versionIds.length > 0) {
@@ -34,6 +41,9 @@ export default async function AdminStudioDesignsPage() {
     }
   }
 
+  const lookupVersion = (id: string | null) =>
+    id ? (versionNumberById.get(id) ?? null) : null;
+
   const items: AdminStudioDesignItem[] = designs.map((design) => ({
     id: design.id,
     name: design.name,
@@ -41,9 +51,9 @@ export default async function AdminStudioDesignsPage() {
     studio_published: design.studio_published,
     remix_count: design.remix_count,
     current_version_id: design.current_version_id,
-    active_version_number: design.current_version_id
-      ? (versionNumberById.get(design.current_version_id) ?? null)
-      : null,
+    active_version_number: lookupVersion(design.current_version_id),
+    studio_published_version_id: design.studio_published_version_id,
+    published_version_number: lookupVersion(design.studio_published_version_id),
     updated_at: design.updated_at,
   }));
 
