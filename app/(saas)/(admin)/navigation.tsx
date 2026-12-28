@@ -2,7 +2,6 @@
 
 import {
   ActivityIcon,
-  ArrowLeftIcon,
   CreditCardIcon,
   HeartIcon,
   LayoutDashboardIcon,
@@ -10,10 +9,8 @@ import {
   TagIcon,
   type LucideIcon,
 } from 'lucide-react';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ShellBreadcrumb, SidebarNav } from '@/components/saas-shell-nav';
-import { Button } from '@/components/ui/button';
 
 type AdminNavItem = {
   href: string;
@@ -98,20 +95,8 @@ export function AdminNavigation() {
   return (
     <SidebarNav
       ariaLabel="SaaS Admin"
-      menuLabel="Admin Menu"
-      closeMenuLabel="Close Menu"
       navId="admin-nav-links"
       groups={groups}
-      mobileFooter={(close) => (
-        <Button
-          size="sm"
-          className="text-muted-foreground hover:bg-muted/60 hover:text-foreground h-8 w-full justify-start gap-2.5 px-2.5 text-sm font-medium"
-          variant="ghost"
-          render={<Link href="/dashboard" onNavigate={close} />}>
-          <ArrowLeftIcon className="size-4 shrink-0" aria-hidden="true" />
-          <span>Back to Dashboard</span>
-        </Button>
-      )}
     />
   );
 }

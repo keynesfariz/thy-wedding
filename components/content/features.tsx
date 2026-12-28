@@ -10,8 +10,8 @@ import { useState } from 'react';
 import type { Tables } from '@/lib/supabase/database.types';
 
 import { saveContent } from '@/lib/content/actions';
-import { ReorderList } from '@/components/reorder-list';
 import { Badge } from '@/components/ui/badge';
+import { HomeOrder } from './home-order';
 import {
   Card,
   CardHeader,
@@ -39,7 +39,7 @@ const names: Record<string, string> = {
   footer: 'Footer',
   love_story: 'Love Story',
   photo_gallery: 'Photo Gallery',
-  video_embed: 'Video',
+  video_embed: 'Video Embed',
   wishes: 'Wishes',
 };
 type Feature = Tables<'wedding_features'>;
@@ -212,67 +212,8 @@ export function HeroPresentationCard({
 
 export function Features({
   items,
-  ...context
+  media,
+  owner,
 }: Context & { items: Feature[] }) {
-  const [order, setOrder] = useState(
-    items
-      .filter(
-        (row) =>
-          ![
-            'opening_cover',
-            'hero',
-            'footer',
-            'smart_rsvp',
-            'cash_fund_registry',
-            'faq',
-          ].includes(row.feature_key),
-      )
-      .map((row) => row.id),
-  );
-  const rows = order.flatMap((id) => items.filter((row) => row.id === id));
-  const editor = (item: Feature) => <FeatureEditor {...context} item={item} />;
-  function fixed(key: string) {
-    const item = items.find((row) => row.feature_key === key);
-    return (
-      item && (
-        <div className="flex flex-col gap-3 border p-3" key={key}>
-          <strong>{names[key]} · Fixed</strong>
-          {editor(item)}
-        </div>
-      )
-    );
-  }
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Home order &amp; features</CardTitle>
-        <CardDescription>
-          Drag by the handle or use the arrows. Visibility changes save
-          immediately.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {fixed('opening_cover')}
-        {fixed('hero')}
-        <ReorderList
-          title="Home sections"
-          items={rows}
-          label={(item) => names[item.feature_key]}
-          onChange={(next) => setOrder(next.map((item) => item.id))}>
-          {editor}
-        </ReorderList>
-        {fixed('footer')}
-        <Save
-          label="Home order"
-          submit={() =>
-            saveContent(context.media.weddingId, {
-              order: rows.map((row) => row.feature_key),
-            })
-          }
-        />
-        <h2 className="font-heading mt-4 text-xl">Dedicated pages</h2>
-        {['smart_rsvp', 'cash_fund_registry', 'faq'].map(fixed)}
-      </CardContent>
-    </Card>
-  );
+  return <HomeOrder items={items} weddingId={media.weddingId} owner={owner} />;
 }

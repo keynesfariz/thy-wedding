@@ -38,31 +38,44 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
 
   await page.goto(wedding + '/gifts');
   await button('Add account').click();
-  await field('Bank or e-wallet').fill('Cash');
-  await field('Account holder').fill('Sam');
-  await field('Account number').fill('00123');
+  const giftSheet = page.getByRole('dialog');
+  await giftSheet.getByLabel(/Bank or e-wallet/).fill('Cash');
+  await giftSheet.getByLabel(/Account holder/).fill('Sam');
+  await giftSheet.getByLabel(/Account number/).fill('00123');
+  await giftSheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(giftSheet).toBeHidden();
   await button('Add gift').click();
-  await field('Gift category').fill('Kitchen');
-  await field('Item name').fill('Pot');
-  await field('Gift URL').fill('https://shop.test/pot');
-  await save('Gifts');
+  await giftSheet.getByLabel(/Gift category/).fill('Kitchen');
+  await giftSheet.getByLabel(/Item name/).fill('Pot');
+  await giftSheet.getByLabel(/Gift URL/).fill('https://shop.test/pot');
+  await giftSheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(giftSheet).toBeHidden();
   await page.reload();
-  await page.getByText('Kitchen · Pot · Edit').click();
-  await expect(field('Item name')).toHaveValue('Pot');
-  await expect(field('Account number')).toHaveValue('00123');
+  await expect(page.getByText('Sam · 00123')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit Pot' }).click();
+  await expect(giftSheet.getByLabel(/Item name/)).toHaveValue('Pot');
+  await giftSheet.getByRole('button', { name: 'Cancel' }).click();
+  await expect(giftSheet).toBeHidden();
 
   await page.goto(wedding + '/faqs');
   await button('Add question').click();
   await field('Question').fill('What time?');
   await field('Answer').fill('At noon');
   const [occasion] = await field('Audience').selectOption({ index: 1 });
-  await save('FAQ');
+  await button('Save changes').click();
+  await expect(
+    page.getByRole('heading', { name: 'Add question' }),
+  ).toBeHidden();
+  await expect(page.getByText('What time?')).toBeVisible();
   await page.reload();
+  await button('Edit What time?').click();
   await expect(field('Audience')).toHaveValue(occasion);
-  await button('Remove question').click();
-  await save('FAQ');
+  await button('Cancel').click();
+  await button('Delete What time?').click();
+  await button('Delete question').click();
+  await expect(page.getByText('What time?')).toBeHidden();
   await page.reload();
-  await expect(field('Question')).toHaveCount(0);
+  await expect(page.getByText('What time?')).toHaveCount(0);
 });
 
 test('resizes multiple gallery photos, saves order and keeps detached files', async ({
@@ -77,8 +90,13 @@ test('resizes multiple gallery photos, saves order and keeps detached files', as
   })
     .png()
     .toBuffer();
+  await page
+    .getByRole('button', { name: 'Choose or upload gallery photos' })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Upload' }).click();
   const choose = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Upload gallery photos' }).click();
+  await dialog.getByRole('button', { name: 'Upload images' }).click();
   await (
     await choose
   ).setFiles(
@@ -88,6 +106,8 @@ test('resizes multiple gallery photos, saves order and keeps detached files', as
       buffer: image,
     })),
   );
+  await expect(dialog.getByText('2 of 20 slots selected')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Use 2 images' }).click();
   const captions = page.getByLabel('Caption', { exact: true });
   await expect(captions).toHaveCount(2);
   await captions.first().fill('Beach');
@@ -108,7 +128,7 @@ test('resizes multiple gallery photos, saves order and keeps detached files', as
   await expect(meter).not.toContainText('0.0 / 50 MB');
   for (let count = 1; count >= 0; count--) {
     await page
-      .getByRole('button', { name: 'Detach photo 1', exact: true })
+      .getByRole('button', { name: 'Remove photo 1', exact: true })
       .click();
     await expect(captions).toHaveCount(count);
   }
@@ -123,10 +143,13 @@ test('resizes multiple gallery photos, saves order and keeps detached files', as
 });
 
 async function upload(page: import('@playwright/test').Page, label: string) {
-  const choose = page.waitForEvent('filechooser');
   await page
-    .getByRole('button', { name: 'Upload ' + label, exact: true })
+    .getByRole('button', { name: 'Choose or upload ' + label, exact: true })
     .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Upload' }).click();
+  const choose = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: 'Upload image' }).click();
   await (
     await choose
   ).setFiles({
@@ -138,8 +161,9 @@ async function upload(page: import('@playwright/test').Page, label: string) {
       .png()
       .toBuffer(),
   });
+  await dialog.getByRole('button', { name: 'Use image' }).click();
   await expect(
-    page.getByRole('button', { name: 'Detach ' + label, exact: true }),
+    page.getByRole('button', { name: 'Remove ' + label, exact: true }),
   ).toBeVisible();
 }
 test('discarding a new entourage member keeps their unused portrait', async ({
@@ -169,7 +193,7 @@ test('saving Cover after detaching a photo sends no delete', async ({
   await save.click();
   await expect(page.getByText('Cover & quote saved')).toBeVisible();
   await page.reload();
-  const button = page.getByRole('button', { name: 'Detach hero photo' });
+  const button = page.getByRole('button', { name: 'Remove hero photo' });
   await expect(button).toBeVisible();
   const deletes: string[] = [];
   page.on('request', (r) => {
@@ -219,8 +243,13 @@ test('gallery shows file progress and stops when the first confirmation fills st
     await pending.promise;
     await route.continue();
   });
+  await page
+    .getByRole('button', { name: 'Choose or upload gallery photos' })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Upload' }).click();
   const choose = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Upload gallery photos' }).click();
+  await dialog.getByRole('button', { name: 'Upload images' }).click();
   const buffer = await sharp({
     create: { width: 10, height: 10, channels: 3, background: 'red' },
   })

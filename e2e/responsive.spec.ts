@@ -57,7 +57,6 @@ async function checkLayout(page: Page) {
 test('setup, navigate and dismiss ownership transfer by keyboard', async ({
   page,
   baseURL,
-  browserName,
 }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true, checkLayout);
@@ -81,25 +80,41 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
       })
       .throwOnError();
     await page.reload();
-    const switcher = page.getByRole('button', { name: 'Wedding Switcher' });
-    await expect(switcher).toBeEnabled();
-    await switcher.press('Enter');
-    await expect(
-      page.getByRole('navigation', { name: 'Wedding choices' }),
-    ).toBeVisible();
-    await checkLayout(page);
-    await switcher.press('Space');
-    await expect(switcher).toHaveAttribute('aria-expanded', 'false');
+    const isMobile = page.viewportSize()!.width < 768;
     const menu = page.getByRole('button', { name: 'Menu', exact: true });
-    if (page.viewportSize()!.width < 768) {
+    if (isMobile) {
       await menu.press('Enter');
-      await expect(menu).toHaveAttribute('aria-expanded', 'true');
-      await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+      const sheet = page.getByRole('dialog', { name: 'Navigation' });
+      await expect(sheet).toBeVisible();
       await expect(
-        page.getByRole('link', { name: 'Overview', exact: true }),
-      ).toBeFocused();
+        sheet.getByRole('link', { name: /AI Credits/i }),
+      ).toBeVisible();
+      await expect(sheet.getByRole('link', { name: /Storage/i })).toBeVisible();
+      await expect(
+        sheet.getByRole('button', { name: 'Sign out' }),
+      ).toBeVisible();
+      const switcher = sheet.getByRole('button', { name: 'Wedding Switcher' });
+      await expect(switcher).toBeEnabled();
+      await switcher.press('Enter');
+      await expect(
+        page.getByRole('navigation', { name: 'Wedding choices' }),
+      ).toBeVisible();
+      await switcher.press('Space');
+      await expect(switcher).toHaveAttribute('aria-expanded', 'false');
+      await sheet.getByRole('link', { name: 'Settings & Team' }).press('Enter');
+      await expect(sheet).toBeHidden();
+    } else {
+      const switcher = page.getByRole('button', { name: 'Wedding Switcher' });
+      await expect(switcher).toBeEnabled();
+      await switcher.press('Enter');
+      await expect(
+        page.getByRole('navigation', { name: 'Wedding choices' }),
+      ).toBeVisible();
+      await checkLayout(page);
+      await switcher.press('Space');
+      await expect(switcher).toHaveAttribute('aria-expanded', 'false');
+      await page.getByRole('link', { name: 'Settings & Team' }).press('Enter');
     }
-    await page.getByRole('link', { name: 'Settings & Team' }).press('Enter');
     await expect(
       page.getByRole('textbox', { name: 'Wedding URL' }),
     ).toBeEditable();

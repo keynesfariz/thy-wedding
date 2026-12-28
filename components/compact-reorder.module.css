@@ -1,0 +1,50 @@
+.row {
+  position: relative;
+  scroll-margin-block: 7rem;
+}
+
+.row[data-moving] {
+  outline: 2px dashed var(--primary);
+  outline-offset: -2px;
+  background: color-mix(in oklch, var(--primary) 7%, var(--card));
+  border-radius: var(--radius-lg);
+}
+
+.row[data-dragging] > * {
+  opacity: 0;
+}
+
+.row[data-dragging]::after {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  content: attr(data-landing);
+}
+
+.row[data-drag-preview] {
+  box-shadow: 0 8px 22px
+    color-mix(in oklch, var(--foreground) 15%, transparent);
+  transform: translate(8px, -105%) scale(0.94);
+  transform-origin: left;
+  list-style: none;
+}
+
+@container (width < 17rem) {
+  .line {
+    flex-wrap: wrap;
+  }
+
+  .controls {
+    margin-inline-start: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row *,
+  .row {
+    transition: none;
+  }
+}
