@@ -1,7 +1,7 @@
 'use client';
 import { useId, useState, useTransition } from 'react';
 import type { z } from 'zod';
-import { gallery, gifts, faqs } from '@/lib/content/schema';
+import { gallery, gifts } from '@/lib/content/schema';
 import { video } from '@/lib/content/video';
 import { saveContent } from '@/lib/content/actions';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ import { ReorderList } from '@/components/reorder-list';
 import { Section } from './stories';
 import { Save, TextField, type Media } from './fields';
 import { Gifts } from './gifts';
+import { FAQ, type FaqItem, type FaqOccasion } from './faqs';
 import type { Tables } from '@/lib/supabase/database.types';
 
 function Gallery({
@@ -193,125 +194,10 @@ function Video({
     </>
   );
 }
-type Question = z.infer<typeof faqs>[number];
 type Scope = {
-  questions: Pick<
-    Tables<'faqs'>,
-    'id' | 'question' | 'answer' | 'category' | 'occasion_id' | 'sort_order'
-  >[];
-  occasions: Pick<Tables<'occasions'>, 'id' | 'title' | 'visibility'>[];
+  questions: FaqItem[];
+  occasions: FaqOccasion[];
 };
-
-function FAQ({
-  weddingId,
-  questions,
-  occasions,
-}: { weddingId: string } & Scope) {
-  const [before, remember] = useState(questions);
-  const [rows, set] = useState<Question[]>(() =>
-    questions.map(({ id, question, answer, category, occasion_id }) => ({
-      id,
-      question,
-      answer,
-      category,
-      occasion_id,
-    })),
-  );
-  return (
-    <>
-      <ReorderList
-        title="FAQ entries"
-        items={rows}
-        label={(row) => row.question || 'New question'}
-        onChange={set}>
-        {(row) => {
-          const update = (fields: Partial<Question>) =>
-            set(
-              rows.map((item) =>
-                item.id === row.id ? { ...item, ...fields } : item,
-              ),
-            );
-          return (
-            <>
-              <TextField
-                label="Question"
-                value={row.question}
-                onChange={(question) => update({ question })}
-                maxLength={300}
-              />
-              <TextField
-                label="Answer"
-                multiline
-                value={row.answer}
-                onChange={(answer) => update({ answer })}
-                maxLength={2000}
-              />
-              <TextField
-                label="FAQ category"
-                value={row.category}
-                onChange={(category) => update({ category })}
-                maxLength={80}
-              />
-              <Choice
-                label="Audience"
-                value={row.occasion_id ?? ''}
-                onChange={(id) => update({ occasion_id: id || null })}>
-                <NativeSelectOption value="">All Guests</NativeSelectOption>
-                {occasions.map((item) => (
-                  <NativeSelectOption key={item.id} value={item.id}>
-                    {item.title}
-                    {item.visibility === 'invite_only' ? ' · Invite only' : ''}
-                  </NativeSelectOption>
-                ))}
-              </Choice>
-              <Button
-                variant="outline"
-                onClick={() => set(rows.filter((item) => item.id !== row.id))}>
-                Remove question
-              </Button>
-            </>
-          );
-        }}
-      </ReorderList>
-      <Button
-        variant="outline"
-        onClick={() =>
-          set([
-            ...rows,
-            {
-              id: crypto.randomUUID(),
-              question: '',
-              answer: '',
-              occasion_id: null,
-            },
-          ])
-        }>
-        Add question
-      </Button>
-      <Save
-        label="FAQ"
-        submit={async () => {
-          const result = faqs.safeParse(rows);
-          if (!result.success) return 'Complete every question and answer.';
-          const error = await saveContent(weddingId, {
-            before,
-            faqs: result.data,
-          });
-          if (error)
-            return 'Unable to save FAQ. Refresh to check for other changes.';
-          remember(
-            result.data.map((row, sort_order) => ({
-              ...row,
-              sort_order,
-              category: row.category ?? null,
-            })),
-          );
-          return null;
-        }}
-      />
-    </>
-  );
-}
 
 export function Sections({
   data,

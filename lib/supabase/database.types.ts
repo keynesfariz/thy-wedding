@@ -1736,9 +1736,41 @@ export type Database = {
           used_bytes: number;
         }[];
       };
+      delete_faq_item: {
+        Args: {
+          p_expected_updated_at?: string | null;
+          p_id: string;
+          p_wedding_id: string;
+        };
+        Returns: undefined;
+      };
+      reorder_faqs: {
+        Args: { p_ids: string[]; p_wedding_id: string };
+        Returns: undefined;
+      };
       save_faqs: {
         Args: { p_before: Json; p_rows: Json; p_wedding_id: string };
         Returns: undefined;
+      };
+      upsert_faq_item: {
+        Args: {
+          p_answer: string;
+          p_category: string | null;
+          p_expected_updated_at?: string | null;
+          p_id: string | null;
+          p_occasion_id: string | null;
+          p_question: string;
+          p_wedding_id: string;
+        };
+        Returns: {
+          answer: string;
+          category: string | null;
+          id: string;
+          occasion_id: string | null;
+          question: string;
+          sort_order: number;
+          updated_at: string;
+        }[];
       };
       save_manual_version: {
         Args: {
