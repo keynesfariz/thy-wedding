@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/saas-page-header';
-import { EntourageSection } from '@/components/content/stories';
+import { EntourageSection } from '@/components/content/entourage';
 import { FeatureSettingsCard } from '@/components/content/features';
 import { loadFeatureContext } from '../content-loader';
 

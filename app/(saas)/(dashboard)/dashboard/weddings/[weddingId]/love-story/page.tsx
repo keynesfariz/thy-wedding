@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/saas-page-header';
-import { LoveStorySection } from '@/components/content/stories';
+import { LoveStorySection } from '@/components/content/love-story';
 import { FeatureSettingsCard } from '@/components/content/features';
 import { loadFeatureContext } from '../content-loader';
 
