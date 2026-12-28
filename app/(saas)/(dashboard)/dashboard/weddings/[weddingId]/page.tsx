@@ -45,7 +45,7 @@ export default async function Overview({
     {
       title: 'Enabled features',
       value: features.length,
-      detail: 'Active invitation modules',
+      detail: 'Active invitation features',
     },
   ];
   return (

@@ -146,7 +146,7 @@ test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
   await page.getByRole('tab', { name: /^Saved Images/ }).press('Enter');
   await expect(page.getByRole('article')).toContainText('Unused');
   await checkLayout(page);
-  await page.goto(url + '/content');
+  await page.goto(url + '/hero');
   await page
     .getByRole('button', { name: 'Choose hero photo from library' })
     .press('Enter');
@@ -168,7 +168,8 @@ test('content controls fit and reorder by keyboard', async ({
 }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
-  await page.goto(page.url() + '/content');
+  const wedding = page.url();
+  await page.goto(wedding + '/hero');
   const picker = page.getByRole('button', {
     name: 'Choose hero photo from library',
   });
@@ -178,18 +179,28 @@ test('content controls fit and reorder by keyboard', async ({
   await checkLayout(page);
   await page.keyboard.press('Escape');
   await expect(picker).toBeFocused();
-  await page.getByRole('tab', { name: 'Sections & FAQ' }).press('Enter');
-  for (const name of ['Add gift', 'Add account', 'Add question']) {
+  await page.goto(wedding + '/gifts');
+  for (const name of ['Add gift', 'Add account']) {
     await page.getByRole('button', { name, exact: true }).press('Enter');
   }
+  await checkLayout(page);
+  await page.goto(wedding + '/faqs');
+  await page
+    .getByRole('button', { name: 'Add question', exact: true })
+    .press('Enter');
   await expect(page.getByLabel('Audience', { exact: true })).toBeVisible();
+  await checkLayout(page);
+  await page.goto(wedding + '/gallery');
   await expect(
     page.getByRole('button', { name: 'Upload gallery photos' }),
   ).toBeEnabled();
+  await checkLayout(page);
+  await page.goto(wedding + '/video');
   await page
     .getByLabel('Video URL', { exact: true })
     .fill('https://vimeo.com/123');
-  await page.getByRole('tab', { name: 'Modules & Order' }).press('Enter');
+  await checkLayout(page);
+  await page.goto(wedding + '/layout');
   const handle = page.getByRole('button', {
     name: 'Reorder Couple introduction',
   });
