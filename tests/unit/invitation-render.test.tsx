@@ -124,3 +124,68 @@ it('sets YouTube-compatible referrerPolicy and allow attributes on video embeds 
   expect(bothHtml).toContain('id="tw-video"');
   expect(bothHtml.match(/<iframe /g)).toHaveLength(2);
 });
+
+it('renders long names, love story items with and without photos, and photo-less hero with expected base hooks', () => {
+  const longWedding = {
+    ...wedding,
+    hero_media_id: null,
+    partners: [
+      {
+        nickname: 'Alexandria-Bartholomew',
+        full_name: 'Alexandria-Bartholomew Montagu-Cholmondeley',
+        role_label: 'Partner',
+      },
+      {
+        nickname: 'Christopher-Maximilian',
+        full_name: 'Christopher-Maximilian Featherstonehaugh',
+        role_label: 'Partner',
+      },
+    ],
+    features: {
+      hero: {},
+      love_story: { sort_order: 1 },
+      photo_gallery: { sort_order: 2 },
+    },
+    love_story_items: [
+      {
+        id: 'story-1',
+        date_label: '2022',
+        title: 'First Meeting',
+        story: 'Coffee in Bandung.',
+        photo_media_id: 'hero',
+      },
+      {
+        id: 'story-2',
+        date_label: '2025',
+        title: 'Engagement',
+        story: 'No photo attached.',
+        photo_media_id: null,
+      },
+    ],
+    gallery_items: [{ id: 'g1', media_id: 'hero', caption: 'Golden hour' }],
+  } as unknown as Wedding;
+
+  const html = renderToStaticMarkup(
+    <InvitationShell
+      stylesheet="/preview/draft.css"
+      wedding={longWedding}
+      page="home"
+      guest={{
+        name: 'Professor Wilhelmina-Kensington-Smythe III',
+        invalid: false,
+        rsvps: null,
+        query: '',
+      }}>
+      <Home wedding={longWedding} guest={null} wishes={[]} />
+    </InvitationShell>,
+  );
+
+  expect(html).toContain('tw-hero-grid');
+  expect(html).not.toContain('tw-hero-media');
+  expect(html).toContain('tw-monogram-inner');
+  expect(html).toContain('tw-story-timeline');
+  expect(html).toContain('tw-story-photo-wrap');
+  expect(html).toContain('No photo attached.');
+  expect(html).toContain('tw-gallery-grid');
+  expect(html).toContain('tw-gallery-caption');
+});

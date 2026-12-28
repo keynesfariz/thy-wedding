@@ -51,5 +51,7 @@ describe('GET /api/gallery-thumb/[designId]', () => {
     );
     expect(html).not.toContain('<script');
     expect(html).not.toContain('@import');
+    expect(html).toContain('@layer ui-sdk, tw-base, tw-variants;');
+    expect(html).toContain('@layer tw-base');
   });
 });

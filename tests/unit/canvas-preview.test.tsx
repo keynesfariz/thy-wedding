@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { semanticHookManifest } from '@/lib/designs/prompt';
 import { PreviewInvitation } from '@/components/invitation/preview-invitation';
 import { expect, it } from 'vitest';
@@ -119,4 +121,38 @@ it('renders a safe static video preview in the Canvas without relaxing sandbox o
     />,
   );
   expect(demoHtml).not.toContain('tw-video-preview');
+});
+
+it('loads layered structural base CSS in inline CanvasFrame with zero custom overrides across all five pages', () => {
+  const root = process.cwd();
+  const baseCss = [
+    readFileSync(
+      join(root, 'node_modules/@ui-sdk/core/dist/layer.css'),
+      'utf8',
+    ),
+    readFileSync(join(root, 'components/invitation/base.css'), 'utf8').replace(
+      "@import '@ui-sdk/core/layer.css';",
+      '',
+    ),
+    readFileSync(join(root, 'components/invitation/rsvp.css'), 'utf8'),
+    readFileSync(join(root, 'components/invitation/wishes.css'), 'utf8'),
+  ].join('\n');
+
+  for (const page of ['home', 'events', 'rsvp', 'gifts', 'faq'] as const) {
+    const html = renderToStaticMarkup(
+      <CanvasFrame
+        wedding={demoWedding}
+        demo
+        page={page}
+        baseCss={baseCss}
+        style={{ sanitizedCss: '', googleFonts: [] }}
+      />,
+    );
+    expect(html).toContain('@layer ui-sdk');
+    expect(html).toContain('@layer ui-sdk, tw-base, tw-variants;');
+    expect(html).toContain('@layer tw-base');
+    expect(html).not.toContain('@import');
+    expect(html).toContain('sandbox=""');
+    expect(html).toContain('--tw-hero-photo:url(');
+  }
 });
