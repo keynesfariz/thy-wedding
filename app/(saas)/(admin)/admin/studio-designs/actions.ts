@@ -132,14 +132,16 @@ export async function updateStudioDesignAction(input: {
       .eq('id', parsed.designId)
       .eq('kind', 'studio')
       .is('wedding_id', null)
-      .select('id, current_version_id')
+      .select('id, studio_published_version_id')
       .maybeSingle();
 
     if (error) return { ok: false, error: error.message };
     if (!data) return { ok: false, error: 'Studio Design not found.' };
 
     invalidateImmediate(
-      collectStudioInvalidationTags(parsed.designId, [data.current_version_id]),
+      collectStudioInvalidationTags(parsed.designId, [
+        data.studio_published_version_id,
+      ]),
     );
     refresh();
     return { ok: true };
@@ -158,7 +160,9 @@ export async function toggleStudioDesignPublishAction(input: {
 
     const { data: design, error: fetchError } = await supabase
       .from('designs')
-      .select('id, current_version_id, studio_published')
+      .select(
+        'id, current_version_id, studio_published, studio_published_version_id',
+      )
       .eq('id', parsed.designId)
       .eq('kind', 'studio')
       .is('wedding_id', null)
@@ -173,10 +177,15 @@ export async function toggleStudioDesignPublishAction(input: {
       };
     }
 
+    const nextPublishedVersionId = parsed.studioPublished
+      ? design.current_version_id
+      : null;
+
     const { error } = await supabase
       .from('designs')
       .update({
         studio_published: parsed.studioPublished,
+        studio_published_version_id: nextPublishedVersionId,
         updated_at: new Date().toISOString(),
       })
       .eq('id', parsed.designId)
@@ -187,7 +196,8 @@ export async function toggleStudioDesignPublishAction(input: {
 
     invalidateImmediate(
       collectStudioInvalidationTags(parsed.designId, [
-        design.current_version_id,
+        design.studio_published_version_id,
+        nextPublishedVersionId,
       ]),
     );
     refresh();
@@ -212,7 +222,9 @@ export async function publishStudioVersionAction(input: {
     ] = await Promise.all([
       supabase
         .from('designs')
-        .select('id, current_version_id, studio_published')
+        .select(
+          'id, current_version_id, studio_published, studio_published_version_id',
+        )
         .eq('id', parsed.designId)
         .eq('kind', 'studio')
         .is('wedding_id', null)
@@ -233,8 +245,10 @@ export async function publishStudioVersionAction(input: {
     const { error } = await supabase
       .from('designs')
       .update({
-        current_version_id: parsed.versionId,
         studio_published: parsed.studioPublished,
+        studio_published_version_id: parsed.studioPublished
+          ? parsed.versionId
+          : null,
         updated_at: new Date().toISOString(),
       })
       .eq('id', parsed.designId)
@@ -245,7 +259,7 @@ export async function publishStudioVersionAction(input: {
 
     invalidateImmediate(
       collectStudioInvalidationTags(parsed.designId, [
-        design.current_version_id,
+        design.studio_published_version_id,
         parsed.versionId,
       ]),
     );

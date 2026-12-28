@@ -153,7 +153,7 @@ it('supports publishing and unpublishing Studio Design versions in Admin mode (w
     },
   };
 
-  render(
+  const view = render(
     <>
       <Publish studio={studio} version={v2} />
       <History
@@ -165,17 +165,46 @@ it('supports publishing and unpublishing Studio Design versions in Admin mode (w
     </>,
   );
 
-  fireEvent.click(screen.getByRole('button', { name: 'Publish v2' }));
+  // Listed on v1, targeting v2 -> "Update Gallery" with explicit target v2.
+  const updateButtons = screen.getAllByRole('button', {
+    name: 'Update Gallery to v2',
+  });
+  expect(updateButtons).toHaveLength(2);
+  expect(updateButtons[0]?.textContent).toBe('Update Gallery');
+  fireEvent.click(updateButtons[1]);
   expect(publishStudioVersionMock).toHaveBeenCalledWith({
     designId: studio.designId,
     versionId: v2.id,
     studioPublished: true,
   });
 
+  // Listed on v1, targeting v1 -> "Unpublish" with explicit target v1.
   fireEvent.click(screen.getByRole('button', { name: 'Unpublish v1' }));
   expect(publishStudioVersionMock).toHaveBeenCalledWith({
     designId: studio.designId,
     versionId: v1.id,
     studioPublished: false,
+  });
+
+  // Unlisted -> "Publish" with explicit target v2.
+  publishStudioVersionMock.mockClear();
+  view.rerender(
+    <>
+      <Publish studio={{ ...studio, published: null }} version={v2} />
+      <History
+        studio={{ ...studio, published: null }}
+        pending={false}
+        select={vi.fn()}
+        preview={vi.fn()}
+      />
+    </>,
+  );
+  const publishButtons = screen.getAllByRole('button', { name: 'Publish v2' });
+  expect(publishButtons.length).toBeGreaterThanOrEqual(1);
+  fireEvent.click(publishButtons[0]);
+  expect(publishStudioVersionMock).toHaveBeenCalledWith({
+    designId: studio.designId,
+    versionId: v2.id,
+    studioPublished: true,
   });
 });

@@ -335,6 +335,7 @@ export type Database = {
           showcase_in_gallery: boolean;
           studio_price_idr: number;
           studio_published: boolean;
+          studio_published_version_id: string | null;
           tier: string;
           updated_at: string;
           wedding_id: string | null;
@@ -354,6 +355,7 @@ export type Database = {
           showcase_in_gallery?: boolean;
           studio_price_idr?: number;
           studio_published?: boolean;
+          studio_published_version_id?: string | null;
           tier?: string;
           updated_at?: string;
           wedding_id?: string | null;
@@ -372,6 +374,7 @@ export type Database = {
           showcase_in_gallery?: boolean;
           studio_price_idr?: number;
           studio_published?: boolean;
+          studio_published_version_id?: string | null;
           tier?: string;
           updated_at?: string;
           wedding_id?: string | null;
@@ -403,6 +406,13 @@ export type Database = {
             columns: ['root_design_id'];
             isOneToOne: false;
             referencedRelation: 'designs';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'designs_studio_published_version_id_fkey';
+            columns: ['studio_published_version_id'];
+            isOneToOne: false;
+            referencedRelation: 'design_versions';
             referencedColumns: ['id'];
           },
           {

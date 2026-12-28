@@ -224,6 +224,26 @@ function EditStudioDesignDialog({
   );
 }
 
+function StudioVersionCell({ design }: { design: AdminStudioDesignItem }) {
+  if (!design.active_version_number) {
+    return <span className="text-muted-foreground text-xs">None</span>;
+  }
+  const showPublished =
+    design.studio_published &&
+    design.published_version_number !== null &&
+    design.published_version_number !== design.active_version_number;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Badge variant="outline">v{design.active_version_number}</Badge>
+      {showPublished && (
+        <Badge variant="secondary">
+          Gallery v{design.published_version_number}
+        </Badge>
+      )}
+    </div>
+  );
+}
+
 function StudioDesignRow({
   design,
   onEdit,
@@ -263,11 +283,7 @@ function StudioDesignRow({
         </div>
       </TableCell>
       <TableCell>
-        {design.active_version_number ? (
-          <Badge variant="outline">v{design.active_version_number}</Badge>
-        ) : (
-          <span className="text-muted-foreground text-xs">None</span>
-        )}
+        <StudioVersionCell design={design} />
       </TableCell>
       <TableCell>
         {design.studio_price_idr === 0 ? (

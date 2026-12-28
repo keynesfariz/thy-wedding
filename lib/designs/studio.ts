@@ -90,7 +90,7 @@ export const loadStudio = cache(
     const { data: design } = await db
       .from('designs')
       .select(
-        'name,wedding_id,tier,exclusive_billing_status,studio_published,current_version_id,generation_runs(id),weddings!designs_wedding_id_fkey(is_paid,starter_credits_remaining,published_design_version_id)',
+        'name,wedding_id,tier,exclusive_billing_status,studio_published,studio_published_version_id,current_version_id,generation_runs(id),weddings!designs_wedding_id_fkey(is_paid,starter_credits_remaining,published_design_version_id)',
       )
       .eq('generation_runs.status', 'running')
       .eq('id', designId)
@@ -112,7 +112,7 @@ export const loadStudio = cache(
             wallet: null,
             publishGate: undefined,
             published: design.studio_published
-              ? design.current_version_id
+              ? design.studio_published_version_id
               : null,
           },
       structuralCss(),

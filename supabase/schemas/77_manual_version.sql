@@ -25,7 +25,7 @@ BEGIN
     p_style->>'rawCss',p_style->>'sanitizedCss',p_style->>'sanitizerVersion')
   RETURNING id INTO version;
   UPDATE public.designs SET current_version_id=version,updated_at=now() WHERE id=p_design_id;
-  RETURN QUERY SELECT version,design.current_version_id,design.kind='studio' AND design.studio_published;
+  RETURN QUERY SELECT version,design.current_version_id,false;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.save_manual_version(uuid,uuid,uuid,jsonb) FROM PUBLIC, anon, authenticated;

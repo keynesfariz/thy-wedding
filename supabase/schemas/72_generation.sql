@@ -137,7 +137,7 @@ DECLARE
   r public.generation_runs;
   v_id uuid;
 BEGIN
-  SELECT d.current_version_id,d.kind='studio' AND d.studio_published INTO replaced,listed
+  SELECT d.current_version_id,false INTO replaced,listed
     FROM public.designs d JOIN public.generation_runs g ON g.design_id=d.id
     WHERE g.id=p_run_id FOR UPDATE OF d;
   SELECT * INTO STRICT r FROM public.generation_runs WHERE id=p_run_id AND status='running' FOR UPDATE;
