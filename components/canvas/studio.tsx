@@ -17,7 +17,9 @@ import { GripVertical, SlidersHorizontal, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   useTransition,
@@ -26,21 +28,19 @@ import {
 
 import { StorageProvider } from '@/components/media-upload';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Separator } from '@/components/ui/separator';
 import { toast } from '@/components/ui/toast';
 import { previewLink } from '@/lib/designs/preview-link';
 import type { StudioModel } from '@/lib/designs/studio';
 import { previewVersion, switchVersion } from './actions';
-import { Composer } from './composer';
+import { Composer, useComposerState } from './composer';
 import { PreviewControls, type View } from './controls';
+import { CanvasSection, EditorPanel, useDraft } from './editor';
 import type { PreviewStyle } from './frame';
 import { useGeneration } from './generate';
 import { History } from './history';
 import { Toolbar } from './toolbar';
 
-const Editor = dynamic(() => import('./editor').then((m) => m.Editor), {
-  ssr: false,
-});
 const Frame = dynamic(() => import('./frame').then((m) => m.CanvasFrame), {
   ssr: false,
 });
@@ -92,7 +92,7 @@ function Workspace({
         <DrawerBackdrop className="bg-foreground/30" />
         <DrawerContent
           keepMounted
-          className="bg-background text-foreground flex max-h-[85dvh] w-full flex-col gap-2 p-4">
+          className="bg-background text-foreground flex max-h-5/6 w-full flex-col gap-2 p-4">
           <div className="flex items-center justify-between">
             <DrawerTitle>AI Design Canvas</DrawerTitle>
             <DrawerClose
@@ -120,11 +120,33 @@ export function Studio({ studio }: { studio: StudioModel }) {
     studio.designId,
     studio.activeRun?.id ?? null,
   );
-  const [editing, setEditing] = useState(false);
+  const composer = useComposerState();
+  const [colorsOpen, setColorsOpen] = useState(true);
+  const [focusColorsTick, setFocusColorsTick] = useState(0);
+  const colorsRef = useRef<HTMLDivElement | null>(null);
   const { preview, setPreview, update, style, working } = usePreview(
     studio.working,
   );
+  const draft = useDraft(studio.working, update);
   const [pending, start] = useTransition();
+
+  useEffect(() => {
+    if (!focusColorsTick || !colorsOpen) return;
+    const container = colorsRef.current;
+    if (!container) return;
+    container.scrollIntoView?.({ block: 'nearest' });
+    const target =
+      container.querySelector<HTMLElement>(
+        '[role="switch"], button, input, select, textarea',
+      ) ?? container;
+    target.focus();
+  }, [focusColorsTick, colorsOpen]);
+
+  const openPalette = useCallback(() => {
+    setColorsOpen(true);
+    setFocusColorsTick((tick) => tick + 1);
+  }, []);
+
   function select(id: string) {
     start(async () => {
       const error = await switchVersion({
@@ -157,57 +179,42 @@ export function Studio({ studio }: { studio: StudioModel }) {
   }
   const href = previewLink(studio.weddingId, style.id, view.demo, view.page);
   const controls = (
-    <Tabs
-      defaultValue="ai"
-      onValueChange={(value) => {
-        if (value === 'customize') {
-          setEditing(true);
-          setPreview(null);
-        }
-      }}
-      aria-label="Design controls">
-      <TabsList aria-label="Design tools">
-        <TabsTrigger className="px-2" value="ai">
-          AI Prompt
-        </TabsTrigger>
-        <TabsTrigger className="px-2" value="customize">
-          Customize &amp; CSS
-        </TabsTrigger>
-        <TabsTrigger className="px-2" value="history">
-          History
-        </TabsTrigger>
-      </TabsList>
-      <TabsContent value="ai" keepMounted>
-        <StorageProvider images={[]} full={studio.usage >= 50}>
-          <Composer
-            parent={working}
-            weddingId={studio.weddingId}
-            generation={generation}
-            full={studio.versions.length >= 50}
-            credits={studio.credits}
-            usage={studio.usage}
-          />
-        </StorageProvider>
-      </TabsContent>
-      <TabsContent value="customize" keepMounted={editing}>
-        <Editor
-          key={working}
-          designId={studio.designId}
-          version={studio.working}
-          preview={update}
-          structure={studio.structure}
+    <div className="flex flex-col gap-5">
+      <StorageProvider images={[]} full={studio.usage >= 50}>
+        <Composer
+          parent={working}
+          weddingId={studio.weddingId}
+          generation={generation}
           full={studio.versions.length >= 50}
+          credits={studio.credits}
+          usage={studio.usage}
+          state={composer}
+          onOpenPalette={openPalette}
         />
-      </TabsContent>
-      <TabsContent value="history">
+      </StorageProvider>
+      <Separator />
+      <EditorPanel
+        designId={studio.designId}
+        version={studio.working}
+        structure={studio.structure}
+        full={studio.versions.length >= 50}
+        draft={draft}
+        palette={composer.palette}
+        onPaletteChange={composer.setPalette}
+        colorsOpen={colorsOpen}
+        onColorsOpenChange={setColorsOpen}
+        colorsRef={colorsRef}
+      />
+      <Separator />
+      <CanvasSection title="History">
         <History
           studio={studio}
           pending={pending}
           select={select}
           preview={inspect}
         />
-      </TabsContent>
-    </Tabs>
+      </CanvasSection>
+    </div>
   );
   return (
     <>
@@ -216,6 +223,7 @@ export function Studio({ studio }: { studio: StudioModel }) {
         studio={studio}
         href={href}
         pending={pending}
+        unsaved={draft.dirty}
         select={select}
       />
       <PreviewControls
