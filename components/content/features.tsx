@@ -152,6 +152,64 @@ function Metadata({ item, media }: { item: Feature; media: Media }) {
   );
 }
 
+export function FeatureSettingsCard({
+  item,
+  media,
+  owner,
+  title = 'Visibility & display',
+}: Context & { item: Feature | null; title?: string }) {
+  if (!item) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <FeatureEditor item={item} media={media} owner={owner} />
+      </CardContent>
+    </Card>
+  );
+}
+
+const HERO_PRESENTATION_KEYS = [
+  'opening_cover',
+  'hero',
+  'countdown',
+  'footer',
+] as const;
+
+export function HeroPresentationCard({
+  items,
+  media,
+  owner,
+}: Context & { items: Feature[] }) {
+  const ordered = HERO_PRESENTATION_KEYS.flatMap((key) =>
+    items.filter((row) => row.feature_key === key),
+  );
+  if (!ordered.length) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Opening cover, countdown &amp; footer</CardTitle>
+        <CardDescription>
+          Control visibility and display copy for the opening cover, hero,
+          countdown presentation, and footer.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {ordered.map((item) => (
+          <div
+            className="flex flex-col gap-3 border p-3"
+            key={item.feature_key}>
+            <strong>{names[item.feature_key]}</strong>
+            <FeatureEditor item={item} media={media} owner={owner} />
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function Features({
   items,
   ...context

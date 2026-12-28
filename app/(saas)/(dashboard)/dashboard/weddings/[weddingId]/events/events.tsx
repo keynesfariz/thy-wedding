@@ -100,7 +100,7 @@ export function Events(props: Props) {
     <FieldSet disabled={pending} className="min-w-0 gap-5">
       <PageHeader
         title="Events"
-        description="Reorder occasions, pin the primary countdown, and edit venue or meal details."
+        description="Reorder events, pin the primary countdown, and edit venue or meal details."
         actions={
           <>
             <span
@@ -126,7 +126,7 @@ export function Events(props: Props) {
                 Wedding defaults
               </CardTitle>
               <p className="text-muted-foreground text-xs">
-                Shared occasion labels and default dress code across all events.
+                Shared event labels and default dress code across all events.
               </p>
             </div>
             <CollapsibleTrigger render={<Button size="sm" variant="outline" />}>

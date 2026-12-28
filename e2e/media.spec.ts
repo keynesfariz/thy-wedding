@@ -42,7 +42,6 @@ test('defers logo replacement until save, keeps cancelled uploads reusable, and 
   });
   const meter = page.locator('aside');
   await expect(meter).toContainText('0.1 / 50 MB');
-
   await page.getByRole('tab', { name: /^Saved Images/ }).click();
   await expect(
     page.getByRole('heading', { name: 'Wedding Logo' }),
@@ -50,7 +49,7 @@ test('defers logo replacement until save, keeps cancelled uploads reusable, and 
   await expect(page.getByRole('article')).toContainText('Unused');
 
   // Open editor: logo is still unassigned until chosen and saved.
-  await page.getByRole('link', { name: 'Content & Layout' }).click();
+  await page.getByRole('link', { name: 'Hero & Branding' }).click();
   await page
     .getByRole('button', { name: 'Choose or upload hero photo' })
     .click();
@@ -151,7 +150,7 @@ test('full storage blocks uploads, groups private AI references separately, and 
   await expect(
     page.getByRole('button', { name: 'Upload logo' }),
   ).toBeDisabled();
-  await page.goto(page.url().replace('/media', '/content'));
+  await page.goto(page.url().replace('/media', '/hero'));
   await page
     .getByRole('button', { name: 'Choose or upload hero photo' })
     .click();
@@ -186,8 +185,7 @@ test('reuses one image across sections and confirms every placement before perma
   ).setFiles({ name: 'green.png', mimeType: 'image/png', buffer });
   await page.getByRole('tab', { name: /^Saved Images/ }).click();
   await expect(page.getByRole('article')).toContainText('Unused');
-
-  await page.getByRole('link', { name: 'Content & Layout' }).click();
+  await page.getByRole('link', { name: 'Hero & Branding' }).click();
   for (const field of ['hero photo', 'social preview']) {
     await button('Choose or upload ' + field).click();
     const dialog = page.getByRole('dialog');
@@ -223,8 +221,7 @@ test('reuses one image across sections and confirms every placement before perma
     .getByRole('button', { name: 'Delete permanently' })
     .click();
   await expect(page.getByText('Saved images (0)')).toBeVisible();
-
-  await page.getByRole('link', { name: 'Content & Layout' }).click();
+  await page.getByRole('link', { name: 'Hero & Branding' }).click();
   await expect(button('Save Cover & quote')).toBeVisible();
   await expect(button('Remove hero photo')).toBeHidden();
   await expect(button('Remove social preview')).toBeHidden();
