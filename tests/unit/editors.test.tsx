@@ -85,9 +85,18 @@ it('addresses the second partner independently', async () => {
       }}
     />,
   );
-  await change('Partner 2 full name', 'Taylor');
+  const result = await editorAgent.act({
+    steps: [
+      {
+        ref: 'Second partner full name',
+        action: 'setValue',
+        args: ['Taylor'],
+      },
+    ],
+  });
+  expect(result.ok, result.error?.message).toBe(true);
   expect(screen.getByDisplayValue('Taylor')).toBe(
-    screen.getByLabelText('Partner 2 full name'),
+    screen.getByLabelText('Partner (Taylor) full name'),
   );
 });
 it('adds a question from the section editor', async () => {

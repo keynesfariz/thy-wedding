@@ -61,8 +61,8 @@ test('saves partner, entourage, quote, logo and Love Story', async ({
     ).toBeVisible();
   }
   await page.goto(wedding + '/partners');
-  await expect(field('Partner 1 full name')).toBeVisible();
-  await field('Partner 1 full name').fill('Sam Jones');
+  await expect(field('Bride full name')).toBeVisible();
+  await field('Bride full name').fill('Sam Jones');
   await save('Partners');
   await page.goto(wedding + '/entourage');
   await button('Add member').click();
@@ -98,7 +98,7 @@ test('saves partner, entourage, quote, logo and Love Story', async ({
   ).toBeChecked();
   await expect(page.getByRole('link', { name: 'View logo' })).toBeVisible();
   await page.goto(wedding + '/partners');
-  await expect(field('Partner 1 full name')).toHaveValue('Sam Jones');
+  await expect(field('Bride full name')).toHaveValue('Sam Jones');
   await page.goto(wedding + '/entourage');
   await expect(field('Name')).toHaveValue('Lee');
   await page.goto(wedding + '/love-story');

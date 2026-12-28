@@ -7,87 +7,18 @@ import {
 } from '@/components/media-upload';
 import { useState } from 'react';
 import type { z } from 'zod';
-import { partners, entourage, loveStory, quote } from '@/lib/content/schema';
+import { entourage, loveStory, quote } from '@/lib/content/schema';
 import { saveContent } from '@/lib/content/actions';
 import { ReorderList } from '@/components/reorder-list';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { FieldGroup } from '@/components/ui/field';
 import { Photo, TextField, Toggle, Save, type Media } from './fields';
+import { PartnersSection } from './partners';
 import type { Tables } from '@/lib/supabase/database.types';
 
-type Partner = z.infer<typeof partners>[number];
 type Member = z.infer<typeof entourage>[number];
 type Milestone = z.infer<typeof loveStory>[number];
-
-function Couple({ initial, media }: { initial: Partner[]; media: Media }) {
-  const [rows, setRows] = useMediaDraft(initial, prunePortraits);
-  return (
-    <>
-      <datalist id="roles">
-        {['Bride', 'Groom', 'Partner', 'Mempelai Wanita', 'Mempelai Pria'].map(
-          (role) => (
-            <option key={role} value={role} />
-          ),
-        )}
-      </datalist>
-      <div className="grid gap-6 lg:grid-cols-2">
-        {rows.map((item, index) => {
-          const name = 'Partner ' + (index + 1);
-          const update = (fields: Partial<Partner>) =>
-            setRows((prev) =>
-              prev.map((row, i) => (i === index ? { ...row, ...fields } : row)),
-            );
-          return (
-            <FieldGroup className="min-w-0 gap-4" key={name}>
-              <TextField
-                label={name + ' full name'}
-                value={item.full_name}
-                onChange={(full_name) => update({ full_name })}
-              />
-              <TextField
-                label={name + ' nickname'}
-                value={item.nickname}
-                onChange={(nickname) => update({ nickname })}
-              />
-              <TextField
-                label={name + ' role'}
-                list="roles"
-                value={item.role_label}
-                onChange={(role_label) => update({ role_label })}
-              />
-              <TextField
-                label="Social handle (optional)"
-                value={item.social_handle}
-                onChange={(social_handle) => update({ social_handle })}
-              />
-              <TextField
-                label="Parent attribution (optional)"
-                value={item.parent_attribution}
-                onChange={(parent_attribution) =>
-                  update({ parent_attribution })
-                }
-              />
-              <Photo
-                media={media}
-                category="partner"
-                label={name + ' portrait'}
-                id={item.photo_media_id}
-                onChange={(photo_media_id) => {
-                  update({ photo_media_id });
-                }}
-              />
-            </FieldGroup>
-          );
-        })}
-      </div>
-      <Save
-        label="Partners"
-        submit={() => saveContent(media.weddingId, { partners: rows })}
-      />
-    </>
-  );
-}
 
 type Entry = Member | Milestone;
 function Entries({
@@ -305,31 +236,6 @@ export function HeroBrandingSection({
       title="Hero, Wedding Logo & quote"
       result={quote.safeParse(data.quote)}>
       {(initial) => <Cover data={data} initial={initial} media={media} />}
-    </Section>
-  );
-}
-
-export function PartnersSection({
-  partners: raw,
-  media,
-}: {
-  partners: Tables<'weddings'>['partners'];
-  media: Media;
-}) {
-  const couple =
-    Array.isArray(raw) && raw.length === 0
-      ? [
-          { full_name: '', nickname: '', role_label: 'Partner' },
-          { full_name: '', nickname: '', role_label: 'Partner' },
-        ]
-      : null;
-  return (
-    <Section
-      title="Partners"
-      result={
-        couple ? { success: true, data: couple } : partners.safeParse(raw)
-      }>
-      {(initial) => <Couple initial={initial} media={media} />}
     </Section>
   );
 }
