@@ -1,14 +1,10 @@
-import { useTransition } from 'react';
+import { useTransition, type ReactNode } from 'react';
 import { ArrowLeft, Check, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@ui-sdk/react/tooltip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@/components/ui/native-select';
 import { toast } from '@/components/ui/toast';
 import { renameDesign } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/designs/actions';
 import type { StudioModel } from '@/lib/designs/studio';
@@ -54,16 +50,14 @@ export function Toolbar({
   studio,
   href,
   selected,
-  pending,
   unsaved = false,
-  select,
+  history,
 }: {
   studio: StudioModel;
   href: string;
   selected: string;
-  pending: boolean;
   unsaved?: boolean;
-  select: (id: string) => void;
+  history: ReactNode;
 }) {
   return (
     <header className="flex flex-wrap items-center gap-2 border-b px-2 py-1 lg:gap-4 lg:px-5 lg:py-3">
@@ -84,18 +78,7 @@ export function Toolbar({
         <ArrowLeft />
       </Button>
       <Rename studio={studio} />
-      <NativeSelect
-        aria-label="Working version"
-        size="sm"
-        value={studio.working.id}
-        disabled={pending}
-        onChange={(event) => select(event.target.value)}>
-        {studio.versions.map((v) => (
-          <NativeSelectOption key={v.id} value={v.id}>
-            v{v.version_number} · {v.source}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      {history}
       {unsaved && <Badge variant="secondary">Unsaved changes</Badge>}
       <div className="ml-auto flex flex-wrap items-center justify-center gap-2 lg:gap-4">
         {studio.credits !== null ? (

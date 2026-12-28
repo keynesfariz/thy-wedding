@@ -35,10 +35,10 @@ import type { StudioModel } from '@/lib/designs/studio';
 import { previewVersion, switchVersion } from './actions';
 import { Composer, useComposerState } from './composer';
 import { PreviewControls, type View } from './controls';
-import { CanvasSection, EditorPanel, useDraft } from './editor';
+import { EditorPanel, useDraft } from './editor';
 import type { PreviewStyle } from './frame';
 import { useGeneration } from './generate';
-import { History } from './history';
+import { HistorySheet } from './history';
 import { Toolbar } from './toolbar';
 
 const Frame = dynamic(() => import('./frame').then((m) => m.CanvasFrame), {
@@ -115,7 +115,14 @@ export function Studio({ studio }: { studio: StudioModel }) {
     page: 'home',
   });
   const [open, setOpen] = useState(false);
-  useLayoutEffect(() => () => setOpen(false), []);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  useLayoutEffect(
+    () => () => {
+      setOpen(false);
+      setHistoryOpen(false);
+    },
+    [],
+  );
   const generation = useGeneration(
     studio.designId,
     studio.activeRun?.id ?? null,
@@ -148,6 +155,7 @@ export function Studio({ studio }: { studio: StudioModel }) {
   }, []);
 
   function select(id: string) {
+    if (generation.busy) return;
     start(async () => {
       const error = await switchVersion({
         weddingId: studio.weddingId,
@@ -159,6 +167,7 @@ export function Studio({ studio }: { studio: StudioModel }) {
         return;
       }
       setPreview(null);
+      setHistoryOpen(false);
       setOpen(false);
     });
   }
@@ -174,6 +183,7 @@ export function Studio({ studio }: { studio: StudioModel }) {
         return;
       }
       setPreview(style);
+      setHistoryOpen(false);
       setOpen(false);
     });
   }
@@ -205,15 +215,6 @@ export function Studio({ studio }: { studio: StudioModel }) {
         onColorsOpenChange={setColorsOpen}
         colorsRef={colorsRef}
       />
-      <Separator />
-      <CanvasSection title="History">
-        <History
-          studio={studio}
-          pending={pending}
-          select={select}
-          preview={inspect}
-        />
-      </CanvasSection>
     </div>
   );
   return (
@@ -222,9 +223,19 @@ export function Studio({ studio }: { studio: StudioModel }) {
         selected={style.id}
         studio={studio}
         href={href}
-        pending={pending}
         unsaved={draft.dirty}
-        select={select}
+        history={
+          <HistorySheet
+            studio={studio}
+            open={historyOpen}
+            onOpenChange={setHistoryOpen}
+            pending={pending}
+            busy={generation.busy}
+            unsaved={draft.dirty}
+            select={select}
+            preview={inspect}
+          />
+        }
       />
       <PreviewControls
         demoOnly={!studio.weddingId}
