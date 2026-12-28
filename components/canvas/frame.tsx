@@ -2,13 +2,21 @@ import { useState, useMemo } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { fontStylesheet } from '@/components/invitation/fonts';
 import { demoWedding } from '@/lib/designs/demo';
+import {
+  resolveThemeConfig,
+  type ThemeConfig,
+} from '@/lib/designs/theme-config';
 import type {
   Page,
   WeddingInvitationViewModel as Wedding,
 } from '@/lib/invitation/model';
 import { PreviewInvitation } from '@/components/invitation/preview-invitation';
 
-export type PreviewStyle = { sanitizedCss: string; googleFonts: string[] };
+export type PreviewStyle = {
+  sanitizedCss: string;
+  googleFonts: string[];
+  themeConfig?: ThemeConfig;
+};
 type FrameProps = {
   wedding: Wedding;
   demo: boolean;
@@ -46,6 +54,7 @@ export function CanvasFrame({
   const body = useMemo(() => {
     const data = {
       ...(demo ? demoWedding : wedding),
+      theme: resolveThemeConfig(style.themeConfig),
       opening_cover_enabled: false,
     };
     return renderToStaticMarkup(
@@ -57,7 +66,7 @@ export function CanvasFrame({
         staticVideoPreview
       />,
     );
-  }, [page, demo, wedding, now, nonce]);
+  }, [page, demo, wedding, now, nonce, style.themeConfig]);
   const html = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">${fonts ? '<link rel="stylesheet" href="' + fonts + '">' : ''}<style nonce="${nonce}">${css}</style></head><body inert>${body}</body></html>`;
   return (
     <iframe

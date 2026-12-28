@@ -156,3 +156,32 @@ it('loads layered structural base CSS in inline CanvasFrame with zero custom ove
     expect(html).toContain('--tw-hero-photo:url(');
   }
 });
+
+it('applies structured theme data-tw-* attributes inside CanvasFrame srcDoc', () => {
+  const html = renderToStaticMarkup(
+    <CanvasFrame
+      wedding={demoWedding}
+      demo
+      page="home"
+      baseCss="body{margin:0}"
+      style={{
+        sanitizedCss: '',
+        googleFonts: [],
+        themeConfig: {
+          hero: 'full-bleed',
+          header: 'minimal-rule',
+          cards: 'tinted',
+          nav: 'minimal-transparent',
+          motif: 'botanical-line',
+          motion: 'subtle',
+        },
+      }}
+    />,
+  );
+  expect(html).toContain('data-tw-hero=&quot;full-bleed&quot;');
+  expect(html).toContain('data-tw-header=&quot;minimal-rule&quot;');
+  expect(html).toContain('data-tw-cards=&quot;tinted&quot;');
+  expect(html).toContain('data-tw-nav=&quot;minimal-transparent&quot;');
+  expect(html).toContain('data-tw-motif=&quot;botanical-line&quot;');
+  expect(html).toContain('data-tw-motion=&quot;subtle&quot;');
+});

@@ -142,10 +142,10 @@ BEGIN
     WHERE g.id=p_run_id FOR UPDATE OF d;
   SELECT * INTO STRICT r FROM public.generation_runs WHERE id=p_run_id AND status='running' FOR UPDATE;
   INSERT INTO public.design_versions(design_id,parent_version_id,created_by,source,summary,prompt_summary,
-    tokens_json,google_fonts_json,raw_css,sanitized_css,sanitizer_version)
+    tokens_json,google_fonts_json,theme_config_json,raw_css,sanitized_css,sanitizer_version)
   VALUES (r.design_id,r.parent_version_id,r.actor_user_id,'ai',p_result->>'summary',p_result->>'prompt_summary',
-    p_result->'tokens_json',p_result->'google_fonts_json',p_result->>'raw_css',p_result->>'sanitized_css',
-    p_result->>'sanitizer_version') RETURNING id INTO v_id;
+    p_result->'tokens_json',p_result->'google_fonts_json',coalesce(p_result->'theme_config_json','{}'::jsonb),
+    p_result->>'raw_css',p_result->>'sanitized_css',p_result->>'sanitizer_version') RETURNING id INTO v_id;
   UPDATE public.designs SET current_version_id=v_id,updated_at=now() WHERE id=r.design_id;
   UPDATE public.generation_runs SET status='succeeded',phase='completed',result_version_id=v_id,completed_at=now()
     WHERE id=r.id;

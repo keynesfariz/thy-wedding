@@ -19,6 +19,7 @@ vi.mock('@/app/(saas)/(admin)/admin/studio-designs/actions', () => ({
 import { History, Publish } from '@/components/canvas/history';
 import type { StudioModel } from '@/lib/designs/studio';
 import { demoWedding } from '@/lib/designs/demo';
+import { defaultThemeConfig } from '@/lib/designs/theme-config';
 
 afterEach(() => {
   cleanup();
@@ -69,6 +70,7 @@ it('renders text-only version rows with creation time, independent Working/Publi
       sanitizedCss: '',
       tokens: {},
       googleFonts: [],
+      themeConfig: defaultThemeConfig,
     },
   };
   const select = vi.fn(),
@@ -210,6 +212,7 @@ it('supports publishing and unpublishing Studio Design versions in Admin mode (w
       sanitizedCss: '',
       tokens: {},
       googleFonts: [],
+      themeConfig: defaultThemeConfig,
     },
   };
 
@@ -314,6 +317,7 @@ it('shows a cancellable discard warning before using another version when unsave
       sanitizedCss: '',
       tokens: {},
       googleFonts: [],
+      themeConfig: defaultThemeConfig,
     },
   };
   const select = vi.fn();

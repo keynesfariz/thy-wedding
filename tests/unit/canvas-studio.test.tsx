@@ -63,6 +63,7 @@ vi.mock('@/components/canvas/frame', () => ({
 
 import { Studio } from '@/components/canvas/studio';
 import { demoWedding } from '@/lib/designs/demo';
+import { defaultThemeConfig } from '@/lib/designs/theme-config';
 import type { StudioModel } from '@/lib/designs/studio';
 import { expectNamedControls } from './agent-controls';
 
@@ -148,6 +149,7 @@ function makeStudio(overrides: Record<string, unknown> = {}): StudioModel {
       sanitizedCss: '',
       tokens: {},
       googleFonts: [],
+      themeConfig: defaultThemeConfig,
     },
     ...overrides,
   } as StudioModel;

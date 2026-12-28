@@ -64,6 +64,10 @@ CREATE TABLE public.design_versions (
   google_fonts_json jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (
     jsonb_typeof(google_fonts_json) = 'array'
   ),
+  theme_config_json jsonb NOT NULL DEFAULT '{}'::jsonb
+    CONSTRAINT design_versions_theme_config_json_object_check CHECK (
+      jsonb_typeof(theme_config_json) = 'object'
+    ),
   sanitized_css text NOT NULL,
   raw_css text,
   sanitizer_version text NOT NULL,

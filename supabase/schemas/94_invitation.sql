@@ -15,7 +15,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
       w.opening_cover_enabled,w.logo_adapt_monochrome,w.default_dress_code,w.occasion_labels,
       w.rsvp_deadline,w.wishes_token_only,w.wishes_require_approval,w.published_design_version_id,
       w.partners,w.entourage,w.love_story_items,
-      w.gallery_items,w.quote,w.video_embed,d.google_fonts_json,
+      w.gallery_items,w.quote,w.video_embed,d.google_fonts_json,d.theme_config_json,
       case when 'cash_fund_registry'=any(a.features) then w.gifts_config end as gifts_config,
       (select coalesce(jsonb_agg(to_jsonb(metadata)),'[]') from (
         select f.feature_key,f.display_title,f.subtitle,f.nav_label,f.sort_order,f.show_banner,f.banner_media_id

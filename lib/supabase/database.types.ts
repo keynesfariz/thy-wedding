@@ -260,6 +260,7 @@ export type Database = {
           sanitizer_version: string;
           source: string;
           summary: string;
+          theme_config_json: NonNullable<Json>;
           tokens_json: NonNullable<Json>;
           version_number: number;
         };
@@ -277,6 +278,7 @@ export type Database = {
           sanitizer_version: string;
           source: string;
           summary?: string;
+          theme_config_json?: NonNullable<Json>;
           tokens_json: NonNullable<Json>;
           version_number: number;
         };
@@ -293,6 +295,7 @@ export type Database = {
           sanitizer_version?: string;
           source?: string;
           summary?: string;
+          theme_config_json?: NonNullable<Json>;
           tokens_json?: NonNullable<Json>;
           version_number?: number;
         };

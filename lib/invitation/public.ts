@@ -7,6 +7,7 @@ import * as content from '@/lib/content/schema';
 import { video } from '@/lib/content/video';
 import { WISH_PAGE_SIZE, buildWishesPage } from '@/lib/wishes/guest';
 import { visibleDetails, eventPhotos, mediaUrls } from './details';
+import { resolveThemeConfig } from '@/lib/designs/theme-config';
 import type { WeddingInvitationViewModel as Wedding, Wish } from './model';
 import type { Tables } from '@/lib/supabase/database.types';
 
@@ -83,11 +84,13 @@ export async function getPublishedWeddingBySlug(
           | 'occasions'
           | 'faqs'
           | 'fonts'
+          | 'theme'
           | 'media'
           | 'primary_countdown_occasion_id'
         >
       > & {
         google_fonts_json: unknown;
+        theme_config_json?: unknown;
         wedding_features: NonNullable<Wedding['features'][string]>[];
       })
     | null;
@@ -97,7 +100,12 @@ export async function getPublishedWeddingBySlug(
   }
   cacheTag(cacheTags.wedding(data.id));
   cacheLife('days');
-  const { google_fonts_json: fonts, wedding_features, ...row } = data;
+  const {
+    google_fonts_json: fonts,
+    theme_config_json: themeConfig,
+    wedding_features,
+    ...row
+  } = data;
   const features = Object.fromEntries(
     wedding_features.map((feature) => [feature.feature_key, feature]),
   );
@@ -116,6 +124,7 @@ export async function getPublishedWeddingBySlug(
     fonts: Array.isArray(fonts)
       ? fonts.filter((f): f is string => typeof f === 'string')
       : [],
+    theme: resolveThemeConfig(themeConfig),
   } satisfies Omit<Wedding, 'media'>;
   return {
     ...wedding,

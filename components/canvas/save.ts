@@ -3,6 +3,10 @@ import { refresh } from 'next/cache';
 import { z } from 'zod';
 import { authorizeDesign } from '@/lib/designs/access';
 import { sanitizeDesign } from '@/lib/designs/sanitize';
+import {
+  defaultThemeConfig,
+  partialThemeConfigSchema,
+} from '@/lib/designs/theme-config';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
 const manual = z.strictObject({
@@ -11,12 +15,14 @@ const manual = z.strictObject({
   tokens: z.record(z.string(), z.string()),
   googleFonts: z.array(z.string()).max(3),
   cssOverrides: z.string(),
+  themeConfig: partialThemeConfigSchema.optional(),
 });
 
 export async function saveManualVersion(input: z.infer<typeof manual>) {
   const parsed = manual.safeParse(input);
   if (!parsed.success) return 'Invalid Design Version.';
   const { designId, parentVersionId, cssOverrides } = parsed.data;
+  const themeConfig = { ...defaultThemeConfig, ...parsed.data.themeConfig };
   const access = await authorizeDesign(designId);
   if (access instanceof Response) return 'Design unavailable.';
   const result = sanitizeDesign(parsed.data);
@@ -30,6 +36,7 @@ export async function saveManualVersion(input: z.infer<typeof manual>) {
       p_style: {
         tokens,
         googleFonts,
+        themeConfig,
         sanitizedCss,
         sanitizerVersion,
         rawCss: cssOverrides,

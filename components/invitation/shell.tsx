@@ -10,7 +10,9 @@ import { copy } from './copy';
 import { fontStylesheet } from './fonts';
 import { guestName, photo, couple, Logo, weddingDate } from './chrome';
 import { Navigation, LiveNavigation, Cover, OpenInvitation } from './overlays';
+import { themeDataAttributes } from '@/lib/designs/theme-config';
 import './base.css';
+import './variants.css';
 
 function Opening({ wedding, guest }: Context) {
   if (!wedding.opening_cover_enabled) return null;
@@ -205,6 +207,7 @@ export function InvitationLayoutShell({
       <div
         className="tw-invitation-root"
         lang={wedding.locale}
+        {...themeDataAttributes(wedding.theme)}
         style={media.style}>
         <div className="tw-portal-root" />
         <LiveNavigation locale={wedding.locale} items={items}>
@@ -274,6 +277,7 @@ export function InvitationShell({
       <div
         className="tw-invitation-root"
         lang={wedding.locale}
+        {...themeDataAttributes(wedding.theme)}
         style={nonce ? undefined : media.style}>
         {nonce && (
           <PreviewStyle
