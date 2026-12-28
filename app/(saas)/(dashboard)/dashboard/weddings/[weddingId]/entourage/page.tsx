@@ -1,6 +1,6 @@
-import { PageHeader } from '@/components/saas-page-header';
 import { EntourageSection } from '@/components/content/entourage';
-import { FeatureSettingsCard } from '@/components/content/features';
+import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
+import { FeatureHeader } from '@/components/content/feature-header';
 import { loadFeatureContext } from '../content-loader';
 
 export default async function EntouragePage({
@@ -22,12 +22,15 @@ export default async function EntouragePage({
 
   return (
     <section className="flex min-w-0 flex-col gap-5">
-      <PageHeader
+      <FeatureHeader
+        weddingId={weddingId}
         title="Entourage"
         description="Manage wedding party members, roles, and portraits."
+        feature={feature}
+        owner={owner}
       />
       <EntourageSection entourage={data.entourage} media={media} />
-      <FeatureSettingsCard item={feature} media={media} owner={owner} />
+      <FeatureDisplaySettings item={feature} media={media} />
     </section>
   );
 }

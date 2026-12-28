@@ -27,23 +27,24 @@ import {
   CreditCard,
   FolderOpen,
   Gift,
-  Heart,
   HeartHandshake,
   Image as ImageIcon,
-  Images,
   Info,
   LayoutDashboard,
   ListOrdered,
-  MessageSquareHeart,
   Palette,
   Settings,
   Sparkles,
   UserRound,
-  Users,
   UsersRound,
-  Video,
   type LucideIcon,
 } from 'lucide-react';
+import {
+  NAV_PATH_TO_FEATURE_KEY,
+  PAID_FEATURE_ICONS,
+  getFeatureNavPresentation,
+  type FeatureNavState,
+} from '@/lib/content/feature-meta';
 import Link from 'next/link';
 import { useSelectedLayoutSegment } from 'next/navigation';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -83,7 +84,11 @@ const navGroups: { label: string; items: NavEntry[] }[] = [
         items: [
           { path: 'partners', name: 'Partners', icon: UserRound },
           { path: 'entourage', name: 'Entourage', icon: UsersRound },
-          { path: 'love-story', name: 'Love Story', icon: Heart },
+          {
+            path: 'love-story',
+            name: 'Love Story',
+            icon: PAID_FEATURE_ICONS.love_story,
+          },
         ],
       },
       { path: 'events', name: 'Events', icon: CalendarDays },
@@ -92,8 +97,16 @@ const navGroups: { label: string; items: NavEntry[] }[] = [
         name: 'Gallery & Media',
         icon: ImageIcon,
         items: [
-          { path: 'gallery', name: 'Photo Gallery', icon: Images },
-          { path: 'video', name: 'Video Embed', icon: Video },
+          {
+            path: 'gallery',
+            name: 'Photo Gallery',
+            icon: PAID_FEATURE_ICONS.photo_gallery,
+          },
+          {
+            path: 'video',
+            name: 'Video Embed',
+            icon: PAID_FEATURE_ICONS.video_embed,
+          },
           { path: 'media', name: 'Media Library', icon: FolderOpen },
         ],
       },
@@ -102,7 +115,11 @@ const navGroups: { label: string; items: NavEntry[] }[] = [
         name: 'Gifts & FAQs',
         icon: Gift,
         items: [
-          { path: 'gifts', name: 'Cash Fund & Registry', icon: Gift },
+          {
+            path: 'gifts',
+            name: 'Cash Fund & Registry',
+            icon: PAID_FEATURE_ICONS.cash_fund_registry,
+          },
           { path: 'faqs', name: 'FAQs', icon: CircleHelp },
         ],
       },
@@ -111,8 +128,12 @@ const navGroups: { label: string; items: NavEntry[] }[] = [
   {
     label: 'Guests',
     items: [
-      { path: 'guests', name: 'Guests & RSVP', icon: Users },
-      { path: 'wishes', name: 'Wishes', icon: MessageSquareHeart },
+      {
+        path: 'guests',
+        name: 'Guests & RSVP',
+        icon: PAID_FEATURE_ICONS.smart_rsvp,
+      },
+      { path: 'wishes', name: 'Wishes', icon: PAID_FEATURE_ICONS.wishes },
     ],
   },
   {
@@ -142,19 +163,27 @@ const breadcrumbs: Record<string, BreadcrumbMeta> = Object.fromEntries(
 function mapDestination(
   base: string,
   current: string,
+  featuresByKey: Map<string, FeatureNavState>,
   { path, name, icon }: NavDestination,
 ) {
+  const featureKey = NAV_PATH_TO_FEATURE_KEY[path];
+  const presentation = featureKey
+    ? getFeatureNavPresentation(featuresByKey.get(featureKey))
+    : undefined;
   return {
     href: path ? base + '/' + path : base,
     label: name,
     icon,
     active: path === current,
+    featureStatus: presentation?.status,
+    featureTooltip: presentation?.tooltip,
   };
 }
 
 function mapEntry(
   base: string,
   current: string,
+  featuresByKey: Map<string, FeatureNavState>,
   entry: NavEntry,
 ): SidebarNavEntry {
   if ('items' in entry) {
@@ -162,10 +191,12 @@ function mapEntry(
       id: entry.id,
       label: entry.name,
       icon: entry.icon,
-      items: entry.items.map((item) => mapDestination(base, current, item)),
+      items: entry.items.map((item) =>
+        mapDestination(base, current, featuresByKey, item),
+      ),
     };
   }
-  return mapDestination(base, current, entry);
+  return mapDestination(base, current, featuresByKey, entry);
 }
 
 // The server shell can arrive well before the switcher's click handler.
@@ -208,11 +239,20 @@ export function WeddingSwitcher({
   );
 }
 
-export function Navigation({ base }: { base: string }) {
+export function Navigation({
+  base,
+  features = [],
+}: {
+  base: string;
+  features?: FeatureNavState[];
+}) {
   const current = useSelectedLayoutSegment() ?? '';
+  const featuresByKey = new Map(features.map((f) => [f.feature_key, f]));
   const groups: SidebarNavGroup[] = navGroups.map((group) => ({
     label: group.label,
-    items: group.items.map((entry) => mapEntry(base, current, entry)),
+    items: group.items.map((entry) =>
+      mapEntry(base, current, featuresByKey, entry),
+    ),
   }));
   return <SidebarNav ariaLabel="Wedding" groups={groups} />;
 }

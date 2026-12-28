@@ -1,6 +1,6 @@
-import { PageHeader } from '@/components/saas-page-header';
+import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
+import { FeatureHeader } from '@/components/content/feature-header';
 import { PhotoGallerySection } from '@/components/content/sections';
-import { FeatureSettingsCard } from '@/components/content/features';
 import { loadFeatureContext } from '../content-loader';
 
 export default async function PhotoGalleryPage({
@@ -22,12 +22,15 @@ export default async function PhotoGalleryPage({
 
   return (
     <section className="flex min-w-0 flex-col gap-5">
-      <PageHeader
+      <FeatureHeader
+        weddingId={weddingId}
         title="Photo Gallery"
         description="Upload, caption, and reorder photos shown on your invitation."
+        feature={feature}
+        owner={owner}
       />
       <PhotoGallerySection galleryItems={data.gallery_items} media={media} />
-      <FeatureSettingsCard item={feature} media={media} owner={owner} />
+      <FeatureDisplaySettings item={feature} media={media} />
     </section>
   );
 }

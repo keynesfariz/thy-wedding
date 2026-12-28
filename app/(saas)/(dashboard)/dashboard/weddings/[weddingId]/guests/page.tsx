@@ -6,7 +6,9 @@ import type {
   GuestRecord,
   GuestRsvpRecord,
 } from '@/lib/guests/types';
+import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { storage } from '../storage';
 import { BaseQuickLinkWorkspace } from './base-quick-link';
 import { GuestsWorkspace } from './guests-workspace';
 
@@ -116,10 +118,10 @@ export default async function Page({
   params,
 }: PageProps<'/dashboard/weddings/[weddingId]/guests'>) {
   const { weddingId } = await params;
-  const { wedding } = await getWedding(weddingId);
+  const { wedding, role } = await getWedding(weddingId);
   const db = await createSupabaseServerClient();
 
-  const [detailsResult, featureResult] = await Promise.all([
+  const [detailsResult, featureResult, { urls }] = await Promise.all([
     db
       .from('weddings')
       .select('default_max_pax,whatsapp_template')
@@ -128,43 +130,58 @@ export default async function Page({
       .throwOnError(),
     db
       .from('wedding_features')
-      .select('enabled')
+      .select('*')
       .eq('wedding_id', weddingId)
       .eq('feature_key', 'smart_rsvp')
       .maybeSingle()
       .throwOnError(),
+    storage(weddingId),
   ]);
 
   const coupleName = formatCoupleNames(wedding.partners, wedding.slug);
-  if (featureResult.data?.enabled !== true) {
+  const owner = role === 'owner';
+  const feature = featureResult.data;
+  const media = { weddingId, urls };
+
+  if (feature?.enabled !== true) {
     return (
-      <BaseQuickLinkWorkspace
-        weddingId={weddingId}
-        slug={wedding.slug}
-        locale={wedding.locale}
-        coupleName={coupleName}
-        initialTemplate={detailsResult.data.whatsapp_template}
-      />
+      <div className="flex min-w-0 flex-col gap-5">
+        <BaseQuickLinkWorkspace
+          weddingId={weddingId}
+          slug={wedding.slug}
+          locale={wedding.locale}
+          coupleName={coupleName}
+          initialTemplate={detailsResult.data.whatsapp_template}
+          feature={feature}
+          owner={owner}
+        />
+        <FeatureDisplaySettings item={feature} media={media} />
+      </div>
     );
   }
 
   const data = await loadSmartRsvpData(db, weddingId);
   return (
     <NuqsAdapter>
-      <GuestsWorkspace
-        key={weddingId}
-        wedding={{
-          id: weddingId,
-          slug: wedding.slug,
-          locale: wedding.locale,
-          coupleName,
-          defaultMaxPax: detailsResult.data.default_max_pax,
-          initialTemplate: detailsResult.data.whatsapp_template,
-        }}
-        occasions={data.occasions}
-        mealOptions={data.mealOptions}
-        guests={data.guests}
-      />
+      <div className="flex min-w-0 flex-col gap-5">
+        <GuestsWorkspace
+          key={weddingId}
+          wedding={{
+            id: weddingId,
+            slug: wedding.slug,
+            locale: wedding.locale,
+            coupleName,
+            defaultMaxPax: detailsResult.data.default_max_pax,
+            initialTemplate: detailsResult.data.whatsapp_template,
+          }}
+          occasions={data.occasions}
+          mealOptions={data.mealOptions}
+          guests={data.guests}
+          feature={feature}
+          owner={owner}
+        />
+        <FeatureDisplaySettings item={feature} media={media} />
+      </div>
     </NuqsAdapter>
   );
 }

@@ -4,7 +4,11 @@ import { Button } from '@/components/ui/button';
 import { FieldSet } from '@/components/ui/field';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { PageHeader } from '@/components/saas-page-header';
+import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
+import {
+  FeatureHeader,
+  FeatureVisibilitySwitch,
+} from '@/components/content/feature-header';
 import { ReorderList } from '@/components/reorder-list';
 import type { Tables } from '@/lib/supabase/database.types';
 import type { Occasion, Save } from './types';
@@ -21,6 +25,7 @@ import { saveEvents } from './actions';
 
 type Props = {
   id: string;
+  owner?: boolean;
   events: Occasion[];
   meals: Tables<'occasion_meal_options'>[];
   zone: string;
@@ -28,6 +33,8 @@ type Props = {
   pinned: string | null;
   defaults: Pick<Tables<'weddings'>, 'default_dress_code' | 'occasion_labels'>;
   urls: Record<string, string>;
+  occasionsFeature?: Tables<'wedding_features'> | null;
+  countdownFeature?: Tables<'wedding_features'> | null;
 };
 function EventRowActions({
   row,
@@ -75,8 +82,40 @@ function EventRowActions({
   );
 }
 
+function WeddingCountdownCard({
+  weddingId,
+  feature,
+  owner,
+}: {
+  weddingId: string;
+  feature: Tables<'wedding_features'> | null | undefined;
+  owner: boolean;
+}) {
+  if (!feature) return null;
+  return (
+    <Card className="gap-0 py-0">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="min-w-0">
+          <CardTitle className="text-sm font-medium">
+            Wedding countdown
+          </CardTitle>
+          <p className="text-muted-foreground text-xs">
+            Show or hide the Wedding-wide countdown synchronized with Hero &amp;
+            Branding and Home Order.
+          </p>
+        </div>
+        <FeatureVisibilitySwitch
+          weddingId={weddingId}
+          item={feature}
+          owner={owner}
+        />
+      </CardHeader>
+    </Card>
+  );
+}
+
 export function Events(props: Props) {
-  const { events, locale, id, pinned } = props;
+  const { events, locale, id, pinned, owner = false } = props;
   const [selected, select] = useState('');
   const [pending, start] = useTransition();
   const [message, report] = useState('');
@@ -98,9 +137,12 @@ export function Events(props: Props) {
   };
   return (
     <FieldSet disabled={pending} className="min-w-0 gap-5">
-      <PageHeader
+      <FeatureHeader
+        weddingId={id}
         title="Events"
         description="Reorder events, pin the primary countdown, and edit venue or meal details."
+        feature={props.occasionsFeature ?? null}
+        owner={owner}
         actions={
           <>
             <span
@@ -117,6 +159,11 @@ export function Events(props: Props) {
             </Button>
           </>
         }
+      />
+      <WeddingCountdownCard
+        weddingId={id}
+        feature={props.countdownFeature}
+        owner={owner}
       />
       <Collapsible>
         <Card className="gap-0 py-0">
@@ -188,6 +235,10 @@ export function Events(props: Props) {
           />
         )}
       </div>
+      <FeatureDisplaySettings
+        item={props.occasionsFeature ?? null}
+        media={{ weddingId: id, urls: props.urls }}
+      />
     </FieldSet>
   );
 }

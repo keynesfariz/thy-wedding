@@ -1,6 +1,6 @@
-import { PageHeader } from '@/components/saas-page-header';
+import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
+import { FeatureHeader } from '@/components/content/feature-header';
 import { LoveStorySection } from '@/components/content/love-story';
-import { FeatureSettingsCard } from '@/components/content/features';
 import { loadFeatureContext } from '../content-loader';
 
 export default async function LoveStoryPage({
@@ -26,16 +26,19 @@ export default async function LoveStoryPage({
 
   return (
     <section className="flex min-w-0 flex-col gap-5">
-      <PageHeader
+      <FeatureHeader
+        weddingId={weddingId}
         title="Love Story"
         description="Share milestones from your story with dates and photos."
+        feature={feature}
+        owner={owner}
       />
       <LoveStorySection
         items={data.love_story_items}
         media={media}
         title={storyTitle}
       />
-      <FeatureSettingsCard item={feature} media={media} owner={owner} />
+      <FeatureDisplaySettings item={feature} media={media} />
     </section>
   );
 }

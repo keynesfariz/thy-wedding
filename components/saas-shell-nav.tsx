@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, type LucideIcon } from 'lucide-react';
+import { ChevronDown, EyeOff, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
@@ -33,6 +33,8 @@ type SidebarNavLink = {
   muted?: boolean;
   badge?: ReactNode;
   tooltipNote?: string;
+  featureStatus?: 'disabled' | 'unpaid' | 'normal';
+  featureTooltip?: string;
 };
 
 type SidebarNavSubgroup = {
@@ -53,6 +55,38 @@ function isSubgroup(entry: SidebarNavEntry): entry is SidebarNavSubgroup {
   return 'items' in entry;
 }
 
+function FeatureStatusCue({
+  status,
+  active,
+}: {
+  status?: SidebarNavLink['featureStatus'];
+  active: boolean;
+}) {
+  if (status === 'disabled') {
+    return (
+      <EyeOff className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+    );
+  }
+  if (status === 'unpaid') {
+    return (
+      <span
+        className={cn(
+          'size-1.5 shrink-0 rounded-full',
+          active ? 'bg-primary-foreground' : 'bg-primary/80',
+        )}
+        aria-hidden="true"
+      />
+    );
+  }
+  return null;
+}
+
+function isNavItemMuted(item: SidebarNavLink): boolean {
+  return (
+    !item.active && (item.muted === true || item.featureStatus === 'disabled')
+  );
+}
+
 function SidebarNavItemButton({
   item,
   onNavigate,
@@ -60,8 +94,8 @@ function SidebarNavItemButton({
   item: SidebarNavLink;
   onNavigate: () => void;
 }) {
-  const { href, label, icon: Icon, active, muted, badge } = item;
-  return (
+  const { href, label, icon: Icon, active, badge, featureStatus } = item;
+  const button = (
     <Button
       size="sm"
       className={cn(
@@ -69,13 +103,14 @@ function SidebarNavItemButton({
         active
           ? 'bg-primary text-primary-foreground'
           : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-        muted && !active && 'opacity-65',
+        isNavItemMuted(item) && 'opacity-65',
       )}
       variant={active ? 'default' : 'ghost'}
       render={
         <Link
           href={href}
           aria-current={active ? 'page' : undefined}
+          data-feature-state={featureStatus}
           onNavigate={(event) => {
             if (active) event.preventDefault();
             onNavigate();
@@ -83,9 +118,17 @@ function SidebarNavItemButton({
         />
       }>
       <Icon className="size-4 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {badge}
+      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      {badge ?? <FeatureStatusCue status={featureStatus} active={active} />}
     </Button>
+  );
+
+  if (featureStatus !== 'unpaid' || !item.featureTooltip) return button;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={button} />
+      <TooltipContent side="right">{item.featureTooltip}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -96,7 +139,18 @@ function RailNavItemButton({
   item: SidebarNavLink;
   onNavigate: () => void;
 }) {
-  const { href, label, icon: Icon, active, muted, tooltipNote } = item;
+  const {
+    href,
+    label,
+    icon: Icon,
+    active,
+    muted,
+    tooltipNote,
+    featureStatus,
+    featureTooltip,
+  } = item;
+  const isMuted = (muted || featureStatus === 'disabled') && !active;
+  const note = tooltipNote ?? featureTooltip;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -109,13 +163,14 @@ function RailNavItemButton({
               active
                 ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-              muted && !active && 'opacity-65',
+              isMuted && 'opacity-65',
             )}
             render={
               <Link
                 href={href}
                 aria-label={label}
                 aria-current={active ? 'page' : undefined}
+                data-feature-state={featureStatus}
                 onNavigate={(event) => {
                   if (active) event.preventDefault();
                   onNavigate();
@@ -128,9 +183,7 @@ function RailNavItemButton({
       </TooltipTrigger>
       <TooltipContent side="right">
         <span>{label}</span>
-        {tooltipNote && (
-          <span className="text-background/75"> · {tooltipNote}</span>
-        )}
+        {note && <span className="text-background/75"> · {note}</span>}
       </TooltipContent>
     </Tooltip>
   );

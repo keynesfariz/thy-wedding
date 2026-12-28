@@ -14,8 +14,9 @@ import {
   SelectItem,
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { PageHeader } from '@/components/saas-page-header';
+import { FeatureHeader } from '@/components/content/feature-header';
 import { toast } from '@/components/ui/toast';
+import type { Tables } from '@/lib/supabase/database.types';
 import { buildGuestsExportCsv } from '@/lib/guests/csv';
 import { buildInviteUrl } from '@/lib/guests/links';
 import {
@@ -61,6 +62,8 @@ interface GuestsWorkspaceProps {
   occasions: OccasionSummary[];
   mealOptions: MealOptionSummary[];
   guests: GuestRecord[];
+  feature?: Tables<'wedding_features'> | null;
+  owner?: boolean;
 }
 
 type ConfirmState = { kind: 'delete' | 'regenerate'; guest: GuestRecord };
@@ -421,6 +424,8 @@ export function GuestsWorkspace({
   occasions,
   mealOptions,
   guests,
+  feature = null,
+  owner = false,
 }: GuestsWorkspaceProps) {
   const { groups, filters, setFilters } = useGuestFilters(guests, occasions);
   const [template, setTemplate] = useState(wedding.initialTemplate);
@@ -449,9 +454,12 @@ export function GuestsWorkspace({
 
   return (
     <section className="flex flex-col gap-5">
-      <PageHeader
+      <FeatureHeader
+        weddingId={wedding.id}
         title="Guests & RSVP"
         description="Manage invited Guests, unique RSVP Tokens, attendance, and WhatsApp distribution."
+        feature={feature}
+        owner={owner}
         actions={
           <>
             <Button

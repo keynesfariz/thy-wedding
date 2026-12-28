@@ -14,6 +14,7 @@ import {
   requireUser,
 } from '@/lib/auth/session';
 import { loadWeddingBanner } from '@/lib/billing/wedding-data';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { ExternalLink } from 'lucide-react';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
@@ -44,9 +45,16 @@ export default async function WeddingLayout({
   const initialCollapsed =
     cookieStore.get(SIDEBAR_COLLAPSED_COOKIE)?.value === '1';
   const base = '/dashboard/weddings/' + weddingId;
-  const [usage, banner] = await Promise.all([
+  const db = await createSupabaseServerClient();
+  const [usage, banner, { data: featureStates }] = await Promise.all([
     storage(weddingId),
     loadWeddingBanner(wedding),
+    db
+      .from('wedding_features')
+      .select('feature_key,enabled,billing_status,is_paid_feature')
+      .eq('wedding_id', weddingId)
+      .eq('is_paid_feature', true)
+      .throwOnError(),
   ]);
   return (
     <SaasShell
@@ -100,7 +108,7 @@ export default async function WeddingLayout({
           </nav>
         </WeddingSwitcher>
       }
-      sidebarNav={<Navigation base={base} />}
+      sidebarNav={<Navigation base={base} features={featureStates} />}
       sidebarFooterTop={
         <SidebarResources
           credits={{
