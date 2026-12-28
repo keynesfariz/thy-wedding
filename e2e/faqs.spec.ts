@@ -3,13 +3,6 @@ import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { test } from './runtime';
 import { createWedding, seedSession } from './setup';
 
-async function openFaqEditor(page: import('@playwright/test').Page) {
-  const sectionsTab = page.getByRole('tab', { name: 'Sections & FAQ' });
-  if (await sectionsTab.isVisible().catch(() => false)) {
-    await sectionsTab.click();
-  }
-}
-
 test('edits scoped FAQs one question at a time, handles stale conflicts, and enforces guest visibility', async ({
   page,
   baseURL,
@@ -70,8 +63,7 @@ test('edits scoped FAQs one question at a time, handles stale conflicts, and enf
     })
     .throwOnError();
 
-  await page.goto(`${baseURL}/dashboard/weddings/${weddingId}/content`);
-  await openFaqEditor(page);
+  await page.goto(`${baseURL}/dashboard/weddings/${weddingId}/faqs`);
 
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
@@ -98,7 +90,6 @@ test('edits scoped FAQs one question at a time, handles stale conflicts, and enf
   // Reorder: move invite-only FAQ above general FAQ (independent of Occasion chronology)
   await button('Move What is the dinner dress code? up').click();
   await page.reload();
-  await openFaqEditor(page);
   const rows = page.getByRole('listitem');
   await expect(rows.first()).toContainText('What is the dinner dress code?');
 

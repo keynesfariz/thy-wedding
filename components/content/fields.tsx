@@ -1,11 +1,14 @@
 'use client';
 import { useId, useState, useTransition } from 'react';
+import { ImagePlusIcon, RefreshCwIcon, XIcon } from 'lucide-react';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
-import { MediaUpload } from '@/components/media-upload';
+import { MediaPickerDialog } from '@/components/media-picker';
+import { useStorage } from '@/components/media-storage';
+import type { MediaCategory } from '@/lib/media/common';
 
 export function TextField({
   label,
@@ -106,37 +109,83 @@ export function Photo({
 }: {
   media: Media;
   id?: string | null;
-  category: React.ComponentProps<typeof MediaUpload>['category'];
+  category: MediaCategory;
   label: string;
   onChange: (id: string | null) => void;
 }) {
-  const url = id && media.urls[id];
+  const [open, setOpen] = useState(false);
+  const { images } = useStorage();
+  const url = id
+    ? (media.urls[id] ?? images.find((image) => image.id === id)?.url)
+    : undefined;
+
   return (
     <div className="flex flex-col gap-2">
-      {url && (
-        <a target="_blank" rel="noreferrer" href={url} className="underline">
-          View {label}
-        </a>
-      )}
-      <MediaUpload
-        category={category}
-        label={'Upload ' + label}
-        weddingId={media.weddingId}
-        onUploaded={
-          category === 'logo' ? undefined : (asset) => onChange(asset.id)
-        }
-        onPick={(asset) => onChange(asset.id)}
-        exclude={id ? [id] : []}
-      />
-      {id && (
+      <span className="text-sm font-medium capitalize">{label}</span>
+      {id ? (
+        <div className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-3">
+          {url ? (
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={url}
+              className="bg-muted block size-16 shrink-0 overflow-hidden rounded-lg border">
+              <picture>
+                <img
+                  src={url}
+                  alt={label}
+                  className="size-full object-contain"
+                />
+              </picture>
+            </a>
+          ) : (
+            <div className="bg-muted text-muted-foreground flex size-16 shrink-0 items-center justify-center rounded-lg border text-xs">
+              Selected
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label={'Replace ' + label}
+              onClick={() => setOpen(true)}>
+              <RefreshCwIcon data-icon="inline-start" />
+              Replace
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={'Remove ' + label}
+              onClick={() => onChange(null)}>
+              <XIcon data-icon="inline-start" />
+              Remove
+            </Button>
+          </div>
+        </div>
+      ) : (
         <Button
           type="button"
           variant="outline"
-          className="h-auto min-h-10 whitespace-normal"
-          onClick={() => onChange(null)}>
-          Detach {label}
+          aria-label={'Choose or upload ' + label}
+          className="h-auto min-h-16 w-full justify-start gap-3 rounded-xl border-dashed p-4 whitespace-normal"
+          onClick={() => setOpen(true)}>
+          <ImagePlusIcon data-icon="inline-start" />
+          <span>Choose or upload {label}</span>
         </Button>
       )}
+      <MediaPickerDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={'Select ' + label}
+        weddingId={media.weddingId}
+        category={category}
+        exclude={id ? [id] : []}
+        onConfirm={(selected) => {
+          if (selected[0]) onChange(selected[0].id);
+        }}
+      />
     </div>
   );
 }

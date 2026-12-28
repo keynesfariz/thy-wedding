@@ -199,6 +199,65 @@ type Scope = {
   occasions: FaqOccasion[];
 };
 
+export function PhotoGallerySection({
+  galleryItems,
+  media,
+}: {
+  galleryItems: Tables<'weddings'>['gallery_items'];
+  media: Media;
+}) {
+  return (
+    <Section title="Photo Gallery" result={gallery.safeParse(galleryItems)}>
+      {(initial) => <Gallery media={media} initial={initial} />}
+    </Section>
+  );
+}
+
+export function VideoEmbedSection({
+  videoEmbed,
+  weddingId,
+}: {
+  videoEmbed: Tables<'weddings'>['video_embed'];
+  weddingId: string;
+}) {
+  return (
+    <Section
+      title="Video Cover · YouTube or Vimeo"
+      result={video.safeParse(videoEmbed)}>
+      {(initial) => <Video weddingId={weddingId} initial={initial} />}
+    </Section>
+  );
+}
+
+export function GiftsSection({
+  giftsConfig,
+  media,
+}: {
+  giftsConfig: Tables<'weddings'>['gifts_config'];
+  media: Media;
+}) {
+  return (
+    <Section
+      title="Cash Fund & Gift Registry"
+      result={gifts.safeParse(giftsConfig)}>
+      {(initial) => <Gifts media={media} initial={initial} />}
+    </Section>
+  );
+}
+
+export function FaqSection({
+  weddingId,
+  questions,
+  occasions,
+}: Scope & { weddingId: string }) {
+  return (
+    <Section title="FAQ" result={{ success: true, data: questions }}>
+      {(initial) => (
+        <FAQ weddingId={weddingId} questions={initial} occasions={occasions} />
+      )}
+    </Section>
+  );
+}
 export function Sections({
   data,
   media,
@@ -213,30 +272,17 @@ export function Sections({
 }) {
   return (
     <>
-      <Section
-        title="Photo Gallery"
-        result={gallery.safeParse(data.gallery_items)}>
-        {(initial) => <Gallery media={media} initial={initial} />}
-      </Section>
-      <Section
-        title="Video Cover · YouTube or Vimeo"
-        result={video.safeParse(data.video_embed)}>
-        {(initial) => <Video weddingId={media.weddingId} initial={initial} />}
-      </Section>
-      <Section
-        title="Cash Fund & Gift Registry"
-        result={gifts.safeParse(data.gifts_config)}>
-        {(initial) => <Gifts media={media} initial={initial} />}
-      </Section>
-      <Section title="FAQ" result={{ success: true, data: questions }}>
-        {(initial) => (
-          <FAQ
-            weddingId={media.weddingId}
-            questions={initial}
-            occasions={occasions}
-          />
-        )}
-      </Section>
+      <PhotoGallerySection galleryItems={data.gallery_items} media={media} />
+      <VideoEmbedSection
+        videoEmbed={data.video_embed}
+        weddingId={media.weddingId}
+      />
+      <GiftsSection giftsConfig={data.gifts_config} media={media} />
+      <FaqSection
+        weddingId={media.weddingId}
+        questions={questions}
+        occasions={occasions}
+      />
     </>
   );
 }

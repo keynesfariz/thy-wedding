@@ -1,6 +1,11 @@
 'use client';
 
-import { ShellBreadcrumb, SidebarNav } from '@/components/saas-shell-nav';
+import {
+  ShellBreadcrumb,
+  SidebarNav,
+  type SidebarNavEntry,
+  type SidebarNavGroup,
+} from '@/components/saas-shell-nav';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,35 +22,90 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
+  CircleHelp,
   Copy,
   CreditCard,
-  FileText,
+  FolderOpen,
+  Gift,
+  Heart,
+  HeartHandshake,
+  Image as ImageIcon,
+  Images,
   Info,
   LayoutDashboard,
+  ListOrdered,
   MessageSquareHeart,
   Palette,
   Settings,
+  Sparkles,
+  UserRound,
   Users,
+  UsersRound,
+  Video,
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useSelectedLayoutSegment } from 'next/navigation';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 
-type NavItem = {
+type NavDestination = {
   path: string;
   name: string;
   icon: LucideIcon;
 };
 
-const navGroups: { label: string; items: NavItem[] }[] = [
+type NavSubgroup = {
+  id: string;
+  name: string;
+  icon: LucideIcon;
+  items: NavDestination[];
+};
+
+type NavEntry = NavDestination | NavSubgroup;
+
+const navGroups: { label: string; items: NavEntry[] }[] = [
   {
-    label: 'Workspace',
+    label: 'Wedding',
     items: [
       { path: '', name: 'Overview', icon: LayoutDashboard },
-      { path: 'content', name: 'Content & Layout', icon: FileText },
-      { path: 'events', name: 'Events', icon: CalendarDays },
       { path: 'designs', name: 'Designs', icon: Palette },
+    ],
+  },
+  {
+    label: 'Invitation',
+    items: [
+      { path: 'hero', name: 'Hero & Branding', icon: Sparkles },
+      { path: 'layout', name: 'Home Order & Features', icon: ListOrdered },
+      {
+        id: 'couple-people',
+        name: 'Couple & People',
+        icon: HeartHandshake,
+        items: [
+          { path: 'partners', name: 'Partners', icon: UserRound },
+          { path: 'entourage', name: 'Entourage', icon: UsersRound },
+          { path: 'love-story', name: 'Love Story', icon: Heart },
+        ],
+      },
+      { path: 'events', name: 'Events', icon: CalendarDays },
+      {
+        id: 'gallery-media',
+        name: 'Gallery & Media',
+        icon: ImageIcon,
+        items: [
+          { path: 'gallery', name: 'Photo Gallery', icon: Images },
+          { path: 'video', name: 'Video Embed', icon: Video },
+          { path: 'media', name: 'Media Library', icon: FolderOpen },
+        ],
+      },
+      {
+        id: 'gifts-faqs',
+        name: 'Gifts & FAQs',
+        icon: Gift,
+        items: [
+          { path: 'gifts', name: 'Cash Fund & Registry', icon: Gift },
+          { path: 'faqs', name: 'FAQs', icon: CircleHelp },
+        ],
+      },
     ],
   },
   {
@@ -64,11 +124,49 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-const titles: Record<string, string> = Object.fromEntries(
+type BreadcrumbMeta = { label: string; parentLabel?: string };
+
+const breadcrumbs: Record<string, BreadcrumbMeta> = Object.fromEntries(
   navGroups.flatMap((group) =>
-    group.items.map((item) => [item.path, item.name]),
+    group.items.flatMap((entry): [string, BreadcrumbMeta][] =>
+      'items' in entry
+        ? entry.items.map((item) => [
+            item.path,
+            { label: item.name, parentLabel: entry.name },
+          ])
+        : [[entry.path, { label: entry.name }]],
+    ),
   ),
 );
+
+function mapDestination(
+  base: string,
+  current: string,
+  { path, name, icon }: NavDestination,
+) {
+  return {
+    href: path ? base + '/' + path : base,
+    label: name,
+    icon,
+    active: path === current,
+  };
+}
+
+function mapEntry(
+  base: string,
+  current: string,
+  entry: NavEntry,
+): SidebarNavEntry {
+  if ('items' in entry) {
+    return {
+      id: entry.id,
+      label: entry.name,
+      icon: entry.icon,
+      items: entry.items.map((item) => mapDestination(base, current, item)),
+    };
+  }
+  return mapDestination(base, current, entry);
+}
 
 // The server shell can arrive well before the switcher's click handler.
 const subscribeToHydration = () => () => {};
@@ -112,25 +210,22 @@ export function WeddingSwitcher({
 
 export function Navigation({ base }: { base: string }) {
   const current = useSelectedLayoutSegment() ?? '';
-  const groups = navGroups.map((group) => ({
+  const groups: SidebarNavGroup[] = navGroups.map((group) => ({
     label: group.label,
-    items: group.items.map(({ path, name, icon }) => ({
-      href: path ? base + '/' + path : base,
-      label: name,
-      icon,
-      active: path === current,
-    })),
+    items: group.items.map((entry) => mapEntry(base, current, entry)),
   }));
   return <SidebarNav ariaLabel="Wedding" groups={groups} />;
 }
 
 export function Breadcrumb({ base, slug }: { base: string; slug: string }) {
   const current = useSelectedLayoutSegment() ?? '';
+  const meta = breadcrumbs[current] ?? { label: current };
   return (
     <ShellBreadcrumb
       rootHref={base}
       rootLabel={slug}
-      currentLabel={current === 'media' ? 'Media' : titles[current]}
+      parentLabel={meta.parentLabel}
+      currentLabel={meta.label}
     />
   );
 }

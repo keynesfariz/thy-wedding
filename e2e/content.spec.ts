@@ -7,8 +7,7 @@ import { seedSession, createWedding, sessionClient } from './setup';
 test('reorders Home and edits feature metadata', async ({ page, baseURL }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
-  await page.goto(page.url() + '/content');
-  await page.getByRole('tab', { name: 'Modules & Order' }).click();
+  await page.goto(page.url() + '/layout');
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
   await button('Reorder Entourage').dragTo(
@@ -25,7 +24,6 @@ test('reorders Home and edits feature metadata', async ({ page, baseURL }) => {
   await button('Save Events').click();
   await expect(page.getByText('Events saved')).toBeVisible();
   await page.reload();
-  await page.getByRole('tab', { name: 'Modules & Order' }).click();
   await expect(button('Move Entourage up')).toBeDisabled();
   await page.getByText('Edit Events', { exact: true }).last().click();
   await expect(page.getByLabel('Events navigation label')).toHaveValue(
@@ -38,7 +36,7 @@ test('saves partner, entourage, quote, logo and Love Story', async ({
 }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
-  await page.goto(page.url() + '/content');
+  const wedding = page.url();
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
   const field = (name: string) =>
@@ -49,18 +47,22 @@ test('saves partner, entourage, quote, logo and Love Story', async ({
       page.getByText(name + ' saved', { exact: true }),
     ).toBeVisible();
   }
+  await page.goto(wedding + '/partners');
   await expect(field('Partner 1 full name')).toBeVisible();
   await field('Partner 1 full name').fill('Sam Jones');
   await save('Partners');
+  await page.goto(wedding + '/entourage');
   await button('Add member').click();
   await field('Name').fill('Lee');
   await field('Role').fill('Friend');
   await save('Entourage members');
+  await page.goto(wedding + '/love-story');
   await button('Add milestone').click();
   await field('Date label').fill('June');
   await field('Title').fill('Hello');
   await field('Story').fill('First date');
   await save('Milestones');
+  await page.goto(wedding + '/hero');
   await field('Quote').fill('Yes');
   await page.getByRole('switch', { name: /Adapt monochrome/ }).click();
   const chooser = page.waitForEvent('filechooser');
@@ -77,14 +79,17 @@ test('saves partner, entourage, quote, logo and Love Story', async ({
   await expect(page.getByText('Upload complete')).toBeVisible();
   await save('Cover & quote');
   await page.reload();
-  await expect(field('Partner 1 full name')).toHaveValue('Sam Jones');
-  await expect(field('Name')).toHaveValue('Lee');
-  await expect(field('Story')).toHaveValue('First date');
   await expect(field('Quote')).toHaveValue('Yes');
   await expect(
     page.getByRole('switch', { name: /Adapt monochrome/ }),
   ).toBeChecked();
   await expect(page.getByRole('link', { name: 'View logo' })).toBeVisible();
+  await page.goto(wedding + '/partners');
+  await expect(field('Partner 1 full name')).toHaveValue('Sam Jones');
+  await page.goto(wedding + '/entourage');
+  await expect(field('Name')).toHaveValue('Lee');
+  await page.goto(wedding + '/love-story');
+  await expect(field('Story')).toHaveValue('First date');
 });
 
 test('visibility saves for owners and paid toggles stay locked for editors', async ({
@@ -95,8 +100,7 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
   const id = page.url().split('/').at(-1)!;
-  await page.goto(page.url() + '/content');
-  await page.getByRole('tab', { name: 'Modules & Order' }).click();
+  await page.goto(page.url() + '/layout');
   const paid = { name: 'Show Love Story', exact: true };
   const toggle = page.getByRole('switch', paid);
   await expect(toggle).not.toBeChecked();
@@ -110,7 +114,6 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
   await cover.click();
   await expect(cover).not.toBeChecked();
   await page.reload();
-  await page.getByRole('tab', { name: 'Modules & Order' }).click();
   await expect(toggle).toBeChecked();
   await expect(cover).not.toBeChecked();
   const editor = await browser.newPage();
@@ -122,7 +125,6 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
     .insert({ wedding_id: id, user_id: user.id, role: 'editor' })
     .throwOnError();
   await editor.goto(page.url());
-  await editor.getByRole('tab', { name: 'Modules & Order' }).click();
   await expect(editor.getByRole('switch', paid)).toBeDisabled();
   await expect(editor.getByText('Owner only').first()).toBeVisible();
   const response = await editor.request
@@ -137,7 +139,6 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
     .then(recordApiResponse);
   expect(await response.text()).toContain('Unable to save');
   await editor.reload();
-  await editor.getByRole('tab', { name: 'Modules & Order' }).click();
   await expect(editor.getByRole('switch', paid)).toBeChecked();
   await editor.close();
 });

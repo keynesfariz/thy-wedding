@@ -49,7 +49,6 @@ BEGIN
   used_bytes := private.media_usage(w);
   remaining_bytes := 52428800-used_bytes;
   IF remaining_bytes < 0 THEN RAISE EXCEPTION 'Storage full'; END IF;
-  IF a.category='logo' THEN UPDATE public.weddings SET logo_media_id=a.id WHERE id=w; END IF;
   RETURN QUERY SELECT a.id,a.bucket_id,a.storage_path,a.size_bytes,a.mime_type,used_bytes,remaining_bytes;
 END;
 $$;
