@@ -1,4 +1,4 @@
-import { compatible } from '@/lib/media/common';
+import { compatible, groupByOrigin, mediaOrigin } from '@/lib/media/common';
 import { expect, it } from 'vitest';
 import { sanitizeLogo } from '@/lib/media/svg';
 const shape = '<path d="M0 0h9v9Z"/>';
@@ -78,4 +78,39 @@ it.each([
   ['hero', 'image/png', 'ai_reference', false],
 ] as const)('checks %s %s for %s', (category, mime_type, target, allowed) => {
   expect(compatible({ category, mime_type }, target)).toBe(allowed);
+});
+
+it('groups media by upload origin into Gallery Images, Wedding Logo, and Private AI References', () => {
+  expect(mediaOrigin('hero')).toBe('gallery');
+  expect(mediaOrigin('partner')).toBe('gallery');
+  expect(mediaOrigin('gallery')).toBe('gallery');
+  expect(mediaOrigin('logo')).toBe('logo');
+  expect(mediaOrigin('ai_reference')).toBe('ai_reference');
+
+  const items = [
+    { id: '1', category: 'hero' },
+    { id: '2', category: 'logo' },
+    { id: '3', category: 'ai_reference' },
+    { id: '4', category: 'partner' },
+  ];
+  expect(groupByOrigin(items)).toEqual([
+    {
+      origin: 'gallery',
+      label: 'Gallery Images',
+      items: [
+        { id: '1', category: 'hero' },
+        { id: '4', category: 'partner' },
+      ],
+    },
+    {
+      origin: 'logo',
+      label: 'Wedding Logo',
+      items: [{ id: '2', category: 'logo' }],
+    },
+    {
+      origin: 'ai_reference',
+      label: 'Private AI References',
+      items: [{ id: '3', category: 'ai_reference' }],
+    },
+  ]);
 });
