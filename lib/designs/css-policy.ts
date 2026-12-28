@@ -5,12 +5,22 @@ import {
   type CssNode,
   type Declaration,
   type Selector,
+  type AttributeSelector,
 } from 'css-tree';
-import { defaultTokens, type Warning } from './tokens';
+import type { Warning } from './tokens';
+import { aiVariables, typedDeclaration } from './css-values';
+import { slots } from './hooks';
 
-const constants = new Map(Object.entries(defaultTokens));
-for (const media of ['hero-photo', 'banner-photo', 'logo-url'])
-  constants.set('--tw-' + media, 'url(placeholder)');
+function approvedAttribute(node: AttributeSelector) {
+  if (node.name.name !== 'data-slot')
+    return (
+      safeAttributes.test(node.name.name) &&
+      (node.matcher === null || node.matcher === '=')
+    );
+  const slot = node.value;
+  if (node.matcher !== '=' || node.flags || !slot) return false;
+  return slots.includes(slot.type === 'String' ? slot.value : slot.name);
+}
 const safeAttributes =
   /^(?:data-(?:open|active|state|page)|aria-(?:current|expanded|selected|checked|pressed|disabled|hidden)|disabled|checked|type|role)$/i;
 function forbidden(node: CssNode) {
@@ -24,10 +34,7 @@ function forbidden(node: CssNode) {
         node.name,
       );
     case 'AttributeSelector':
-      return (
-        !safeAttributes.test(node.name.name) ||
-        !(node.matcher === null || node.matcher === '=')
-      );
+      return !approvedAttribute(node);
     default:
       return false;
   }
@@ -36,7 +43,7 @@ function forbidden(node: CssNode) {
 export function safeTree(node: CssNode) {
   return (
     !find(node, forbidden) &&
-    !/(?:\\|<\/|(?:data|javascript|vbscript)\s*:)/i.test(generate(node))
+    !/(?:\\|<\/?[a-z!]|(?:data|javascript|vbscript)\s*:)/i.test(generate(node))
   );
 }
 
@@ -49,7 +56,11 @@ const priorities = new Map<boolean | string, string>([
   [false, ''],
   ['important', '!important'],
 ]);
-export function declaration(node: Declaration, warnings: Warning[]) {
+export function declaration(
+  node: Declaration,
+  warnings: Warning[],
+  values = new Map<string, string>(),
+) {
   const priority = priorities.get(
     typeof node.important === 'string'
       ? node.important.toLowerCase()
@@ -57,7 +68,7 @@ export function declaration(node: Declaration, warnings: Warning[]) {
   );
   if (priority === undefined) return '';
   const property = node.property.toLowerCase();
-  if (!/^(?!behavior$)[a-z][a-z-]*$/.test(property) || !safeTree(node.value))
+  if (!safeTree(node.value) || !typedDeclaration(property, node.value, values))
     return '';
   let value = generate(node.value);
   if (allowedValues.get(property)?.test(value) === false) return '';
@@ -68,13 +79,12 @@ export function declaration(node: Declaration, warnings: Warning[]) {
     });
     value = '40';
   }
-  // The grammar matcher does not resolve var(). Check a copy with typed values.
-  const check = value.replace(
-    /var\((--tw-[a-z-]+)\)/g,
-    (original, key) => constants.get(key) ?? original,
-  );
-  if (!lexer.matchProperty(property, check).matched) return '';
   return property + ':' + value + priority;
+}
+export function declarationPolicy(ast: CssNode, warnings: Warning[]) {
+  const variables = aiVariables(ast);
+  return (child: CssNode) =>
+    child.type === 'Declaration' && declaration(child, warnings, variables);
 }
 const root = '.tw-invitation-root';
 export function scopeSelector(selector: Selector) {

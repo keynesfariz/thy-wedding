@@ -9,6 +9,7 @@ import {
   stubExternalNetwork,
 } from './slice5-fixture';
 
+test.use({ hasTouch: true });
 const db = createSupabaseAdminClient();
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
@@ -34,7 +35,7 @@ async function generate(page: Page, prompt: string) {
     page.waitForResponse('**/generate'),
     // Next's dev overlay can cover the desktop submit button. Exercise keyboard
     // activation in the split pane and pointer activation in the mobile Drawer.
-    page.viewportSize()!.width === 390 ? submit.click() : submit.press('Enter'),
+    page.viewportSize()!.width === 390 ? submit.tap() : submit.press('Enter'),
   ]);
   if (prompt === 'Rose garden') {
     await expect(
@@ -104,6 +105,10 @@ async function refund(page: Page, owner: string) {
       .getByText('Generation failed. 1 AI Credit refunded.'),
   ).toBeVisible();
   await dismissNotice(page, 'Generation failed. 1 AI Credit refunded.');
+  await expect(working(page)).toHaveText('History · v2 · ai');
+  await expect(
+    page.getByRole('textbox', { name: 'Creative prompt' }),
+  ).toHaveValue('Unusable CSS');
   const { data: run } = await db
     .from('generation_runs')
     .select('status,credit_source,repair_retry_triggered')
@@ -161,6 +166,11 @@ async function checkPages(
     await button(page, name).click();
     await expect(frame(page).locator(selector)).toBeVisible();
     await expect(stage(page)).toHaveCSS('--tw-accent', '#862344');
+    if (name === 'FAQ' && mode === 'Gallery Demo')
+      await expect(frame(page).locator('.tw-faq-question').first()).toHaveCSS(
+        'letter-spacing',
+        '1px',
+      );
     const fits = await frame(page)
       .locator('html')
       .evaluate((el) => el.scrollWidth <= el.clientWidth);
@@ -218,6 +228,8 @@ async function customize(page: Page, mobile: boolean) {
     page.getByRole('link', { name: 'Open Full Preview (v2 · saved)' }),
   ).toBeVisible();
   const replay = button(page, 'Replay motion');
+  await expect(replay).toBeDisabled();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(replay).toBeEnabled();
   await replay.click();
   await expect(frame(page).locator('body')).toHaveAttribute(
@@ -396,6 +408,7 @@ for (const width of [1280, 390]) {
     async ({ page, baseURL, request, browser }) => {
       const mobile = width === 390;
       await page.setViewportSize({ width, height: mobile ? 844 : 800 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       await stubExternalNetwork(page);
       const ownerUserId = await seedOwnerSession(page, baseURL!);
       const guestEditor = await browser.newPage({

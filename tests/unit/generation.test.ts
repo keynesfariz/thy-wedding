@@ -1,3 +1,4 @@
+import { generatedCss } from '../generated-style';
 import { APICallError } from 'ai';
 import { expect, it, vi } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
@@ -44,7 +45,7 @@ const valid = {
   summary: 'Editorial',
   tokens: {},
   googleFonts: ['Misspelled'],
-  cssOverrides: starterCss,
+  cssOverrides: generatedCss,
 };
 function lifecycle() {
   return { phase: vi.fn(), complete: vi.fn(), refund: vi.fn() };
@@ -194,4 +195,18 @@ it('keeps contact details from the creative prompt out of Gemini requests', asyn
   expect(payload).toContain('quiet and floral');
   expect(payload).toContain('#d3a04f');
   expect(payload).not.toMatch(/Alice|Bob|812|6789|example.org|private/);
+});
+
+it('requests the missing pages when a hero and ten rules survive but the subpages are unstyled', async () => {
+  const primary = new MockLanguageModelV4({
+    doGenerate: reply({ ...valid, cssOverrides: starterCss }),
+  });
+  const run = lifecycle();
+  await generateDesign(brief, { primary, fallback: primary }, run);
+  expect(run.complete).not.toHaveBeenCalled();
+  expect(primary.doGenerateCalls).toHaveLength(2);
+  expect(JSON.stringify(primary.doGenerateCalls[1].prompt)).toContain(
+    'Missing styles for Events, RSVP, Gifts, FAQ',
+  );
+  expect(run.refund).toHaveBeenCalledOnce();
 });

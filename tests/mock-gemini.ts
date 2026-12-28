@@ -1,6 +1,7 @@
+import { starterCss } from '../lib/designs/starter';
 import { setTimeout } from 'node:timers/promises';
 import { createServer } from 'node:http';
-import { starterCss } from '../lib/designs/starter';
+import { generatedCss } from './generated-style';
 
 type Output = { cssOverrides: string; tokens?: Record<string, string> };
 export function mockGemini(
@@ -41,18 +42,28 @@ if (process.argv[1] === import.meta.filename) {
     // Keep the first call open while the browser observes the streamed generating phase.
     if (
       payload.includes('Rose garden') &&
-      !payload.includes('ten valid style rules')
+      !payload.includes('Missing styles for Events, RSVP, Gifts, FAQ')
     )
       await setTimeout(1500);
     if (payload.includes('Navy border'))
-      return { cssOverrides: starterCss, tokens: { '--tw-accent': '#234567' } };
+      return {
+        cssOverrides: generatedCss,
+        tokens: { '--tw-accent': '#234567' },
+      };
     if (
       payload.includes('Rose garden') &&
       payload.includes('romantic') &&
       payload.includes('#862344') &&
-      payload.includes('ten valid style rules')
+      payload.includes('Missing styles for Events, RSVP, Gifts, FAQ')
     )
-      return { cssOverrides: starterCss, tokens: { '--tw-accent': '#862344' } };
-    return { cssOverrides: '#tw-hero{position:fixed}' };
+      return {
+        cssOverrides: generatedCss,
+        tokens: { '--tw-accent': '#862344' },
+      };
+    if (payload.includes('Rose garden')) return { cssOverrides: starterCss };
+    return {
+      cssOverrides:
+        generatedCss + '.tw-input{background:url(https://invalid.example)}',
+    };
   }).listen(Number(process.argv[2]), '127.0.0.1');
 }

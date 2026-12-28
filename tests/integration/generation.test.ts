@@ -1,3 +1,4 @@
+import { generatedCss } from '../generated-style';
 import { previewVersion, switchVersion } from '@/components/canvas/actions';
 import { loadStudio } from '@/lib/designs/studio';
 import { execFileSync } from 'node:child_process';
@@ -75,7 +76,17 @@ async function login(member: boolean, isAdmin = false) {
 const calls: string[] = [];
 const mock = mockGemini((payload) => {
   calls.push(payload);
-  return { cssOverrides: calls.length === 2 ? starterCss : 'body{}' };
+  if (calls.length === 1) return { cssOverrides: starterCss };
+  if (
+    calls.length === 2 &&
+    payload.includes('Missing styles for Events, RSVP, Gifts, FAQ')
+  )
+    return { cssOverrides: generatedCss };
+  return {
+    cssOverrides:
+      generatedCss +
+      '.tw-input{position:fixed;background:url(https://invalid.example/hostile)}',
+  };
 });
 beforeAll(async () => {
   mock.listen(0, '127.0.0.1');
@@ -269,7 +280,7 @@ it('streams repair, stores an immutable result and refunds terminal failure befo
   expect(version).toMatchObject({
     source: 'ai',
     parent_version_id: parent.id,
-    raw_css: starterCss,
+    raw_css: generatedCss,
     created_by: actor,
     designs: { current_version_id: versionId },
   });
@@ -313,6 +324,22 @@ it('streams repair, stores an immutable result and refunds terminal failure befo
   expect(throttled.status).toBe(429);
   expect(Number(throttled.headers.get('retry-after'))).toBeGreaterThan(0);
   expect(calls).toHaveLength(4);
+  expect(calls[3]).toContain('Removed an invalid or unsafe declaration');
+  expect(calls[3]).not.toContain('invalid.example');
+  const { data: versions } = await admin
+    .from('design_versions')
+    .select('id')
+    .eq('design_id', designId)
+    .order('version_number')
+    .throwOnError();
+  expect(versions).toEqual([{ id: parent.id }, { id: versionId }]);
+  const { data: ledger } = await admin
+    .from('ai_credit_transactions')
+    .select('delta')
+    .eq('generation_run_id', failure.runId)
+    .order('delta')
+    .throwOnError();
+  expect(ledger).toEqual([{ delta: -1 }, { delta: 1 }]);
 });
 
 it('commits stale Collaborator wallet recovery even if the next actor cannot afford a reservation', async () => {
