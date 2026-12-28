@@ -1,6 +1,12 @@
 'use client';
 
-import { ChevronDown, MenuIcon, XIcon, type LucideIcon } from 'lucide-react';
+import {
+  ChevronDown,
+  EyeOff,
+  MenuIcon,
+  XIcon,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
@@ -10,12 +16,19 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 
 type SidebarNavLink = {
   href: string;
   label: string;
   icon: LucideIcon;
   active: boolean;
+  featureStatus?: 'disabled' | 'unpaid' | 'normal';
+  featureTooltip?: string;
 };
 
 type SidebarNavSubgroup = {
@@ -36,6 +49,32 @@ function isSubgroup(entry: SidebarNavEntry): entry is SidebarNavSubgroup {
   return 'items' in entry;
 }
 
+function FeatureStatusCue({
+  status,
+  active,
+}: {
+  status?: SidebarNavLink['featureStatus'];
+  active: boolean;
+}) {
+  if (status === 'disabled') {
+    return (
+      <EyeOff className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+    );
+  }
+  if (status === 'unpaid') {
+    return (
+      <span
+        className={cn(
+          'size-1.5 shrink-0 rounded-full',
+          active ? 'bg-primary-foreground' : 'bg-primary/80',
+        )}
+        aria-hidden="true"
+      />
+    );
+  }
+  return null;
+}
+
 function SidebarNavItemButton({
   item,
   onClose,
@@ -43,8 +82,16 @@ function SidebarNavItemButton({
   item: SidebarNavLink;
   onClose: () => void;
 }) {
-  const { href, label, icon: Icon, active } = item;
-  return (
+  const {
+    href,
+    label,
+    icon: Icon,
+    active,
+    featureStatus,
+    featureTooltip,
+  } = item;
+  const muted = featureStatus === 'disabled' && !active;
+  const button = (
     <Button
       size="sm"
       className={cn(
@@ -52,12 +99,14 @@ function SidebarNavItemButton({
         active
           ? 'bg-primary text-primary-foreground'
           : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+        muted && 'opacity-60',
       )}
       variant={active ? 'default' : 'ghost'}
       render={
         <Link
           href={href}
           aria-current={active ? 'page' : undefined}
+          data-feature-state={featureStatus}
           onNavigate={(event) => {
             if (active) event.preventDefault();
             onClose();
@@ -65,9 +114,20 @@ function SidebarNavItemButton({
         />
       }>
       <Icon className="size-4 shrink-0" aria-hidden="true" />
-      <span className="truncate">{label}</span>
+      <span className="flex-1 truncate text-left">{label}</span>
+      <FeatureStatusCue status={featureStatus} active={active} />
     </Button>
   );
+
+  if (featureStatus === 'unpaid' && featureTooltip) {
+    return (
+      <Tooltip>
+        <TooltipTrigger render={button} />
+        <TooltipContent side="right">{featureTooltip}</TooltipContent>
+      </Tooltip>
+    );
+  }
+  return button;
 }
 
 function SidebarNavSubgroupSection({

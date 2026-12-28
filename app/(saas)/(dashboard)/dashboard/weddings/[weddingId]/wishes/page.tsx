@@ -1,43 +1,52 @@
+import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
+import { FeatureHeader } from '@/components/content/feature-header';
 import { getWedding } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import type {
   DashboardWish,
   WishModerationStatus,
 } from '@/lib/wishes/moderation';
-import { PageHeader } from '@/components/saas-page-header';
+import { storage } from '../storage';
 import { WishesWorkspace } from './wishes-workspace';
 
 export default async function WishesPage({
   params,
 }: PageProps<'/dashboard/weddings/[weddingId]/wishes'>) {
   const { weddingId } = await params;
-  const { wedding } = await getWedding(weddingId);
+  const { wedding, role } = await getWedding(weddingId);
   const db = await createSupabaseServerClient();
 
-  const [settingsResult, featureResult, wishesResult] = await Promise.all([
-    db
-      .from('weddings')
-      .select('wishes_require_approval,wishes_token_only')
-      .eq('id', weddingId)
-      .single()
-      .throwOnError(),
-    db
-      .from('wedding_features')
-      .select('enabled')
-      .eq('wedding_id', weddingId)
-      .eq('feature_key', 'smart_rsvp')
-      .maybeSingle()
-      .throwOnError(),
-    db
-      .from('wishes')
-      .select(
-        'id,author_name,message,moderation_status,couple_reply,couple_replied_at,created_at,guest_id,guests(display_name)',
-      )
-      .eq('wedding_id', weddingId)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .throwOnError(),
-  ]);
+  const [settingsResult, featuresResult, wishesResult, { urls }] =
+    await Promise.all([
+      db
+        .from('weddings')
+        .select('wishes_require_approval,wishes_token_only')
+        .eq('id', weddingId)
+        .single()
+        .throwOnError(),
+      db
+        .from('wedding_features')
+        .select('*')
+        .eq('wedding_id', weddingId)
+        .in('feature_key', ['smart_rsvp', 'wishes'])
+        .throwOnError(),
+      db
+        .from('wishes')
+        .select(
+          'id,author_name,message,moderation_status,couple_reply,couple_replied_at,created_at,guest_id,guests(display_name)',
+        )
+        .eq('wedding_id', weddingId)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .throwOnError(),
+      storage(weddingId),
+    ]);
+
+  const smartRsvpFeature = featuresResult.data.find(
+    (row) => row.feature_key === 'smart_rsvp',
+  );
+  const wishesFeature =
+    featuresResult.data.find((row) => row.feature_key === 'wishes') ?? null;
 
   const initialWishes: DashboardWish[] = wishesResult.data.map((row) => ({
     id: row.id,
@@ -52,17 +61,24 @@ export default async function WishesPage({
   }));
 
   return (
-    <section className="flex flex-col gap-5">
-      <PageHeader
+    <section className="flex min-w-0 flex-col gap-5">
+      <FeatureHeader
+        weddingId={weddingId}
         title="Wishes"
         description="Moderate congratulatory Wishes, reply as a couple, and manage posting safeguards."
+        feature={wishesFeature}
+        owner={role === 'owner'}
       />
       <WishesWorkspace
         weddingId={weddingId}
         timezone={wedding.default_timezone}
-        smartRsvpEnabled={featureResult.data?.enabled === true}
+        smartRsvpEnabled={smartRsvpFeature?.enabled === true}
         initialSettings={settingsResult.data}
         initialWishes={initialWishes}
+      />
+      <FeatureDisplaySettings
+        item={wishesFeature}
+        media={{ weddingId, urls }}
       />
     </section>
   );

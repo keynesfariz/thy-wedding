@@ -13,7 +13,11 @@ import { toast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { createWedding } from '@/lib/wedding/actions';
 import { Couple, Occasion } from './wedding-details';
-import { Features, Designs, type WeddingOptions } from './wedding-options';
+import {
+  OnboardingFeatures,
+  Designs,
+  type WeddingOptions,
+} from './wedding-options';
 
 type SetupProps = WeddingOptions & { timeZones: string[]; askName: boolean };
 const titles = [
@@ -72,7 +76,7 @@ export function Wizard({ askName, catalog, designs, timeZones }: SetupProps) {
           </FieldSet>
           <FieldSet hidden={step !== 2} className="min-w-0 gap-3">
             <FieldLegend className="sr-only">Optional features</FieldLegend>
-            <Features catalog={catalog} />
+            <OnboardingFeatures catalog={catalog} />
           </FieldSet>
           <FieldSet hidden={!last} className="min-w-0 gap-3">
             <FieldLegend className="sr-only">Starting design</FieldLegend>

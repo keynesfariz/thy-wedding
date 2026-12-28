@@ -10,6 +10,7 @@ import {
 import { Progress, ProgressLabel } from '@/components/ui/progress';
 import { getMemberships, getWedding, requireUser } from '@/lib/auth/session';
 import { loadWeddingBanner } from '@/lib/billing/wedding-data';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { cva } from 'class-variance-authority';
 import { ExternalLink, Images } from 'lucide-react';
 import Link from 'next/link';
@@ -35,9 +36,16 @@ export default async function WeddingLayout({
     requireUser(),
   ]);
   const base = '/dashboard/weddings/' + weddingId;
-  const [usage, banner] = await Promise.all([
+  const db = await createSupabaseServerClient();
+  const [usage, banner, { data: featureStates }] = await Promise.all([
     storage(weddingId),
     loadWeddingBanner(wedding),
+    db
+      .from('wedding_features')
+      .select('feature_key,enabled,billing_status,is_paid_feature')
+      .eq('wedding_id', weddingId)
+      .eq('is_paid_feature', true)
+      .throwOnError(),
   ]);
   return (
     <SaasShell
@@ -92,7 +100,7 @@ export default async function WeddingLayout({
           </nav>
         </WeddingSwitcher>
       }
-      sidebarNav={<Navigation base={base} />}
+      sidebarNav={<Navigation base={base} features={featureStates} />}
       sidebarFooterTop={<StorageMeter usage={usage} base={base} />}
       headerLeft={<Breadcrumb base={base} slug={wedding.slug} />}
       headerRight={

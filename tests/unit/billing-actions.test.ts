@@ -131,12 +131,15 @@ describe('wedding billing actions', () => {
 
   it('allows Owner to toggle a paid feature and invalidates wedding + slug tags', async () => {
     setOwner();
-    const singleMock = vi.fn().mockResolvedValue({
+    const maybeSingleMock = vi.fn().mockResolvedValue({
       data: { id: 'feat-1' },
       error: null,
     });
-    const selectMock = vi.fn().mockReturnValue({ single: singleMock });
-    const eqPaidMock = vi.fn().mockReturnValue({ select: selectMock });
+    const selectMock = vi
+      .fn()
+      .mockReturnValue({ maybeSingle: maybeSingleMock });
+    const neqPendingMock = vi.fn().mockReturnValue({ select: selectMock });
+    const eqPaidMock = vi.fn().mockReturnValue({ neq: neqPendingMock });
     const eqKeyMock = vi.fn().mockReturnValue({ eq: eqPaidMock });
     const eqWeddingMock = vi.fn().mockReturnValue({ eq: eqKeyMock });
     const updateMock = vi.fn().mockReturnValue({ eq: eqWeddingMock });
@@ -150,6 +153,10 @@ describe('wedding billing actions', () => {
 
     expect(res).toEqual({});
     expect(updateMock).toHaveBeenCalledWith({ enabled: true });
+    expect(neqPendingMock).toHaveBeenCalledWith(
+      'billing_status',
+      'pending_verification',
+    );
     expect(invalidateImmediateMock).toHaveBeenCalledWith([
       `wedding:${WEDDING_ID}`,
       'wedding-slug:maya-alex',
@@ -158,6 +165,37 @@ describe('wedding billing actions', () => {
       `/dashboard/weddings/${WEDDING_ID}`,
       'layout',
     );
+  });
+
+  it('rejects toggling a paid feature locked by pending_verification at the server boundary', async () => {
+    setOwner();
+    const maybeSingleMock = vi.fn().mockResolvedValue({
+      data: null,
+      error: null,
+    });
+    const selectMock = vi
+      .fn()
+      .mockReturnValue({ maybeSingle: maybeSingleMock });
+    const neqPendingMock = vi.fn().mockReturnValue({ select: selectMock });
+    const eqPaidMock = vi.fn().mockReturnValue({ neq: neqPendingMock });
+    const eqKeyMock = vi.fn().mockReturnValue({ eq: eqPaidMock });
+    const eqWeddingMock = vi.fn().mockReturnValue({ eq: eqKeyMock });
+    const updateMock = vi.fn().mockReturnValue({ eq: eqWeddingMock });
+    serverClientMock.from.mockReturnValue({ update: updateMock });
+
+    const res = await togglePaidFeatureAction({
+      weddingId: WEDDING_ID,
+      featureKey: 'smart_rsvp',
+      enabled: false,
+    });
+
+    expect(res.error).toContain('pending verification');
+    expect(neqPendingMock).toHaveBeenCalledWith(
+      'billing_status',
+      'pending_verification',
+    );
+    expect(invalidateImmediateMock).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 
   it('submits wedding billing order via submit_billing_order RPC and cancels via cancel_or_reject_billing_order', async () => {

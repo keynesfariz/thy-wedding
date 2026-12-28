@@ -45,15 +45,22 @@ export async function togglePaidFeatureAction(input: {
   if (!owner) return { error: 'Owner only' };
 
   const db = await createSupabaseServerClient();
-  const { error } = await db
+  const { data, error } = await db
     .from('wedding_features')
     .update({ enabled: parsed.data.enabled })
     .eq('wedding_id', parsed.data.weddingId)
     .eq('feature_key', parsed.data.featureKey)
     .eq('is_paid_feature', true)
+    .neq('billing_status', 'pending_verification')
     .select('id')
-    .single();
+    .maybeSingle();
   if (error) return { error: 'Could not update feature. Please try again.' };
+  if (!data) {
+    return {
+      error:
+        'This feature is locked while payment is pending verification or unavailable.',
+    };
+  }
 
   invalidateImmediate([
     cacheTags.wedding(parsed.data.weddingId),

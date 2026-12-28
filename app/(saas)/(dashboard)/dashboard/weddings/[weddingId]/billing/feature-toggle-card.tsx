@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/components/ui/toast';
+import { PaidFeatureIcon } from '@/components/content/paid-feature-icon';
 import { formatIdr } from '@/lib/billing/idr';
 import { togglePaidFeatureAction } from '@/lib/billing/wedding-actions';
 import type { PaidFeatureRow } from '@/lib/billing/wedding-data';
@@ -54,16 +55,26 @@ export function FeatureToggleCard({
   isOwner: boolean;
 }) {
   const [pending, startTransition] = useTransition();
+  const [enabled, setEnabled] = useState(feature.enabled);
+  const [syncedEnabled, setSyncedEnabled] = useState(feature.enabled);
   const [confirmDisable, setConfirmDisable] = useState(false);
+
+  if (feature.enabled !== syncedEnabled) {
+    setSyncedEnabled(feature.enabled);
+    setEnabled(feature.enabled);
+  }
 
   // React <Activity> hygiene: close transient confirmation dialog on hide.
   useLayoutEffect(() => () => setConfirmDisable(false), []);
 
-  const badge = statusBadgeMeta(feature);
+  const badge = statusBadgeMeta({ ...feature, enabled });
   const lockedByPending = feature.billingStatus === 'pending_verification';
   const disabled = !isOwner || pending || lockedByPending;
 
   function applyToggle(nextEnabled: boolean) {
+    const previous = enabled;
+    setEnabled(nextEnabled);
+    setConfirmDisable(false);
     startTransition(async () => {
       const result = await togglePaidFeatureAction({
         weddingId,
@@ -71,6 +82,7 @@ export function FeatureToggleCard({
         enabled: nextEnabled,
       });
       if (result.error) {
+        setEnabled(previous);
         toast.error(result.error);
       } else {
         toast.success(
@@ -79,12 +91,11 @@ export function FeatureToggleCard({
             : `${feature.label} disabled.`,
         );
       }
-      setConfirmDisable(false);
     });
   }
 
   function handleCheckedChange(nextChecked: boolean) {
-    if (!nextChecked && feature.billingStatus === 'paid' && feature.enabled) {
+    if (!nextChecked && feature.billingStatus === 'paid' && enabled) {
       setConfirmDisable(true);
       return;
     }
@@ -94,17 +105,25 @@ export function FeatureToggleCard({
   return (
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <CardTitle className="text-base wrap-anywhere">
-            {feature.label}
-          </CardTitle>
-          <CardDescription>
-            {feature.description ?? 'Optional modular add-on for your wedding.'}
-          </CardDescription>
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg"
+            aria-hidden="true">
+            <PaidFeatureIcon featureKey={feature.featureKey} />
+          </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <CardTitle className="text-base wrap-anywhere">
+              {feature.label}
+            </CardTitle>
+            <CardDescription>
+              {feature.description ??
+                'Optional modular add-on for your wedding.'}
+            </CardDescription>
+          </div>
         </div>
         <Switch
           aria-label={`Toggle ${feature.label}`}
-          checked={feature.enabled}
+          checked={enabled}
           disabled={disabled}
           onCheckedChange={handleCheckedChange}
         />

@@ -1,6 +1,6 @@
-import { PageHeader } from '@/components/saas-page-header';
+import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
+import { FeatureHeader } from '@/components/content/feature-header';
 import { VideoEmbedSection } from '@/components/content/sections';
-import { FeatureSettingsCard } from '@/components/content/features';
 import { loadFeatureContext } from '../content-loader';
 
 export default async function VideoEmbedPage({
@@ -22,12 +22,15 @@ export default async function VideoEmbedPage({
 
   return (
     <section className="flex min-w-0 flex-col gap-5">
-      <PageHeader
+      <FeatureHeader
+        weddingId={weddingId}
         title="Video Embed"
         description="Add a YouTube or Vimeo link and choose where it appears."
+        feature={feature}
+        owner={owner}
       />
       <VideoEmbedSection videoEmbed={data.video_embed} weddingId={weddingId} />
-      <FeatureSettingsCard item={feature} media={media} owner={owner} />
+      <FeatureDisplaySettings item={feature} media={media} />
     </section>
   );
 }
