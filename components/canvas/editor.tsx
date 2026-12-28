@@ -26,16 +26,17 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { fontFamilies } from '@/components/invitation/fonts';
 import { compileTokens, defaultTokens } from '@/lib/designs/tokens';
+import { sanitizeDesign } from '@/lib/designs/sanitize';
+import { starterCss } from '@/lib/designs/starter';
+import { buildExternalPrompt } from '@/lib/designs/prompt';
 import {
   resolveThemeConfig,
   type ThemeConfig,
 } from '@/lib/designs/theme-config';
-import { sanitizeDesign } from '@/lib/designs/sanitize';
-import { starterCss } from '@/lib/designs/starter';
-import { buildExternalPrompt } from '@/lib/designs/prompt';
 import { Palette } from './composer';
 import { MotionControls } from './motion-controls';
 import { Swatch } from './swatch';
+import { DecorationControls, LayoutControls } from './theme-controls';
 
 const colors = {
   surface: 'Surface',
@@ -264,7 +265,8 @@ export function EditorPanel({
   onColorsOpenChange,
   colorsRef,
 }: Omit<Props, 'preview'> & { draft: EditorDraft }) {
-  const { tokens, update, raw, result, dirty } = draft;
+  const { tokens, update, themeConfig, updateTheme, raw, result, dirty } =
+    draft;
   const current = result?.ok ? result : version;
   return (
     <section aria-label="Customize" className="flex flex-col gap-3">
@@ -272,6 +274,12 @@ export function EditorPanel({
         <h2 className="text-sm font-semibold">Customize</h2>
         {dirty && <Badge variant="secondary">Unsaved changes</Badge>}
       </div>
+      <CanvasSection title="Layout">
+        <LayoutControls theme={themeConfig} onChange={updateTheme} />
+      </CanvasSection>
+      <CanvasSection title="Decoration">
+        <DecorationControls theme={themeConfig} onChange={updateTheme} />
+      </CanvasSection>
       <CanvasSection
         title="Colors"
         defaultOpen
@@ -290,8 +298,8 @@ export function EditorPanel({
       </CanvasSection>
       <CanvasSection title="Motion">
         <MotionControls
-          value={draft.themeConfig.motion}
-          onChange={(motion) => draft.updateTheme({ motion })}
+          value={themeConfig.motion}
+          onChange={(motion) => updateTheme('motion', motion)}
         />
       </CanvasSection>
       <CanvasSection title="Advanced CSS & External AI">
@@ -310,7 +318,7 @@ export function EditorPanel({
           tokens,
           googleFonts: slots.map((slot) => tokens['--tw-font-' + slot]),
           cssOverrides: raw,
-          themeConfig: draft.themeConfig,
+          themeConfig,
         }}
       />
     </section>
@@ -396,18 +404,18 @@ function editableCss({ rawCss, sanitizedCss }: EditableVersion) {
 export function useDraft(version: EditableVersion, preview: Props['preview']) {
   const [versionId, setVersionId] = useState(version.id);
   const [tokens, setTokens] = useState(() => editableTokens(version));
-  const [css, setCss] = useState(() => editableCss(version));
   const [themeConfig, setThemeConfig] = useState<ThemeConfig>(() =>
     resolveThemeConfig(version.themeConfig),
   );
+  const [css, setCss] = useState(() => editableCss(version));
   const [external, paste] = useState<string | null>(null);
   const [edited, edit] = useState(false);
 
   if (versionId !== version.id) {
     setVersionId(version.id);
     setTokens(editableTokens(version));
-    setCss(editableCss(version));
     setThemeConfig(resolveThemeConfig(version.themeConfig));
+    setCss(editableCss(version));
     paste(null);
     edit(false);
   }
@@ -427,14 +435,14 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
   }, [edited, result, preview, external, themeConfig]);
   return {
     tokens,
-    themeConfig,
     update(key: string, value: string) {
       edit(true);
       setTokens({ ...tokens, [key]: value });
     },
-    updateTheme(patch: Partial<ThemeConfig>) {
+    themeConfig,
+    updateTheme<K extends keyof ThemeConfig>(axis: K, value: ThemeConfig[K]) {
       edit(true);
-      setThemeConfig((current) => ({ ...current, ...patch }));
+      setThemeConfig((current) => ({ ...current, [axis]: value }));
     },
     raw,
     paste,
