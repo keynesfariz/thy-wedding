@@ -84,22 +84,6 @@ export function resolveThemeConfig(input: unknown): ThemeConfig {
   };
 }
 
-export function validateThemeConfig(
-  input: unknown,
-): { ok: true; value: ThemeConfig } | { ok: false; message: string } {
-  const parsed = partialThemeConfigSchema.safeParse(input);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      message: 'Invalid structured theme settings.',
-    };
-  }
-  return {
-    ok: true,
-    value: { ...defaultThemeConfig, ...parsed.data },
-  };
-}
-
 type ThemeDataAttributes = {
   'data-tw-hero': ThemeConfig['hero'];
   'data-tw-header': ThemeConfig['header'];

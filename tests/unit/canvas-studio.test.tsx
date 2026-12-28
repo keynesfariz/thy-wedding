@@ -477,3 +477,43 @@ it('streams visual Layout and Decoration theme changes into CanvasFrame and save
     );
   });
 });
+
+it('syncs Palette swatches with manual Colors tokens and live preview while allowing individual fine-tuning', async () => {
+  render(<Studio studio={makeStudio()} />);
+
+  fireEvent.click(screen.getByLabelText('AI decides'));
+  const color1 = screen.getByRole('textbox', { name: 'Color 1' });
+  fireEvent.change(color1, { target: { value: '#862344' } });
+  fireEvent.keyDown(color1, { key: 'Enter' });
+
+  await waitFor(() => {
+    expect(
+      screen.getByRole<HTMLInputElement>('textbox', { name: 'Accent' }).value,
+    ).toBe('#862344');
+    expect(
+      screen.getByTestId('canvas-frame').getAttribute('data-css'),
+    ).toContain('--tw-accent:#862344');
+  });
+
+  // Fine-tuning the Accent token keeps the linked Palette swatch in sync.
+  const accent = screen.getByRole('textbox', { name: 'Accent' });
+  fireEvent.change(accent, { target: { value: '#216135' } });
+  fireEvent.keyDown(accent, { key: 'Enter' });
+  await waitFor(() => {
+    expect(
+      screen.getByRole<HTMLInputElement>('textbox', { name: 'Color 1' }).value,
+    ).toBe('#216135');
+    expect(
+      screen.getByTestId('canvas-frame').getAttribute('data-css'),
+    ).toContain('--tw-accent:#216135');
+  });
+
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Generate (1 AI Credit)' }),
+  );
+  expect(mocks.generate).toHaveBeenCalledWith(
+    expect.objectContaining({
+      palette: ['#216135'],
+    }),
+  );
+});

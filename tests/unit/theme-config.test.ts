@@ -7,10 +7,10 @@ import {
   MOTION_VARIANTS,
   NAV_VARIANTS,
   defaultThemeConfig,
+  partialThemeConfigSchema,
   resolveThemeConfig,
   themeDataAttributeString,
   themeDataAttributes,
-  validateThemeConfig,
 } from '@/lib/designs/theme-config';
 
 describe('theme-config', () => {
@@ -90,12 +90,12 @@ describe('theme-config', () => {
   });
 
   it('strictly validates write payloads and rejects invalid enum values or unknown keys', () => {
-    expect(validateThemeConfig({})).toEqual({
-      ok: true,
-      value: defaultThemeConfig,
+    expect(partialThemeConfigSchema.safeParse({})).toEqual({
+      success: true,
+      data: {},
     });
     expect(
-      validateThemeConfig({
+      partialThemeConfigSchema.safeParse({
         hero: 'full-bleed',
         header: 'editorial-left',
         cards: 'framed',
@@ -104,8 +104,8 @@ describe('theme-config', () => {
         motion: 'editorial',
       }),
     ).toEqual({
-      ok: true,
-      value: {
+      success: true,
+      data: {
         hero: 'full-bleed',
         header: 'editorial-left',
         cards: 'framed',
@@ -114,9 +114,15 @@ describe('theme-config', () => {
         motion: 'editorial',
       },
     });
-    expect(validateThemeConfig({ hero: 'invalid-hero' }).ok).toBe(false);
-    expect(validateThemeConfig({ extra: 'split' }).ok).toBe(false);
-    expect(validateThemeConfig('not-an-object').ok).toBe(false);
+    expect(
+      partialThemeConfigSchema.safeParse({ hero: 'invalid-hero' }).success,
+    ).toBe(false);
+    expect(partialThemeConfigSchema.safeParse({ extra: 'split' }).success).toBe(
+      false,
+    );
+    expect(partialThemeConfigSchema.safeParse('not-an-object').success).toBe(
+      false,
+    );
   });
 
   it('serializes all six data-tw-* attributes for React and raw HTML roots', () => {

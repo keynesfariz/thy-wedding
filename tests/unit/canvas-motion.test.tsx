@@ -160,6 +160,10 @@ describe('Canvas Toolbar Replay motion control', () => {
     fireEvent.click(replayBtn);
     expect(onReplayMotion).not.toHaveBeenCalled();
 
+    expect(
+      screen.getByRole('link', { name: 'Open Full Preview (v1)' }),
+    ).toBeDefined();
+
     rerender(
       <Toolbar
         studio={makeStudio('editorial')}
@@ -176,7 +180,11 @@ describe('Canvas Toolbar Replay motion control', () => {
     fireEvent.click(replayBtn);
     expect(onReplayMotion).toHaveBeenCalledTimes(1);
 
-    const fullPreview = screen.getByRole('link', { name: 'Open Full Preview' });
-    expect(fullPreview.getAttribute('title')).toContain('saved version');
+    const fullPreview = screen.getByRole('link', {
+      name: 'Open Full Preview (v1 · saved)',
+    });
+    expect(fullPreview.getAttribute('title')).toBe(
+      'Open Full Preview (v1 · saved)',
+    );
   });
 });

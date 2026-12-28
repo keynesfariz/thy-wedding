@@ -180,17 +180,52 @@ async function openSection(page: Page, name: string) {
   }
 }
 
-async function customize(page: Page) {
+async function customize(page: Page, mobile: boolean) {
+  await openSection(page, 'Layout');
+  await page
+    .getByRole('radiogroup', { name: 'Hero' })
+    .getByRole('radio', { name: 'Editorial Arch' })
+    .click();
+  await openSection(page, 'Decoration');
+  await page
+    .getByRole('radiogroup', { name: 'Motif' })
+    .getByRole('radio', { name: 'Batik Border' })
+    .click();
   await openSection(page, 'Colors');
   const color = page.getByRole('textbox', { name: 'Accent', exact: true });
   await color.fill('#216135');
   await color.press('Enter');
+  await openSection(page, 'Typography');
+  await page.getByLabel('Display font').selectOption('Fraunces');
+  await openSection(page, 'Motion');
+  await page
+    .getByRole('radiogroup', { name: 'Motion preset' })
+    .getByRole('radio', { name: /Editorial/ })
+    .click();
+
   await expect(stage(page)).toHaveCSS('--tw-accent', '#216135');
+  await expect(stage(page)).toHaveAttribute('data-tw-hero', 'editorial-arch');
+  await expect(stage(page)).toHaveAttribute('data-tw-motif', 'batik-border');
+  await expect(stage(page)).toHaveAttribute('data-tw-motion', 'editorial');
   await expect(
     page
       .getByRole('region', { name: 'Customize' })
       .getByText('Unsaved changes'),
   ).toBeVisible();
+
+  if (mobile) await button(page, 'Close controls').click();
+  await expect(
+    page.getByRole('link', { name: 'Open Full Preview (v2 · saved)' }),
+  ).toBeVisible();
+  const replay = button(page, 'Replay motion');
+  await expect(replay).toBeEnabled();
+  await replay.click();
+  await expect(frame(page).locator('body')).toHaveAttribute(
+    'data-tw-replay',
+    '1',
+  );
+  if (mobile) await button(page, 'Edit Design').click();
+
   await openSection(page, 'Advanced CSS & External AI');
   const css = page.getByRole('textbox', { name: 'Advanced CSS' });
   const raw = await css.inputValue();
@@ -201,6 +236,18 @@ async function customize(page: Page) {
   );
   await button(page, 'Save version').click();
   await expect(working(page)).toHaveText('History · v3 · manual');
+  const v3Id = await working(page).getAttribute('data-working-version');
+  const { data: v3Row } = await db
+    .from('design_versions')
+    .select('theme_config_json')
+    .eq('id', v3Id!)
+    .single()
+    .throwOnError();
+  expect(v3Row.theme_config_json).toMatchObject({
+    hero: 'editorial-arch',
+    motif: 'batik-border',
+    motion: 'editorial',
+  });
 
   await dismissNotice(page, 'Saved as a new Design Version');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -245,9 +292,35 @@ async function customize(page: Page) {
 }
 
 async function branch(page: Page, parent: string, mobile: boolean) {
+  await openSection(page, 'Colors');
+  await page.getByRole('textbox', { name: 'Corner radius' }).fill('22px');
+  await expect(stage(page)).toHaveCSS('--tw-radius', '22px');
   if (mobile) await button(page, 'Close controls').click();
+
+  // Preview v1 temporarily and return without losing unsaved edits.
+  await working(page).click();
+  await button(page, 'Preview v1').click();
+  const returnBanner = button(
+    page,
+    'Previewing v1 · Return to working version',
+  );
+  await expect(returnBanner).toBeVisible();
+  await returnBanner.click();
+  await expect(stage(page)).toHaveCSS('--tw-radius', '22px');
+
+  // Use v2 with unsaved edits shows discard warning; cancel keeps v4, confirm switches to v2.
   await working(page).click();
   await button(page, 'Use v2').click();
+  const discardDialog = page.getByRole('alertdialog');
+  await expect(discardDialog).toBeVisible();
+  await discardDialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(working(page)).toHaveText('History · v4 · manual');
+
+  await button(page, 'Use v2').click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Discard and use v2' })
+    .click();
   await expect(working(page)).toHaveAttribute('data-working-version', parent);
   if (mobile) await button(page, 'Edit Design').click();
   const revision = await generate(page, 'Navy border');
@@ -355,7 +428,7 @@ for (const width of [1280, 390]) {
         await expect(page.getByText('Starter: 0 • Wallet: 1')).toBeVisible();
         await previewMatrix(page);
         if (mobile) await button(page, 'Edit Design').click();
-        await customize(page);
+        await customize(page, mobile);
         await expect(page.getByText('Starter: 0 • Wallet: 1')).toBeVisible();
         const { data } = await db
           .from('ai_credit_transactions')

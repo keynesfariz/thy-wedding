@@ -1,29 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { NextRequest } from 'next/server';
 import { fontStylesheet } from '@/components/invitation/fonts';
+import { loadStructuralCss } from '@/lib/designs/structural-css';
 import {
   themeDataAttributeString,
   type ThemeConfig,
 } from '@/lib/designs/theme-config';
 import { getPublicGalleryDesignDetail } from '@/lib/gallery/data';
-
-let cachedBaseCss: string | null = null;
-
-function getBaseCss(): string {
-  if (cachedBaseCss === null) {
-    const base = readFileSync(
-      join(process.cwd(), 'components/invitation/base.css'),
-      'utf8',
-    ).replace(/^@import[^;]+;\s*/gm, '');
-    const variants = readFileSync(
-      join(process.cwd(), 'components/invitation/variants.css'),
-      'utf8',
-    ).replace(/^@import[^;]+;\s*/gm, '');
-    cachedBaseCss = `${base}\n${variants}`;
-  }
-  return cachedBaseCss;
-}
 
 function escapeHtml(value: string): string {
   return value
@@ -41,6 +23,7 @@ function renderThumbHtml(
     themeConfig?: Partial<ThemeConfig> | null;
   },
   nonce: string,
+  baseCss: string,
 ): string {
   const nonceAttr = nonce ? ` nonce="${escapeHtml(nonce)}"` : '';
   const fontsHref = fontStylesheet(design.googleFonts);
@@ -57,7 +40,7 @@ function renderThumbHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${escapeHtml(design.name)} — Jane &amp; John Doe</title>
 ${fontLinks}
-<style${nonceAttr}>${getBaseCss()}</style>
+<style${nonceAttr}>${baseCss}</style>
 <link rel="stylesheet" href="${designCssHref}" />
 </head>
 <body>
@@ -100,7 +83,12 @@ export async function GET(
     });
   }
 
-  const html = renderThumbHtml(design, request.headers.get('x-nonce') ?? '');
+  const baseCss = await loadStructuralCss();
+  const html = renderThumbHtml(
+    design,
+    request.headers.get('x-nonce') ?? '',
+    baseCss,
+  );
   return new Response(html, {
     status: 200,
     headers: {

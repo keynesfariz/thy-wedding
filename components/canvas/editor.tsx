@@ -47,6 +47,12 @@ const colors = {
   'accent-ink': 'Accent ink',
   bg: 'Background',
 };
+const PALETTE_TOKENS = [
+  '--tw-accent',
+  '--tw-bg',
+  '--tw-ink',
+  '--tw-border',
+] as const;
 const slots = ['display', 'body', 'script'];
 
 function CanvasSection({
@@ -265,9 +271,39 @@ export function EditorPanel({
   onColorsOpenChange,
   colorsRef,
 }: Omit<Props, 'preview'> & { draft: EditorDraft }) {
-  const { tokens, update, themeConfig, updateTheme, raw, result, dirty } =
-    draft;
+  const {
+    tokens,
+    update,
+    updateMany,
+    themeConfig,
+    updateTheme,
+    raw,
+    result,
+    dirty,
+  } = draft;
   const current = result?.ok ? result : version;
+
+  function handlePaletteChange(next: string[]) {
+    onPaletteChange?.(next);
+    const patch: Record<string, string> = {};
+    for (let i = 0; i < next.length && i < PALETTE_TOKENS.length; i++) {
+      const token = PALETTE_TOKENS[i];
+      if (tokens[token] !== next[i]) patch[token] = next[i];
+    }
+    if (Object.keys(patch).length > 0) updateMany(patch);
+  }
+
+  function handleColorUpdate(token: string, value: string) {
+    update(token, value);
+    if (!palette || !onPaletteChange) return;
+    const index = PALETTE_TOKENS.indexOf(
+      token as (typeof PALETTE_TOKENS)[number],
+    );
+    if (index !== -1 && index < palette.length && palette[index] !== value) {
+      onPaletteChange(palette.with(index, value.slice(0, 7)));
+    }
+  }
+
   return (
     <section aria-label="Customize" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
@@ -287,9 +323,9 @@ export function EditorPanel({
         onOpenChange={onColorsOpenChange}>
         <ColorControls
           tokens={tokens}
-          update={update}
+          update={handleColorUpdate}
           palette={palette}
-          onPaletteChange={onPaletteChange}
+          onPaletteChange={onPaletteChange ? handlePaletteChange : undefined}
           containerRef={colorsRef}
         />
       </CanvasSection>
@@ -437,7 +473,11 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
     tokens,
     update(key: string, value: string) {
       edit(true);
-      setTokens({ ...tokens, [key]: value });
+      setTokens((current) => ({ ...current, [key]: value }));
+    },
+    updateMany(patch: Record<string, string>) {
+      edit(true);
+      setTokens((current) => ({ ...current, ...patch }));
     },
     themeConfig,
     updateTheme<K extends keyof ThemeConfig>(axis: K, value: ThemeConfig[K]) {

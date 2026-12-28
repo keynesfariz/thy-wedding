@@ -84,9 +84,10 @@ test('authenticated Canvas and standalone Demo isolate styles, names and Guest a
   await expect(prompt).toHaveValue('Warm morning garden');
   await page.getByRole('button', { name: 'Close controls' }).click();
   await expect(prompt).toBeHidden();
-  const href = await page
-    .getByRole('link', { name: 'Open Full Preview' })
-    .getAttribute('href');
+  const fullPreview = page.getByRole('link', {
+    name: 'Open Full Preview (v1)',
+  });
+  const href = await fullPreview.getAttribute('href');
   for (const viewport of [
     { width: 1280, height: 800 },
     { width: 390, height: 844 },

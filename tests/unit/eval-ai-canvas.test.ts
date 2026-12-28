@@ -240,10 +240,20 @@ describe('eval-fixtures offline catalog and document rendering', () => {
     }
   });
 
-  it('renders standalone offline HTML for all five pages', () => {
-    const compiled = compileEvalFixture(offlineEvalFixtures[0]);
+  it('renders standalone offline HTML for all five pages with themeConfig data attributes', () => {
+    const editorial = offlineEvalFixtures.find(
+      (fixture) => fixture.id === 'distinct-compositions',
+    )!;
+    const compiled = compileEvalFixture(editorial);
     expect(compiled.ok).toBe(true);
     if (!compiled.ok) return;
+    expect(compiled.themeConfig).toMatchObject({
+      hero: 'editorial-arch',
+      header: 'editorial-left',
+      cards: 'framed',
+      nav: 'floating-pill',
+      motif: 'arch-frame',
+    });
 
     for (const page of EVAL_PAGES) {
       const html = renderEvalDocument({
@@ -251,9 +261,12 @@ describe('eval-fixtures offline catalog and document rendering', () => {
         page,
         baseCss: '.tw-invitation-root { color: var(--tw-ink); }',
         styleCss: compiled.sanitizedCss,
+        themeConfig: compiled.themeConfig,
       });
       expect(html).toContain('<!doctype html>');
       expect(html).toContain('tw-invitation-root');
+      expect(html).toContain('data-tw-hero="editorial-arch"');
+      expect(html).toContain('data-tw-motif="arch-frame"');
       expect(html).not.toContain('https://fonts.googleapis.com');
     }
   });

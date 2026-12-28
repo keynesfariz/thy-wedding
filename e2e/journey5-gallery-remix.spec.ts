@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { starterCss } from '../lib/designs/starter';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { seedJourney2Wedding, seedUserSession } from './journey2-fixture';
 import { JOURNEY5_SECRETS, seedJourney5Fixtures } from './journey5-fixture';
@@ -528,5 +529,149 @@ test('Journey 5.4: Auth-preserving Remix into AI Design Canvas & one-time non-se
     await fixture.cleanup();
     await db.auth.admin.deleteUser(remixerUserId);
     await owner.cleanup();
+  }
+});
+
+test('Journey 5.5: Studio Update Gallery isolation and existing Remix snapshot stability', async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  const admin = await seedUserSession(browser, baseURL!, {
+    prefix: 'j5-studio-admin',
+    displayName: 'Studio Admin',
+    isSaasAdmin: true,
+  });
+  const remixer = await seedUserSession(browser, baseURL!, {
+    prefix: 'j5-studio-remixer',
+    displayName: 'Studio Remixer',
+  });
+
+  const remixerWedding = await seedJourney2Wedding(remixer.userId, {
+    prefix: 'j5-studio-remix',
+    published: false,
+  });
+
+  const designName = `Studio Isolation ${crypto.randomUUID().slice(0, 8)}`;
+  const { data: design } = await db
+    .from('designs')
+    .insert({
+      wedding_id: null,
+      creator_id: admin.userId,
+      kind: 'studio',
+      name: designName,
+      tier: 'open',
+      studio_published: false,
+      studio_price_idr: 0,
+    })
+    .select('id')
+    .single()
+    .throwOnError();
+
+  const { data: v1 } = await db
+    .from('design_versions')
+    .insert({
+      design_id: design.id,
+      version_number: 1,
+      source: 'starter',
+      summary: 'Initial Studio v1',
+      raw_css: starterCss,
+      sanitized_css: `.tw-invitation-root { --tw-bg: #faf7f1; --tw-accent: #3b5249; }\n${starterCss}`,
+      tokens_json: { '--tw-bg': '#faf7f1', '--tw-accent': '#3b5249' },
+      google_fonts_json: ['Cormorant Garamond', 'Plus Jakarta Sans'],
+      theme_config_json: {
+        hero: 'split',
+        header: 'centered',
+        cards: 'elevated',
+        nav: 'bar',
+        motif: 'none',
+        motion: 'none',
+      },
+      sanitizer_version: 'v1',
+    })
+    .select('id')
+    .single()
+    .throwOnError();
+
+  await db
+    .from('designs')
+    .update({
+      current_version_id: v1.id,
+      studio_published: true,
+      studio_published_version_id: v1.id,
+    })
+    .eq('id', design.id)
+    .throwOnError();
+
+  try {
+    // 1. Remixer remixes the published Studio v1 snapshot.
+    const { data: remixResult, error: remixError } = await db.rpc(
+      'create_remix_design',
+      {
+        p_source_design_id: design.id,
+        p_target_wedding_id: remixerWedding.weddingId,
+        p_actor_user_id: remixer.userId,
+      },
+    );
+    expect(remixError).toBeNull();
+    const remixVersionId = remixResult![0].design_version_id;
+
+    // 2. Admin edits working copy in Studio Canvas and saves v2 without updating Gallery.
+    await admin.page.goto(`/admin/studio-designs/${design.id}`);
+    await expect(
+      admin.page.getByRole('button', { name: 'History · v1 · starter' }),
+    ).toBeVisible();
+    await admin.page
+      .getByRole('button', { name: 'Layout', exact: true })
+      .click();
+    await admin.page
+      .getByRole('radiogroup', { name: 'Hero' })
+      .getByRole('radio', { name: 'Full Bleed' })
+      .click();
+    await admin.page
+      .getByRole('button', { name: 'Save version', exact: true })
+      .click();
+    await expect(
+      admin.page.getByRole('button', { name: 'History · v2 · manual' }),
+    ).toBeVisible();
+
+    // 3. Shared Gallery preview must still serve v1 (hero="split"), NOT working v2.
+    const beforeGallery = await page.request.get(
+      `/preview/gallery/${design.id}?page=home`,
+    );
+    expect(beforeGallery.status()).toBe(200);
+    const beforeHtml = await beforeGallery.text();
+    expect(beforeHtml).toContain('data-tw-hero="split"');
+    expect(beforeHtml).not.toContain('data-tw-hero="full-bleed"');
+
+    // 4. Explicit Update Gallery publishes v2 to Shared Gallery.
+    await admin.page
+      .getByRole('button', { name: 'Update Gallery to v2' })
+      .click();
+    await expect(
+      admin.page.getByText('Updated Shared Gallery to v2'),
+    ).toBeVisible();
+
+    await expect(async () => {
+      const afterGallery = await page.request.get(
+        `/preview/gallery/${design.id}?page=home`,
+      );
+      expect(afterGallery.status()).toBe(200);
+      expect(await afterGallery.text()).toContain('data-tw-hero="full-bleed"');
+    }).toPass({ timeout: 10000 });
+
+    // 5. Existing Remix snapshot remains untouched at v1 (hero="split").
+    const { data: remixVersion } = await db
+      .from('design_versions')
+      .select('theme_config_json')
+      .eq('id', remixVersionId)
+      .single()
+      .throwOnError();
+    expect(remixVersion.theme_config_json).toMatchObject({ hero: 'split' });
+  } finally {
+    await remixerWedding.cleanup();
+    await db.from('designs').delete().eq('id', design.id);
+    await remixer.cleanup();
+    await admin.cleanup();
   }
 });

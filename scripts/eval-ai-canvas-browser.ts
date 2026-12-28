@@ -15,16 +15,18 @@ import {
 import {
   EVAL_PAGES,
   EVAL_VIEWPORTS,
-  loadStructuralCss,
   renderEvalDocument,
   type EvalViewport,
 } from '@/lib/designs/eval-fixtures';
+import { loadStructuralCss } from '@/lib/designs/structural-css';
+import type { ThemeConfig } from '@/lib/designs/theme-config';
 import type { Page } from '@/lib/invitation/model';
 
 type BrowserFixtureInput = {
   id: string;
   locale: 'en' | 'id';
   sanitizedCss: string;
+  themeConfig?: Partial<ThemeConfig>;
 };
 
 type BrowserPageResult = PageCheckResult & {
@@ -204,6 +206,7 @@ async function evaluateSinglePage(args: {
     page: args.pageName,
     baseCss: args.baseCss,
     styleCss: args.fixture.sanitizedCss,
+    themeConfig: args.fixture.themeConfig,
     demoImageDataUri: args.demoImageDataUri,
   });
   await args.pwPage.setContent(html, { waitUntil: 'load' });

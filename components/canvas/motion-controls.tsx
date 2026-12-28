@@ -44,13 +44,13 @@ export function MotionControls({
   onChange: (motion: MotionPreset) => void;
 }) {
   return (
-    <FieldSet className="gap-3">
+    <FieldSet className="@container gap-3">
       <FieldLegend variant="label" className="mb-0">
         Motion preset
       </FieldLegend>
       <RadioGroup
         aria-label="Motion preset"
-        className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+        className="grid grid-cols-1 gap-2 @[380px]:grid-cols-2"
         value={value}
         onValueChange={(next) => {
           if (MOTION_VARIANTS.includes(next as MotionPreset)) {

@@ -11,7 +11,9 @@ import {
   MotionReveal,
   navTransitionTypes,
 } from '@/components/invitation/motion';
+import { InvitationShell } from '@/components/invitation/shell';
 import { demoWedding } from '@/lib/designs/demo';
+import { defaultThemeConfig } from '@/lib/designs/theme-config';
 
 const variantsCss = readFileSync(
   join(process.cwd(), 'components/invitation/variants.css'),
@@ -167,5 +169,44 @@ describe('InvitationMotionProvider and MotionReveal', () => {
     ]);
     expect(navTransitionTypes('home', 'events', 'none')).toBeUndefined();
     expect(navTransitionTypes('home', 'home', 'expressive')).toBeUndefined();
+  });
+
+  it('enables LazyMotion in InvitationShell for standalone nonce previews and keeps inline sandbox inert', () => {
+    const wedding = {
+      ...demoWedding,
+      opening_cover_enabled: false,
+      theme: { ...defaultThemeConfig, motion: 'editorial' as const },
+    };
+    const guest = { name: '', query: '', invalid: false, rsvps: [] };
+
+    const standaloneHtml = renderToStaticMarkup(
+      <InvitationShell
+        wedding={wedding}
+        guest={guest}
+        page="home"
+        nonce="csp-nonce"
+        stylesheet="/api/designs/ver-1/style.css">
+        <MotionReveal>
+          <p>Standalone preview section</p>
+        </MotionReveal>
+      </InvitationShell>,
+    );
+    expect(standaloneHtml).toContain('data-tw-reveal="true"');
+    expect(standaloneHtml).toContain('opacity:0');
+
+    const sandboxHtml = renderToStaticMarkup(
+      <InvitationShell
+        wedding={wedding}
+        guest={guest}
+        page="home"
+        nonce="csp-nonce"
+        stylesheet="">
+        <MotionReveal>
+          <p>Inline sandbox section</p>
+        </MotionReveal>
+      </InvitationShell>,
+    );
+    expect(sandboxHtml).toContain('data-tw-reveal="true"');
+    expect(sandboxHtml).not.toContain('opacity:0');
   });
 });

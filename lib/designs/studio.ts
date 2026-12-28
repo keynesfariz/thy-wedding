@@ -1,5 +1,4 @@
 import { demoWedding } from './demo';
-import { readFile } from 'node:fs/promises';
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
@@ -7,26 +6,10 @@ import { getWedding, getProfile } from '@/lib/auth/session';
 import { canvasClient } from './canvas-access';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { storage } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/storage';
+import { loadStructuralCss } from './structural-css';
 import { loadDesignStructure } from './structure';
 import { resolveThemeConfig } from './theme-config';
 import { draftWedding } from '@/lib/invitation/draft';
-
-async function structuralCss() {
-  const [layer, base, rsvp, wishes, variants] = await Promise.all([
-    readFile('node_modules/@ui-sdk/core/dist/layer.css', 'utf8'),
-    readFile('components/invitation/base.css', 'utf8'),
-    readFile('components/invitation/rsvp.css', 'utf8'),
-    readFile('components/invitation/wishes.css', 'utf8'),
-    readFile('components/invitation/variants.css', 'utf8'),
-  ]);
-  return [
-    layer,
-    base.replace("@import '@ui-sdk/core/layer.css';", ''),
-    rsvp,
-    wishes,
-    variants,
-  ].join('\n');
-}
 
 type WeddingState = {
   is_paid: boolean;
@@ -118,7 +101,7 @@ export const loadStudio = cache(
               ? design.studio_published_version_id
               : null,
           },
-      structuralCss(),
+      loadStructuralCss(),
       db
         .from('design_versions')
         .select('id,version_number,parent_version_id,summary,source,created_at')

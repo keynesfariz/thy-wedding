@@ -1,10 +1,10 @@
-import { readFile } from 'node:fs/promises';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PreviewInvitation } from '@/components/invitation/preview-invitation';
 import type { Page } from '@/lib/invitation/model';
 import { demoWedding } from './demo';
 import { sanitizeDesign } from './sanitize';
+import { resolveThemeConfig, type ThemeConfig } from './theme-config';
 import { compileTokens, type Warning } from './tokens';
 
 export const EVAL_PAGES: readonly Page[] = [
@@ -32,6 +32,7 @@ export type EvalFixture = {
   locale: 'en' | 'id';
   tokens?: Record<string, string>;
   googleFonts?: string[];
+  themeConfig?: Partial<ThemeConfig>;
   cssOverrides?: string;
   rawProbeCss?: string;
 };
@@ -122,6 +123,13 @@ export const offlineEvalFixtures: readonly EvalFixture[] = [
       '--tw-radius': '10px',
     },
     googleFonts: ['Cormorant Garamond', 'Inter', 'Pinyon Script'],
+    themeConfig: {
+      hero: 'full-bleed',
+      header: 'centered',
+      cards: 'elevated',
+      nav: 'minimal-transparent',
+      motif: 'corner-ornament',
+    },
     cssOverrides: BASE_SAFE_TEN_RULES,
   },
   {
@@ -139,6 +147,13 @@ export const offlineEvalFixtures: readonly EvalFixture[] = [
       '--tw-radius': '0',
     },
     googleFonts: ['Libre Baskerville', 'Lato', 'Pinyon Script'],
+    themeConfig: {
+      hero: 'editorial-arch',
+      header: 'editorial-left',
+      cards: 'framed',
+      nav: 'floating-pill',
+      motif: 'arch-frame',
+    },
     cssOverrides: EDITORIAL_COMPOSITION_RULES,
   },
   {
@@ -156,6 +171,13 @@ export const offlineEvalFixtures: readonly EvalFixture[] = [
       '--tw-radius': '12px',
     },
     googleFonts: ['Playfair Display', 'Plus Jakarta Sans', 'Pinyon Script'],
+    themeConfig: {
+      hero: 'split',
+      header: 'centered',
+      cards: 'tinted',
+      nav: 'bar',
+      motif: 'batik-border',
+    },
     cssOverrides: BASE_SAFE_TEN_RULES,
   },
   {
@@ -173,6 +195,13 @@ export const offlineEvalFixtures: readonly EvalFixture[] = [
       '--tw-radius': '4px',
     },
     googleFonts: ['Lora', 'Inter', 'Pinyon Script'],
+    themeConfig: {
+      hero: 'centered-frame',
+      header: 'minimal-rule',
+      cards: 'hairline',
+      nav: 'bar',
+      motif: 'double-rule',
+    },
     cssOverrides: EDITORIAL_COMPOSITION_RULES,
   },
   {
@@ -190,6 +219,13 @@ export const offlineEvalFixtures: readonly EvalFixture[] = [
       '--tw-radius': '16px',
     },
     googleFonts: ['Cormorant Garamond', 'Montserrat', 'Pinyon Script'],
+    themeConfig: {
+      hero: 'split',
+      header: 'editorial-left',
+      cards: 'tinted',
+      nav: 'floating-pill',
+      motif: 'botanical-line',
+    },
     cssOverrides: BASE_SAFE_TEN_RULES,
   },
   {
@@ -271,6 +307,7 @@ type CompiledEvalFixture =
       locale: 'en' | 'id';
       sanitizedCss: string;
       googleFonts: string[];
+      themeConfig?: Partial<ThemeConfig>;
       warnings: Warning[];
     }
   | {
@@ -306,6 +343,7 @@ export function compileEvalFixture(fixture: EvalFixture): CompiledEvalFixture {
         .filter(Boolean)
         .join('\n'),
       googleFonts: result.googleFonts,
+      themeConfig: fixture.themeConfig,
       warnings: result.warnings,
     };
   }
@@ -330,30 +368,9 @@ export function compileEvalFixture(fixture: EvalFixture): CompiledEvalFixture {
       .filter(Boolean)
       .join('\n'),
     googleFonts: compiled.googleFonts,
+    themeConfig: fixture.themeConfig,
     warnings,
   };
-}
-
-export async function loadStructuralCss(): Promise<string> {
-  const [layer, base, rsvp, wishes] = await Promise.all([
-    readFile('node_modules/@ui-sdk/core/dist/layer.css', 'utf8'),
-    readFile('components/invitation/base.css', 'utf8'),
-    readFile('components/invitation/rsvp.css', 'utf8'),
-    readFile('components/invitation/wishes.css', 'utf8'),
-  ]);
-  const variants = await readFile(
-    'components/invitation/variants.css',
-    'utf8',
-  ).catch(() => '');
-  return [
-    layer,
-    base.replace("@import '@ui-sdk/core/layer.css';", ''),
-    rsvp,
-    wishes,
-    variants,
-  ]
-    .filter(Boolean)
-    .join('\n');
 }
 
 const FIXED_EVAL_NOW = Date.UTC(2026, 0, 1, 12, 0, 0);
@@ -363,17 +380,20 @@ export function renderEvalDocument({
   page,
   baseCss,
   styleCss,
+  themeConfig,
   demoImageDataUri,
 }: {
   locale: 'en' | 'id';
   page: Page;
   baseCss: string;
   styleCss: string;
+  themeConfig?: Partial<ThemeConfig>;
   demoImageDataUri?: string;
 }): string {
   const wedding = {
     ...demoWedding,
     locale,
+    theme: resolveThemeConfig(themeConfig),
     opening_cover_enabled: false,
     media: demoImageDataUri ? { garden: demoImageDataUri } : demoWedding.media,
   };

@@ -82,6 +82,7 @@ async function evaluateOneOfflineFixture(
       id: compiled.id,
       locale: compiled.locale,
       sanitizedCss: compiled.sanitizedCss,
+      themeConfig: compiled.themeConfig,
     },
     screenshotDir,
   );
@@ -137,6 +138,7 @@ async function runBrokenProbes(
         id: compiled.id,
         locale: compiled.locale,
         sanitizedCss: compiled.sanitizedCss,
+        themeConfig: compiled.themeConfig,
       },
       null,
       ['home', probe.targetPage],

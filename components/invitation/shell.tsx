@@ -303,7 +303,9 @@ export function InvitationShell({
         lang={wedding.locale}
         {...themeDataAttributes(theme)}
         style={nonce ? undefined : media.style}>
-        <InvitationMotionProvider preset={theme.motion} inert={Boolean(nonce)}>
+        <InvitationMotionProvider
+          preset={theme.motion}
+          inert={Boolean(nonce) && !stylesheet}>
           {nonce && (
             <PreviewStyle
               nonce={nonce}

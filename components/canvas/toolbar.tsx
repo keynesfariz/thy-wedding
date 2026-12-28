@@ -63,6 +63,9 @@ export function Toolbar({
   onReplayMotion?: () => void;
   history: ReactNode;
 }) {
+  const version =
+    studio.versions.find((v) => v.id === selected) ?? studio.working;
+  const fullPreviewLabel = `Open Full Preview (v${version.version_number}${unsaved ? ' · saved' : ''})`;
   return (
     <header className="flex flex-wrap items-center gap-2 border-b px-2 py-1 lg:gap-4 lg:px-5 lg:py-3">
       <h1 className="sr-only">AI Design Canvas</h1>
@@ -110,19 +113,12 @@ export function Toolbar({
         <Button
           size="icon-sm"
           variant="outline"
-          aria-label="Open Full Preview"
-          title={
-            unsaved ? 'Open Full Preview (saved version)' : 'Open Full Preview'
-          }
+          aria-label={fullPreviewLabel}
+          title={fullPreviewLabel}
           render={<a target="_blank" rel="noopener noreferrer" href={href} />}>
           <ExternalLink />
         </Button>
-        <Publish
-          studio={studio}
-          version={
-            studio.versions.find((v) => v.id === selected) ?? studio.working
-          }
-        />
+        <Publish studio={studio} version={version} />
       </div>
     </header>
   );
