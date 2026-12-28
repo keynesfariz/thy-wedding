@@ -105,39 +105,40 @@ async function checkMap(page: Page) {
   ).toBe(true);
 }
 async function interactions(page: Page, path: string) {
+  const root = page.locator('.tw-invitation-root:visible');
   switch (path) {
     case '':
-      await expect(page.getByText('Congratulations!')).toBeVisible();
+      await expect(root.getByText('Congratulations!')).toBeVisible();
       await checkMap(page);
       break;
     case '/events':
       await checkMap(page);
-      await expect(page.getByText('Garden attire')).toBeVisible();
-      await page.getByRole('tab', { name: /Secret dinner/ }).click();
-      await expect(page.getByText('Evening attire')).toBeVisible();
+      await expect(root.getByText('Garden attire')).toBeVisible();
+      await root.getByRole('tab', { name: /Secret dinner/ }).click();
+      await expect(root.getByText('Evening attire')).toBeVisible();
       await expect(
-        page
+        root
           .getByRole('tab', { name: /Secret dinner/ })
           .locator('.tw-occasion-tab-meta'),
       ).toBeInViewport({ ratio: 0.99 });
       break;
     case '/rsvp':
-      await expect(page.locator('.tw-rsvp-form')).toContainText('Guest Ada');
-      await expect(page.locator('.tw-rsvp-form')).toContainText(
+      await expect(root.locator('.tw-rsvp-form')).toContainText('Guest Ada');
+      await expect(root.locator('.tw-rsvp-form')).toContainText(
         'Secret dinner',
       );
       break;
     case '/gifts':
-      await expect(page.getByText('12345678')).toBeVisible();
-      await expect(page.getByText('Suitcase')).toBeVisible();
-      await page.getByRole('button', { name: 'Kitchen' }).click();
-      await expect(page.getByText('Kettle')).toBeVisible();
-      await expect(page.getByText('Suitcase')).toBeHidden();
+      await expect(root.getByText('12345678')).toBeVisible();
+      await expect(root.getByText('Suitcase')).toBeVisible();
+      await root.getByRole('button', { name: 'Kitchen' }).click();
+      await expect(root.getByText('Kettle')).toBeVisible();
+      await expect(root.getByText('Suitcase')).toBeHidden();
       break;
     case '/faq':
-      await expect(page.getByText('General details?')).toBeVisible();
-      await page.getByRole('button', { name: /Secret dinner details/ }).click();
-      await expect(page.getByText('Secret dinner answer')).toBeVisible();
+      await expect(root.getByText('General details?')).toBeVisible();
+      await root.getByRole('button', { name: /Secret dinner details/ }).click();
+      await expect(root.getByText('Secret dinner answer')).toBeVisible();
   }
 }
 
@@ -488,6 +489,8 @@ async function verifyBaseLayerVariant(
       }
     }
   } finally {
+    // Stop link prefetches before unpublishing and deleting the temporary design.
+    if (!page.isClosed()) await page.close();
     await db
       .from('weddings')
       .update({ published_design_version_id: null })
