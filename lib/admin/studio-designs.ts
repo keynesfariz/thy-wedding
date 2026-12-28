@@ -31,6 +31,8 @@ export interface AdminStudioDesignItem {
   remix_count: number;
   current_version_id: string | null;
   active_version_number: number | null;
+  studio_published_version_id: string | null;
+  published_version_number: number | null;
   updated_at: string;
 }
 

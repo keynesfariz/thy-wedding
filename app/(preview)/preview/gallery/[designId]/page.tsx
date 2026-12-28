@@ -30,6 +30,7 @@ async function renderGalleryPreview(
     ...demoWedding,
     id: `gallery-preview:${design.designId}`,
     fonts: design.googleFonts,
+    theme: design.themeConfig,
     opening_cover_enabled: false,
     features: view.features,
   };

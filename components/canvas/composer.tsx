@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Link from 'next/link';
+import { ImagePlus, Palette as PaletteIcon } from 'lucide-react';
 import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle';
 import {
   Field,
@@ -17,6 +18,41 @@ import { vibePresets } from '@/lib/designs/generation';
 import { Swatch } from './swatch';
 import type { useGeneration } from './generate';
 
+type Reference = { id: string; url: string };
+
+type ComposerState = {
+  prompt: string;
+  vibes: string[];
+  palette: string[];
+  images: Reference[];
+  referencesOpen: boolean;
+  setPrompt: (value: string) => void;
+  setVibes: (value: string[]) => void;
+  setPalette: (value: string[]) => void;
+  setImages: (value: Reference[]) => void;
+  setReferencesOpen: (open: boolean) => void;
+};
+
+export function useComposerState(): ComposerState {
+  const [prompt, setPrompt] = useState('');
+  const [vibes, setVibes] = useState<string[]>([]);
+  const [palette, setPalette] = useState<string[]>([]);
+  const [images, setImages] = useState<Reference[]>([]);
+  const [referencesOpen, setReferencesOpen] = useState(false);
+  return {
+    prompt,
+    vibes,
+    palette,
+    images,
+    referencesOpen,
+    setPrompt,
+    setVibes,
+    setPalette,
+    setImages,
+    setReferencesOpen,
+  };
+}
+
 type Props = {
   weddingId: string | null;
   parent: string;
@@ -24,9 +60,13 @@ type Props = {
   credits: number | null;
   full: boolean;
   generation: ReturnType<typeof useGeneration>;
+  state?: ComposerState;
+  onOpenPalette?: () => void;
 };
+
 const samples = ['#545f43', '#faf7f1', '#292820', '#d9d4c7'];
-function Palette({
+
+export function Palette({
   value,
   change,
 }: {
@@ -71,7 +111,7 @@ function Palette({
     </Field>
   );
 }
-type Reference = { id: string; url: string };
+
 function References({
   weddingId,
   usage,
@@ -83,7 +123,7 @@ function References({
 }) {
   if (!weddingId) return null;
   return (
-    <Field>
+    <Field className="rounded-lg border p-3">
       <FieldTitle>Private references · {images.length} / 3</FieldTitle>
       {images.map((image, i) => (
         <div className="flex items-center gap-3" key={image.id}>
@@ -128,10 +168,90 @@ function TopUp({ weddingId }: { weddingId: string }) {
         </Link>
       </AlertTitle>
       <AlertDescription>
-        Customize, Advanced CSS, Copy Prompt for External AI, Version Rollback
-        and free Remixes remain unlimited without AI Credits.
+        Customize, Save version, Advanced CSS, Copy Prompt for External AI,
+        Version Rollback and free Remixes remain unlimited without AI Credits.
       </AlertDescription>
     </Alert>
+  );
+}
+
+function QuickAccess({
+  weddingId,
+  state,
+  onOpenPalette,
+}: {
+  weddingId: string | null;
+  state: ComposerState;
+  onOpenPalette?: () => void;
+}) {
+  const refCount = state.images.length ? ` (${state.images.length}/3)` : '';
+  const paletteCount = state.palette.length ? ` (${state.palette.length})` : '';
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {weddingId && (
+        <Button
+          size="sm"
+          variant="outline"
+          aria-expanded={state.referencesOpen}
+          onClick={() => state.setReferencesOpen(!state.referencesOpen)}>
+          <ImagePlus data-icon="inline-start" />
+          References{refCount}
+        </Button>
+      )}
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={onOpenPalette}
+        disabled={!onOpenPalette}>
+        <PaletteIcon data-icon="inline-start" />
+        Palette{paletteCount}
+      </Button>
+    </div>
+  );
+}
+
+const generationCopy = {
+  studio: {
+    cost: '0 AI Credits per generation (Studio)',
+    submit: 'Generate (0 AI Credits)',
+  },
+  wedding: {
+    cost: '1 AI Credit per generation',
+    submit: 'Generate (1 AI Credit)',
+  },
+} as const;
+
+function GenerateAction({
+  weddingId,
+  credits,
+  full,
+  generation,
+  onSubmit,
+}: Pick<Props, 'weddingId' | 'credits' | 'full' | 'generation'> & {
+  onSubmit: () => void;
+}) {
+  const copy =
+    credits === null ? generationCopy.studio : generationCopy.wedding;
+  const depleted = credits === 0;
+  return (
+    <>
+      {weddingId && depleted && !generation.busy && (
+        <TopUp weddingId={weddingId} />
+      )}
+      {full && <p>This Design has reached the 50-version limit.</p>}
+      <div className="flex flex-col gap-1.5">
+        <p className="text-muted-foreground text-xs">{copy.cost}</p>
+        <Button
+          data-agent-confirm="Sends prompt and references to Gemini to generate a new Design Version"
+          disabled={generation.busy || full || depleted}
+          onClick={onSubmit}>
+          {copy.submit}
+        </Button>
+      </div>
+      <p role="status" className="text-sm">
+        {generation.message}
+      </p>
+    </>
   );
 }
 
@@ -142,28 +262,54 @@ export function Composer({
   credits,
   full,
   generation,
+  state: externalState,
+  onOpenPalette,
 }: Props) {
-  const [prompt, setPrompt] = useState('');
-  const [vibes, setVibes] = useState<string[]>([]);
-  const [palette, setPalette] = useState<string[]>([]);
-  const [images, setImages] = useState<Reference[]>([]);
+  const internalState = useComposerState();
+  const state = externalState ?? internalState;
   const submit = () =>
     generation.generate({
       parentVersionId: parent,
-      prompt,
-      palette,
-      vibes,
-      referenceIds: images.map((image) => image.id),
+      prompt: state.prompt,
+      palette: state.palette,
+      vibes: state.vibes,
+      referenceIds: state.images.map((image) => image.id),
     });
   return (
-    <>
+    <section aria-label="AI Prompt" className="flex flex-col gap-4">
+      <Field>
+        <FieldLabel htmlFor="prompt">Creative prompt</FieldLabel>
+        <Textarea
+          id="prompt"
+          maxLength={500}
+          value={state.prompt}
+          onChange={(e) => state.setPrompt(e.target.value)}
+          placeholder="Soft morning light, olive branches and ivory paper…"
+        />
+        <FieldDescription>
+          {state.prompt.length} / 500 · Leave out names and private details.
+        </FieldDescription>
+      </Field>
+      <QuickAccess
+        weddingId={weddingId}
+        state={state}
+        onOpenPalette={onOpenPalette}
+      />
+      {weddingId && state.referencesOpen && (
+        <References
+          weddingId={weddingId}
+          usage={usage}
+          images={state.images}
+          change={state.setImages}
+        />
+      )}
       <Field>
         <FieldTitle>Vibes</FieldTitle>
         <ToggleGroup
           multiple
           aria-label="Vibes"
-          value={vibes}
-          onValueChange={setVibes}
+          value={state.vibes}
+          onValueChange={state.setVibes}
           className="flex flex-wrap gap-1.5">
           {vibePresets.map((vibe) => (
             <Toggle
@@ -175,42 +321,13 @@ export function Composer({
           ))}
         </ToggleGroup>
       </Field>
-      <Field>
-        <FieldLabel htmlFor="prompt">Creative prompt</FieldLabel>
-        <Textarea
-          id="prompt"
-          maxLength={500}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Soft morning light, olive branches and ivory paper…"
-        />
-        <FieldDescription>
-          {prompt.length} / 500 · Leave out names and private details.
-        </FieldDescription>
-      </Field>
-      <Field>
-        <FieldTitle>Color palette</FieldTitle>
-        <Palette value={palette} change={setPalette} />
-      </Field>
-      <References
+      <GenerateAction
         weddingId={weddingId}
-        usage={usage}
-        images={images}
-        change={setImages}
+        credits={credits}
+        full={full}
+        generation={generation}
+        onSubmit={submit}
       />
-      {weddingId && credits === 0 && !generation.busy && (
-        <TopUp weddingId={weddingId} />
-      )}
-      {full && <p>This Design has reached the 50-version limit.</p>}
-      <Button
-        data-agent-confirm="Sends prompt and references to Gemini to generate a new Design Version"
-        disabled={generation.busy || full || credits === 0}
-        onClick={submit}>
-        {credits === null ? 'Generate (Studio)' : 'Generate (1 AI Credit)'}
-      </Button>
-      <p role="status" className="text-sm">
-        {generation.message}
-      </p>
-    </>
+    </section>
   );
 }

@@ -5,6 +5,7 @@ import { Venue } from './venue';
 import { eventLabels, type EventProps } from './occasion';
 import { Tabs, TabsTab, TabsPanel, TabsList } from '@ui-sdk/react/tabs';
 import { copy } from './copy';
+import { MotionReveal } from './motion';
 import { schedule } from './occasion';
 function Block({
   title,
@@ -129,7 +130,7 @@ function Details(props: EventProps) {
       <div className="tw-occasion-venue">
         <Venue {...props} />
       </div>
-      <div className="tw-occasion-blocks">
+      <MotionReveal className="tw-occasion-blocks">
         <div className="tw-occasion-split">
           {!!rundown?.length && (
             <Block
@@ -169,7 +170,7 @@ function Details(props: EventProps) {
         </div>
         <Attire {...props} />
         <Travel {...props} />
-      </div>
+      </MotionReveal>
     </article>
   );
 }

@@ -12,6 +12,7 @@ CREATE TABLE public.designs (
   ),
   showcase_in_gallery boolean NOT NULL DEFAULT false,
   studio_published boolean NOT NULL DEFAULT false,
+  studio_published_version_id uuid,
   studio_price_idr bigint NOT NULL DEFAULT 0 CHECK (studio_price_idr >= 0),
   parent_design_id uuid REFERENCES public.designs (id) ON DELETE SET NULL,
   root_design_id uuid REFERENCES public.designs (id) ON DELETE SET NULL,
@@ -22,6 +23,9 @@ CREATE TABLE public.designs (
   CHECK (
     (kind = 'studio' AND wedding_id IS NULL)
     OR (kind = 'community' AND wedding_id IS NOT NULL)
+  ),
+  CONSTRAINT designs_studio_published_version_kind_check CHECK (
+    kind = 'studio' OR studio_published_version_id IS NULL
   )
 );
 
@@ -40,6 +44,10 @@ CREATE INDEX designs_root_design_id_idx
 CREATE INDEX designs_current_version_id_idx
   ON public.designs (current_version_id);
 
+CREATE INDEX designs_studio_published_version_id_idx
+  ON public.designs (studio_published_version_id)
+  WHERE studio_published_version_id IS NOT NULL;
+
 CREATE INDEX designs_studio_published_idx
   ON public.designs (kind, studio_published)
   WHERE kind = 'studio' AND studio_published = true;
@@ -56,6 +64,10 @@ CREATE TABLE public.design_versions (
   google_fonts_json jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (
     jsonb_typeof(google_fonts_json) = 'array'
   ),
+  theme_config_json jsonb NOT NULL DEFAULT '{}'::jsonb
+    CONSTRAINT design_versions_theme_config_json_object_check CHECK (
+      jsonb_typeof(theme_config_json) = 'object'
+    ),
   sanitized_css text NOT NULL,
   raw_css text,
   sanitizer_version text NOT NULL,
@@ -129,7 +141,7 @@ CREATE OR REPLACE VIEW public.public_gallery_designs
 WITH (security_invoker = true) AS
 SELECT
   d.id AS design_id,
-  d.current_version_id AS design_version_id,
+  d.studio_published_version_id AS design_version_id,
   d.kind,
   d.name,
   d.tier,
@@ -139,10 +151,13 @@ SELECT
   p.avatar_url AS creator_avatar_url,
   d.updated_at AS published_at
 FROM public.designs d
+JOIN public.design_versions dv
+  ON dv.id = d.studio_published_version_id
+ AND dv.design_id = d.id
 LEFT JOIN public.profiles p ON p.id = d.creator_id
 WHERE d.kind = 'studio'
   AND d.studio_published = true
-  AND d.current_version_id IS NOT NULL
+  AND d.studio_published_version_id IS NOT NULL
 UNION ALL
 SELECT
   d.id AS design_id,

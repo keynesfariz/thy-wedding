@@ -180,12 +180,15 @@ describe('Studio Designs Admin Server Actions', () => {
     expect(mocks.invalidateImmediate).not.toHaveBeenCalled();
   });
 
-  it('updates studio design name and integer IDR price and invalidates cache tags immediately', async () => {
+  it('updates studio design name and integer IDR price and invalidates published version cache tag', async () => {
     const eqKind = vi.fn(() => ({
       is: vi.fn(() => ({
         select: () => ({
           maybeSingle: vi.fn().mockResolvedValue({
-            data: { id: DESIGN_ID, current_version_id: VERSION_1_ID },
+            data: {
+              id: DESIGN_ID,
+              studio_published_version_id: VERSION_1_ID,
+            },
             error: null,
           }),
         }),
@@ -216,6 +219,118 @@ describe('Studio Designs Admin Server Actions', () => {
       cacheTags.designVersion(VERSION_1_ID),
     ]);
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Studio Design publication actions', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('rejects non-admin callers on publishStudioVersionAction and toggleStudioDesignPublishAction', async () => {
+    mocks.requireSaasAdmin.mockRejectedValue(
+      new Error('Forbidden: SaaS Admin access required'),
+    );
+
+    await expect(
+      publishStudioVersionAction({
+        designId: DESIGN_ID,
+        versionId: VERSION_1_ID,
+        studioPublished: true,
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      error: 'Forbidden: SaaS Admin access required',
+    });
+
+    await expect(
+      toggleStudioDesignPublishAction({
+        designId: DESIGN_ID,
+        studioPublished: true,
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      error: 'Forbidden: SaaS Admin access required',
+    });
+
+    expect(mocks.invalidateImmediate).not.toHaveBeenCalled();
+  });
+
+  it('sets studio_published_version_id on toggleStudioDesignPublishAction publish and clears it on unpublish', async () => {
+    const updateFn = vi.fn(() => ({
+      eq: () => ({
+        eq: () => ({
+          is: vi.fn().mockResolvedValue({ error: null }),
+        }),
+      }),
+    }));
+    const maybeSingle = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          id: DESIGN_ID,
+          current_version_id: VERSION_2_ID,
+          studio_published: false,
+          studio_published_version_id: null,
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          id: DESIGN_ID,
+          current_version_id: VERSION_2_ID,
+          studio_published: true,
+          studio_published_version_id: VERSION_1_ID,
+        },
+        error: null,
+      });
+    const supabase = {
+      from: vi.fn(() => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              is: () => ({
+                maybeSingle,
+              }),
+            }),
+          }),
+        }),
+        update: updateFn,
+      })),
+    };
+    mocks.requireSaasAdmin.mockResolvedValue({
+      user: { id: ADMIN_ID, app_metadata: { is_saas_admin: true } },
+      supabase,
+    });
+
+    const published = await toggleStudioDesignPublishAction({
+      designId: DESIGN_ID,
+      studioPublished: true,
+    });
+    expect(published).toEqual({ ok: true });
+    expect(updateFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        studio_published: true,
+        studio_published_version_id: VERSION_2_ID,
+      }),
+    );
+
+    const unpublished = await toggleStudioDesignPublishAction({
+      designId: DESIGN_ID,
+      studioPublished: false,
+    });
+    expect(unpublished).toEqual({ ok: true });
+    expect(updateFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        studio_published: false,
+        studio_published_version_id: null,
+      }),
+    );
+    expect(mocks.invalidateImmediate).toHaveBeenLastCalledWith([
+      cacheTags.gallery(),
+      cacheTags.galleryDesign(DESIGN_ID),
+      cacheTags.designVersion(VERSION_1_ID),
+    ]);
   });
 
   it('blocks publishing a studio design when current_version_id is null', async () => {
@@ -256,14 +371,16 @@ describe('Studio Designs Admin Server Actions', () => {
     expect(mocks.invalidateImmediate).not.toHaveBeenCalled();
   });
 
-  it('publishes a new active studio version and invalidates both previous and new version tags', async () => {
-    const updateFn = vi.fn(() => ({
-      eq: () => ({
+  it('updates studio_published_version_id without altering current_version_id and invalidates previous and new published version tags', async () => {
+    const updateFn = vi.fn<(payload: Record<string, unknown>) => unknown>(
+      () => ({
         eq: () => ({
-          is: vi.fn().mockResolvedValue({ error: null }),
+          eq: () => ({
+            is: vi.fn().mockResolvedValue({ error: null }),
+          }),
         }),
       }),
-    }));
+    );
     const supabase = {
       from: vi.fn((table: string) => {
         if (table === 'designs') {
@@ -277,6 +394,7 @@ describe('Studio Designs Admin Server Actions', () => {
                         id: DESIGN_ID,
                         current_version_id: VERSION_1_ID,
                         studio_published: true,
+                        studio_published_version_id: VERSION_1_ID,
                       },
                       error: null,
                     }),
@@ -316,12 +434,14 @@ describe('Studio Designs Admin Server Actions', () => {
     });
 
     expect(result).toEqual({ ok: true });
-    expect(updateFn).toHaveBeenCalledWith(
+    const updatePayload = updateFn.mock.calls[0]?.[0];
+    expect(updatePayload).toEqual(
       expect.objectContaining({
-        current_version_id: VERSION_2_ID,
         studio_published: true,
+        studio_published_version_id: VERSION_2_ID,
       }),
     );
+    expect(updatePayload).not.toHaveProperty('current_version_id');
     expect(mocks.invalidateImmediate).toHaveBeenCalledWith([
       cacheTags.gallery(),
       cacheTags.galleryDesign(DESIGN_ID),
@@ -329,5 +449,83 @@ describe('Studio Designs Admin Server Actions', () => {
       cacheTags.designVersion(VERSION_2_ID),
     ]);
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears studio_published_version_id on explicit unpublish without changing current_version_id', async () => {
+    const updateFn = vi.fn<(payload: Record<string, unknown>) => unknown>(
+      () => ({
+        eq: () => ({
+          eq: () => ({
+            is: vi.fn().mockResolvedValue({ error: null }),
+          }),
+        }),
+      }),
+    );
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === 'designs') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  is: () => ({
+                    maybeSingle: vi.fn().mockResolvedValue({
+                      data: {
+                        id: DESIGN_ID,
+                        current_version_id: VERSION_2_ID,
+                        studio_published: true,
+                        studio_published_version_id: VERSION_1_ID,
+                      },
+                      error: null,
+                    }),
+                  }),
+                }),
+              }),
+            }),
+            update: updateFn,
+          };
+        }
+        if (table === 'design_versions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: { id: VERSION_1_ID },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      }),
+    };
+    mocks.requireSaasAdmin.mockResolvedValue({
+      user: { id: ADMIN_ID, app_metadata: { is_saas_admin: true } },
+      supabase,
+    });
+
+    const result = await publishStudioVersionAction({
+      designId: DESIGN_ID,
+      versionId: VERSION_1_ID,
+      studioPublished: false,
+    });
+
+    expect(result).toEqual({ ok: true });
+    const updatePayload = updateFn.mock.calls[0]?.[0];
+    expect(updatePayload).toEqual(
+      expect.objectContaining({
+        studio_published: false,
+        studio_published_version_id: null,
+      }),
+    );
+    expect(updatePayload).not.toHaveProperty('current_version_id');
+    expect(mocks.invalidateImmediate).toHaveBeenCalledWith([
+      cacheTags.gallery(),
+      cacheTags.galleryDesign(DESIGN_ID),
+      cacheTags.designVersion(VERSION_1_ID),
+    ]);
   });
 });

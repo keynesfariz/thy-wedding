@@ -1,13 +1,10 @@
-import { useTransition } from 'react';
-import { ArrowLeft, Check, ExternalLink } from 'lucide-react';
+import { useTransition, type ReactNode } from 'react';
+import { ArrowLeft, Check, ExternalLink, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@ui-sdk/react/tooltip';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@/components/ui/native-select';
 import { toast } from '@/components/ui/toast';
 import { renameDesign } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/designs/actions';
 import type { StudioModel } from '@/lib/designs/studio';
@@ -53,15 +50,22 @@ export function Toolbar({
   studio,
   href,
   selected,
-  pending,
-  select,
+  unsaved = false,
+  canReplayMotion = false,
+  onReplayMotion,
+  history,
 }: {
   studio: StudioModel;
   href: string;
   selected: string;
-  pending: boolean;
-  select: (id: string) => void;
+  unsaved?: boolean;
+  canReplayMotion?: boolean;
+  onReplayMotion?: () => void;
+  history: ReactNode;
 }) {
+  const version =
+    studio.versions.find((v) => v.id === selected) ?? studio.working;
+  const fullPreviewLabel = `Open Full Preview (v${version.version_number}${unsaved ? ' · saved' : ''})`;
   return (
     <header className="flex flex-wrap items-center gap-2 border-b px-2 py-1 lg:gap-4 lg:px-5 lg:py-3">
       <h1 className="sr-only">AI Design Canvas</h1>
@@ -81,18 +85,8 @@ export function Toolbar({
         <ArrowLeft />
       </Button>
       <Rename studio={studio} />
-      <NativeSelect
-        aria-label="Working version"
-        size="sm"
-        value={studio.working.id}
-        disabled={pending}
-        onChange={(event) => select(event.target.value)}>
-        {studio.versions.map((v) => (
-          <NativeSelectOption key={v.id} value={v.id}>
-            v{v.version_number} · {v.source}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      {history}
+      {unsaved && <Badge variant="secondary">Unsaved changes</Badge>}
       <div className="ml-auto flex flex-wrap items-center justify-center gap-2 lg:gap-4">
         {studio.credits !== null ? (
           <Tooltip>
@@ -108,19 +102,23 @@ export function Toolbar({
           <span>Studio · 0 AI Credits</span>
         )}
         <Button
+          size="sm"
+          variant="outline"
+          type="button"
+          disabled={!canReplayMotion}
+          onClick={onReplayMotion}>
+          <RotateCcw data-icon="inline-start" />
+          Replay motion
+        </Button>
+        <Button
           size="icon-sm"
           variant="outline"
-          aria-label="Open Full Preview"
-          title="Open Full Preview"
+          aria-label={fullPreviewLabel}
+          title={fullPreviewLabel}
           render={<a target="_blank" rel="noopener noreferrer" href={href} />}>
           <ExternalLink />
         </Button>
-        <Publish
-          studio={studio}
-          version={
-            studio.versions.find((v) => v.id === selected) ?? studio.working
-          }
-        />
+        <Publish studio={studio} version={version} />
       </div>
     </header>
   );

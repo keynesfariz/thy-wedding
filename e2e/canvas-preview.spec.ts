@@ -41,6 +41,32 @@ test('authenticated Canvas and standalone Demo isolate styles, names and Guest a
     .toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Events', exact: true }).click();
   await expect(frame.locator('.tw-occasion-tabs')).toBeVisible();
+  for (const label of ['Home', 'Events', 'RSVP', 'Gifts', 'FAQ']) {
+    await page.getByRole('button', { name: label, exact: true }).click();
+    expect(
+      await frame.locator('.tw-invitation-root').evaluate((root) => {
+        const sheets = Array.from(document.styleSheets);
+        const hasBaseLayer = sheets.some((sheet) =>
+          Array.from(sheet.cssRules).some((rule) =>
+            rule.cssText.startsWith('@layer tw-base'),
+          ),
+        );
+        return {
+          hasBaseLayer,
+          bg: getComputedStyle(root).getPropertyValue('--tw-bg').trim(),
+          overflow:
+            document.documentElement.scrollWidth >
+              document.documentElement.clientWidth ||
+            root.scrollWidth > root.clientWidth,
+        };
+      }),
+    ).toEqual({
+      hasBaseLayer: true,
+      bg: expect.stringMatching(/^#/),
+      overflow: false,
+    });
+  }
+  await page.getByRole('button', { name: 'Events', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('main')).toBeInViewport();
   expect(
@@ -49,12 +75,19 @@ test('authenticated Canvas and standalone Demo isolate styles, names and Guest a
       .evaluate((el) => el.scrollWidth <= el.clientWidth),
   ).toBe(true);
   await page.getByRole('button', { name: 'Edit Design' }).click();
-  await expect(page.getByRole('tab', { name: 'History' })).toBeVisible();
+  const prompt = page.getByRole('textbox', { name: 'Creative prompt' });
+  await expect(prompt).toBeVisible();
+  await prompt.fill('Warm morning garden');
   await page.getByRole('button', { name: 'Close controls' }).click();
-  await expect(page.getByRole('tab', { name: 'History' })).toBeHidden();
-  const href = await page
-    .getByRole('link', { name: 'Open Full Preview' })
-    .getAttribute('href');
+  await expect(prompt).toBeHidden();
+  await page.getByRole('button', { name: 'Edit Design' }).click();
+  await expect(prompt).toHaveValue('Warm morning garden');
+  await page.getByRole('button', { name: 'Close controls' }).click();
+  await expect(prompt).toBeHidden();
+  const fullPreview = page.getByRole('link', {
+    name: 'Open Full Preview (v1)',
+  });
+  const href = await fullPreview.getAttribute('href');
   for (const viewport of [
     { width: 1280, height: 800 },
     { width: 390, height: 844 },
@@ -84,6 +117,17 @@ async function standalone(page: Page, href: string) {
     hasSaasTokens: false,
     hasSaasRules: false,
   });
+  expect(
+    await page.evaluate(() =>
+      Array.from(document.styleSheets)
+        .filter((s) => !s.href || s.href.startsWith(location.origin))
+        .some((sheet) =>
+          Array.from(sheet.cssRules).some((rule) =>
+            rule.cssText.startsWith('@layer tw-base'),
+          ),
+        ),
+    ),
+  ).toBe(true);
   await page.getByRole('tab', { name: /Reception/ }).click();
   await expect(page.getByRole('tab', { name: /Reception/ })).toHaveAttribute(
     'aria-selected',

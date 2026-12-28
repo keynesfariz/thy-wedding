@@ -1,20 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { NextRequest } from 'next/server';
 import { fontStylesheet } from '@/components/invitation/fonts';
+import { loadStructuralCss } from '@/lib/designs/structural-css';
+import {
+  themeDataAttributeString,
+  type ThemeConfig,
+} from '@/lib/designs/theme-config';
 import { getPublicGalleryDesignDetail } from '@/lib/gallery/data';
-
-let cachedBaseCss: string | null = null;
-
-function getBaseCss(): string {
-  if (cachedBaseCss === null) {
-    cachedBaseCss = readFileSync(
-      join(process.cwd(), 'components/invitation/base.css'),
-      'utf8',
-    ).replace(/^@import[^;]+;\s*/gm, '');
-  }
-  return cachedBaseCss;
-}
 
 function escapeHtml(value: string): string {
   return value
@@ -25,8 +16,14 @@ function escapeHtml(value: string): string {
 }
 
 function renderThumbHtml(
-  design: { name: string; designVersionId: string; googleFonts: string[] },
+  design: {
+    name: string;
+    designVersionId: string;
+    googleFonts: string[];
+    themeConfig?: Partial<ThemeConfig> | null;
+  },
   nonce: string,
+  baseCss: string,
 ): string {
   const nonceAttr = nonce ? ` nonce="${escapeHtml(nonce)}"` : '';
   const fontsHref = fontStylesheet(design.googleFonts);
@@ -34,6 +31,7 @@ function renderThumbHtml(
     ? `<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin /><link rel="stylesheet" href="${escapeHtml(fontsHref)}" />`
     : '';
   const designCssHref = `/api/designs/${encodeURIComponent(design.designVersionId)}/style.css`;
+  const themeAttrs = themeDataAttributeString(design.themeConfig);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -42,11 +40,11 @@ function renderThumbHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${escapeHtml(design.name)} — Jane &amp; John Doe</title>
 ${fontLinks}
-<style${nonceAttr}>${getBaseCss()}</style>
+<style${nonceAttr}>${baseCss}</style>
 <link rel="stylesheet" href="${designCssHref}" />
 </head>
 <body>
-<div class="tw-invitation-root">
+<div class="tw-invitation-root" ${themeAttrs}>
   <section id="tw-hero" class="tw-section tw-hero">
     <div class="tw-hero-stage">
       <div class="tw-container">
@@ -85,7 +83,12 @@ export async function GET(
     });
   }
 
-  const html = renderThumbHtml(design, request.headers.get('x-nonce') ?? '');
+  const baseCss = await loadStructuralCss();
+  const html = renderThumbHtml(
+    design,
+    request.headers.get('x-nonce') ?? '',
+    baseCss,
+  );
   return new Response(html, {
     status: 200,
     headers: {

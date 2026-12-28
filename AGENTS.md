@@ -58,6 +58,7 @@ Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `doc
 - Reproduce bugs with a failing regression test and confirm the fix passes. Before refactoring for Fallow, run tests covering the affected behavior, adding coverage for missing branches. Simplify decisions or remove duplication. Avoid moving branches into single-use helpers just to lower a score. Rerun the same tests after refactoring.
 - Run `bun run audit:health` before committing and again after the commit, before pushing. Resolve every refactoring target, keep cyclomatic and cognitive complexity at most 10 per unit and functions at most 400 lines. Fallow uses Git history for coupling, so recheck after merging. Preserve independent behavioral tests and fix the underlying design without suppressions.
 - For UI and routing changes, run `bun run test:e2e:dev` with local Supabase, then `bun run build`, `bun run test:e2e` and `bun run test:e2e:mobile`. Check the changed flow at desktop and mobile widths, including overflow and control accessibility.
+- For database, migration, RPC, view or RLS changes, run `supabase db schema declarative sync --exit-code`, `supabase db diff --agent no`, `bun run test:db` (`supabase test db`) and `supabase db advisors --type security --fail-on warn` against local Supabase before pushing.
 
 ### Multi-agent verification
 

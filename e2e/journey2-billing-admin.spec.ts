@@ -316,7 +316,7 @@ async function verifyStudioDesignCanvasAndTelemetry(adminPage: Page) {
       .getByRole('textbox', { name: 'Creative prompt' })
       .fill('Navy border');
     const generateBtn = adminPage.getByRole('button', {
-      name: 'Generate (Studio)',
+      name: 'Generate (0 AI Credits)',
       exact: true,
     });
     await generateBtn.scrollIntoViewIfNeeded();
@@ -348,13 +348,11 @@ async function verifyStudioDesignCanvasAndTelemetry(adminPage: Page) {
     expect(debitCount).toBe(0);
 
     await expect(
-      adminPage
-        .getByLabel('Working version', { exact: true })
-        .locator('option:checked'),
-    ).toHaveText('v2 · ai');
+      adminPage.getByRole('button', { name: /^History · / }),
+    ).toHaveText('History · v2 · ai');
 
     await adminPage
-      .getByRole('button', { name: 'Publish Studio Design', exact: true })
+      .getByRole('button', { name: 'Publish v2', exact: true })
       .click();
     await expect(toastTitle(adminPage, 'Published Studio v2')).toBeVisible();
 

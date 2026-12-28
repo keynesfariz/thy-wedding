@@ -1,5 +1,4 @@
 import { demoWedding } from './demo';
-import { readFile } from 'node:fs/promises';
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
@@ -7,23 +6,10 @@ import { getWedding, getProfile } from '@/lib/auth/session';
 import { canvasClient } from './canvas-access';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { storage } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/storage';
+import { loadStructuralCss } from './structural-css';
 import { loadDesignStructure } from './structure';
+import { resolveThemeConfig } from './theme-config';
 import { draftWedding } from '@/lib/invitation/draft';
-
-async function structuralCss() {
-  const [layer, base, rsvp, wishes] = await Promise.all([
-    readFile('node_modules/@ui-sdk/core/dist/layer.css', 'utf8'),
-    readFile('components/invitation/base.css', 'utf8'),
-    readFile('components/invitation/rsvp.css', 'utf8'),
-    readFile('components/invitation/wishes.css', 'utf8'),
-  ]);
-  return [
-    layer,
-    base.replace("@import '@ui-sdk/core/layer.css';", ''),
-    rsvp,
-    wishes,
-  ].join('\n');
-}
 
 type WeddingState = {
   is_paid: boolean;
@@ -90,7 +76,7 @@ export const loadStudio = cache(
     const { data: design } = await db
       .from('designs')
       .select(
-        'name,wedding_id,tier,exclusive_billing_status,studio_published,current_version_id,generation_runs(id),weddings!designs_wedding_id_fkey(is_paid,starter_credits_remaining,published_design_version_id)',
+        'name,wedding_id,tier,exclusive_billing_status,studio_published,studio_published_version_id,current_version_id,generation_runs(id),weddings!designs_wedding_id_fkey(is_paid,starter_credits_remaining,published_design_version_id)',
       )
       .eq('generation_runs.status', 'running')
       .eq('id', designId)
@@ -112,19 +98,21 @@ export const loadStudio = cache(
             wallet: null,
             publishGate: undefined,
             published: design.studio_published
-              ? design.current_version_id
+              ? design.studio_published_version_id
               : null,
           },
-      structuralCss(),
+      loadStructuralCss(),
       db
         .from('design_versions')
-        .select('id,version_number,parent_version_id,summary,source')
+        .select('id,version_number,parent_version_id,summary,source,created_at')
         .eq('design_id', designId)
         .order('version_number', { ascending: false })
         .throwOnError(),
       db
         .from('design_versions')
-        .select('id,raw_css,sanitized_css,tokens_json,google_fonts_json')
+        .select(
+          'id,raw_css,sanitized_css,tokens_json,google_fonts_json,theme_config_json',
+        )
         .eq('id', design.current_version_id)
         .eq('design_id', designId)
         .maybeSingle()
@@ -156,6 +144,7 @@ export const loadStudio = cache(
           .array(z.string())
           .catch([])
           .parse(selected.data.google_fonts_json),
+        themeConfig: resolveThemeConfig(selected.data.theme_config_json),
       },
     };
   },

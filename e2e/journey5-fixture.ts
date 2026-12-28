@@ -274,7 +274,10 @@ async function seedPublishedStudioDesign(params: {
 
   await db
     .from('designs')
-    .update({ current_version_id: versionId })
+    .update({
+      current_version_id: versionId,
+      studio_published_version_id: versionId,
+    })
     .eq('id', designId)
     .throwOnError();
 

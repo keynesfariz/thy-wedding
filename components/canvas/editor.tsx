@@ -1,9 +1,22 @@
+import {
+  useMemo,
+  useState,
+  useEffect,
+  useTransition,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { PreviewStyle } from './frame';
 import { saveManualVersion } from './save';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import { toast } from '@/components/ui/toast';
-
-import { useMemo, useState, useEffect, useTransition } from 'react';
 import { FieldGroup, Field, FieldLabel } from '@/components/ui/field';
 import {
   NativeSelect,
@@ -16,7 +29,14 @@ import { compileTokens, defaultTokens } from '@/lib/designs/tokens';
 import { sanitizeDesign } from '@/lib/designs/sanitize';
 import { starterCss } from '@/lib/designs/starter';
 import { buildExternalPrompt } from '@/lib/designs/prompt';
+import {
+  resolveThemeConfig,
+  type ThemeConfig,
+} from '@/lib/designs/theme-config';
+import { Palette } from './composer';
+import { MotionControls } from './motion-controls';
 import { Swatch } from './swatch';
+import { DecorationControls, LayoutControls } from './theme-controls';
 
 const colors = {
   surface: 'Surface',
@@ -27,8 +47,88 @@ const colors = {
   'accent-ink': 'Accent ink',
   bg: 'Background',
 };
+const PALETTE_TOKENS = [
+  '--tw-accent',
+  '--tw-bg',
+  '--tw-ink',
+  '--tw-border',
+] as const;
 const slots = ['display', 'body', 'script'];
-function Tokens({
+
+function CanvasSection({
+  title,
+  defaultOpen = false,
+  open,
+  onOpenChange,
+  children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Collapsible
+      defaultOpen={open === undefined ? defaultOpen : undefined}
+      open={open}
+      onOpenChange={onOpenChange}
+      className="rounded-lg border">
+      <CollapsibleTrigger className="hover:bg-muted focus-visible:ring-ring flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm font-medium focus-visible:ring-2 [&[data-open]>svg]:rotate-180">
+        <span>{title}</span>
+        <ChevronDown aria-hidden className="size-4 transition-transform" />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="flex flex-col gap-4 border-t p-3">
+        {children}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function ColorControls({
+  tokens,
+  update,
+  palette,
+  onPaletteChange,
+  containerRef,
+}: {
+  tokens: Record<string, string>;
+  update: (token: string, value: string) => void;
+  palette?: string[];
+  onPaletteChange?: (value: string[]) => void;
+  containerRef?: RefObject<HTMLDivElement | null>;
+}) {
+  return (
+    <div
+      ref={containerRef}
+      tabIndex={-1}
+      className="flex flex-col gap-4 outline-none">
+      {palette && onPaletteChange && (
+        <Palette value={palette} change={onPaletteChange} />
+      )}
+      <FieldGroup className="grid min-w-0 grid-cols-2 gap-4">
+        {Object.entries(colors).map(([name, label]) => (
+          <Swatch
+            key={name}
+            label={label}
+            value={tokens['--tw-' + name]}
+            change={(value) => update('--tw-' + name, value)}
+          />
+        ))}
+        <Field className="min-w-0 gap-1">
+          <FieldLabel htmlFor="radius">Corner radius</FieldLabel>
+          <Input
+            id="radius"
+            value={tokens['--tw-radius']}
+            onChange={(e) => update('--tw-radius', e.target.value)}
+          />
+        </Field>
+      </FieldGroup>
+    </div>
+  );
+}
+
+function TypographyControls({
   tokens,
   update,
 }: {
@@ -36,25 +136,9 @@ function Tokens({
   update: (token: string, value: string) => void;
 }) {
   return (
-    <FieldGroup className="grid min-w-0 grid-cols-2 gap-4">
-      {Object.entries(colors).map(([name, label]) => (
-        <Swatch
-          key={name}
-          label={label}
-          value={tokens['--tw-' + name]}
-          change={(value) => update('--tw-' + name, value)}
-        />
-      ))}
-      <Field className="min-w-0 gap-1">
-        <FieldLabel htmlFor="radius">Corner radius</FieldLabel>
-        <Input
-          id="radius"
-          value={tokens['--tw-radius']}
-          onChange={(e) => update('--tw-radius', e.target.value)}
-        />
-      </Field>
+    <FieldGroup className="flex flex-col gap-3">
       {slots.map((slot) => (
-        <Field className="col-span-2" key={slot} orientation="horizontal">
+        <Field key={slot} orientation="horizontal">
           <FieldLabel htmlFor={slot}>
             {slot[0].toUpperCase() + slot.slice(1)} font
           </FieldLabel>
@@ -75,17 +159,25 @@ function Tokens({
   );
 }
 
+type EditableVersion = {
+  id: string;
+  tokens: Record<string, string>;
+  rawCss: string;
+} & PreviewStyle;
+
 type Props = {
   designId: string;
-  version: {
-    id: string;
-    tokens: Record<string, string>;
-    rawCss: string;
-  } & PreviewStyle;
+  version: EditableVersion;
   structure: Parameters<typeof buildExternalPrompt>[0];
   preview: (style: PreviewStyle) => void;
   full: boolean;
+  palette?: string[];
+  onPaletteChange?: (value: string[]) => void;
+  colorsOpen?: boolean;
+  onColorsOpenChange?: (open: boolean) => void;
+  colorsRef?: RefObject<HTMLDivElement | null>;
 };
+
 function useCss(css: string, tokens: Record<string, string>) {
   const [checked, setChecked] = useState(css);
   useEffect(() => {
@@ -116,13 +208,18 @@ function Diagnostics({ result }: { result: ReturnType<typeof useCss> }) {
   );
 }
 
-export function Editor({ version, designId, structure, preview, full }: Props) {
-  const { tokens, update, raw, paste, apply, changeCss, result, pasting } =
-    useDraft(version, preview);
-  const current = result?.ok ? result : version;
+function AdvancedCssControls({
+  draft,
+  structure,
+  current,
+}: {
+  draft: EditorDraft;
+  structure: Props['structure'];
+  current: Parameters<typeof buildExternalPrompt>[1];
+}) {
+  const { raw, paste, apply, changeCss, result, pasting } = draft;
   return (
-    <>
-      <Tokens tokens={tokens} update={update} />
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
@@ -156,6 +253,98 @@ export function Editor({ version, designId, structure, preview, full }: Props) {
           Apply to preview
         </Button>
       )}
+    </div>
+  );
+}
+
+type EditorDraft = ReturnType<typeof useDraft>;
+
+export function EditorPanel({
+  version,
+  designId,
+  structure,
+  full,
+  draft,
+  palette,
+  onPaletteChange,
+  colorsOpen,
+  onColorsOpenChange,
+  colorsRef,
+}: Omit<Props, 'preview'> & { draft: EditorDraft }) {
+  const {
+    tokens,
+    update,
+    updateMany,
+    themeConfig,
+    updateTheme,
+    raw,
+    result,
+    dirty,
+  } = draft;
+  const current = result?.ok ? result : version;
+
+  function handlePaletteChange(next: string[]) {
+    onPaletteChange?.(next);
+    const patch: Record<string, string> = {};
+    for (let i = 0; i < next.length && i < PALETTE_TOKENS.length; i++) {
+      const token = PALETTE_TOKENS[i];
+      if (tokens[token] !== next[i]) patch[token] = next[i];
+    }
+    if (Object.keys(patch).length > 0) updateMany(patch);
+  }
+
+  function handleColorUpdate(token: string, value: string) {
+    update(token, value);
+    if (!palette || !onPaletteChange) return;
+    const index = PALETTE_TOKENS.indexOf(
+      token as (typeof PALETTE_TOKENS)[number],
+    );
+    if (index !== -1 && index < palette.length && palette[index] !== value) {
+      onPaletteChange(palette.with(index, value.slice(0, 7)));
+    }
+  }
+
+  return (
+    <section aria-label="Customize" className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">Customize</h2>
+        {dirty && <Badge variant="secondary">Unsaved changes</Badge>}
+      </div>
+      <CanvasSection title="Layout">
+        <LayoutControls theme={themeConfig} onChange={updateTheme} />
+      </CanvasSection>
+      <CanvasSection title="Decoration">
+        <DecorationControls theme={themeConfig} onChange={updateTheme} />
+      </CanvasSection>
+      <CanvasSection
+        title="Colors"
+        defaultOpen
+        open={colorsOpen}
+        onOpenChange={onColorsOpenChange}>
+        <ColorControls
+          tokens={tokens}
+          update={handleColorUpdate}
+          palette={palette}
+          onPaletteChange={onPaletteChange ? handlePaletteChange : undefined}
+          containerRef={colorsRef}
+        />
+      </CanvasSection>
+      <CanvasSection title="Typography">
+        <TypographyControls tokens={tokens} update={update} />
+      </CanvasSection>
+      <CanvasSection title="Motion">
+        <MotionControls
+          value={themeConfig.motion}
+          onChange={(motion) => updateTheme('motion', motion)}
+        />
+      </CanvasSection>
+      <CanvasSection title="Advanced CSS & External AI">
+        <AdvancedCssControls
+          draft={draft}
+          structure={structure}
+          current={current}
+        />
+      </CanvasSection>
       <Save
         disabled={!result?.ok}
         full={full}
@@ -165,10 +354,16 @@ export function Editor({ version, designId, structure, preview, full }: Props) {
           tokens,
           googleFonts: slots.map((slot) => tokens['--tw-font-' + slot]),
           cssOverrides: raw,
+          themeConfig,
         }}
       />
-    </>
+    </section>
   );
+}
+
+export function Editor({ preview, ...props }: Props) {
+  const draft = useDraft(props.version, preview);
+  return <EditorPanel {...props} draft={draft} />;
 }
 
 async function copyPrompt(...args: Parameters<typeof buildExternalPrompt>) {
@@ -198,21 +393,21 @@ function Save({
     });
   }
   return (
-    <>
+    <div className="flex flex-col gap-1.5 pt-1">
       {full && (
         <p role="status">This Design has reached the 50-version limit.</p>
       )}
       <Button disabled={disabled || pending || full} onClick={save}>
-        Save as New Version
+        Save version
       </Button>
-      <p className="text-muted-foreground text-sm">
+      <p className="text-muted-foreground text-xs">
         0 AI Credits · Your previous versions stay in History.
       </p>
-    </>
+    </div>
   );
 }
 
-function editableTokens({ tokens, googleFonts }: Props['version']) {
+function editableTokens({ tokens, googleFonts }: EditableVersion) {
   const aliases: Record<string, string> = {
     background: '--tw-bg',
     foreground: '--tw-ink',
@@ -232,7 +427,7 @@ function editableTokens({ tokens, googleFonts }: Props['version']) {
   return compileTokens(draft, googleFonts, [])?.tokens ?? defaultTokens;
 }
 
-function editableCss({ rawCss, sanitizedCss }: Props['version']) {
+function editableCss({ rawCss, sanitizedCss }: EditableVersion) {
   if (rawCss) return rawCss;
   if (!sanitizedCss) return starterCss;
   return sanitizedCss
@@ -242,11 +437,24 @@ function editableCss({ rawCss, sanitizedCss }: Props['version']) {
     .replaceAll('var(--tw-font-family)', 'var(--tw-font-body)');
 }
 
-function useDraft(version: Props['version'], preview: Props['preview']) {
+export function useDraft(version: EditableVersion, preview: Props['preview']) {
+  const [versionId, setVersionId] = useState(version.id);
   const [tokens, setTokens] = useState(() => editableTokens(version));
+  const [themeConfig, setThemeConfig] = useState<ThemeConfig>(() =>
+    resolveThemeConfig(version.themeConfig),
+  );
   const [css, setCss] = useState(() => editableCss(version));
   const [external, paste] = useState<string | null>(null);
   const [edited, edit] = useState(false);
+
+  if (versionId !== version.id) {
+    setVersionId(version.id);
+    setTokens(editableTokens(version));
+    setThemeConfig(resolveThemeConfig(version.themeConfig));
+    setCss(editableCss(version));
+    paste(null);
+    edit(false);
+  }
 
   const pasting = external !== null;
   const raw = external ?? css;
@@ -257,13 +465,24 @@ function useDraft(version: Props['version'], preview: Props['preview']) {
   }
   const result = useCss(raw, tokens);
   useEffect(() => {
-    if (edited && result?.ok && external === null) preview(result);
-  }, [edited, result, preview, external]);
+    if (edited && result?.ok && external === null) {
+      preview({ ...result, themeConfig });
+    }
+  }, [edited, result, preview, external, themeConfig]);
   return {
     tokens,
     update(key: string, value: string) {
       edit(true);
-      setTokens({ ...tokens, [key]: value });
+      setTokens((current) => ({ ...current, [key]: value }));
+    },
+    updateMany(patch: Record<string, string>) {
+      edit(true);
+      setTokens((current) => ({ ...current, ...patch }));
+    },
+    themeConfig,
+    updateTheme<K extends keyof ThemeConfig>(axis: K, value: ThemeConfig[K]) {
+      edit(true);
+      setThemeConfig((current) => ({ ...current, [axis]: value }));
     },
     raw,
     paste,
@@ -271,5 +490,6 @@ function useDraft(version: Props['version'], preview: Props['preview']) {
     changeCss: pasting ? paste : apply,
     result,
     pasting,
+    dirty: edited,
   };
 }
