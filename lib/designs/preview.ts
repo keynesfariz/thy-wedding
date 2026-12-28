@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { canvasClient } from './canvas-access';
 import { draftWedding } from '@/lib/invitation/draft';
 import { demoWedding } from './demo';
+import { resolveThemeConfig } from './theme-config';
 export const loadPreview = cache(
   async (
     weddingId: string | null,
@@ -30,7 +31,7 @@ export const loadPreview = cache(
     const { data: version } = await db
       .from('design_versions')
       .select(
-        'id,google_fonts_json,designs!design_versions_design_id_fkey!inner(wedding_id)',
+        'id,google_fonts_json,theme_config_json,designs!design_versions_design_id_fkey!inner(wedding_id)',
       )
       .eq('id', selected)
       .maybeSingle()
@@ -40,10 +41,11 @@ export const loadPreview = cache(
       .array(z.string())
       .catch([])
       .parse(version.google_fonts_json);
+    const theme = resolveThemeConfig(version.theme_config_json);
     const data =
       !demo && weddingId ? await draftWedding(weddingId) : demoWedding;
     return {
-      wedding: { ...data, id: weddingId ?? demoWedding.id, fonts },
+      wedding: { ...data, id: weddingId ?? demoWedding.id, fonts, theme },
       demo: data === demoWedding,
       weddingId,
       versionId: selected,

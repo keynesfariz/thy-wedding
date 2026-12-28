@@ -258,6 +258,10 @@ describe('getPublicGalleryDesignDetail', () => {
           id: VERSION_ID,
           design_id: STUDIO_ID,
           google_fonts_json: ['Cormorant Garamond', 'Inter'],
+          theme_config_json: {
+            hero: 'editorial-arch',
+            motif: 'batik-border',
+          },
           sanitizer_version: 'v1',
         },
         profiles: {
@@ -287,6 +291,14 @@ describe('getPublicGalleryDesignDetail', () => {
       creatorAvatarUrl: null,
       publishedAt: '2026-04-02T00:00:00Z',
       googleFonts: ['Cormorant Garamond', 'Inter'],
+      themeConfig: {
+        hero: 'editorial-arch',
+        header: 'centered',
+        cards: 'elevated',
+        nav: 'bar',
+        motif: 'batik-border',
+        motion: 'none',
+      },
       sanitizerVersion: 'v1',
       canRemix: true,
     });

@@ -8,20 +8,23 @@ import { canvasClient } from './canvas-access';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { storage } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/storage';
 import { loadDesignStructure } from './structure';
+import { resolveThemeConfig } from './theme-config';
 import { draftWedding } from '@/lib/invitation/draft';
 
 async function structuralCss() {
-  const [layer, base, rsvp, wishes] = await Promise.all([
+  const [layer, base, rsvp, wishes, variants] = await Promise.all([
     readFile('node_modules/@ui-sdk/core/dist/layer.css', 'utf8'),
     readFile('components/invitation/base.css', 'utf8'),
     readFile('components/invitation/rsvp.css', 'utf8'),
     readFile('components/invitation/wishes.css', 'utf8'),
+    readFile('components/invitation/variants.css', 'utf8'),
   ]);
   return [
     layer,
     base.replace("@import '@ui-sdk/core/layer.css';", ''),
     rsvp,
     wishes,
+    variants,
   ].join('\n');
 }
 
@@ -124,7 +127,9 @@ export const loadStudio = cache(
         .throwOnError(),
       db
         .from('design_versions')
-        .select('id,raw_css,sanitized_css,tokens_json,google_fonts_json')
+        .select(
+          'id,raw_css,sanitized_css,tokens_json,google_fonts_json,theme_config_json',
+        )
         .eq('id', design.current_version_id)
         .eq('design_id', designId)
         .maybeSingle()
@@ -156,6 +161,7 @@ export const loadStudio = cache(
           .array(z.string())
           .catch([])
           .parse(selected.data.google_fonts_json),
+        themeConfig: resolveThemeConfig(selected.data.theme_config_json),
       },
     };
   },

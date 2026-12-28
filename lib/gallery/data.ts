@@ -1,6 +1,10 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import { z } from 'zod';
 import { cacheTags } from '@/lib/cache/tags';
+import {
+  resolveThemeConfig,
+  type ThemeConfig,
+} from '@/lib/designs/theme-config';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { Tables } from '@/lib/supabase/database.types';
 import {
@@ -39,6 +43,7 @@ type SharedGalleryPageResult = {
 
 export type GalleryDesignDetail = GalleryCardItem & {
   googleFonts: string[];
+  themeConfig: ThemeConfig;
   sanitizerVersion: string;
 };
 
@@ -209,6 +214,7 @@ function buildGalleryDetail(
   version: {
     id: string;
     google_fonts_json: unknown;
+    theme_config_json?: unknown;
     sanitizer_version: string;
   },
   publishedAt: string | null,
@@ -228,6 +234,7 @@ function buildGalleryDetail(
     creatorAvatarUrl: creator.avatarUrl,
     publishedAt,
     googleFonts: parseGoogleFonts(version.google_fonts_json),
+    themeConfig: resolveThemeConfig(version.theme_config_json),
     sanitizerVersion: version.sanitizer_version,
     canRemix: kind === 'studio' || tier === 'open',
   };
@@ -255,7 +262,9 @@ async function loadPublicGalleryDesignDetail(
 
   const { data: version } = await db
     .from('design_versions')
-    .select('id,design_id,google_fonts_json,sanitizer_version')
+    .select(
+      'id,design_id,google_fonts_json,theme_config_json,sanitizer_version',
+    )
     .eq('id', published.versionId)
     .maybeSingle()
     .throwOnError();

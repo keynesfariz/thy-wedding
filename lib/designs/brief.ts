@@ -4,6 +4,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { createSupabaseServerClient } from '@/lib/supabase/server';
 import { vibePresets } from './generation';
 import { loadDesignStructure } from './structure';
+import { resolveThemeConfig } from './theme-config';
 
 const inputSchema = z.strictObject({
   parentVersionId: z.uuid().optional(),
@@ -66,7 +67,7 @@ async function history({ client, designId }: Access, id: string | null) {
   const [{ data: version }, { data: versions }] = await Promise.all([
     client
       .from('design_versions')
-      .select('tokens_json,google_fonts_json,sanitized_css')
+      .select('tokens_json,google_fonts_json,theme_config_json,sanitized_css')
       .eq('design_id', designId)
       .eq('id', id)
       .maybeSingle()
@@ -81,6 +82,7 @@ async function history({ client, designId }: Access, id: string | null) {
   const parent = {
     tokens: tokens.safeParse(version.tokens_json).data ?? {},
     googleFonts: fonts.safeParse(version.google_fonts_json).data ?? [],
+    themeConfig: resolveThemeConfig(version.theme_config_json),
     sanitizedCss: version.sanitized_css,
   };
   const lineage: string[] = [];

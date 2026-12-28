@@ -165,6 +165,7 @@ export function Editor({ version, designId, structure, preview, full }: Props) {
           tokens,
           googleFonts: slots.map((slot) => tokens['--tw-font-' + slot]),
           cssOverrides: raw,
+          themeConfig: version.themeConfig,
         }}
       />
     </>
@@ -257,8 +258,10 @@ function useDraft(version: Props['version'], preview: Props['preview']) {
   }
   const result = useCss(raw, tokens);
   useEffect(() => {
-    if (edited && result?.ok && external === null) preview(result);
-  }, [edited, result, preview, external]);
+    if (edited && result?.ok && external === null) {
+      preview({ ...result, themeConfig: version.themeConfig });
+    }
+  }, [edited, result, preview, external, version.themeConfig]);
   return {
     tokens,
     update(key: string, value: string) {

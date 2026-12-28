@@ -8,6 +8,7 @@ import {
 } from '@/lib/cache/tags';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { resolveThemeConfig } from '@/lib/designs/theme-config';
 import { z } from 'zod';
 
 const ids = z.strictObject({
@@ -96,7 +97,7 @@ export async function previewVersion(target: Target) {
   const { data } = await db
     .from('design_versions')
     .select(
-      'id,version_number,sanitized_css,google_fonts_json,designs!design_versions_design_id_fkey!inner(wedding_id)',
+      'id,version_number,sanitized_css,google_fonts_json,theme_config_json,designs!design_versions_design_id_fkey!inner(wedding_id)',
     )
     .eq('design_id', designId)
     .eq('id', versionId)
@@ -107,5 +108,6 @@ export async function previewVersion(target: Target) {
     version_number: data.version_number,
     sanitizedCss: data.sanitized_css,
     googleFonts: z.array(z.string()).catch([]).parse(data.google_fonts_json),
+    themeConfig: resolveThemeConfig(data.theme_config_json),
   };
 }

@@ -1,7 +1,10 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Home } from '@/components/invitation/home';
-import { InvitationShell } from '@/components/invitation/shell';
+import {
+  InvitationLayoutShell,
+  InvitationShell,
+} from '@/components/invitation/shell';
 import type { WeddingInvitationViewModel as Wedding } from '@/lib/invitation/model';
 
 const wedding = {
@@ -188,4 +191,48 @@ it('renders long names, love story items with and without photos, and photo-less
   expect(html).toContain('No photo attached.');
   expect(html).toContain('tw-gallery-grid');
   expect(html).toContain('tw-gallery-caption');
+});
+
+it('renders data-tw-* theme attributes on .tw-invitation-root for default and custom themes', () => {
+  const defaultHtml = renderToStaticMarkup(
+    <InvitationShell
+      stylesheet="/preview/draft.css"
+      wedding={wedding}
+      page="home"
+      guest={null}>
+      {null}
+    </InvitationShell>,
+  );
+  expect(defaultHtml).toContain('data-tw-hero="split"');
+  expect(defaultHtml).toContain('data-tw-header="centered"');
+  expect(defaultHtml).toContain('data-tw-cards="elevated"');
+  expect(defaultHtml).toContain('data-tw-nav="bar"');
+  expect(defaultHtml).toContain('data-tw-motif="none"');
+  expect(defaultHtml).toContain('data-tw-motion="none"');
+
+  const themed = {
+    ...wedding,
+    theme: {
+      hero: 'editorial-arch',
+      header: 'editorial-left',
+      cards: 'framed',
+      nav: 'floating-pill',
+      motif: 'batik-border',
+      motion: 'editorial',
+    },
+  } as unknown as Wedding;
+
+  const themedHtml = renderToStaticMarkup(
+    <InvitationLayoutShell
+      stylesheet="/api/designs/v1/style.css"
+      wedding={themed}>
+      {null}
+    </InvitationLayoutShell>,
+  );
+  expect(themedHtml).toContain('data-tw-hero="editorial-arch"');
+  expect(themedHtml).toContain('data-tw-header="editorial-left"');
+  expect(themedHtml).toContain('data-tw-cards="framed"');
+  expect(themedHtml).toContain('data-tw-nav="floating-pill"');
+  expect(themedHtml).toContain('data-tw-motif="batik-border"');
+  expect(themedHtml).toContain('data-tw-motion="editorial"');
 });
