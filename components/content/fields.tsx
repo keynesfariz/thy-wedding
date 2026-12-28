@@ -1,7 +1,7 @@
 'use client';
-import { useId, useState, useTransition } from 'react';
+import { useId, useState, useTransition, type Ref } from 'react';
 import { ImagePlusIcon, RefreshCwIcon, XIcon } from 'lucide-react';
-import { Field, FieldLabel } from '@/components/ui/field';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -17,6 +17,9 @@ export function TextField({
   multiline,
   maxLength,
   list,
+  required,
+  error,
+  inputRef,
 }: {
   label: string;
   value?: string | null;
@@ -24,20 +27,38 @@ export function TextField({
   multiline?: boolean;
   maxLength?: number;
   list?: string;
+  required?: boolean;
+  error?: string;
+  inputRef?: Ref<HTMLInputElement & HTMLTextAreaElement>;
 }) {
   const id = useId();
+  const errorId = `${id}-error`;
   const props = {
     id,
     value: value ?? '',
     maxLength,
+    required,
+    'aria-required': required || undefined,
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error ? errorId : undefined,
     onChange: (
       event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
     ) => onChange(event.target.value),
   };
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      {multiline ? <Textarea {...props} /> : <Input list={list} {...props} />}
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel
+        htmlFor={id}
+        data-required={required || undefined}
+        className="data-required:after:text-destructive gap-1 data-required:after:content-['*']">
+        {label}
+      </FieldLabel>
+      {multiline ? (
+        <Textarea ref={inputRef} {...props} />
+      ) : (
+        <Input ref={inputRef} list={list} {...props} />
+      )}
+      {error && <FieldError id={errorId}>{error}</FieldError>}
     </Field>
   );
 }

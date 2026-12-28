@@ -18,17 +18,33 @@ import {
   CollapsibleContent,
 } from '@/components/ui/collapsible';
 import { Button } from '@/components/ui/button';
+import {
+  derivePartnerLabels,
+  ROLE_SUGGESTIONS,
+} from '@/lib/content/partner-labels';
 import { checkSlug } from '@/lib/wedding/actions';
 
 function Entry({
   label,
+  required = true,
   ...props
 }: ComponentProps<typeof Input> & { label: string }) {
   const id = useId();
   return (
     <Field className="min-w-0">
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input required pattern=".*\S.*" id={id} {...props} />
+      <FieldLabel
+        htmlFor={id}
+        data-required={required || undefined}
+        className="data-required:after:text-destructive gap-1 data-required:after:content-['*']">
+        {label}
+      </FieldLabel>
+      <Input
+        required={required}
+        aria-required={required || undefined}
+        pattern=".*\S.*"
+        id={id}
+        {...props}
+      />
     </Field>
   );
 }
@@ -102,11 +118,44 @@ export function Address({
   );
 }
 
-function Partner({ number }: { number: number }) {
+function Partner({
+  number,
+  listId,
+  group,
+  roleLabel,
+  fullNameLabel,
+  role,
+  fullName,
+  onRoleChange,
+  onFullNameChange,
+}: {
+  number: number;
+  listId: string;
+  group: string;
+  roleLabel: string;
+  fullNameLabel: string;
+  role: string;
+  fullName: string;
+  onRoleChange: (value: string) => void;
+  onFullNameChange: (value: string) => void;
+}) {
   return (
-    <FieldSet>
-      <FieldLegend>Partner {number}</FieldLegend>
-      <Entry label="Full name" name={'name' + number} />
+    <FieldSet className="min-w-0">
+      <FieldLegend className="wrap-anywhere">{group}</FieldLegend>
+      <Entry
+        label={roleLabel}
+        name={'role' + number}
+        list={listId}
+        required={false}
+        value={role}
+        onChange={(event) => onRoleChange(event.target.value)}
+      />
+      <Entry
+        label={fullNameLabel}
+        name={'name' + number}
+        value={fullName}
+        onChange={(event) => onFullNameChange(event.target.value)}
+      />
     </FieldSet>
   );
 }
@@ -152,9 +201,30 @@ export function Couple({
   locale: string;
   onLocaleChange: (locale: string) => void;
 }) {
+  const listId = useId();
   const [customize, setCustomize] = useState(false);
+  const [partners, setPartners] = useState([
+    { role_label: 'Bride', full_name: '', nickname: '' },
+    { role_label: 'Groom', full_name: '', nickname: '' },
+  ]);
+  const labels = derivePartnerLabels(partners);
+
+  function updatePartner(
+    index: number,
+    fields: Partial<(typeof partners)[number]>,
+  ) {
+    setPartners((prev) =>
+      prev.map((row, i) => (i === index ? { ...row, ...fields } : row)),
+    );
+  }
+
   return (
     <>
+      <datalist id={listId}>
+        {ROLE_SUGGESTIONS.map((role) => (
+          <option key={role} value={role} />
+        ))}
+      </datalist>
       <Field>
         <FieldLabel htmlFor="locale">Invitation language</FieldLabel>
         <NativeSelect
@@ -167,8 +237,22 @@ export function Couple({
         </NativeSelect>
       </Field>
       <FieldGroup className="grid gap-3 sm:grid-cols-2">
-        <Partner number={1} />
-        <Partner number={2} />
+        {partners.map((partner, index) => (
+          <Partner
+            key={index}
+            number={index + 1}
+            listId={listId}
+            group={labels[index].group}
+            roleLabel={labels[index].role}
+            fullNameLabel={labels[index].fullName}
+            role={partner.role_label}
+            fullName={partner.full_name}
+            onRoleChange={(role_label) => updatePartner(index, { role_label })}
+            onFullNameChange={(full_name) =>
+              updatePartner(index, { full_name })
+            }
+          />
+        ))}
       </FieldGroup>
       <Collapsible open={customize} onOpenChange={setCustomize}>
         <CollapsibleTrigger
@@ -194,21 +278,20 @@ export function Couple({
                 maxLength={80}
               />
             )}
-            {[1, 2].map((number) => (
-              <FieldGroup className="grid gap-3 sm:grid-cols-2" key={number}>
+            <FieldGroup className="grid gap-3 sm:grid-cols-2">
+              {partners.map((partner, index) => (
                 <Entry
-                  label={`Partner ${number} nickname`}
+                  key={index}
+                  label={labels[index].nickname}
                   required={false}
-                  name={'nickname' + number}
+                  name={'nickname' + (index + 1)}
+                  value={partner.nickname}
+                  onChange={(event) =>
+                    updatePartner(index, { nickname: event.target.value })
+                  }
                 />
-                <Entry
-                  label={`Partner ${number} role`}
-                  required={false}
-                  name={'role' + number}
-                  defaultValue={number === 1 ? 'Bride' : 'Groom'}
-                />
-              </FieldGroup>
-            ))}
+              ))}
+            </FieldGroup>
             <Address />
           </FieldGroup>
         </CollapsibleContent>
