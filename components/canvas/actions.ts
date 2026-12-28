@@ -1,5 +1,4 @@
 'use server';
-import { invalidateStudio } from '@/lib/designs/studio-tags';
 import { refresh } from 'next/cache';
 import { getMemberships, requireUser } from '@/lib/auth/session';
 import {
@@ -30,20 +29,12 @@ export async function switchVersion(target: Target) {
     .from('designs')
     .update({ current_version_id: versionId })
     .eq('id', designId);
-  const { data, error } = await (
+  const { error } = await (
     weddingId ? query.eq('wedding_id', weddingId) : query.is('wedding_id', null)
   )
-    .select(
-      'studio_published,design_versions!design_versions_design_id_fkey(id)',
-    )
+    .select('id')
     .single();
   if (error) return failed;
-  if (!weddingId && data.studio_published)
-    invalidateStudio(
-      designId,
-      data.design_versions.map((v) => v.id),
-      invalidateImmediate,
-    );
   refresh();
   return null;
 }

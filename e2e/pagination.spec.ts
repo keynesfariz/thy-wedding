@@ -107,6 +107,7 @@ test('setup preselects a public remix beyond the most popular designs', async ({
           ...d,
           studio_published: true,
           current_version_id: versions[i].id,
+          studio_published_version_id: versions[i].id,
         })),
       )
       .throwOnError();

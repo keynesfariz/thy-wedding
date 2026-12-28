@@ -3808,8 +3808,18 @@ $css$
     SELECT item.version_id, item.design_id, 1, 'studio_seed', item.tokens, item.fonts, item.css, '1'
     WHERE NOT EXISTS (SELECT FROM public.design_versions WHERE id = item.version_id);
 
-    UPDATE public.designs SET current_version_id = item.version_id
-    WHERE id = item.design_id AND current_version_id IS NULL;
+    UPDATE public.designs
+    SET
+      current_version_id = COALESCE(current_version_id, item.version_id),
+      studio_published_version_id = CASE
+        WHEN studio_published AND studio_published_version_id IS NULL THEN item.version_id
+        ELSE studio_published_version_id
+      END
+    WHERE id = item.design_id
+      AND (
+        current_version_id IS NULL
+        OR (studio_published AND studio_published_version_id IS NULL)
+      );
   END LOOP;
 END
 $catalog$;

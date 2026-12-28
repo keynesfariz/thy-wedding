@@ -15,6 +15,33 @@ const GATE_LABELS = {
   entitlement: 'Unlock Studio Design',
 } as const;
 
+function studioPublishCopy(
+  versionNumber: number,
+  isPublishedVersion: boolean,
+  isUpdateGallery: boolean,
+  history: boolean,
+) {
+  if (isPublishedVersion) {
+    return {
+      label: history ? 'Unpublish' : 'Unpublish Studio',
+      ariaLabel: `Unpublish v${versionNumber}`,
+      success: 'Studio Design unpublished',
+    };
+  }
+  if (isUpdateGallery) {
+    return {
+      label: 'Update Gallery',
+      ariaLabel: `Update Gallery to v${versionNumber}`,
+      success: `Updated Shared Gallery to v${versionNumber}`,
+    };
+  }
+  return {
+    label: history ? 'Publish' : 'Publish Studio',
+    ariaLabel: `Publish v${versionNumber}`,
+    success: `Published Studio v${versionNumber}`,
+  };
+}
+
 function StudioPublishControl({
   studio,
   version,
@@ -26,26 +53,21 @@ function StudioPublishControl({
 }) {
   const [pending, start] = useTransition();
   const isPublishedVersion = studio.published === version.id;
+  const isUpdateGallery = Boolean(studio.published) && !isPublishedVersion;
   const nextPublished = !isPublishedVersion;
-  const label = history
-    ? isPublishedVersion
-      ? 'Unpublish'
-      : 'Publish'
-    : isPublishedVersion
-      ? 'Unpublish Studio'
-      : 'Publish Studio';
-  const ariaLabel = isPublishedVersion
-    ? `Unpublish v${version.version_number}`
-    : history
-      ? `Publish v${version.version_number}`
-      : 'Publish Studio Design';
+  const copy = studioPublishCopy(
+    version.version_number,
+    isPublishedVersion,
+    isUpdateGallery,
+    history,
+  );
 
   return (
     <Button
       size="sm"
       variant={isPublishedVersion ? 'outline' : 'default'}
       disabled={pending}
-      aria-label={ariaLabel}
+      aria-label={copy.ariaLabel}
       onClick={() =>
         start(async () => {
           const result = await publishStudioVersionAction({
@@ -57,14 +79,10 @@ function StudioPublishControl({
             toast.error(result.error);
             return;
           }
-          toast.success(
-            nextPublished
-              ? `Published Studio v${version.version_number}`
-              : 'Studio Design unpublished',
-          );
+          toast.success(copy.success);
         })
       }>
-      {label}
+      {copy.label}
     </Button>
   );
 }

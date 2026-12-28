@@ -41,6 +41,12 @@ ALTER TABLE public.designs
   REFERENCES public.design_versions (id)
   ON DELETE SET NULL;
 
+ALTER TABLE public.designs
+  ADD CONSTRAINT designs_studio_published_version_id_fkey
+  FOREIGN KEY (studio_published_version_id)
+  REFERENCES public.design_versions (id)
+  ON DELETE SET NULL;
+
 -- 1. Auto-create public.profiles on auth.users insert
 CREATE OR REPLACE FUNCTION private.handle_new_user()
 RETURNS trigger
@@ -289,6 +295,7 @@ BEGIN
 
     IF NEW.kind IS DISTINCT FROM OLD.kind
        OR NEW.studio_published IS DISTINCT FROM OLD.studio_published
+       OR NEW.studio_published_version_id IS DISTINCT FROM OLD.studio_published_version_id
        OR NEW.studio_price_idr IS DISTINCT FROM OLD.studio_price_idr THEN
       RAISE EXCEPTION 'Cannot directly modify studio design attributes'
         USING ERRCODE = '42501';
