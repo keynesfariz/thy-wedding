@@ -1740,6 +1740,25 @@ export type Database = {
         Args: { p_before: Json; p_rows: Json; p_wedding_id: string };
         Returns: undefined;
       };
+      save_gift_collection_item: {
+        Args: {
+          p_collection: string;
+          p_expected: Json;
+          p_item: Json;
+          p_item_id: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
+      };
+      save_gift_field: {
+        Args: {
+          p_expected: Json;
+          p_field: string;
+          p_value: Json;
+          p_wedding_id: string;
+        };
+        Returns: Json;
+      };
       save_manual_version: {
         Args: {
           p_actor_id: string;

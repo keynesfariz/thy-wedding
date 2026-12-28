@@ -38,18 +38,24 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
 
   await page.goto(wedding + '/gifts');
   await button('Add account').click();
-  await field('Bank or e-wallet').fill('Cash');
-  await field('Account holder').fill('Sam');
-  await field('Account number').fill('00123');
+  const giftSheet = page.getByRole('dialog');
+  await giftSheet.getByLabel(/Bank or e-wallet/).fill('Cash');
+  await giftSheet.getByLabel(/Account holder/).fill('Sam');
+  await giftSheet.getByLabel(/Account number/).fill('00123');
+  await giftSheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(giftSheet).toBeHidden();
   await button('Add gift').click();
-  await field('Gift category').fill('Kitchen');
-  await field('Item name').fill('Pot');
-  await field('Gift URL').fill('https://shop.test/pot');
-  await save('Gifts');
+  await giftSheet.getByLabel(/Gift category/).fill('Kitchen');
+  await giftSheet.getByLabel(/Item name/).fill('Pot');
+  await giftSheet.getByLabel(/Gift URL/).fill('https://shop.test/pot');
+  await giftSheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(giftSheet).toBeHidden();
   await page.reload();
-  await page.getByText('Kitchen · Pot · Edit').click();
-  await expect(field('Item name')).toHaveValue('Pot');
-  await expect(field('Account number')).toHaveValue('00123');
+  await expect(page.getByText('Sam · 00123')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit Pot' }).click();
+  await expect(giftSheet.getByLabel(/Item name/)).toHaveValue('Pot');
+  await giftSheet.getByRole('button', { name: 'Cancel' }).click();
+  await expect(giftSheet).toBeHidden();
 
   await page.goto(wedding + '/faqs');
   await button('Add question').click();
