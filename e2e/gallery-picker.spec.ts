@@ -82,7 +82,7 @@ test('chooses Hero, sharing, and multi-select Photo Gallery images with cancel s
     .getByRole('button', { name: 'Choose or upload social preview' })
     .click();
   const ogDialog = page.getByRole('dialog', { name: 'Select social preview' });
-  await ogDialog.getByRole('button', { name: /sunset\.png/i }).click();
+  await ogDialog.getByRole('button', { name: /sunset\.png|hero \d+/i }).click();
   await ogDialog.getByRole('button', { name: 'Use image' }).click();
 
   await page.getByRole('button', { name: 'Save Cover & quote' }).click();

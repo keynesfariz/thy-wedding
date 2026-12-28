@@ -1,7 +1,6 @@
 'use client';
 
-import { ViewTransition, type ReactNode } from 'react';
-import './saas-shell.css';
+import type { ReactNode } from 'react';
 import {
   LogOutIcon,
   MenuIcon,
@@ -73,7 +72,7 @@ function SidebarToggleButton() {
         <span>{label}</span>
         <kbd
           data-slot="kbd"
-          className="bg-background/20 text-background px-1.5 py-0.5 font-mono text-[11px]">
+          className="bg-background/20 text-background px-1.5 py-0.5 font-mono text-xs">
           {shortcutLabel}
         </kbd>
       </TooltipContent>
@@ -143,7 +142,7 @@ function DesktopSidebar({
     <aside
       data-sidebar-state={collapsed ? 'collapsed' : 'expanded'}
       className={cn(
-        'bg-background hidden flex-col border-r transition-[width] duration-200 ease-out motion-reduce:transition-none md:sticky md:top-0 md:flex md:h-svh md:shrink-0',
+        'bg-background hidden flex-col border-r transition-all duration-200 ease-out motion-reduce:transition-none md:sticky md:top-0 md:flex md:h-svh md:shrink-0',
         collapsed ? 'md:w-14 md:px-2 md:py-3' : 'md:w-64 md:px-3 md:py-4',
       )}>
       <div
@@ -200,7 +199,7 @@ function MobileNavigationSheet({
       </SheetTrigger>
       <SheetContent
         side="left"
-        className="flex w-72 max-w-[85vw] flex-col gap-0 p-0 md:hidden">
+        className="flex w-72 max-w-full flex-col gap-0 p-0 md:hidden">
         <SheetHeader className="border-b px-4 py-3 pr-12">
           <SheetTitle className="sr-only">{mobileSheetTitle}</SheetTitle>
           <SheetDescription className="sr-only">
@@ -250,7 +249,7 @@ export function SaasShellFrame({
           sidebarFooterTop={sidebarFooterTop}
           signOutAction={signOutAction}
         />
-        <main className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col">
           <header className="bg-background/95 sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 backdrop-blur-sm md:px-8">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <MobileNavigationSheet
@@ -270,10 +269,8 @@ export function SaasShellFrame({
               </div>
             )}
           </header>
-          <ViewTransition>
-            <div className="min-w-0 flex-1 p-5 md:px-8 md:py-6">{children}</div>
-          </ViewTransition>
-        </main>
+          <main className="min-w-0 flex-1 p-5 md:px-8 md:py-6">{children}</main>
+        </div>
       </div>
     </SaasShellProvider>
   );

@@ -12,8 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 import { MotionConfig } from 'motion/react';
-
-export const SIDEBAR_COLLAPSED_COOKIE = 'thy_sidebar_collapsed';
+import { SIDEBAR_COLLAPSED_COOKIE } from './saas-shell-constants';
 
 type SaasShellContextValue = {
   collapsed: boolean;

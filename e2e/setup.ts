@@ -65,7 +65,7 @@ export async function createWedding(
   await create.click();
   await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
   await expect(
-    page.getByText(/5 starter · 0 wallet/i).filter({ visible: true }),
+    page.getByRole('heading', { name: 'Overview', level: 1 }),
   ).toBeVisible();
 }
 

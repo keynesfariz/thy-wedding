@@ -1,6 +1,7 @@
 'use client';
 
 import { Gift, Landmark, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useStorage } from '@/components/media-storage';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -89,8 +90,10 @@ function WishlistRow({
   onEdit: (trigger: HTMLElement) => void;
   onRemove: (trigger: HTMLElement) => void;
 }) {
+  const { images } = useStorage();
   const thumbUrl = item.photo_media_id
-    ? media.urls[item.photo_media_id]
+    ? (media.urls[item.photo_media_id] ??
+      images.find((img) => img.id === item.photo_media_id)?.url)
     : undefined;
   const details = [item.category, hostLabel(item.url), item.price_hint]
     .filter(Boolean)
@@ -163,12 +166,14 @@ export function AccountsCard({
 }) {
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Cash Fund accounts</CardTitle>
-        <CardDescription>
-          Each bank or e-wallet account saves independently.
-        </CardDescription>
-        <CardAction>
+      <CardHeader className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <CardTitle>Cash Fund accounts</CardTitle>
+          <CardDescription>
+            Each bank or e-wallet account saves independently.
+          </CardDescription>
+        </div>
+        <CardAction className="static self-start">
           <Button
             ref={addButtonRef}
             type="button"
@@ -227,12 +232,15 @@ export function WishlistCard({
 }) {
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Gift Registry</CardTitle>
-        <CardDescription>
-          Each registry item saves independently without affecting other gifts.
-        </CardDescription>
-        <CardAction>
+      <CardHeader className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <CardTitle>Gift Registry</CardTitle>
+          <CardDescription>
+            Each registry item saves independently without affecting other
+            gifts.
+          </CardDescription>
+        </div>
+        <CardAction className="static self-start">
           <Button
             ref={addButtonRef}
             type="button"

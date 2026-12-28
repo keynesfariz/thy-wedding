@@ -7,7 +7,7 @@ import { createWedding, seedSession } from './setup';
 
 async function checkLayout(page: Page) {
   const surface = page.locator(
-    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible',
+    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible,ol[aria-label="Home sections"]:visible',
   );
   await expect(surface.first()).toBeVisible();
   await expect.soft
@@ -163,16 +163,16 @@ test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
   await checkLayout(page);
   await page.goto(url + '/hero');
   await page
-    .getByRole('button', { name: 'Choose hero photo from library' })
+    .getByRole('button', { name: 'Choose or upload hero photo' })
     .press('Enter');
-  const choice = page
-    .getByRole('dialog')
-    .getByRole('button', { name: /gallery 1/i });
+  const heroDialog = page.getByRole('dialog', { name: 'Select hero photo' });
+  const choice = heroDialog.getByRole('button', { name: /gallery 1/i });
   await expect(choice).toBeVisible();
   await checkLayout(page);
   await choice.press('Enter');
+  await heroDialog.getByRole('button', { name: 'Use image' }).press('Enter');
   await expect(
-    page.getByRole('button', { name: 'Detach hero photo' }),
+    page.getByRole('button', { name: 'Remove hero photo' }),
   ).toBeVisible();
   await checkLayout(page);
 });
@@ -186,10 +186,10 @@ test('content controls fit and reorder by keyboard', async ({
   const wedding = page.url();
   await page.goto(wedding + '/hero');
   const picker = page.getByRole('button', {
-    name: 'Choose hero photo from library',
+    name: 'Choose or upload hero photo',
   });
   await picker.press('Enter');
-  const dialog = page.getByRole('dialog', { name: 'Wedding Media Library' });
+  const dialog = page.getByRole('dialog', { name: 'Select hero photo' });
   await expect(dialog).toBeVisible();
   await checkLayout(page);
   await page.keyboard.press('Escape');
@@ -197,8 +197,11 @@ test('content controls fit and reorder by keyboard', async ({
   await page.goto(wedding + '/gifts');
   for (const name of ['Add gift', 'Add account']) {
     await page.getByRole('button', { name, exact: true }).press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await checkLayout(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
   }
-  await checkLayout(page);
   await page.goto(wedding + '/faqs');
   await page
     .getByRole('button', { name: 'Add question', exact: true })
@@ -207,12 +210,13 @@ test('content controls fit and reorder by keyboard', async ({
   await checkLayout(page);
   await page.goto(wedding + '/gallery');
   await expect(
-    page.getByRole('button', { name: 'Upload gallery photos' }),
+    page.getByRole('button', { name: 'Choose or upload gallery photos' }),
   ).toBeEnabled();
   await checkLayout(page);
   await page.goto(wedding + '/video');
   await page
     .getByLabel('Video URL', { exact: true })
+    .filter({ visible: true })
     .fill('https://vimeo.com/123');
   await checkLayout(page);
   await page.goto(wedding + '/layout');
@@ -225,8 +229,7 @@ test('content controls fit and reorder by keyboard', async ({
   await handle.press('Space');
   await expect(
     page.getByRole('button', { name: 'Move Entourage up' }),
-  ).toBeDisabled();
-  await page.getByText('Edit Events', { exact: true }).click();
+  ).toHaveAttribute('aria-disabled', 'true');
   await checkLayout(page);
 });
 

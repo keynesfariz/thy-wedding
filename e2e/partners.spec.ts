@@ -22,8 +22,7 @@ test('edits Partners by role, disambiguates identical roles, validates required 
   const weddingId = weddingUrl.split('/').at(-1)!;
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
-  const field = (name: string) =>
-    page.getByRole('textbox', { name, exact: true });
+  const field = (name: string) => page.getByLabel(name);
 
   // Upload two images into Media Library first.
   await page.goto(weddingUrl + '/media');
@@ -50,15 +49,17 @@ test('edits Partners by role, disambiguates identical roles, validates required 
   // Fill storage quota to 50 MB to verify full-quota reuse in Partners.
   await createSupabaseAdminClient()
     .from('media_assets')
-    .insert({
-      wedding_id: weddingId,
-      bucket_id: 'wedding-ai-references',
-      storage_path: `${weddingId}/ai_reference/${crypto.randomUUID()}.png`,
-      category: 'ai_reference',
-      mime_type: 'image/png',
-      size_bytes: 50 * 1024 * 1024,
-      status: 'ready',
-    })
+    .insert(
+      Array.from({ length: 10 }, (_, i) => ({
+        wedding_id: weddingId,
+        bucket_id: 'design-references',
+        storage_path: `${weddingId}/ai_reference/${i}-${crypto.randomUUID()}.png`,
+        category: 'ai_reference',
+        mime_type: 'image/png',
+        size_bytes: 5242880,
+        status: 'ready',
+      })),
+    )
     .throwOnError();
 
   await page.goto(weddingUrl + '/partners');

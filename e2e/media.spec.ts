@@ -11,7 +11,8 @@ test('defers logo replacement until save, keeps cancelled uploads reusable, and 
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
   await page
-    .getByRole('link', { name: 'Manage media' })
+    .locator('aside')
+    .getByRole('link', { name: /Storage/i })
     .click({ timeout: 5000 });
   const hostile = await page.request
     .post('/api/media/logo', {
@@ -90,7 +91,10 @@ test('defers logo replacement until save, keeps cancelled uploads reusable, and 
   await page.getByRole('button', { name: 'Save Cover & quote' }).click();
   await expect(page.getByText('Cover & quote saved')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Manage media' }).click();
+  await page
+    .locator('aside')
+    .getByRole('link', { name: /Storage/i })
+    .click();
   await page.getByRole('tab', { name: /^Saved Images/ }).click();
   await expect(page.getByRole('article')).toHaveCount(2);
 
@@ -131,9 +135,9 @@ test('full storage blocks uploads, groups private AI references separately, and 
     )
     .throwOnError();
   await page.goto(page.url() + '/media');
-  await expect(page.locator('aside').getByRole('alert')).toContainText(
-    'gallery · 45.0 MB',
-  );
+  await expect(
+    page.locator('aside').getByRole('link', { name: /Storage/i }),
+  ).toContainText('50.0 / 50 MB');
   await expect(
     page.getByRole('heading', { name: 'Gallery Images' }),
   ).toBeVisible();
@@ -198,7 +202,10 @@ test('reuses one image across sections and confirms every placement before perma
 
   const quote = page.getByLabel('Quote', { exact: true });
   await quote.fill('Unfinished draft');
-  await page.getByRole('link', { name: 'Manage media' }).click();
+  await page
+    .locator('aside')
+    .getByRole('link', { name: /Storage/i })
+    .click();
   const card = page.getByRole('article');
   await expect(card).toContainText('Used in 2 places');
   await expect(card.getByRole('listitem')).toHaveText([

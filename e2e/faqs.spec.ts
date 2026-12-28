@@ -134,20 +134,28 @@ test('edits scoped FAQs one question at a time, handles stale conflicts, and enf
 
   // Public visitor: sees public FAQ, NOT invite-only FAQ
   await page.goto(`${baseURL}/wedding/${wedding.slug}/faq`);
-  await expect(page.getByText('Is parking available?')).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText('Is parking available?'),
+  ).toBeVisible();
   await expect(page.getByText('What is the dinner dress code?')).toHaveCount(0);
 
   // Uninvited guest: still does NOT see invite-only FAQ
   await page.goto(
     `${baseURL}/wedding/${wedding.slug}/faq?invite=${uninvitedToken}`,
   );
-  await expect(page.getByText('Is parking available?')).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText('Is parking available?'),
+  ).toBeVisible();
   await expect(page.getByText('What is the dinner dress code?')).toHaveCount(0);
 
   // Invited guest: sees both FAQs in FAQ sort_order
   await page.goto(
     `${baseURL}/wedding/${wedding.slug}/faq?invite=${invitedToken}`,
   );
-  await expect(page.getByText('What is the dinner dress code?')).toBeVisible();
-  await expect(page.getByText('Is parking available?')).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText('What is the dinner dress code?'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText('Is parking available?'),
+  ).toBeVisible();
 });

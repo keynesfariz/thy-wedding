@@ -31,7 +31,7 @@ export function OnboardingFeatures({
     <>
       <FieldDescription>
         Included with your invitation — Opening cover, Hero, Couple intro,
-        Entourage, Countdown, Occasions, FAQ and Footer.
+        Entourage, Countdown, Events, FAQ and Footer.
       </FieldDescription>
       {options.map((item) => (
         <FieldLabel key={item.key}>

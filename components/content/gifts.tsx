@@ -1,6 +1,7 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { MediaPickerPanel } from '@/components/media-picker';
 import { prunePortraits, useMediaDraft } from '@/components/media-upload';
 import {
   removeGiftAccountAction,
@@ -220,6 +221,95 @@ function createWishlistState(
   };
 }
 
+function patchAccountDraft(
+  prev: EditorState | null,
+  fields: Partial<GiftAccount>,
+): EditorState | null {
+  return prev?.kind === 'account'
+    ? { ...prev, draft: { ...prev.draft, ...fields } }
+    : prev;
+}
+
+function patchWishlistDraft(
+  prev: EditorState | null,
+  fields: Partial<WishlistItem>,
+): EditorState | null {
+  return prev?.kind === 'wishlist'
+    ? { ...prev, draft: { ...prev.draft, ...fields } }
+    : prev;
+}
+
+function WishlistPhotoPicker({
+  weddingId,
+  photoMediaId,
+  onCancel,
+  onPick,
+}: {
+  weddingId: string;
+  photoMediaId?: string | null;
+  onCancel: () => void;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <MediaPickerPanel
+      weddingId={weddingId}
+      category="wishlist"
+      exclude={photoMediaId ? [photoMediaId] : []}
+      backLabel="Back"
+      onCancel={onCancel}
+      onConfirm={(selected) => {
+        if (selected[0]) onPick(selected[0].id);
+        onCancel();
+      }}
+    />
+  );
+}
+
+function GiftEditorFields({
+  editor,
+  media,
+  fieldErrors,
+  sheetBodyRef,
+  photoButtonRef,
+  onOpenPicker,
+  onChangeAccount,
+  onChangeWishlist,
+}: {
+  editor: EditorState | null;
+  media: Media;
+  fieldErrors: Record<string, string>;
+  sheetBodyRef: React.RefObject<HTMLDivElement | null>;
+  photoButtonRef: React.RefObject<HTMLButtonElement | null>;
+  onOpenPicker: () => void;
+  onChangeAccount: (fields: Partial<GiftAccount>) => void;
+  onChangeWishlist: (fields: Partial<WishlistItem>) => void;
+}) {
+  if (!editor) return null;
+  if (editor.kind === 'account') {
+    return (
+      <div ref={sheetBodyRef}>
+        <AccountFormFields
+          draft={editor.draft}
+          errors={fieldErrors}
+          onChange={onChangeAccount}
+        />
+      </div>
+    );
+  }
+  return (
+    <div ref={sheetBodyRef}>
+      <WishlistFormFields
+        draft={editor.draft}
+        media={media}
+        errors={fieldErrors}
+        photoButtonRef={photoButtonRef}
+        onOpenPicker={onOpenPicker}
+        onChange={onChangeWishlist}
+      />
+    </div>
+  );
+}
+
 export function Gifts({
   initial,
   media,
@@ -237,6 +327,7 @@ export function Gifts({
   }));
 
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const [sheetView, setSheetView] = useState<'form' | 'picker'>('form');
   const [saving, setSaving] = useState(false);
   const [editorError, setEditorError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -250,15 +341,22 @@ export function Gifts({
   const triggerRef = useRef<HTMLElement | null>(null);
   const addAccountRef = useRef<HTMLButtonElement | null>(null);
   const addGiftRef = useRef<HTMLButtonElement | null>(null);
+  const photoButtonRef = useRef<HTMLButtonElement | null>(null);
   const alertRef = useRef<HTMLDivElement | null>(null);
   const sheetBodyRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
     return () => {
       setEditor(null);
+      setSheetView('form');
       setConfirmDiscard(false);
       setRemoving(null);
     };
+  }, []);
+
+  const returnFromPicker = useCallback(() => {
+    setSheetView('form');
+    requestAnimationFrame(() => photoButtonRef.current?.focus());
   }, []);
 
   function restoreFocus(fallback?: HTMLElement | null) {
@@ -276,12 +374,14 @@ export function Gifts({
   function openEditor(next: EditorState, trigger: HTMLElement) {
     triggerRef.current = trigger;
     setEditor(next);
+    setSheetView('form');
     setEditorError('');
     setFieldErrors({});
   }
 
   function closeEditor(fallback?: HTMLElement | null) {
     setEditor(null);
+    setSheetView('form');
     setConfirmDiscard(false);
     setEditorError('');
     setFieldErrors({});
@@ -374,7 +474,8 @@ export function Gifts({
 
   const heading = editorHeading(editor);
   const removal = removeCopy(removing);
-  const hasStaleConflict = Boolean(editor && editor.latestItem !== undefined);
+  const isWishlistEditor = editor?.kind === 'wishlist';
+  const hasStaleConflict = editor?.latestItem !== undefined;
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
@@ -432,6 +533,22 @@ export function Gifts({
         open={editor !== null}
         title={heading.title}
         description={heading.description}
+        pickerView={isWishlistEditor && sheetView === 'picker'}
+        onBackFromPicker={returnFromPicker}
+        pickerContent={
+          isWishlistEditor && (
+            <WishlistPhotoPicker
+              weddingId={media.weddingId}
+              photoMediaId={editor.draft.photo_media_id}
+              onCancel={returnFromPicker}
+              onPick={(photo_media_id) =>
+                setEditor((prev) =>
+                  patchWishlistDraft(prev, { photo_media_id }),
+                )
+              }
+            />
+          )
+        }
         saving={saving}
         error={editorError}
         hasStaleConflict={hasStaleConflict}
@@ -446,37 +563,20 @@ export function Gifts({
           setEditorError('');
           setFieldErrors({});
         }}>
-        {editor?.kind === 'account' && (
-          <div ref={sheetBodyRef}>
-            <AccountFormFields
-              draft={editor.draft}
-              errors={fieldErrors}
-              onChange={(fields) =>
-                setEditor((prev) =>
-                  prev && prev.kind === 'account'
-                    ? { ...prev, draft: { ...prev.draft, ...fields } }
-                    : prev,
-                )
-              }
-            />
-          </div>
-        )}
-        {editor?.kind === 'wishlist' && (
-          <div ref={sheetBodyRef}>
-            <WishlistFormFields
-              draft={editor.draft}
-              media={media}
-              errors={fieldErrors}
-              onChange={(fields) =>
-                setEditor((prev) =>
-                  prev && prev.kind === 'wishlist'
-                    ? { ...prev, draft: { ...prev.draft, ...fields } }
-                    : prev,
-                )
-              }
-            />
-          </div>
-        )}
+        <GiftEditorFields
+          editor={editor}
+          media={media}
+          fieldErrors={fieldErrors}
+          sheetBodyRef={sheetBodyRef}
+          photoButtonRef={photoButtonRef}
+          onOpenPicker={() => setSheetView('picker')}
+          onChangeAccount={(fields) =>
+            setEditor((prev) => patchAccountDraft(prev, fields))
+          }
+          onChangeWishlist={(fields) =>
+            setEditor((prev) => patchWishlistDraft(prev, fields))
+          }
+        />
       </GiftEditorSheet>
 
       <DiscardConfirmDialog

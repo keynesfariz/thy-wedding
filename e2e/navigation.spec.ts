@@ -161,10 +161,10 @@ test('leaving an editor closes its picker when browser history restores it', asy
   await createWedding(page, 0, true);
   await page.getByRole('link', { name: 'Hero & Branding' }).click();
   const picker = page.getByRole('button', {
-    name: 'Choose hero photo from library',
+    name: 'Choose or upload hero photo',
   });
   await picker.click();
-  const dialog = page.getByRole('dialog', { name: 'Wedding Media Library' });
+  const dialog = page.getByRole('dialog', { name: 'Select hero photo' });
   await expect(dialog).toBeVisible();
   await page.goBack();
   await expect(page).not.toHaveURL(/\/hero$/);
@@ -189,21 +189,21 @@ test('saving a quote keeps the sharing image just saved in Settings', async ({
   await uploadPreview(page, 'sharing image');
   await button('Save settings').click();
   await expect(page.getByText('settings saved')).toBeVisible();
-  const sharing = page.getByRole('link', { name: 'View sharing image' });
+  const sharing = page.getByRole('link', { name: 'sharing image' });
   await expect(sharing).toBeVisible();
   const url = await sharing.getAttribute('href');
   await navigate('Hero & Branding');
   await expect(quote).toBeVisible();
   await expect(quote).toHaveValue('Still writing');
   await expect(
-    page.getByRole('link', { name: 'View social preview' }),
+    page.getByRole('link', { name: 'social preview' }),
   ).toHaveAttribute('href', url!);
   await saveBeforeReload(page, 'Save Cover & quote');
   await expect(page.getByText('Cover & quote saved')).toBeVisible();
   await page.reload();
   await expect(quote).toHaveValue('Still writing');
   await expect(
-    page.getByRole('link', { name: 'View social preview' }),
+    page.getByRole('link', { name: 'social preview' }),
   ).toHaveAttribute('href', url!, { timeout: 2000 });
 });
 
@@ -211,21 +211,27 @@ async function uploadPreview(
   page: import('@playwright/test').Page,
   label: string,
 ) {
-  const picker = page.waitForEvent('filechooser');
   await page
-    .getByRole('button', { name: 'Upload ' + label, exact: true })
+    .getByRole('button', { name: 'Choose or upload ' + label, exact: true })
     .click();
+  const dialog = page.getByRole('dialog', { name: 'Select ' + label });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('tab', { name: 'Upload' }).click();
   const { default: sharp } = await import('sharp');
   const buffer = await sharp({
     create: { width: 12, height: 12, channels: 3, background: 'blue' },
   })
     .png()
     .toBuffer();
-  await (
-    await picker
-  ).setFiles({ name: 'preview.png', mimeType: 'image/png', buffer });
+  await dialog
+    .locator('input[type="file"]')
+    .setInputFiles({ name: 'preview.png', mimeType: 'image/png', buffer });
+  const useButton = dialog.getByRole('button', { name: 'Use image' });
+  await expect(useButton).toBeEnabled();
+  await useButton.click();
+  await expect(dialog).toBeHidden();
   await expect(
-    page.getByRole('button', { name: 'Detach ' + label, exact: true }),
+    page.getByRole('button', { name: 'Remove ' + label, exact: true }),
   ).toBeVisible();
 }
 test('saving a guest limit keeps the social preview just saved in Content', async ({
@@ -245,16 +251,14 @@ test('saving a guest limit keeps the social preview just saved in Content', asyn
   await settings.click();
   await expect(limit).toBeVisible();
   await expect(limit).toHaveValue('9');
-  await expect(
-    page.getByRole('link', { name: 'View sharing image' }),
-  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'sharing image' })).toBeVisible();
   await saveBeforeReload(page, 'Save settings');
   await expect(page.getByText('settings saved')).toBeVisible();
   await page.reload();
   await expect(limit).toHaveValue('9');
-  await expect(
-    page.getByRole('link', { name: 'View sharing image' }),
-  ).toBeVisible({ timeout: 2000 });
+  await expect(page.getByRole('link', { name: 'sharing image' })).toBeVisible({
+    timeout: 2000,
+  });
 });
 
 // Reloading before the action stream ends cancels the POST in WebKit.

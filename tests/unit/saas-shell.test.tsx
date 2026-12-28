@@ -94,7 +94,7 @@ document.head.append(
 );
 
 import { SaasShell } from '@/components/saas-shell';
-import { SIDEBAR_COLLAPSED_COOKIE } from '@/components/saas-shell-state';
+import { SIDEBAR_COLLAPSED_COOKIE } from '@/components/saas-shell-constants';
 import { SaasTopbarShell } from '@/components/saas-topbar-shell';
 import { Navigation } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/navigation';
 import { SidebarResources } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/sidebar-resources';

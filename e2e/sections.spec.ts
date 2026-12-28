@@ -10,7 +10,8 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   const wedding = page.url();
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
-  const field = (name: string) => page.getByLabel(name, { exact: true });
+  const field = (name: string) =>
+    page.getByLabel(name, { exact: true }).filter({ visible: true });
   async function save(label: string) {
     await button('Save ' + label).click();
     await expect(
@@ -72,8 +73,10 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await expect(field('Audience')).toHaveValue(occasion);
   await button('Cancel').click();
   await button('Delete What time?').click();
-  await button('Delete question').click();
-  await expect(page.getByText('What time?')).toBeHidden();
+  const deleteDialog = page.getByRole('alertdialog');
+  await deleteDialog.getByRole('button', { name: 'Delete question' }).click();
+  await expect(deleteDialog).toBeHidden();
+  await expect(page.getByRole('main').getByText('What time?')).toBeHidden();
   await page.reload();
   await expect(page.getByText('What time?')).toHaveCount(0);
 });
@@ -174,11 +177,34 @@ test('discarding a new entourage member keeps their unused portrait', async ({
   await createWedding(page, 0, true);
   await page.goto(page.url() + '/entourage');
   await page.getByRole('button', { name: 'Add member' }).click();
-  await upload(page, 'member photo');
-  await page.getByRole('button', { name: 'Remove member' }).click();
-  await page.getByRole('button', { name: 'Save Entourage members' }).click();
-  await expect(page.getByText('Entourage members saved')).toBeVisible();
-  await page.getByRole('link', { name: 'Manage media' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Choose member photo' }).click();
+  await sheet.getByRole('tab', { name: 'Upload' }).click();
+  const choose = page.waitForEvent('filechooser');
+  await sheet.getByRole('button', { name: 'Upload image' }).click();
+  await (
+    await choose
+  ).setFiles({
+    name: 'portrait.png',
+    mimeType: 'image/png',
+    buffer: await sharp({
+      create: { width: 10, height: 10, channels: 3, background: 'red' },
+    })
+      .png()
+      .toBuffer(),
+  });
+  await sheet.getByRole('button', { name: 'Use image' }).click();
+  await expect(
+    sheet.getByRole('button', { name: 'Remove member photo' }),
+  ).toBeVisible();
+  await sheet.getByRole('button', { name: 'Cancel' }).click();
+  const discardDialog = page.getByRole('alertdialog');
+  await discardDialog.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(sheet).toBeHidden();
+  await page
+    .locator('aside')
+    .getByRole('link', { name: /Storage/i })
+    .click();
   await expect(page.getByRole('article')).toContainText('Unused');
 });
 test('saving Cover after detaching a photo sends no delete', async ({
@@ -264,8 +290,8 @@ test('gallery shows file progress and stops when the first confirmation fills st
     timeout: 5000,
   });
   pending.resolve();
-  await expect(page.locator('aside').getByRole('alert')).toContainText(
-    'gallery · 50.0 MB',
-  );
+  await expect(
+    page.locator('aside').getByRole('link', { name: /Storage/i }),
+  ).toContainText('50.0 / 50 MB');
   expect(reservations).toBe(1);
 });

@@ -3,7 +3,9 @@
 import { Undo2 } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { useId, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { saveContent } from '@/lib/content/actions';
+import { FEATURE_NAMES } from '@/lib/content/feature-meta';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,7 +17,6 @@ import {
   FIXED_BOTTOM_KEYS,
   FIXED_TOP_KEYS,
   FixedFeatureGroup,
-  HOME_FEATURE_NAMES,
   MovableFeatureRow,
   isMovableFeature,
   type FeatureRow,
@@ -39,6 +40,7 @@ export function HomeOrder({
   weddingId: string;
   owner: boolean;
 }) {
+  const router = useRouter();
   const helpId = useId();
   const byKey = new Map(items.map((item) => [item.feature_key, item]));
   const initialMovable = items
@@ -50,9 +52,25 @@ export function HomeOrder({
     (keys) => saveContent(weddingId, { order: keys }),
   );
 
+  const [syncedMap, setSyncedMap] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(items.map((item) => [item.feature_key, item.enabled])),
+  );
   const [enabledMap, setEnabledMap] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(items.map((item) => [item.feature_key, item.enabled])),
   );
+  const changedServerItems = items.filter(
+    (item) => syncedMap[item.feature_key] !== item.enabled,
+  );
+  if (changedServerItems.length > 0) {
+    const nextSynced = { ...syncedMap };
+    const nextEnabled = { ...enabledMap };
+    for (const item of changedServerItems) {
+      nextSynced[item.feature_key] = item.enabled;
+      nextEnabled[item.feature_key] = item.enabled;
+    }
+    setSyncedMap(nextSynced);
+    setEnabledMap(nextEnabled);
+  }
   const [busyMap, setBusyMap] = useState<Record<string, boolean>>({});
   const [toggleError, setToggleError] = useState<string | null>(null);
 
@@ -67,6 +85,8 @@ export function HomeOrder({
       if (error) {
         setEnabledMap((current) => ({ ...current, [key]: previous }));
         setToggleError(error);
+      } else {
+        router.refresh();
       }
     } catch {
       setEnabledMap((current) => ({ ...current, [key]: previous }));
@@ -101,7 +121,7 @@ export function HomeOrder({
           aria-label="Home sections"
           value={order}
           onValueChange={change}
-          getLabel={(key) => HOME_FEATURE_NAMES[key] ?? key}>
+          getLabel={(key) => FEATURE_NAMES[key] ?? key}>
           {({ order: currentOrder, active }) => (
             <div className="grid items-start gap-6 lg:grid-cols-3">
               <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">

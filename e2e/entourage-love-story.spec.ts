@@ -54,8 +54,11 @@ test('saves Entourage and Love Story entries individually with inline photo pick
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByText('Alex Rivera')).toBeVisible();
 
-  // Love Story: respects unpaid draft indicator and saves single milestone
+  // Love Story: respects unpaid draft indicator when enabled and saves single milestone
   await page.goto(`${wedding}/love-story`);
+  const showLoveStory = page.getByRole('switch', { name: 'Show Love Story' });
+  await showLoveStory.click();
+  await expect(showLoveStory).toBeChecked();
   await expect(page.getByText('Love Story · Unpaid draft')).toBeVisible();
   await page.getByRole('button', { name: 'Add milestone' }).click();
   const storySheet = page.getByRole('dialog');

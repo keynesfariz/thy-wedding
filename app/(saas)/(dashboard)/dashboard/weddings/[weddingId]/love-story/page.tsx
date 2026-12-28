@@ -20,9 +20,9 @@ export default async function LoveStoryPage({
     .single()
     .throwOnError();
   const storyTitle =
-    feature?.billing_status === 'paid'
-      ? 'Love Story'
-      : 'Love Story · Unpaid draft';
+    feature?.enabled && feature.billing_status === 'unpaid'
+      ? 'Love Story · Unpaid draft'
+      : 'Love Story';
 
   return (
     <section className="flex min-w-0 flex-col gap-5">

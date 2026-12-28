@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -23,10 +23,84 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 
+function GiftEditorFormBody({
+  saving,
+  error,
+  hasStaleConflict,
+  canLoadLatest,
+  alertRef,
+  onRequestClose,
+  onSave,
+  onLoadLatest,
+  children,
+}: {
+  saving: boolean;
+  error: string;
+  hasStaleConflict: boolean;
+  canLoadLatest: boolean;
+  alertRef: React.RefObject<HTMLDivElement | null>;
+  onRequestClose: () => void;
+  onSave: () => void;
+  onLoadLatest: () => void;
+  children: React.ReactNode;
+}) {
+  const saveLabel = saving
+    ? 'Saving…'
+    : hasStaleConflict
+      ? 'Overwrite with my changes'
+      : 'Save changes';
+
+  return (
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
+        {error && (
+          <Alert
+            ref={alertRef}
+            tabIndex={-1}
+            variant="destructive"
+            className="focus-visible:ring-ring outline-none focus-visible:ring-2">
+            <AlertCircle />
+            <AlertDescription className="flex flex-col gap-2">
+              <span>{error}</span>
+              {hasStaleConflict && canLoadLatest && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-fit"
+                  disabled={saving}
+                  onClick={onLoadLatest}>
+                  Load latest
+                </Button>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+        {children}
+      </div>
+      <SheetFooter className="shrink-0 flex-row justify-end gap-2 border-t px-6 py-4">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={saving}
+          onClick={onRequestClose}>
+          Cancel
+        </Button>
+        <Button type="button" disabled={saving} onClick={onSave}>
+          {saveLabel}
+        </Button>
+      </SheetFooter>
+    </>
+  );
+}
+
 export function GiftEditorSheet({
   open,
   title,
   description,
+  pickerView = false,
+  onBackFromPicker,
+  pickerContent,
   saving,
   error,
   hasStaleConflict,
@@ -40,6 +114,9 @@ export function GiftEditorSheet({
   open: boolean;
   title: string;
   description: string;
+  pickerView?: boolean;
+  onBackFromPicker?: () => void;
+  pickerContent?: React.ReactNode;
   saving: boolean;
   error: string;
   hasStaleConflict: boolean;
@@ -65,51 +142,41 @@ export function GiftEditorSheet({
         showCloseButton={false}
         className="inset-0 h-dvh w-full max-w-none border-l-0 p-0 sm:inset-y-0 sm:right-0 sm:left-auto sm:w-full sm:max-w-lg sm:border-l">
         <SheetHeader className="shrink-0 border-b px-6 py-4">
-          <SheetTitle>{title}</SheetTitle>
-          <SheetDescription>{description}</SheetDescription>
-        </SheetHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
-          {error && (
-            <Alert
-              ref={alertRef}
-              tabIndex={-1}
-              variant="destructive"
-              className="focus-visible:ring-ring outline-none focus-visible:ring-2">
-              <AlertCircle />
-              <AlertDescription className="flex flex-col gap-2">
-                <span>{error}</span>
-                {hasStaleConflict && canLoadLatest && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="w-fit"
-                    disabled={saving}
-                    onClick={onLoadLatest}>
-                    Load latest
-                  </Button>
-                )}
-              </AlertDescription>
-            </Alert>
+          {pickerView && onBackFromPicker && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="-ml-2 w-fit"
+              onClick={onBackFromPicker}>
+              <ArrowLeft data-icon="inline-start" />
+              Back
+            </Button>
           )}
-          {children}
-        </div>
-        <SheetFooter className="shrink-0 flex-row justify-end gap-2 border-t px-6 py-4">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={saving}
-            onClick={onRequestClose}>
-            Cancel
-          </Button>
-          <Button type="button" disabled={saving} onClick={onSave}>
-            {saving
-              ? 'Saving…'
-              : hasStaleConflict
-                ? 'Overwrite with my changes'
-                : 'Save changes'}
-          </Button>
-        </SheetFooter>
+          <SheetTitle>{pickerView ? 'Select gift photo' : title}</SheetTitle>
+          <SheetDescription>
+            {pickerView
+              ? 'Choose a saved image or upload a new one. Your draft stays intact.'
+              : description}
+          </SheetDescription>
+        </SheetHeader>
+        {pickerView ? (
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+            {pickerContent}
+          </div>
+        ) : (
+          <GiftEditorFormBody
+            saving={saving}
+            error={error}
+            hasStaleConflict={hasStaleConflict}
+            canLoadLatest={canLoadLatest}
+            alertRef={alertRef}
+            onRequestClose={onRequestClose}
+            onSave={onSave}
+            onLoadLatest={onLoadLatest}>
+            {children}
+          </GiftEditorFormBody>
+        )}
       </SheetContent>
     </Sheet>
   );

@@ -10,9 +10,8 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from '@/components/ui/native-select';
-import { ReorderList } from '@/components/reorder-list';
 import { Section } from './stories';
-import { Save, TextField, type Media } from './fields';
+import { TextField, type Media } from './fields';
 import { Gallery } from './gallery';
 import { Gifts } from './gifts';
 import { FAQ, type FaqItem, type FaqOccasion } from './faqs';
@@ -180,33 +179,5 @@ export function FaqSection({
         <FAQ weddingId={weddingId} questions={initial} occasions={occasions} />
       )}
     </Section>
-  );
-}
-export function Sections({
-  data,
-  media,
-  questions,
-  occasions,
-}: Scope & {
-  media: Media;
-  data: Pick<
-    Tables<'weddings'>,
-    'gallery_items' | 'video_embed' | 'gifts_config'
-  >;
-}) {
-  return (
-    <>
-      <PhotoGallerySection galleryItems={data.gallery_items} media={media} />
-      <VideoEmbedSection
-        videoEmbed={data.video_embed}
-        weddingId={media.weddingId}
-      />
-      <GiftsSection giftsConfig={data.gifts_config} media={media} />
-      <FaqSection
-        weddingId={media.weddingId}
-        questions={questions}
-        occasions={occasions}
-      />
-    </>
   );
 }

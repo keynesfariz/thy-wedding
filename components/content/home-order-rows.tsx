@@ -2,45 +2,20 @@
 
 import { LockKeyhole } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { Tables } from '@/lib/supabase/database.types';
+import { FEATURE_NAMES } from '@/lib/content/feature-meta';
 import { cn } from '@/lib/utils';
 import { Switch } from '@/components/ui/switch';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import {
   CompactReorderArrows,
   CompactReorderHandle,
   CompactReorderItem,
   compactReorderStyles,
 } from '@/components/compact-reorder';
+import { ConfirmDisablePaidDialog } from './feature-header';
 
 export type FeatureRow = Tables<'wedding_features'>;
-
-export const HOME_FEATURE_NAMES: Record<string, string> = {
-  opening_cover: 'Opening cover',
-  hero: 'Hero',
-  couple_intro: 'Couple introduction',
-  entourage: 'Entourage',
-  countdown: 'Countdown',
-  occasions: 'Events',
-  love_story: 'Love Story',
-  photo_gallery: 'Photo Gallery',
-  video_embed: 'Video Embed',
-  wishes: 'Wishes',
-  footer: 'Footer',
-  smart_rsvp: 'RSVP',
-  cash_fund_registry: 'Gifts',
-  faq: 'FAQ',
-};
 
 export const FIXED_TOP_KEYS = ['opening_cover', 'hero'] as const;
 export const FIXED_BOTTOM_KEYS = ['footer'] as const;
@@ -110,6 +85,8 @@ function VisibilitySwitch({
   const requiresPaidConfirm =
     item.is_paid_feature && item.billing_status === 'paid';
 
+  useLayoutEffect(() => () => setConfirmOpen(false), []);
+
   return (
     <div className="flex w-16 shrink-0 items-center justify-center">
       <Switch
@@ -125,27 +102,16 @@ function VisibilitySwitch({
           onToggle(checked);
         }}
       />
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Hide {name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              You’ve paid for this feature. Guests won’t see it until you turn
-              it back on.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setConfirmOpen(false);
-                onToggle(false);
-              }}>
-              Hide {name}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDisablePaidDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        name={name}
+        pending={busy}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          onToggle(false);
+        }}
+      />
     </div>
   );
 }
@@ -161,7 +127,7 @@ function FeatureRowLine({
   start?: React.ReactNode;
   moves?: React.ReactNode;
 }) {
-  const name = HOME_FEATURE_NAMES[item.feature_key] ?? item.feature_key;
+  const name = FEATURE_NAMES[item.feature_key] ?? item.feature_key;
   const shown = settings.enabledMap[item.feature_key] ?? item.enabled;
   const busy = Boolean(settings.busyMap[item.feature_key]);
   const { status, locked } = featureVisibility(item, shown, settings.owner);
@@ -248,7 +214,7 @@ export function MovableFeatureRow({
   active: boolean;
   settings: RowSettings;
 }) {
-  const name = HOME_FEATURE_NAMES[item.feature_key] ?? item.feature_key;
+  const name = FEATURE_NAMES[item.feature_key] ?? item.feature_key;
 
   return (
     <CompactReorderItem

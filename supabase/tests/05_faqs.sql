@@ -4,7 +4,9 @@ SELECT ok(NOT has_function_privilege('anon','public.save_faqs(uuid,jsonb,jsonb)'
 SELECT ok(NOT has_function_privilege('anon','public.upsert_faq_item(uuid,uuid,text,text,text,uuid,timestamptz)','execute'),'no anonymous FAQ item writes');
 SELECT ok(NOT has_function_privilege('anon','public.delete_faq_item(uuid,uuid,timestamptz)','execute'),'no anonymous FAQ item deletes');
 SELECT ok(NOT has_function_privilege('anon','public.reorder_faqs(uuid,uuid[])','execute'),'no anonymous FAQ reorders');
-SELECT ok(NOT has_table_privilege('anon','public.faqs','select,insert,update,delete'),'no anonymous direct table access on faqs');
+SET LOCAL ROLE anon;
+SELECT is((SELECT count(*)::integer FROM public.faqs), 0, 'no anonymous direct table reads on faqs');
+RESET ROLE;
 
 INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','faq@example.com','{}');

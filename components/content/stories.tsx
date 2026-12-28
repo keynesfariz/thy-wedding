@@ -1,128 +1,13 @@
 'use client';
-import {
-  usePhoto,
-  useSharingImage,
-  useMediaDraft,
-  prunePortraits,
-} from '@/components/media-upload';
+import { usePhoto, useSharingImage } from '@/components/media-upload';
 import { useState } from 'react';
 import type { z } from 'zod';
-import { entourage, loveStory, quote } from '@/lib/content/schema';
+import { quote } from '@/lib/content/schema';
 import { saveContent } from '@/lib/content/actions';
-import { ReorderList } from '@/components/reorder-list';
-import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { FieldGroup } from '@/components/ui/field';
 import { Photo, TextField, Toggle, Save, type Media } from './fields';
-import { PartnersSection } from './partners';
 import type { Tables } from '@/lib/supabase/database.types';
-
-type Member = z.infer<typeof entourage>[number];
-type Milestone = z.infer<typeof loveStory>[number];
-
-type Entry = Member | Milestone;
-function Entries({
-  media,
-  initial,
-  story,
-}: {
-  media: Media;
-  initial: Entry[];
-  story: boolean;
-}) {
-  const [items, setItems] = useMediaDraft(initial, prunePortraits);
-  const noun = story ? 'milestone' : 'member';
-  const column = story ? 'love_story_items' : 'entourage';
-  function add() {
-    const id = crypto.randomUUID();
-    setItems([
-      ...items,
-      story
-        ? { id, date_label: '', title: '', story: '' }
-        : { id, name: '', role: '' },
-    ]);
-  }
-  return (
-    <>
-      <ReorderList
-        title={story ? 'Love story milestones' : 'Entourage members'}
-        items={items}
-        label={(item) =>
-          ('name' in item ? item.name : item.title) || 'New ' + noun
-        }
-        onChange={setItems}>
-        {(item) => {
-          const update = (fields: Partial<Entry>) =>
-            setItems((prev) =>
-              prev.map((row) =>
-                row.id === item.id ? { ...row, ...fields } : row,
-              ),
-            );
-          return (
-            <FieldGroup className="gap-4">
-              {'name' in item ? (
-                <>
-                  <TextField
-                    label="Name"
-                    value={item.name}
-                    onChange={(name) => update({ name })}
-                  />
-                  <TextField
-                    label="Role"
-                    value={item.role}
-                    onChange={(role) => update({ role })}
-                  />
-                </>
-              ) : (
-                <>
-                  <TextField
-                    label="Date label"
-                    value={item.date_label}
-                    onChange={(date_label) => update({ date_label })}
-                  />
-                  <TextField
-                    label="Title"
-                    value={item.title}
-                    onChange={(title) => update({ title })}
-                  />
-                  <TextField
-                    label="Story"
-                    multiline
-                    value={item.story}
-                    onChange={(text) => update({ story: text })}
-                  />
-                </>
-              )}
-              <Photo
-                media={media}
-                category={story ? 'love_story' : 'entourage'}
-                label={noun + ' photo'}
-                id={item.photo_media_id}
-                onChange={(photo_media_id) => {
-                  update({ photo_media_id });
-                }}
-              />
-              <Button
-                variant="outline"
-                onClick={() =>
-                  setItems(items.filter((row) => row.id !== item.id))
-                }>
-                Remove {noun}
-              </Button>
-            </FieldGroup>
-          );
-        }}
-      </ReorderList>
-      <Button variant="outline" onClick={add}>
-        Add {noun}
-      </Button>
-      <Save
-        label={story ? 'Milestones' : 'Entourage members'}
-        submit={() => saveContent(media.weddingId, { [column]: items })}
-      />
-    </>
-  );
-}
 
 type CoverData = Pick<
   Tables<'weddings'>,
@@ -219,11 +104,6 @@ export function Section<T>({
     </Card>
   );
 }
-type Content = CoverData &
-  Pick<
-    Tables<'weddings'>,
-    'partners' | 'entourage' | 'quote' | 'love_story_items'
-  >;
 export function HeroBrandingSection({
   data,
   media,
@@ -237,58 +117,5 @@ export function HeroBrandingSection({
       result={quote.safeParse(data.quote)}>
       {(initial) => <Cover data={data} initial={initial} media={media} />}
     </Section>
-  );
-}
-
-export function EntourageSection({
-  entourage: raw,
-  media,
-}: {
-  entourage: Tables<'weddings'>['entourage'];
-  media: Media;
-}) {
-  return (
-    <Section title="Entourage" result={entourage.safeParse(raw)}>
-      {(initial) => <Entries initial={initial} media={media} story={false} />}
-    </Section>
-  );
-}
-
-export function LoveStorySection({
-  items,
-  media,
-  title,
-}: {
-  items: Tables<'weddings'>['love_story_items'];
-  media: Media;
-  title: string;
-}) {
-  return (
-    <Section title={title} result={loveStory.safeParse(items)}>
-      {(initial) => <Entries initial={initial} media={media} story />}
-    </Section>
-  );
-}
-
-export function Stories({
-  data,
-  media,
-  storyTitle,
-}: {
-  data: Content;
-  media: Media;
-  storyTitle: string;
-}) {
-  return (
-    <>
-      <HeroBrandingSection data={data} media={media} />
-      <PartnersSection partners={data.partners} media={media} />
-      <EntourageSection entourage={data.entourage} media={media} />
-      <LoveStorySection
-        items={data.love_story_items}
-        media={media}
-        title={storyTitle}
-      />
-    </>
   );
 }

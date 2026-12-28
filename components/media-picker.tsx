@@ -4,7 +4,7 @@ import {
   FileInputDropzone,
   FileInputTrigger,
 } from '@ui-sdk/react/file-input';
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CheckIcon, ImagesIcon, UploadIcon } from 'lucide-react';
 import { cn } from 'cn';
 import { Badge } from '@/components/ui/badge';
@@ -393,7 +393,11 @@ export function MediaPickerDialog({
   title: string;
   description?: string;
 }) {
-  useLayoutEffect(() => () => onOpenChange(false), [onOpenChange]);
+  const onOpenChangeRef = useRef(onOpenChange);
+  useLayoutEffect(() => {
+    onOpenChangeRef.current = onOpenChange;
+  });
+  useLayoutEffect(() => () => onOpenChangeRef.current(false), []);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

@@ -183,7 +183,7 @@ export function BaseQuickLinkWorkspace({
             Upgrade to Smart RSVP
           </CardTitle>
           <CardDescription>
-            Need guest lists, unique RSVP Tokens, private Occasion access,
+            Need guest lists, unique RSVP Tokens, private Event access,
             per-guest max pax, meal counts, or CSV import/export?
           </CardDescription>
         </CardHeader>

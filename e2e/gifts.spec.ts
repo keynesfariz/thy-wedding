@@ -91,12 +91,17 @@ test('saves Cash Fund accounts, Gift Registry items and shipping independently w
   const confirmRemove = page.getByRole('alertdialog');
   await expect(confirmRemove).toContainText('Coffee Grinder');
   await confirmRemove.getByRole('button', { name: 'Remove gift' }).click();
-  await expect(page.getByText('Coffee Grinder')).toBeHidden();
+  await expect(confirmRemove).toBeHidden();
+  await expect(page.getByRole('main').getByText('Coffee Grinder')).toBeHidden();
 
   // Reload and verify account + shipping remain intact
   await page.reload();
   await openGiftsEditor(page, weddingUrl);
-  await expect(page.getByText('Rina · 999-000')).toBeVisible();
-  await expect(page.getByLabel(/Recipient name/)).toHaveValue('Rina & Dimas');
-  await expect(page.getByText('Coffee Grinder')).toBeHidden();
+  await expect(
+    page.getByRole('main').getByText('Rina · 999-000'),
+  ).toBeVisible();
+  await expect(page.getByRole('main').getByLabel(/Recipient name/)).toHaveValue(
+    'Rina & Dimas',
+  );
+  await expect(page.getByRole('main').getByText('Coffee Grinder')).toBeHidden();
 });

@@ -1,6 +1,6 @@
 import { StorageProvider } from '@/components/media-upload';
 import { SaasShell } from '@/components/saas-shell';
-import { SIDEBAR_COLLAPSED_COOKIE } from '@/components/saas-shell-state';
+import { SIDEBAR_COLLAPSED_COOKIE } from '@/components/saas-shell-constants';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {

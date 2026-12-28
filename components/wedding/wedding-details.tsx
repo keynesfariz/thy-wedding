@@ -80,6 +80,13 @@ export function Address({
       clearTimeout(timer);
     };
   }, [slug, initial, locked]);
+  function updateSlug(value: string) {
+    const next = value.toLowerCase().replace(/\s+/g, '-');
+    if (next === slug) return;
+    setStatus(next ? 'Checking…' : '');
+    setSlug(next);
+    onChange?.(next);
+  }
   return (
     <div>
       <Entry
@@ -92,13 +99,8 @@ export function Address({
         value={slug}
         maxLength={80}
         placeholder="sam-and-alex"
-        onChange={(event) => {
-          const next = event.target.value.toLowerCase().replace(/\s+/g, '-');
-          if (next === slug) return;
-          setStatus(next ? 'Checking…' : '');
-          setSlug(next);
-          onChange?.(next);
-        }}
+        onValueChange={updateSlug}
+        onChange={(event) => updateSlug(event.target.value)}
       />
       <p className="text-muted-foreground mt-1 break-all">
         {slug
@@ -148,12 +150,14 @@ function Partner({
         list={listId}
         required={false}
         value={role}
+        onValueChange={onRoleChange}
         onChange={(event) => onRoleChange(event.target.value)}
       />
       <Entry
         label={fullNameLabel}
         name={'name' + number}
         value={fullName}
+        onValueChange={onFullNameChange}
         onChange={(event) => onFullNameChange(event.target.value)}
       />
     </FieldSet>
@@ -286,6 +290,9 @@ export function Couple({
                   required={false}
                   name={'nickname' + (index + 1)}
                   value={partner.nickname}
+                  onValueChange={(nickname) =>
+                    updatePartner(index, { nickname })
+                  }
                   onChange={(event) =>
                     updatePartner(index, { nickname: event.target.value })
                   }

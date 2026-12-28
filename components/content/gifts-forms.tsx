@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, ImagePlus, RefreshCw, X } from 'lucide-react';
+import { useStorage } from '@/components/media-storage';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -127,17 +128,96 @@ export function AccountFormFields({
   );
 }
 
+function WishlistPhotoField({
+  photoId,
+  photoUrl,
+  triggerRef,
+  onOpenPicker,
+  onRemove,
+}: {
+  photoId?: string | null;
+  photoUrl?: string;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
+  onOpenPicker: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-sm font-medium">Gift photo</span>
+      {photoId ? (
+        <div className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-3">
+          {photoUrl ? (
+            <picture className="bg-muted block size-16 shrink-0 overflow-hidden rounded-lg border">
+              <img
+                src={photoUrl}
+                alt="gift photo"
+                className="size-full object-contain"
+              />
+            </picture>
+          ) : (
+            <div className="bg-muted text-muted-foreground flex size-16 shrink-0 items-center justify-center rounded-lg border text-xs">
+              Selected
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              ref={triggerRef}
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label="Replace gift photo"
+              onClick={onOpenPicker}>
+              <RefreshCw data-icon="inline-start" />
+              Replace
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label="Remove gift photo"
+              onClick={onRemove}>
+              <X data-icon="inline-start" />
+              Remove
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button
+          ref={triggerRef}
+          type="button"
+          variant="outline"
+          aria-label="Choose gift photo"
+          className="h-auto min-h-16 w-full justify-start gap-3 rounded-xl border-dashed p-4 whitespace-normal"
+          onClick={onOpenPicker}>
+          <ImagePlus data-icon="inline-start" />
+          <span>Choose or upload gift photo</span>
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function WishlistFormFields({
   draft,
   media,
   errors,
+  photoButtonRef,
+  onOpenPicker,
   onChange,
 }: {
   draft: WishlistItem;
   media: Media;
   errors: Record<string, string>;
+  photoButtonRef: React.RefObject<HTMLButtonElement | null>;
+  onOpenPicker: () => void;
   onChange: (fields: Partial<WishlistItem>) => void;
 }) {
+  const { images } = useStorage();
+  const photoUrl = draft.photo_media_id
+    ? (media.urls[draft.photo_media_id] ??
+      images.find((img) => img.id === draft.photo_media_id)?.url)
+    : undefined;
+
   return (
     <FieldGroup className="gap-4">
       <p className="text-muted-foreground text-xs">
@@ -178,12 +258,12 @@ export function WishlistFormFields({
         value={draft.note}
         onChange={(note) => onChange({ note })}
       />
-      <Photo
-        media={media}
-        id={draft.photo_media_id}
-        category="wishlist"
-        label="gift photo"
-        onChange={(photo_media_id) => onChange({ photo_media_id })}
+      <WishlistPhotoField
+        photoId={draft.photo_media_id}
+        photoUrl={photoUrl}
+        triggerRef={photoButtonRef}
+        onOpenPicker={onOpenPicker}
+        onRemove={() => onChange({ photo_media_id: null })}
       />
     </FieldGroup>
   );

@@ -12,12 +12,17 @@ import { createAgent } from '@ui-sdk/react/agent';
 import type { Tables } from '@/lib/supabase/database.types';
 import { expectNamedControls } from './agent-controls';
 
-const { mockSaveContent } = vi.hoisted(() => ({
+const { mockSaveContent, mockRefresh } = vi.hoisted(() => ({
   mockSaveContent: vi.fn(),
+  mockRefresh: vi.fn(),
 }));
 
 vi.mock('@/lib/content/actions', () => ({
   saveContent: (...args: unknown[]) => mockSaveContent(...args),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: mockRefresh }),
 }));
 
 import { Features } from '@/components/content/features';
@@ -400,10 +405,12 @@ describe('Home Order visibility locks & shared ReorderList (#115)', () => {
     });
     const dedicatedSection = dedicatedHeading.closest('section')!;
     expect(
-      within(dedicatedSection).getByRole('switch', { name: 'Show RSVP' }),
+      within(dedicatedSection).getByRole('switch', { name: 'Show Smart RSVP' }),
     ).toBeTruthy();
     expect(
-      within(dedicatedSection).getByRole('switch', { name: 'Show Gifts' }),
+      within(dedicatedSection).getByRole('switch', {
+        name: 'Show Cash Fund & Registry',
+      }),
     ).toBeTruthy();
     expect(
       within(dedicatedSection).getByRole('switch', { name: 'Show FAQ' }),
@@ -465,7 +472,7 @@ describe('Home Order visibility locks & shared ReorderList (#115)', () => {
 
     fireEvent.click(toggle);
     expect(
-      screen.getByRole('heading', { name: 'Hide Love Story?' }),
+      screen.getByRole('heading', { name: 'Disable Love Story?' }),
     ).toBeTruthy();
     expect(mockSaveContent).not.toHaveBeenCalled();
     expect(toggle.getAttribute('aria-checked')).toBe('true');
@@ -476,7 +483,9 @@ describe('Home Order visibility locks & shared ReorderList (#115)', () => {
 
     fireEvent.click(toggle);
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Hide Love Story' }));
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Disable Feature (No Refund)' }),
+      );
     });
 
     expect(mockSaveContent).toHaveBeenCalledTimes(1);

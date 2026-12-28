@@ -60,6 +60,7 @@ async function movableNames(page: Page) {
 test('Home Order walkthrough: Compact landing slot, keyboard, Undo, Escape, failure recovery and paid confirmation', async ({
   page,
   baseURL,
+  runtime,
 }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
@@ -84,8 +85,11 @@ test('Home Order walkthrough: Compact landing slot, keyboard, Undo, Escape, fail
     .locator('li[data-moving]');
   await expect(moving).toHaveAttribute('data-landing', 'Position 4 of 8');
 
+  const orderStatus = page
+    .locator('[data-home-order-status]')
+    .getByRole('status');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('status')).toHaveText('Order saved');
+  await expect(orderStatus).toHaveText('Order saved');
   expect(await movableNames(page)).toEqual([
     'Couple introduction',
     'Countdown',
@@ -102,7 +106,7 @@ test('Home Order walkthrough: Compact landing slot, keyboard, Undo, Escape, fail
 
   // Undo restores Events to second place
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(page.getByRole('status')).toHaveText('Move undone');
+  await expect(orderStatus).toHaveText('Move undone');
   expect((await movableNames(page))[1]).toBe('Events');
 
   // Escape cancels without writing
@@ -119,7 +123,12 @@ test('Home Order walkthrough: Compact landing slot, keyboard, Undo, Escape, fail
   expect(actionPosts).toBe(0);
   page.off('request', onRequest);
 
-  // Pointer drag Events below Entourage
+  // Pointer drag Events below Entourage (wait for Escape layout transition to settle)
+  await page.evaluate(() =>
+    Promise.all(
+      document.getAnimations().map((animation) => animation.finished),
+    ),
+  );
   const entourageHandle = page.getByRole('button', {
     name: 'Reorder Entourage',
   });
@@ -141,7 +150,7 @@ test('Home Order walkthrough: Compact landing slot, keyboard, Undo, Escape, fail
       .locator('li[data-dragging]'),
   ).toHaveAttribute('data-landing', 'Position 4 of 8');
   await page.mouse.up();
-  await expect(page.getByRole('status')).toHaveText('Order saved');
+  await expect(orderStatus).toHaveText('Order saved');
   expect((await movableNames(page))[3]).toBe('Events');
 
   // Reload confirms persistence
@@ -155,12 +164,13 @@ test('Home Order walkthrough: Compact landing slot, keyboard, Undo, Escape, fail
   const loveStorySwitch = page.getByRole('switch', { name: 'Show Love Story' });
   await loveStorySwitch.click();
   await expect(
-    page.getByRole('heading', { name: 'Hide Love Story?' }),
+    page.getByRole('heading', { name: 'Disable Love Story?' }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(loveStorySwitch).toBeChecked();
 
   // Failed persistence restores last saved order
+  runtime.abortSlugCheck(page);
   await page.route('**/layout', async (route) => {
     if (route.request().headers()['next-action']) {
       await route.abort();
@@ -169,7 +179,7 @@ test('Home Order walkthrough: Compact landing slot, keyboard, Undo, Escape, fail
     await route.continue();
   });
   await page.getByRole('button', { name: 'Move Events up' }).click();
-  await expect(page.getByRole('status')).toHaveText(
+  await expect(orderStatus).toHaveText(
     'Save failed. Last saved order restored.',
   );
   expect((await movableNames(page))[3]).toBe('Events');
@@ -206,7 +216,9 @@ test('Home Order keeps switch-locked rows movable for collaborators and in-revie
   await collaborator
     .getByRole('button', { name: 'Move Photo Gallery up' })
     .click();
-  await expect(collaborator.getByRole('status')).toHaveText('Order saved');
+  await expect(
+    collaborator.locator('[data-home-order-status]').getByRole('status'),
+  ).toHaveText('Order saved');
   expect((await movableNames(collaborator))[4]).toBe('Photo Gallery');
   await collaborator.close();
 });

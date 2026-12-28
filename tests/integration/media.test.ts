@@ -348,9 +348,10 @@ it('sweeps an abandoned PUT without any subsequent wedding activity', async () =
   ).toBe('expired');
 });
 it('keeps a replaced QRIS in the library even after sweeping', async () => {
+  const editor = await session('editor');
   async function attach() {
-    const payload = await stage('qris');
-    const response = await post('confirm', payload);
+    const payload = await stage('qris', 'image/png', editor);
+    const response = await post('confirm', payload, editor);
     expect(response.ok).toBe(true);
     await admin
       .from('weddings')
@@ -376,10 +377,8 @@ it('keeps a replaced QRIS in the library even after sweeping', async () => {
     .throwOnError();
   expect((await sweep()).ok).toBe(true);
   expect((await bucket.info(path.data.storage_path)).data).toBeTruthy();
-  expect((await post('delete', first, await session('editor'))).status).toBe(
-    200,
-  );
-  expect((await post('delete', second)).status).toBe(200);
+  expect((await post('delete', first, editor)).status).toBe(200);
+  expect((await post('delete', second, editor)).status).toBe(200);
 });
 
 it('protects shared files through unconfirmed, unauthorized and stale deletes and releases bytes once', async () => {

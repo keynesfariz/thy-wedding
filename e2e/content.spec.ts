@@ -11,34 +11,37 @@ test('reorders Home and edits feature metadata', async ({ page, baseURL }) => {
   await page.goto(wedding + '/layout');
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
+  const orderStatus = page
+    .locator('[data-home-order-status]')
+    .getByRole('status');
   await button('Reorder Entourage').dragTo(
     button('Reorder Couple introduction'),
   );
-  await expect(page.getByRole('status')).toHaveText('Order saved');
+  await expect(orderStatus).toHaveText('Order saved');
   await expect(button('Move Entourage up')).toHaveAttribute(
     'aria-disabled',
     'true',
   );
   await button('Move Couple introduction up').click();
-  await expect(page.getByRole('status')).toHaveText('Order saved');
+  await expect(orderStatus).toHaveText('Order saved');
   await expect(button('Move Couple introduction up')).toHaveAttribute(
     'aria-disabled',
     'true',
   );
   await button('Move Couple introduction down').click();
-  await expect(page.getByRole('status')).toHaveText('Order saved');
+  await expect(orderStatus).toHaveText('Order saved');
   await page.reload();
   await expect(button('Move Entourage up')).toHaveAttribute(
     'aria-disabled',
     'true',
   );
   await page.goto(wedding + '/faqs');
-  await page.getByText('Edit FAQ', { exact: true }).last().click();
+  await button('Display & page settings').click();
   await page.getByLabel('FAQ navigation label').fill('Questions');
   await button('Save FAQ').click();
   await expect(page.getByText('FAQ saved')).toBeVisible();
   await page.reload();
-  await page.getByText('Edit FAQ', { exact: true }).last().click();
+  await button('Display & page settings').click();
   await expect(page.getByLabel('FAQ navigation label')).toHaveValue(
     'Questions',
   );
@@ -52,8 +55,7 @@ test('saves partner, entourage, quote, logo and Love Story', async ({
   const wedding = page.url();
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
-  const field = (name: string) =>
-    page.getByRole('textbox', { name, exact: true });
+  const field = (name: string) => page.getByRole('textbox', { name });
   async function save(name: string) {
     await button('Save ' + name).click();
     await expect(
@@ -82,31 +84,34 @@ test('saves partner, entourage, quote, logo and Love Story', async ({
   await page.goto(wedding + '/hero');
   await field('Quote').fill('Yes');
   await page.getByRole('switch', { name: /Adapt monochrome/ }).click();
-  const chooser = page.waitForEvent('filechooser');
-  await button('Upload logo').click();
-  await (
-    await chooser
-  ).setFiles({
+  await button('Choose or upload logo').click();
+  const logoDialog = page.getByRole('dialog', { name: 'Select logo' });
+  await expect(logoDialog).toBeVisible();
+  await logoDialog.getByRole('tab', { name: 'Upload' }).click();
+  await logoDialog.locator('input[type="file"]').setInputFiles({
     name: 'mark.svg',
     mimeType: 'image/svg+xml',
     buffer: Buffer.from(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1 1L8 8"/></svg>',
     ),
   });
-  await expect(page.getByText('Upload complete')).toBeVisible();
+  const useLogo = logoDialog.getByRole('button', { name: 'Use image' });
+  await expect(useLogo).toBeEnabled();
+  await useLogo.click();
+  await expect(logoDialog).toBeHidden();
   await save('Cover & quote');
   await page.reload();
   await expect(field('Quote')).toHaveValue('Yes');
   await expect(
     page.getByRole('switch', { name: /Adapt monochrome/ }),
   ).toBeChecked();
-  await expect(page.getByRole('link', { name: 'View logo' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'logo' })).toBeVisible();
   await page.goto(wedding + '/partners');
   await expect(field('Bride full name')).toHaveValue('Sam Jones');
   await page.goto(wedding + '/entourage');
-  await expect(page.getByText('Lee')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Lee')).toBeVisible();
   await page.goto(wedding + '/love-story');
-  await expect(page.getByText('Hello')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Hello')).toBeVisible();
 });
 
 test('visibility saves for owners and paid toggles stay locked for editors', async ({
@@ -128,8 +133,14 @@ test('visibility saves for owners and paid toggles stay locked for editors', asy
   await expect(toggle).toBeChecked();
   const request = await post;
   const cover = page.getByRole('switch', { name: 'Show Opening cover' });
+  const coverResponse = page.waitForResponse(
+    (res) =>
+      res.request().method() === 'POST' &&
+      res.request().headers()['next-action'] !== undefined,
+  );
   await cover.click();
   await expect(cover).not.toBeChecked();
+  await (await coverResponse).finished();
   await page.reload();
   await expect(toggle).toBeChecked();
   await expect(cover).not.toBeChecked();

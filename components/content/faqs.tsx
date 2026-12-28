@@ -134,7 +134,7 @@ function describeAudience(
     badgeLabel: `${occasion.title} · Public`,
     badgeVariant: 'outline',
     isInviteOnly: false,
-    helperText: `Visible to all visitors because ${occasion.title} is a public Event.`,
+    helperText: `Visible to all Guests because ${occasion.title} is a public Event.`,
   };
 }
 

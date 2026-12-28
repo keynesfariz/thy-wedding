@@ -11,7 +11,7 @@ import { createAgent } from '@ui-sdk/react/agent';
 import { expectNamedControls } from './agent-controls';
 import { MediaPickerPanel } from '@/components/media-picker';
 import { DeleteMedia, StorageProvider } from '@/components/media-upload';
-import { Stories } from '@/components/content/stories';
+import { HeroBrandingSection } from '@/components/content/stories';
 import * as client from '@/lib/media/client';
 import type { LibraryImage } from '@/lib/media/common';
 
@@ -172,16 +172,12 @@ it('defers logo replacement until Cover & quote save and keeps old logo on cance
 
   render(
     <StorageProvider full={false} images={[svgLogo, webpLogo]}>
-      <Stories
+      <HeroBrandingSection
         media={{
           weddingId,
           urls: { [svgLogo.id]: svgLogo.url, [webpLogo.id]: webpLogo.url },
         }}
-        storyTitle="Love Story"
         data={{
-          partners: [],
-          entourage: [],
-          love_story_items: [],
           quote: null,
           hero_media_id: null,
           logo_media_id: svgLogo.id,

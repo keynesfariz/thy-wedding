@@ -37,7 +37,7 @@ type FeatureRow = Pick<
   'feature_key' | 'is_paid_feature' | 'enabled' | 'billing_status'
 >;
 
-function ConfirmDisablePaidDialog({
+export function ConfirmDisablePaidDialog({
   open,
   onOpenChange,
   name,
