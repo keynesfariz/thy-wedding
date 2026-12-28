@@ -348,10 +348,8 @@ async function verifyStudioDesignCanvasAndTelemetry(adminPage: Page) {
     expect(debitCount).toBe(0);
 
     await expect(
-      adminPage
-        .getByLabel('Working version', { exact: true })
-        .locator('option:checked'),
-    ).toHaveText('v2 · ai');
+      adminPage.getByRole('button', { name: /^History · / }),
+    ).toHaveText('History · v2 · ai');
 
     await adminPage
       .getByRole('button', { name: 'Publish Studio Design', exact: true })

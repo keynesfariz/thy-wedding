@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
 
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
     style: { sanitizedCss: string; googleFonts: string[] };
   }>,
   generate: vi.fn(),
+  generationBusy: false,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -36,8 +38,8 @@ vi.mock('@/components/canvas/actions', () => ({
 }));
 vi.mock('@/components/canvas/generate', () => ({
   useGeneration: () => ({
-    message: '',
-    busy: false,
+    message: mocks.generationBusy ? 'Generating' : '',
+    busy: mocks.generationBusy,
     generate: mocks.generate,
   }),
 }));
@@ -79,6 +81,9 @@ beforeEach(() => {
   listeners.clear();
   mocks.frameProps.length = 0;
   mocks.generate.mockReset();
+  mocks.generationBusy = false;
+  mocks.switchVersion.mockReset().mockResolvedValue(null);
+  mocks.previewVersion.mockReset().mockResolvedValue(null);
   mocks.saveManualVersion.mockReset().mockResolvedValue(null);
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
@@ -105,6 +110,7 @@ function makeStudio(overrides: Record<string, unknown> = {}): StudioModel {
     parent_version_id: null,
     source: 'starter',
     summary: 'Initial Design',
+    created_at: '2026-12-20T08:30:00.000Z',
   };
   const v2 = {
     id: '019c0000-0000-7000-8000-000000000002',
@@ -112,6 +118,7 @@ function makeStudio(overrides: Record<string, unknown> = {}): StudioModel {
     parent_version_id: v1.id,
     source: 'manual',
     summary: 'Manual tweak',
+    created_at: '2026-12-21T14:45:00.000Z',
   };
   return {
     weddingId: '019c0000-0000-7000-8000-000000000100',
@@ -192,10 +199,120 @@ it('combines prompting and manual customization in one resizable panel and route
   });
   expect(screen.getAllByText('Unsaved changes').length).toBeGreaterThan(0);
 
-  // History and Working version remain accessible without tabs.
-  expect(screen.getByLabelText('Working version')).toBeDefined();
-  fireEvent.click(screen.getByRole('button', { name: 'History' }));
-  expect(screen.getByRole('button', { name: 'Preview v1' })).toBeDefined();
+  // Single History trigger in Toolbar replaces both the Working version dropdown and panel History section.
+  expect(screen.queryByLabelText('Working version')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'History' })).toBeNull();
+  const historyTrigger = screen.getByRole('button', {
+    name: 'History · v2 · manual',
+  });
+  fireEvent.click(historyTrigger);
+  const sheet = screen.getByRole('dialog', { hidden: true });
+  expect(sheet.getAttribute('data-side')).toBe('right');
+  expect(
+    within(sheet).getByRole('button', { name: 'Preview v1', hidden: true }),
+  ).toBeDefined();
+});
+
+it('opens History Sheet, previews without losing unsaved edits, guards Use version with discard dialog, and blocks switching while generating', async () => {
+  mocks.previewVersion.mockResolvedValue({
+    id: '019c0000-0000-7000-8000-000000000001',
+    version_number: 1,
+    sanitizedCss: '.tw-invitation-root{--tw-accent:#112233}',
+    googleFonts: [],
+  });
+  const studio = makeStudio();
+  const view = render(<Studio studio={studio} />);
+
+  // Make an unsaved edit first.
+  fireEvent.change(screen.getByLabelText('Corner radius'), {
+    target: { value: '22px' },
+  });
+  await waitFor(() => {
+    expect(
+      screen.getByTestId('canvas-frame').getAttribute('data-css'),
+    ).toContain('--tw-radius:22px');
+  });
+
+  // Open History Sheet from the single Toolbar trigger.
+  const trigger = screen.getByRole('button', { name: 'History · v2 · manual' });
+  fireEvent.click(trigger);
+  const sheet = screen.getByRole('dialog', { hidden: true });
+  expect(sheet.hasAttribute('data-open')).toBe(true);
+  expect(sheet.className).toContain('data-[side=right]:w-full');
+
+  // Preview v1 temporarily without losing unsaved edits.
+  fireEvent.click(
+    within(sheet).getByRole('button', { name: 'Preview v1', hidden: true }),
+  );
+  await waitFor(() => {
+    expect(
+      screen.getByTestId('canvas-frame').getAttribute('data-css'),
+    ).toContain('--tw-accent:#112233');
+  });
+  // Returning restores unsaved edits cleanly.
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Previewing v1 · Return to working version',
+    }),
+  );
+  expect(screen.getByTestId('canvas-frame').getAttribute('data-css')).toContain(
+    '--tw-radius:22px',
+  );
+  expect(screen.getByLabelText<HTMLInputElement>('Corner radius').value).toBe(
+    '22px',
+  );
+  expect(screen.getAllByText('Unsaved changes').length).toBeGreaterThan(0);
+
+  // Use version shows a cancellable discard warning when unsaved edits exist.
+  fireEvent.click(trigger);
+  const openSheet = screen.getByRole('dialog', { hidden: true });
+  fireEvent.click(
+    within(openSheet).getByRole('button', { name: 'Use v1', hidden: true }),
+  );
+  expect(mocks.switchVersion).not.toHaveBeenCalled();
+
+  const alert = screen.getByRole('alertdialog', { hidden: true });
+  expect(alert.hasAttribute('data-open')).toBe(true);
+  fireEvent.click(
+    within(alert).getByRole('button', { name: 'Cancel', hidden: true }),
+  );
+  expect(mocks.switchVersion).not.toHaveBeenCalled();
+  expect(screen.getByLabelText<HTMLInputElement>('Corner radius').value).toBe(
+    '22px',
+  );
+
+  // Confirming discard switches version.
+  fireEvent.click(
+    within(openSheet).getByRole('button', { name: 'Use v1', hidden: true }),
+  );
+  const confirmAlert = screen.getByRole('alertdialog', { hidden: true });
+  fireEvent.click(
+    within(confirmAlert).getByRole('button', {
+      name: 'Discard and use v1',
+      hidden: true,
+    }),
+  );
+  await waitFor(() => {
+    expect(mocks.switchVersion).toHaveBeenCalledWith({
+      weddingId: studio.weddingId,
+      designId: studio.designId,
+      versionId: studio.versions[1].id,
+    });
+  });
+
+  // Active generation disables Use version.
+  mocks.generationBusy = true;
+  view.rerender(<Studio studio={studio} />);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'History · v2 · manual' }),
+  );
+  const busySheet = screen.getByRole('dialog', { hidden: true });
+  expect(
+    within(busySheet).getByRole<HTMLButtonElement>('button', {
+      name: 'Use v1',
+      hidden: true,
+    }).disabled,
+  ).toBe(true);
 });
 
 it('preserves active inputs, selections, and preview across mobile drawer dismissal and viewport resizing', async () => {
@@ -294,8 +411,20 @@ it('keeps manual editing free at zero balance and preserves Studio demo-only con
   ).toBe(false);
 });
 
-it('exposes accessible names for all interactive controls in the unified Canvas', () => {
+it('exposes accessible names for all interactive controls in the unified Canvas and History Sheet', async () => {
   render(<Studio studio={makeStudio()} />);
   const agent = createAgent();
   expectNamedControls(agent);
+
+  const trigger = screen.getByRole('button', { name: 'History · v2 · manual' });
+  fireEvent.click(trigger);
+  expectNamedControls(agent);
+
+  const sheet = screen.getByRole('dialog', { hidden: true });
+  fireEvent.click(
+    within(sheet).getByRole('button', { name: 'Close', hidden: true }),
+  );
+  await waitFor(() => {
+    expect(document.activeElement).toBe(trigger);
+  });
 });

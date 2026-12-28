@@ -118,7 +118,7 @@ export const loadStudio = cache(
       structuralCss(),
       db
         .from('design_versions')
-        .select('id,version_number,parent_version_id,summary,source')
+        .select('id,version_number,parent_version_id,summary,source,created_at')
         .eq('design_id', designId)
         .order('version_number', { ascending: false })
         .throwOnError(),

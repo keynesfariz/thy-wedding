@@ -13,7 +13,7 @@ const db = createSupabaseAdminClient();
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
 const working = (page: Page) =>
-  page.getByLabel('Working version', { exact: true });
+  page.getByRole('button', { name: /^History · / });
 
 async function dismissNotice(page: Page, message: string) {
   const title = toastTitle(page, message);
@@ -70,8 +70,11 @@ async function repair(page: Page) {
     'sanitizing',
     'completed',
   ]);
-  await expect(working(page)).toHaveValue(repaired.last.versionId!);
-  await expect(working(page).locator('option:checked')).toHaveText('v2 · ai');
+  await expect(working(page)).toHaveAttribute(
+    'data-working-version',
+    repaired.last.versionId!,
+  );
+  await expect(working(page)).toHaveText('History · v2 · ai');
   await expect(page.getByText('Starter: 0 • Wallet: 1')).toBeVisible();
   const { data } = await db
     .from('generation_runs')
@@ -197,9 +200,7 @@ async function customize(page: Page) {
     '2px',
   );
   await button(page, 'Save version').click();
-  await expect(working(page).locator('option:checked')).toHaveText(
-    'v3 · manual',
-  );
+  await expect(working(page)).toHaveText('History · v3 · manual');
 
   await dismissNotice(page, 'Saved as a new Design Version');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -228,11 +229,11 @@ async function customize(page: Page) {
     '3px',
   );
   await button(page, 'Save version').click();
-  await expect(working(page).locator('option:checked')).toHaveText(
-    'v4 · manual',
-  );
+  await expect(working(page)).toHaveText('History · v4 · manual');
   const response = await page.request.get(
-    '/api/designs/' + (await working(page).inputValue()) + '/style.css',
+    '/api/designs/' +
+      (await working(page).getAttribute('data-working-version')) +
+      '/style.css',
   );
   await dismissNotice(page, 'Saved as a new Design Version');
   const saved = await response.text();
@@ -244,9 +245,10 @@ async function customize(page: Page) {
 }
 
 async function branch(page: Page, parent: string, mobile: boolean) {
-  await openSection(page, 'History');
-  await button(page, 'Switch to v2').click();
-  await expect(working(page)).toHaveValue(parent);
+  if (mobile) await button(page, 'Close controls').click();
+  await working(page).click();
+  await button(page, 'Use v2').click();
+  await expect(working(page)).toHaveAttribute('data-working-version', parent);
   if (mobile) await button(page, 'Edit Design').click();
   const revision = await generate(page, 'Navy border');
   expect(revision.phases).toEqual([
@@ -255,10 +257,11 @@ async function branch(page: Page, parent: string, mobile: boolean) {
     'sanitizing',
     'completed',
   ]);
-  await expect(working(page).locator('option:checked')).toHaveText('v5 · ai');
+  await expect(working(page)).toHaveText('History · v5 · ai');
   await dismissNotice(page, 'Generation completed');
   await expect(stage(page)).toHaveCSS('--tw-accent', '#234567');
-  await openSection(page, 'History');
+  if (mobile) await button(page, 'Close controls').click();
+  await working(page).click();
   const branch = page
     .getByRole('listitem')
     .filter({ has: button(page, 'Preview v5') });
@@ -311,9 +314,7 @@ async function checkEditor(
   await page.getByRole('textbox', { name: 'Corner radius' }).fill('24px');
   await expect(stage(page)).toHaveCSS('--tw-radius', '24px');
   await button(page, 'Save version').click();
-  await expect(working(page).locator('option:checked')).toHaveText(
-    'v6 · manual',
-  );
+  await expect(working(page)).toHaveText('History · v6 · manual');
 }
 
 for (const width of [1280, 390]) {
@@ -346,9 +347,7 @@ for (const width of [1280, 390]) {
         );
         await button(page, 'New Design from Scratch').click();
         await page.getByRole('link', { name: 'Open AI Design Canvas' }).click();
-        await expect(working(page).locator('option:checked')).toHaveText(
-          'v1 · starter',
-        );
+        await expect(working(page)).toHaveText('History · v1 · starter');
         if (mobile) await button(page, 'Edit Design').click();
         const version = await repair(page);
         await refund(page, ownerUserId);
