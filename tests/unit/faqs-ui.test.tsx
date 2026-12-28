@@ -1,0 +1,385 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { createAgent } from '@ui-sdk/react/agent';
+import { expectNamedControls, verifyAgentControls } from './agent-controls';
+
+const { mockSaveFaqItem, mockDeleteFaqItem, mockReorderFaqItems } = vi.hoisted(
+  () => ({
+    mockSaveFaqItem: vi.fn(),
+    mockDeleteFaqItem: vi.fn(),
+    mockReorderFaqItems: vi.fn(),
+  }),
+);
+
+vi.mock('@/lib/content/faq-actions', () => ({
+  saveFaqItem: mockSaveFaqItem,
+  deleteFaqItem: mockDeleteFaqItem,
+  reorderFaqItems: mockReorderFaqItems,
+}));
+
+import { FAQ, type FaqItem, type FaqOccasion } from '@/components/content/faqs';
+
+afterEach(cleanup);
+
+HTMLElement.prototype.showPopover = function () {};
+HTMLElement.prototype.hidePopover = function () {};
+Element.prototype.getAnimations = () => [];
+Element.prototype.scrollIntoView = function () {};
+Element.prototype.checkVisibility = () => true;
+Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
+document.elementFromPoint = () => null;
+document.elementsFromPoint = () => [];
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+document.head.append(
+  Object.assign(document.createElement('style'), {
+    textContent: '[popover] { display: block !important }',
+  }),
+);
+
+const weddingId = '11111111-1111-4111-8111-111111111111';
+const publicOccasion: FaqOccasion = {
+  id: '22222222-2222-4222-8222-222222222221',
+  title: 'Morning Ceremony',
+  visibility: 'public',
+};
+const inviteOnlyOccasion: FaqOccasion = {
+  id: '22222222-2222-4222-8222-222222222222',
+  title: 'Evening Reception',
+  visibility: 'invite_only',
+};
+const occasions: FaqOccasion[] = [publicOccasion, inviteOnlyOccasion];
+
+const initialQuestions: FaqItem[] = [
+  {
+    id: '33333333-3333-4333-8333-333333333331',
+    question: 'Is parking available?',
+    answer: 'Valet parking is free.',
+    category: 'Logistics',
+    occasion_id: null,
+    sort_order: 0,
+    updated_at: '2026-12-28T07:00:00.000Z',
+  },
+  {
+    id: '33333333-3333-4333-8333-333333333332',
+    question: 'What is the reception dress code?',
+    answer: 'Black tie optional.',
+    category: 'Attire',
+    occasion_id: inviteOnlyOccasion.id,
+    sort_order: 1,
+    updated_at: '2026-12-28T07:05:00.000Z',
+  },
+];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('FAQ authoring UI', () => {
+  it('renders compact summary rows with category and clear audience badges, and no bulk save button', () => {
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+
+    expect(screen.getByText('Is parking available?')).toBeTruthy();
+    expect(screen.getByText('Logistics')).toBeTruthy();
+    expect(screen.getByText('All guests')).toBeTruthy();
+
+    expect(screen.getByText('What is the reception dress code?')).toBeTruthy();
+    expect(screen.getByText('Attire')).toBeTruthy();
+    expect(screen.getByText('Evening Reception · Invite-only')).toBeTruthy();
+
+    expect(screen.queryByRole('button', { name: 'Save FAQ' })).toBeNull();
+  });
+
+  it('validates required fields, focuses first invalid field, saves one item, closes sheet, and focuses saved row', async () => {
+    const created: FaqItem = {
+      id: '33333333-3333-4333-8333-333333333339',
+      question: 'Are children welcome?',
+      answer: 'Yes, for the ceremony.',
+      category: 'Guests',
+      occasion_id: publicOccasion.id,
+      sort_order: 2,
+      updated_at: '2026-12-28T08:00:00.000Z',
+    };
+    mockSaveFaqItem.mockResolvedValue({ ok: true, item: created });
+
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add question' }));
+    expect(screen.getByRole('heading', { name: 'Add question' })).toBeTruthy();
+
+    // Submit empty -> focuses Question field and shows inline errors
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(mockSaveFaqItem).not.toHaveBeenCalled();
+    expect(screen.getByText('Enter a question.')).toBeTruthy();
+    expect(screen.getByText('Enter an answer.')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText(/Question/));
+
+    // Fill fields and save
+    fireEvent.change(screen.getByLabelText(/Question/), {
+      target: { value: 'Are children welcome?' },
+    });
+    fireEvent.change(screen.getByLabelText(/Answer/), {
+      target: { value: 'Yes, for the ceremony.' },
+    });
+    fireEvent.change(screen.getByLabelText(/Category/), {
+      target: { value: 'Guests' },
+    });
+    fireEvent.change(screen.getByLabelText(/Audience/), {
+      target: { value: publicOccasion.id },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => {
+      expect(mockSaveFaqItem).toHaveBeenCalledTimes(1);
+    });
+    expect(mockSaveFaqItem).toHaveBeenCalledWith(weddingId, {
+      question: 'Are children welcome?',
+      answer: 'Yes, for the ceremony.',
+      category: 'Guests',
+      occasion_id: publicOccasion.id,
+      expectedUpdatedAt: null,
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('heading', { name: 'Add question' }),
+      ).toBeNull();
+    });
+    expect(screen.getByText('Are children welcome?')).toBeTruthy();
+    expect(screen.getByText('Morning Ceremony · Public')).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Edit Are children welcome?' }),
+      );
+    });
+  });
+
+  it('prevents duplicate submissions while a save is in flight', async () => {
+    const deferred = Promise.withResolvers<{
+      ok: true;
+      item: FaqItem;
+    }>();
+    mockSaveFaqItem.mockReturnValue(deferred.promise);
+
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Edit Is parking available?' }),
+    );
+    fireEvent.change(screen.getByLabelText(/Answer/), {
+      target: { value: 'Updated valet info.' },
+    });
+
+    const saveBtn = screen.getByRole('button', { name: 'Save changes' });
+    fireEvent.click(saveBtn);
+    fireEvent.click(saveBtn);
+
+    expect(mockSaveFaqItem).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      deferred.resolve({
+        ok: true,
+        item: {
+          ...initialQuestions[0],
+          answer: 'Updated valet info.',
+          updated_at: '2026-12-28T08:10:00.000Z',
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('heading', { name: 'Edit question' }),
+      ).toBeNull();
+    });
+  });
+
+  it('retains draft and displays actionable error when save hits a stale conflict', async () => {
+    mockSaveFaqItem.mockResolvedValue({
+      ok: false,
+      code: 'conflict',
+      message:
+        'This FAQ was changed or deleted by someone else. Your draft is preserved — refresh to review the latest list before saving again.',
+    });
+
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Edit Is parking available?' }),
+    );
+    fireEvent.change(screen.getByLabelText(/Answer/), {
+      target: { value: 'My unsaved answer draft.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/This FAQ was changed or deleted by someone else/),
+      ).toBeTruthy();
+    });
+    expect(screen.getByRole('heading', { name: 'Edit question' })).toBeTruthy();
+    expect((screen.getByLabelText(/Answer/) as HTMLTextAreaElement).value).toBe(
+      'My unsaved answer draft.',
+    );
+  });
+
+  it('confirms before discarding dirty draft and restores trigger focus on cancel', async () => {
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+
+    const editTrigger = screen.getByRole('button', {
+      name: 'Edit Is parking available?',
+    });
+    fireEvent.click(editTrigger);
+    fireEvent.change(screen.getByLabelText(/Question/), {
+      target: { value: 'Modified question?' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(
+      screen.getByRole('heading', { name: 'Discard unsaved changes?' }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect((screen.getByLabelText(/Question/) as HTMLInputElement).value).toBe(
+      'Modified question?',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('heading', { name: 'Edit question' }),
+      ).toBeNull();
+    });
+    expect(screen.getByText('Is parking available?')).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(editTrigger);
+    });
+  });
+
+  it('confirms destructive deletion and removes only the confirmed FAQ', async () => {
+    mockDeleteFaqItem.mockResolvedValue({ ok: true });
+
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete Is parking available?' }),
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Delete question?' }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete question' }));
+
+    await waitFor(() => {
+      expect(mockDeleteFaqItem).toHaveBeenCalledWith(weddingId, {
+        id: initialQuestions[0].id,
+        expectedUpdatedAt: initialQuestions[0].updated_at,
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Is parking available?')).toBeNull();
+    });
+    expect(screen.getByText('What is the reception dress code?')).toBeTruthy();
+  });
+
+  it('persists reorder via reorderFaqItems and restores previous order on failure', async () => {
+    mockReorderFaqItems.mockResolvedValue({
+      ok: false,
+      code: 'error',
+      message: 'Unable to save FAQ order. Previous order restored.',
+    });
+
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Move What is the reception dress code? up',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(mockReorderFaqItems).toHaveBeenCalledWith(weddingId, [
+        initialQuestions[1].id,
+        initialQuestions[0].id,
+      ]);
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByText('Unable to save FAQ order. Previous order restored.'),
+      ).toBeTruthy();
+    });
+    const listItems = screen.getAllByRole('listitem');
+    expect(listItems[0].textContent).toContain('Is parking available?');
+  });
+
+  it('exposes named controls for agent interaction', async () => {
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+
+    const agent = createAgent();
+    expectNamedControls(agent);
+    await verifyAgentControls(agent, [['Add question']]);
+    expect(screen.getByRole('heading', { name: 'Add question' })).toBeTruthy();
+  });
+});

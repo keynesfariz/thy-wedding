@@ -147,9 +147,46 @@ it('protects, sanitizes, persists and deletes wedding logos', async () => {
   const response = await post('logo', form);
   expect(response.status).toBe(200);
   const { id, url } = await response.json();
+  expect(
+    (
+      await admin
+        .from('weddings')
+        .select('logo_media_id')
+        .eq('id', weddingId)
+        .single()
+    ).data?.logo_media_id,
+  ).toBeNull();
   const file = await fetch(url);
   expect(file.headers.get('cache-control')).toContain('31536000');
   expect(await file.text()).toContain('M0 0h9v9Z');
+  await admin
+    .from('weddings')
+    .update({ logo_media_id: id })
+    .eq('id', weddingId)
+    .throwOnError();
+  svg('<svg><circle cx="5" cy="5" r="4"/></svg>');
+  const replacement = await post('logo', form);
+  expect(replacement.status).toBe(200);
+  const { id: secondId } = await replacement.json();
+  expect(
+    (
+      await admin
+        .from('weddings')
+        .select('logo_media_id')
+        .eq('id', weddingId)
+        .single()
+    ).data?.logo_media_id,
+  ).toBe(id);
+  expect(
+    (
+      await admin
+        .from('media_assets')
+        .select('status')
+        .eq('id', secondId)
+        .single()
+    ).data?.status,
+  ).toBe('ready');
+  expect((await post('delete', { assetId: secondId })).status).toBe(200);
   expect(await (await post('delete', { assetId: id })).json()).toMatchObject({
     used_bytes: 0,
   });

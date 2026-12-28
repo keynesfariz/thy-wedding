@@ -3,7 +3,8 @@ import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { expect } from '@playwright/test';
 import { test } from './runtime';
 import { createWedding, seedSession } from './setup';
-test('storage tracks uploaded and removed wedding logos', async ({
+
+test('defers logo replacement until save, keeps cancelled uploads reusable, and deletes permanently with impact warning', async ({
   page,
   baseURL,
 }) => {
@@ -25,6 +26,8 @@ test('storage tracks uploaded and removed wedding logos', async ({
     })
     .then(recordApiResponse);
   expect(hostile.status()).toBe(400);
+
+  // Upload first logo in Media Library — counts toward quota immediately, does NOT assign active logo yet.
   await page.getByRole('tab', { name: 'Upload Media' }).click();
   const choose = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Upload logo' }).click();
@@ -39,30 +42,73 @@ test('storage tracks uploaded and removed wedding logos', async ({
   });
   const meter = page.locator('aside');
   await expect(meter).toContainText('0.1 / 50 MB');
-  await page.getByRole('link', { name: 'Hero & Branding' }).click();
-  await page.getByRole('button', { name: 'Detach logo' }).click();
-  await expect(page.getByRole('button', { name: 'Detach logo' })).toBeHidden();
-  await page
-    .getByRole('button', { name: 'Choose hero photo from library' })
-    .click();
-  await expect(page.getByText(/No compatible images available/)).toBeVisible();
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Choose logo from library' }).click();
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: /logo 1/i })
-    .click();
-  await expect(page.getByRole('button', { name: 'Detach logo' })).toBeVisible();
-  await page.getByRole('link', { name: 'Manage media' }).click();
   await page.getByRole('tab', { name: /^Saved Images/ }).click();
   await expect(
-    page.getByRole('listitem').filter({ hasText: 'Wedding logo' }),
+    page.getByRole('heading', { name: 'Wedding Logo' }),
   ).toBeVisible();
-  page.once('dialog', (dialog) => dialog.accept());
-  await page.getByRole('button', { name: 'Delete logo' }).click();
+  await expect(page.getByRole('article')).toContainText('Unused');
+
+  // Open editor: logo is still unassigned until chosen and saved.
+  await page.getByRole('link', { name: 'Hero & Branding' }).click();
+  await page
+    .getByRole('button', { name: 'Choose or upload hero photo' })
+    .click();
+  await expect(page.getByText(/No compatible images available/)).toBeVisible();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Cancel' })
+    .click();
+
+  await page.getByRole('button', { name: 'Choose or upload logo' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /logo 1/i }).click();
+  await expect(dialog.getByText('1 selected')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Use image' }).click();
+  await page.getByRole('button', { name: 'Save Cover & quote' }).click();
+  await expect(page.getByText('Cover & quote saved')).toBeVisible();
+
+  // Replace logo via picker Upload tab, then cancel — old logo stays active and new file stays in library.
+  await page.getByRole('button', { name: 'Replace logo' }).click();
+  const replaceDialog = page.getByRole('dialog');
+  await replaceDialog.getByRole('tab', { name: 'Upload' }).click();
+  const chooseSecond = page.waitForEvent('filechooser');
+  await replaceDialog.getByRole('button', { name: 'Upload logo' }).click();
+  await (
+    await chooseSecond
+  ).setFiles({
+    name: 'alt.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg><circle cx="4" cy="4" r="3"/></svg>'),
+  });
+  await expect(
+    replaceDialog.getByRole('button', { name: /alt\.svg/i }),
+  ).toBeVisible();
+  await replaceDialog.getByRole('button', { name: 'Cancel' }).click();
+
+  // Remove detaches only this placement on save; file remains in library.
+  await page.getByRole('button', { name: 'Remove logo' }).click();
+  await page.getByRole('button', { name: 'Save Cover & quote' }).click();
+  await expect(page.getByText('Cover & quote saved')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Manage media' }).click();
+  await page.getByRole('tab', { name: /^Saved Images/ }).click();
+  await expect(page.getByRole('article')).toHaveCount(2);
+
+  // Permanently delete both logos via AlertDialog and verify quota release.
+  for (const name of [
+    'Delete logo 1 permanently',
+    'Delete logo 2 permanently',
+  ]) {
+    await page.getByRole('button', { name }).click();
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Delete permanently' })
+      .click();
+  }
   await expect(meter).toContainText('0.0 / 50 MB');
 });
-test('full storage blocks uploads and shows category totals', async ({
+
+test('full storage blocks uploads, groups private AI references separately, and allows saved image reuse', async ({
   page,
   baseURL,
 }) => {
@@ -89,6 +135,12 @@ test('full storage blocks uploads and shows category totals', async ({
     'gallery · 45.0 MB',
   );
   await expect(
+    page.getByRole('heading', { name: 'Gallery Images' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Private AI References' }),
+  ).toBeVisible();
+  await expect(
     page
       .getByRole('article')
       .filter({ hasText: 'private AI reference' })
@@ -100,16 +152,16 @@ test('full storage blocks uploads and shows category totals', async ({
   ).toBeDisabled();
   await page.goto(page.url().replace('/media', '/hero'));
   await page
-    .getByRole('button', { name: 'Choose hero photo from library' })
+    .getByRole('button', { name: 'Choose or upload hero photo' })
     .click();
+  const dialog = page.getByRole('dialog');
   await expect(
-    page
-      .getByRole('dialog')
-      .getByRole('button', { name: /^gallery [0-9]+ Unused$/i }),
+    dialog.getByRole('button', { name: /^gallery [0-9]+ Unused$/i }),
   ).toBeEnabled();
-  await expect(page.getByRole('dialog').locator('img')).toHaveCount(1);
+  await expect(dialog.locator('img')).toHaveCount(1);
 });
-test('reuses one image across sections and confirms every placement before deleting', async ({
+
+test('reuses one image across sections and confirms every placement before permanent deletion', async ({
   page,
   baseURL,
 }) => {
@@ -135,15 +187,15 @@ test('reuses one image across sections and confirms every placement before delet
   await expect(page.getByRole('article')).toContainText('Unused');
   await page.getByRole('link', { name: 'Hero & Branding' }).click();
   for (const field of ['hero photo', 'social preview']) {
-    await button('Choose ' + field + ' from library').click();
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: /gallery 1/i })
-      .click();
-    await expect(button('Detach ' + field)).toBeVisible();
+    await button('Choose or upload ' + field).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: /gallery 1/i }).click();
+    await dialog.getByRole('button', { name: 'Use image' }).click();
+    await expect(button('Remove ' + field)).toBeVisible();
   }
   await button('Save Cover & quote').click();
   await expect(page.getByText('Cover & quote saved')).toBeVisible();
+
   const quote = page.getByLabel('Quote', { exact: true });
   await quote.fill('Unfinished draft');
   await page.getByRole('link', { name: 'Manage media' }).click();
@@ -153,20 +205,25 @@ test('reuses one image across sections and confirms every placement before delet
     'Hero photo',
     'Social preview',
   ]);
-  let message = '';
-  page.once('dialog', async (d) => {
-    message = d.message();
-    await d.dismiss();
-  });
-  await button('Delete gallery 1').click();
-  expect(message).toContain('Hero photo, Social preview');
+
+  // Cancel permanent delete after inspecting affected placements.
+  await button('Delete gallery 1 permanently').click();
+  const alert = page.getByRole('alertdialog');
+  await expect(alert).toContainText('Hero photo');
+  await expect(alert).toContainText('Social preview');
+  await alert.getByRole('button', { name: 'Cancel' }).click();
   await expect(card).toBeVisible();
-  page.once('dialog', (d) => d.accept());
-  await button('Delete gallery 1').click();
+
+  // Confirm permanent delete.
+  await button('Delete gallery 1 permanently').click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Delete permanently' })
+    .click();
   await expect(page.getByText('Saved images (0)')).toBeVisible();
   await page.getByRole('link', { name: 'Hero & Branding' }).click();
   await expect(button('Save Cover & quote')).toBeVisible();
-  await expect(button('Detach hero photo')).toBeHidden();
-  await expect(button('Detach social preview')).toBeHidden();
+  await expect(button('Remove hero photo')).toBeHidden();
+  await expect(button('Remove social preview')).toBeHidden();
   await expect(quote).toHaveValue('Unfinished draft');
 });
