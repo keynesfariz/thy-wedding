@@ -263,15 +263,15 @@ async function customize(page: Page, mobile: boolean) {
 
   await dismissNotice(page, 'Saved as a new Design Version');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await button(page, 'Copy Prompt for External AI').click();
+  await button(page, 'Copy prompt').click();
   await dismissNotice(page, 'Prompt copied');
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  expect(prompt).toContain('Return pure CSS only');
+  expect(prompt).toContain('Return one JSON object');
   expect(prompt).toContain('#216135');
   expect(prompt).not.toMatch(/\b(Ari|Lee)\b/);
-  await button(page, 'BYO-AI Paste-Back').click();
+  await button(page, 'Paste styles').click();
   await page
-    .getByRole('textbox', { name: 'External AI CSS' })
+    .getByRole('textbox', { name: 'External AI output' })
     .fill(
       '@import "https://example.com/evil";' +
         raw +
@@ -282,6 +282,15 @@ async function customize(page: Page, mobile: boolean) {
       page.getByText('Removed an invalid or unsafe ' + reason + '.'),
     ).toBeVisible();
   }
+  await expect(button(page, 'Apply to preview')).toBeDisabled();
+  await expect(button(page, 'Save version')).toBeDisabled();
+  await expect(frame(page).locator('#tw-hero')).toHaveCSS(
+    'letter-spacing',
+    '2px',
+  );
+  await page
+    .getByRole('textbox', { name: 'External AI output' })
+    .fill(raw + '#tw-hero{letter-spacing:3px}');
   await button(page, 'Apply to preview').click();
   await expect(frame(page).locator('#tw-hero')).toHaveCSS(
     'letter-spacing',
@@ -289,6 +298,7 @@ async function customize(page: Page, mobile: boolean) {
   );
   await button(page, 'Save version').click();
   await expect(working(page)).toHaveText('History · v4 · manual');
+  await expect(stage(page)).toHaveAttribute('data-tw-hero', 'editorial-arch');
   const response = await page.request.get(
     '/api/designs/' +
       (await working(page).getAttribute('data-working-version')) +
@@ -403,6 +413,95 @@ async function checkEditor(
 }
 
 for (const width of [1280, 390]) {
+  test(
+    'External styles at zero AI Credits at ' + width + 'px',
+    async ({ page, baseURL }) => {
+      const mobile = width === 390;
+      await page.setViewportSize({ width, height: mobile ? 844 : 800 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await stubExternalNetwork(page);
+      const ownerUserId = await seedOwnerSession(page, baseURL!);
+      const wedding = await seedSlice5Wedding({ ownerUserId });
+      try {
+        await db
+          .from('weddings')
+          .update({ starter_credits_remaining: 0, locale: 'id' })
+          .eq('id', wedding.weddingId)
+          .throwOnError();
+        await db
+          .from('profiles')
+          .update({ wallet_credits_balance: 0 })
+          .eq('id', ownerUserId)
+          .throwOnError();
+        await page.goto(
+          '/dashboard/weddings/' + wedding.weddingId + '/designs',
+        );
+        await button(page, 'New Design from Scratch').click();
+        await page.getByRole('link', { name: 'Open AI Design Canvas' }).click();
+        if (mobile) await button(page, 'Edit Design').tap();
+        await expect(button(page, 'Generate (1 AI Credit)')).toBeDisabled();
+        await openSection(page, 'Advanced CSS & External AI');
+        const cssOverrides = await page
+          .getByRole('textbox', { name: 'Advanced CSS' })
+          .inputValue();
+        const paste = button(page, 'Paste styles');
+        if (mobile) await paste.tap();
+        else await paste.press('Enter');
+        const field = page.getByRole('textbox', { name: 'External AI output' });
+        await expect(field).toBeFocused();
+        const style = {
+          themeConfig: { hero: 'editorial-arch', motion: 'subtle' },
+          tokens: { '--tw-radius': '27px' },
+          googleFonts: ['Fraunces'],
+          cssOverrides,
+        };
+        await field.fill(
+          JSON.stringify({ ...style, themeConfig: { hero: 'bad' } }),
+        );
+        await expect(page.getByText(/Check themeConfig.hero/)).toBeVisible();
+        const apply = button(page, 'Apply to preview');
+        await expect(apply).toBeDisabled();
+        await field.fill(JSON.stringify(style));
+        await expect(apply).toBeEnabled();
+        await expect(button(page, 'Save version')).toBeDisabled();
+        await expect(stage(page)).toHaveAttribute('data-tw-hero', 'split');
+        if (mobile) await apply.tap();
+        else await apply.press('Enter');
+        await expect(stage(page)).toHaveAttribute(
+          'data-tw-hero',
+          'editorial-arch',
+        );
+        await expect(stage(page)).toHaveCSS('--tw-radius', '27px');
+        await button(page, 'Save version').click();
+        await expect(working(page)).toHaveText('History · v2 · manual');
+        await page.reload();
+        await expect(stage(page)).toHaveAttribute(
+          'data-tw-hero',
+          'editorial-arch',
+        );
+        await expect(stage(page)).toHaveCSS('--tw-radius', '27px');
+        await expect(frame(page).locator('.tw-nav-brand-text')).toContainText(
+          /Ari.*Lee/,
+        );
+        await expect(frame(page).locator('#tw-nav')).toContainText('Acara');
+        await expect(button(page, 'Replay motion')).toBeDisabled();
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        const { data } = await db
+          .from('ai_credit_transactions')
+          .select('delta')
+          .eq('actor_user_id', ownerUserId)
+          .throwOnError();
+        expect(data).toEqual([]);
+      } finally {
+        await wedding.cleanup();
+      }
+    },
+  );
+
   test(
     'Generate and publish from Canvas at ' + width + 'px',
     async ({ page, baseURL, request, browser }) => {

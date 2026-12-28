@@ -399,8 +399,8 @@ it('branches twice from v1 as Collaborator and rechecks raw CSS and fonts withou
     designId,
     parentVersionId: parent.id,
     tokens: { '--tw-accent': '#123456' },
-    googleFonts: ['Unknown'],
-    cssOverrides: starterCss + '#tw-hero{color:red;position:fixed}',
+    googleFonts: ['Fraunces'],
+    cssOverrides: starterCss + '#tw-hero{color:red;z-index:51}',
   };
   expect(await saveManualVersion(draft)).toBeNull();
   expect(await saveManualVersion(draft)).toBeNull();
@@ -428,8 +428,8 @@ it('branches twice from v1 as Collaborator and rechecks raw CSS and fonts withou
       },
     });
     expect(row.sanitized_css).toContain('--tw-accent:#123456');
-    expect(row.sanitized_css).not.toContain('fixed');
-    expect(row.google_fonts_json).toContain('Cormorant Garamond');
+    expect(row.sanitized_css).toContain('z-index:40');
+    expect(row.google_fonts_json).toContain('Fraunces');
   }
   expect(
     (
@@ -475,6 +475,16 @@ it('rejects signed-out saves, other accounts, forged CSS, invalid parents and di
   expect(
     await saveManualVersion({ ...draft, parentVersionId: crypto.randomUUID() }),
   ).toMatch(/Could not save/);
+  expect(
+    await saveManualVersion({
+      ...draft,
+      cssOverrides:
+        starterCss + '#tw-hero{color:red;background:url(https://example.com)}',
+    }),
+  ).toMatch(/CSS/);
+  expect(
+    await saveManualVersion({ ...draft, googleFonts: ['Unknown'] }),
+  ).toMatch(/font/i);
   const forged = { ...draft, sanitizedCss: 'body{position:fixed}' };
   expect(await saveManualVersion(forged)).toBe('Invalid Design Version.');
   expect(
