@@ -44,8 +44,12 @@ type MediaPickerPanelProps = {
 };
 
 function selectionLabel(count: number, multiple?: boolean, maxSelect?: number) {
+  if (multiple && maxSelect !== undefined) {
+    const unit = maxSelect === 1 ? 'slot' : 'slots';
+    if (count === 0) return `${maxSelect} ${unit} remaining`;
+    return `${count} of ${maxSelect} ${unit} selected`;
+  }
   if (count === 0) return multiple ? 'Select images' : 'Select an image';
-  if (multiple && maxSelect) return `${count} of ${maxSelect} slots selected`;
   return `${count} selected`;
 }
 
@@ -155,12 +159,14 @@ function PickerUploadTab({
   multiple,
   full,
   onUploaded,
+  onUploadComplete,
 }: {
   weddingId: string;
   category: MediaCategory;
   multiple?: boolean;
   full: boolean;
   onUploaded: (image: LibraryImage) => void;
+  onUploadComplete?: () => void;
 }) {
   const { rememberUpload } = useStorage();
   const [busy, setBusy] = useState(false);
@@ -168,6 +174,7 @@ function PickerUploadTab({
 
   async function handleFiles(files: readonly File[]) {
     setBusy(true);
+    let uploadedCount = 0;
     try {
       for (const [index, file] of files.entries()) {
         const progress = (percent: number) =>
@@ -184,6 +191,7 @@ function PickerUploadTab({
         };
         rememberUpload(image);
         onUploaded(image);
+        uploadedCount += 1;
         window.dispatchEvent(new Event('media-change'));
         if (!uploaded.remaining_bytes) {
           setStatus('Storage full');
@@ -191,6 +199,7 @@ function PickerUploadTab({
         }
       }
       setStatus('Upload complete');
+      if (uploadedCount > 0) onUploadComplete?.();
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Upload failed');
     } finally {
@@ -206,6 +215,16 @@ function PickerUploadTab({
     category === 'logo'
       ? 'SVG up to 500 KB, or PNG and WebP up to 5 MB.'
       : 'JPG, PNG, or WebP up to 5 MB.';
+  const rejectMessage =
+    category === 'logo'
+      ? 'Use SVG up to 500 KB, or PNG and WebP up to 5 MB.'
+      : 'Use JPG, PNG, or WebP up to 5 MB.';
+  const triggerLabel =
+    category === 'logo'
+      ? 'Upload logo'
+      : multiple
+        ? 'Upload images'
+        : 'Upload image';
 
   return (
     <div className="flex flex-col gap-3">
@@ -217,9 +236,7 @@ function PickerUploadTab({
         multiple={multiple}
         maxSize={maxRaster}
         onValueChange={handleFiles}
-        onReject={() =>
-          setStatus('Check image format and size (5 MB maximum).')
-        }>
+        onReject={() => setStatus(rejectMessage)}>
         <FileInputDropzone className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center">
           <FileInputTrigger
             render={
@@ -230,7 +247,7 @@ function PickerUploadTab({
               />
             }>
             <UploadIcon data-icon="inline-start" />
-            {category === 'logo' ? 'Upload logo' : 'Upload image'}
+            {triggerLabel}
           </FileInputTrigger>
           <span role="status" className="text-muted-foreground text-sm">
             {full
@@ -295,7 +312,6 @@ export function MediaPickerPanel({
       if (maxSelect && prev.length >= maxSelect) return prev;
       return prev.includes(image.id) ? prev : [...prev, image.id];
     });
-    setTab('saved');
   }
 
   function confirmSelection() {
@@ -342,6 +358,7 @@ export function MediaPickerPanel({
             multiple={multiple}
             full={full}
             onUploaded={handleUploaded}
+            onUploadComplete={() => setTab('saved')}
           />
         </TabsContent>
       </Tabs>

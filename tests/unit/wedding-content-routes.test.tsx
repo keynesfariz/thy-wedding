@@ -237,7 +237,7 @@ describe('Dedicated Wedding content destinations (#112)', () => {
       screen.getByRole('heading', { name: 'Photo Gallery', level: 1 }),
     ).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Upload gallery photos' }),
+      screen.getByRole('button', { name: 'Choose or upload gallery photos' }),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save Gallery' })).toBeTruthy();
   });

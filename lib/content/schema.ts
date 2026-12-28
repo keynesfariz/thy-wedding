@@ -57,10 +57,12 @@ export const featureMetadata = z.strictObject({
   show_banner: z.boolean(),
   banner_media_id: z.uuid().nullable(),
 });
+export const maxGalleryPhotos = 20;
 export const gallery = z
   .array(
     z.strictObject({ id: z.uuid(), media_id: z.uuid(), caption: optional }),
   )
+  .max(maxGalleryPhotos)
   .refine(distinct)
   .refine(
     (rows) => new Set(rows.map((row) => row.media_id)).size === rows.length,
