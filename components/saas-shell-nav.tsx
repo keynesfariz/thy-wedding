@@ -1,28 +1,46 @@
 'use client';
 
-import { MenuIcon, XIcon, type LucideIcon } from 'lucide-react';
+import { ChevronDown, MenuIcon, XIcon, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 
-type SidebarNavItem = {
+type SidebarNavLink = {
   href: string;
   label: string;
   icon: LucideIcon;
   active: boolean;
 };
 
-type SidebarNavGroup = {
+type SidebarNavSubgroup = {
+  id: string;
   label: string;
-  items: SidebarNavItem[];
+  icon: LucideIcon;
+  items: SidebarNavLink[];
 };
+
+export type SidebarNavEntry = SidebarNavLink | SidebarNavSubgroup;
+
+export type SidebarNavGroup = {
+  label: string;
+  items: SidebarNavEntry[];
+};
+
+function isSubgroup(entry: SidebarNavEntry): entry is SidebarNavSubgroup {
+  return 'items' in entry;
+}
 
 function SidebarNavItemButton({
   item,
   onClose,
 }: {
-  item: SidebarNavItem;
+  item: SidebarNavLink;
   onClose: () => void;
 }) {
   const { href, label, icon: Icon, active } = item;
@@ -49,6 +67,65 @@ function SidebarNavItemButton({
       <Icon className="size-4 shrink-0" aria-hidden="true" />
       <span className="truncate">{label}</span>
     </Button>
+  );
+}
+
+function SidebarNavSubgroupSection({
+  subgroup,
+  onClose,
+}: {
+  subgroup: SidebarNavSubgroup;
+  onClose: () => void;
+}) {
+  const hasActive = subgroup.items.some((item) => item.active);
+  const [expanded, setExpanded] = useState(hasActive);
+  const [wasActive, setWasActive] = useState(hasActive);
+  if (hasActive !== wasActive) {
+    setWasActive(hasActive);
+    if (hasActive) setExpanded(true);
+  }
+  const Icon = subgroup.icon;
+
+  return (
+    <Collapsible open={expanded} onOpenChange={setExpanded}>
+      <CollapsibleTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn(
+              'h-8 w-full justify-between gap-2 px-2.5 text-sm font-medium',
+              hasActive
+                ? 'text-foreground hover:bg-muted/60'
+                : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+            )}
+          />
+        }>
+        <span className="flex min-w-0 items-center gap-2.5">
+          <Icon className="size-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">{subgroup.label}</span>
+        </span>
+        <ChevronDown
+          className={cn(
+            'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+            expanded && 'rotate-180',
+          )}
+          aria-hidden="true"
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="mt-0.5 ml-4 flex flex-col gap-0.5 border-l pl-2">
+          {subgroup.items.map((item) => (
+            <SidebarNavItemButton
+              key={item.href}
+              item={item}
+              onClose={onClose}
+            />
+          ))}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -90,19 +167,30 @@ export function SidebarNav({
       <nav
         id={navId}
         aria-label={ariaLabel}
-        className={cn('hidden space-y-4 pt-2 md:block', open && 'block pt-3')}>
+        className={cn(
+          'hidden flex-col gap-4 pt-2 md:flex',
+          open && 'flex pt-3',
+        )}>
         {groups.map((group) => (
-          <div key={group.label} className="space-y-0.5">
+          <div key={group.label} className="flex flex-col gap-0.5">
             <p className="text-muted-foreground px-2.5 pb-1 text-xs font-medium tracking-wider uppercase">
               {group.label}
             </p>
-            {group.items.map((item) => (
-              <SidebarNavItemButton
-                key={item.href}
-                item={item}
-                onClose={close}
-              />
-            ))}
+            {group.items.map((entry) =>
+              isSubgroup(entry) ? (
+                <SidebarNavSubgroupSection
+                  key={entry.id}
+                  subgroup={entry}
+                  onClose={close}
+                />
+              ) : (
+                <SidebarNavItemButton
+                  key={entry.href}
+                  item={entry}
+                  onClose={close}
+                />
+              ),
+            )}
           </div>
         ))}
         {mobileFooter && (
@@ -116,10 +204,12 @@ export function SidebarNav({
 export function ShellBreadcrumb({
   rootHref,
   rootLabel,
+  parentLabel,
   currentLabel,
 }: {
   rootHref: string;
   rootLabel: string;
+  parentLabel?: string;
   currentLabel: string;
 }) {
   return (
@@ -131,6 +221,14 @@ export function ShellBreadcrumb({
         href={rootHref}>
         {rootLabel}
       </Link>
+      {parentLabel && (
+        <>
+          <span className="text-muted-foreground/60" aria-hidden="true">
+            /
+          </span>
+          <span className="text-muted-foreground truncate">{parentLabel}</span>
+        </>
+      )}
       <span className="text-muted-foreground/60" aria-hidden="true">
         /
       </span>

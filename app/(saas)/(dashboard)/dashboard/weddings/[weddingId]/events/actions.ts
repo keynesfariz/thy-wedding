@@ -204,8 +204,7 @@ export async function saveEvents(id: string, change: Change) {
     }
     if ((error as { code: string }).code === '23503')
       return {
-        error:
-          'Move or delete scoped FAQs in Content & Layout before deleting this event.',
+        error: 'Move or delete scoped FAQs in FAQs before deleting this event.',
       };
     return { error: 'Could not save. Refresh and try again.' };
   }

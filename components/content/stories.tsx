@@ -209,15 +209,8 @@ function Cover({
   media: Media;
   initial: z.infer<typeof quote>;
 }) {
-  const [logoError, setLogoError] = useState<string | null>(null);
-  async function changeLogo(logo_media_id: string | null) {
-    try {
-      setLogoError(await saveContent(media.weddingId, { logo_media_id }));
-    } catch {
-      setLogoError('Unable to change logo. Refresh and try again.');
-    }
-  }
   const [hero, setHero] = usePhoto(data.hero_media_id);
+  const [logo, setLogo] = usePhoto(data.logo_media_id);
   const preview = useSharingImage(data.og_image_media_id);
   const [adapt, setAdapt] = useState(data.logo_adapt_monochrome);
   const [text, setText] = useState(initial?.text ?? '');
@@ -225,6 +218,7 @@ function Cover({
   function save() {
     return saveContent(media.weddingId, {
       hero_media_id: hero,
+      logo_media_id: logo,
       ...preview.changes,
       logo_adapt_monochrome: adapt,
       quote: text || attribution ? { text, attribution } : null,
@@ -250,10 +244,9 @@ function Cover({
         media={media}
         category="logo"
         label="logo"
-        id={data.logo_media_id}
-        onChange={changeLogo}
+        id={logo}
+        onChange={setLogo}
       />
-      {logoError && <p role="alert">{logoError}</p>}
       <Toggle
         label="Adapt monochrome logo to theme color"
         checked={adapt}
@@ -300,6 +293,77 @@ type Content = CoverData &
     Tables<'weddings'>,
     'partners' | 'entourage' | 'quote' | 'love_story_items'
   >;
+export function HeroBrandingSection({
+  data,
+  media,
+}: {
+  data: CoverData & Pick<Tables<'weddings'>, 'quote'>;
+  media: Media;
+}) {
+  return (
+    <Section
+      title="Hero, Wedding Logo & quote"
+      result={quote.safeParse(data.quote)}>
+      {(initial) => <Cover data={data} initial={initial} media={media} />}
+    </Section>
+  );
+}
+
+export function PartnersSection({
+  partners: raw,
+  media,
+}: {
+  partners: Tables<'weddings'>['partners'];
+  media: Media;
+}) {
+  const couple =
+    Array.isArray(raw) && raw.length === 0
+      ? [
+          { full_name: '', nickname: '', role_label: 'Partner' },
+          { full_name: '', nickname: '', role_label: 'Partner' },
+        ]
+      : null;
+  return (
+    <Section
+      title="Partners"
+      result={
+        couple ? { success: true, data: couple } : partners.safeParse(raw)
+      }>
+      {(initial) => <Couple initial={initial} media={media} />}
+    </Section>
+  );
+}
+
+export function EntourageSection({
+  entourage: raw,
+  media,
+}: {
+  entourage: Tables<'weddings'>['entourage'];
+  media: Media;
+}) {
+  return (
+    <Section title="Entourage" result={entourage.safeParse(raw)}>
+      {(initial) => <Entries initial={initial} media={media} story={false} />}
+    </Section>
+  );
+}
+
+export function LoveStorySection({
+  items,
+  media,
+  title,
+}: {
+  items: Tables<'weddings'>['love_story_items'];
+  media: Media;
+  title: string;
+}) {
+  return (
+    <Section title={title} result={loveStory.safeParse(items)}>
+      {(initial) => <Entries initial={initial} media={media} story />}
+    </Section>
+  );
+}
+
 export function Stories({
   data,
   media,
@@ -309,37 +373,16 @@ export function Stories({
   media: Media;
   storyTitle: string;
 }) {
-  const couple =
-    Array.isArray(data.partners) && data.partners.length === 0
-      ? [
-          { full_name: '', nickname: '', role_label: 'Partner' },
-          { full_name: '', nickname: '', role_label: 'Partner' },
-        ]
-      : null;
   return (
     <>
-      <Section
-        title="Hero, Wedding Logo & quote"
-        result={quote.safeParse(data.quote)}>
-        {(initial) => <Cover data={data} initial={initial} media={media} />}
-      </Section>
-      <Section
-        title="Partners"
-        result={
-          couple
-            ? { success: true, data: couple }
-            : partners.safeParse(data.partners)
-        }>
-        {(initial) => <Couple initial={initial} media={media} />}
-      </Section>
-      <Section title="Entourage" result={entourage.safeParse(data.entourage)}>
-        {(initial) => <Entries initial={initial} media={media} story={false} />}
-      </Section>
-      <Section
+      <HeroBrandingSection data={data} media={media} />
+      <PartnersSection partners={data.partners} media={media} />
+      <EntourageSection entourage={data.entourage} media={media} />
+      <LoveStorySection
+        items={data.love_story_items}
+        media={media}
         title={storyTitle}
-        result={loveStory.safeParse(data.love_story_items)}>
-        {(initial) => <Entries initial={initial} media={media} story />}
-      </Section>
+      />
     </>
   );
 }
