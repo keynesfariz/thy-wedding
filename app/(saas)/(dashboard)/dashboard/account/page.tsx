@@ -1,6 +1,6 @@
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { PageHeader } from '@/components/saas-page-header';
-import { Button } from '@/components/ui/button';
+import { SaasTopbarShell } from '@/components/saas-topbar-shell';
 import {
   Table,
   TableHeader,
@@ -11,7 +11,6 @@ import {
   TableCaption,
 } from '@/components/ui/table';
 import Link from 'next/link';
-import { signOut } from '@/lib/auth/actions';
 import { getProfile, requireUser } from '@/lib/auth/session';
 import { formatUtcTimestamp } from '@/lib/billing/format';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -100,15 +99,7 @@ export default async function Account({
   });
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-7 p-6 md:p-12">
-      <header className="flex items-center justify-between text-sm">
-        <Link href="/dashboard">← Dashboard</Link>
-        <form action={signOut}>
-          <Button variant="outline" type="submit">
-            Sign out
-          </Button>
-        </form>
-      </header>
+    <SaasTopbarShell currentLabel="Account & AI Wallet">
       <PageHeader title="Account & AI Wallet" description={user.email} />
       <Name name={profile.display_name} />
       <CreditTopupSection packs={packs} orders={topupOrders} />
@@ -159,6 +150,6 @@ export default async function Account({
           </nav>
         </CardContent>
       </Card>
-    </main>
+    </SaasTopbarShell>
   );
 }

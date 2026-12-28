@@ -1736,9 +1736,40 @@ export type Database = {
           used_bytes: number;
         }[];
       };
+      delete_faq_item: {
+        Args: {
+          p_expected_updated_at?: string | null;
+          p_id: string;
+          p_wedding_id: string;
+        };
+        Returns: undefined;
+      };
+      reorder_faqs: {
+        Args: { p_ids: string[]; p_wedding_id: string };
+        Returns: undefined;
+      };
       save_faqs: {
         Args: { p_before: Json; p_rows: Json; p_wedding_id: string };
         Returns: undefined;
+      };
+      save_gift_collection_item: {
+        Args: {
+          p_collection: string;
+          p_expected: Json;
+          p_item: Json;
+          p_item_id: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
+      };
+      save_gift_field: {
+        Args: {
+          p_expected: Json;
+          p_field: string;
+          p_value: Json;
+          p_wedding_id: string;
+        };
+        Returns: Json;
       };
       save_manual_version: {
         Args: {
@@ -1776,6 +1807,26 @@ export type Database = {
       transfer_wedding_ownership: {
         Args: { p_new_owner_id: string; p_wedding_id: string };
         Returns: undefined;
+      };
+      upsert_faq_item: {
+        Args: {
+          p_answer: string;
+          p_category: string | null;
+          p_expected_updated_at?: string | null;
+          p_id: string | null;
+          p_occasion_id: string | null;
+          p_question: string;
+          p_wedding_id: string;
+        };
+        Returns: {
+          answer: string;
+          category: string | null;
+          id: string;
+          occasion_id: string | null;
+          question: string;
+          sort_order: number;
+          updated_at: string;
+        }[];
       };
       wedding_media_usage: { Args: { p_wedding_id: string }; Returns: Json };
     };

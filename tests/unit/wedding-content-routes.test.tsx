@@ -195,9 +195,11 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     expect(
       screen.getByRole('heading', { name: 'Home Order & Features', level: 1 }),
     ).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Home sections' })).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Save Home order' }),
+      screen.getByRole('heading', { name: 'Dedicated pages', level: 2 }),
     ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reorder Events' })).toBeTruthy();
   });
 
   it('renders Partners on /partners', async () => {
@@ -258,7 +260,10 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add account' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add gift' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save Gifts' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save QRIS' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Save shipping address' }),
+    ).toBeTruthy();
   });
 
   it('renders FAQs on /faqs', async () => {
@@ -267,7 +272,7 @@ describe('Dedicated Wedding content destinations (#112)', () => {
       screen.getByRole('heading', { name: 'FAQs', level: 1 }),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add question' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save FAQ' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save FAQ' })).toBeNull();
   });
 
   it('blocks unauthorized users before reading Wedding data on every destination', async () => {

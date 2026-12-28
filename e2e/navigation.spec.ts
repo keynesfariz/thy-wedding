@@ -91,6 +91,68 @@ test('redirects legacy /content to /hero, supports nested navigation, and preser
   );
 });
 
+test('persists collapsed desktop rail, supports Ctrl+B, rail flyouts, resource links, and lightweight Account/New headers', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  const wedding = page.url();
+
+  // Overview omits duplicate AI Credits and Storage metric cards; sidebar footer owns them.
+  const main = page.getByRole('main');
+  await expect(main.getByText('AI Credits')).toBeHidden();
+  await expect(main.getByText('Storage')).toBeHidden();
+
+  const aside = page.getByRole('complementary');
+  await expect(aside).toHaveAttribute('data-sidebar-state', 'expanded');
+  await expect(
+    aside.getByRole('link', { name: /AI Credits/i }),
+  ).toHaveAttribute('href', '/dashboard/account');
+  await expect(aside.getByRole('link', { name: /Storage/i })).toHaveAttribute(
+    'href',
+    new RegExp('/media$'),
+  );
+
+  // Sole WeddingStatusBadge lives in the sticky header beside Preview, not in the sidebar.
+  await expect(aside.getByText(/^draft$/i)).toBeHidden();
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('link', { name: 'Preview' })).toBeVisible();
+
+  // Collapse via toggle button and verify persistence across reload.
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await expect(aside).toHaveAttribute('data-sidebar-state', 'collapsed');
+  await page.reload();
+  await expect(aside).toHaveAttribute('data-sidebar-state', 'collapsed');
+
+  // Open nested group popover flyout in 56px rail mode and navigate.
+  await aside.getByRole('button', { name: 'Couple & People' }).click();
+  const flyout = page.getByRole('dialog', { name: 'Couple & People' });
+  await expect(flyout).toBeVisible();
+  await flyout.getByRole('link', { name: 'Partners' }).click();
+  await expect(page).toHaveURL(wedding + '/partners');
+  await expect(flyout).toBeHidden();
+
+  // Expand back via Ctrl+B keyboard shortcut and verify persistence.
+  await page.keyboard.press('Control+b');
+  await expect(aside).toHaveAttribute('data-sidebar-state', 'expanded');
+  await page.reload();
+  await expect(aside).toHaveAttribute('data-sidebar-state', 'expanded');
+
+  // Lightweight sticky top bar without Wedding sidebar on /dashboard/account and /dashboard/new.
+  await page.goto('/dashboard/account');
+  await expect(page.getByRole('complementary')).toHaveCount(0);
+  await expect(
+    page.getByRole('banner').getByRole('button', { name: 'Sign out' }),
+  ).toBeVisible();
+
+  await page.goto('/dashboard/new');
+  await expect(page.getByRole('complementary')).toHaveCount(0);
+  await expect(
+    page.getByRole('banner').getByRole('button', { name: 'Sign out' }),
+  ).toBeVisible();
+});
+
 test('leaving an editor closes its picker when browser history restores it', async ({
   page,
   baseURL,
