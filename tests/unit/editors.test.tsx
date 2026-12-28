@@ -85,9 +85,18 @@ it('addresses the second partner independently', async () => {
       }}
     />,
   );
-  await change('Partner 2 full name', 'Taylor');
+  const result = await editorAgent.act({
+    steps: [
+      {
+        ref: 'Second partner full name',
+        action: 'setValue',
+        args: ['Taylor'],
+      },
+    ],
+  });
+  expect(result.ok, result.error?.message).toBe(true);
   expect(screen.getByDisplayValue('Taylor')).toBe(
-    screen.getByLabelText('Partner 2 full name'),
+    screen.getByLabelText('Partner (Taylor) full name'),
   );
 });
 it('adds a question from the section editor', async () => {
@@ -162,7 +171,7 @@ it('clears the settings deadline', async () => {
   ).toBe('');
 });
 it('asks for confirmation before deleting media', async () => {
-  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  const del = vi.spyOn(client, 'deleteMedia').mockResolvedValueOnce(undefined);
   render(
     <DeleteMedia
       id={crypto.randomUUID()}
@@ -170,15 +179,16 @@ it('asks for confirmation before deleting media', async () => {
       label="logo"
     />,
   );
-  const step = { ref: 'Delete logo', action: 'press' as const };
+  await change('Delete logo permanently');
+  const step = { ref: 'Delete permanently', action: 'press' as const };
   let approve = false;
   const agent = createAgent({ allow: (step) => !step.confirm || approve });
   expect(await agent.act({ steps: [step] })).toMatchObject({ ok: false });
-  expect(ask).not.toHaveBeenCalled();
+  expect(del).not.toHaveBeenCalled();
   approve = true;
   expect(await agent.act({ steps: [step] })).toMatchObject({ ok: true });
-  expect(ask).toHaveBeenCalledOnce();
-  ask.mockRestore();
+  expect(del).toHaveBeenCalledOnce();
+  del.mockRestore();
 });
 
 it('lets an agent choose an existing image from the media picker', async () => {
@@ -202,6 +212,7 @@ it('lets an agent choose an existing image from the media picker', async () => {
   );
   await change('Choose hero photo from library');
   await change('gallery 1 Unused');
+  await change('Use image');
   expect(choose).toHaveBeenCalledWith(image);
 });
 
@@ -258,6 +269,7 @@ it('keeps newer summary and library choices when a dress photo finishes uploadin
   await change('Summary', 'New summary');
   await change('Choose Photo For Men from library');
   await change('gallery 2 Unused');
+  await change('Use image');
   await act(async () =>
     pending.resolve({
       id: uploaded,

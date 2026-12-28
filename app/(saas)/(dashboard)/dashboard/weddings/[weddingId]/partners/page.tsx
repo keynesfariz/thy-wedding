@@ -1,6 +1,6 @@
 import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { FeatureHeader } from '@/components/content/feature-header';
-import { PartnersSection } from '@/components/content/stories';
+import { PartnersSection } from '@/components/content/partners';
 import { loadFeatureContext } from '../content-loader';
 
 export default async function PartnersPage({

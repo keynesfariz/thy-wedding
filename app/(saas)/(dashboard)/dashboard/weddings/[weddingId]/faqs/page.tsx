@@ -16,7 +16,7 @@ export default async function FaqsPage({
   const [{ data: questions }, { data: occasions }] = await Promise.all([
     db
       .from('faqs')
-      .select('id,question,answer,category,occasion_id,sort_order')
+      .select('id,question,answer,category,occasion_id,sort_order,updated_at')
       .eq('wedding_id', weddingId)
       .order('sort_order')
       .order('id')
