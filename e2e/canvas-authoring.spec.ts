@@ -39,9 +39,7 @@ async function generate(page: Page, prompt: string) {
   ]);
   if (prompt === 'Rose garden') {
     await expect(
-      page
-        .getByRole('region', { name: 'AI Prompt' })
-        .getByText('Generating', { exact: true }),
+      page.getByRole('progressbar', { name: '2 of 3 · Creating your design' }),
     ).toBeVisible();
     await expect(submit).toBeDisabled();
   }
@@ -65,8 +63,6 @@ async function repair(page: Page) {
   const repaired = await generate(page, 'Rose garden');
   expect(repaired.phases).toEqual([
     'reserving_credit',
-    'generating',
-    'sanitizing',
     'generating',
     'sanitizing',
     'completed',
@@ -99,12 +95,12 @@ async function refund(page: Page, owner: string) {
     refunded: true,
     errorCode: 'invalid_output',
   });
+  const feedback =
+    'Generation failed. Select Generate to retry. 1 AI Credit refunded.';
   await expect(
-    page
-      .getByRole('region', { name: 'AI Prompt' })
-      .getByText('Generation failed. 1 AI Credit refunded.'),
+    page.getByRole('status').filter({ hasText: feedback }).first(),
   ).toBeVisible();
-  await dismissNotice(page, 'Generation failed. 1 AI Credit refunded.');
+  await dismissNotice(page, feedback);
   await expect(working(page)).toHaveText('History · v2 · ai');
   await expect(
     page.getByRole('textbox', { name: 'Creative prompt' }),

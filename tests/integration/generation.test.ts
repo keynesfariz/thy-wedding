@@ -1,4 +1,4 @@
-import { generatedCss } from '../generated-style';
+import { generatedCss, artDirection } from '../generated-style';
 import { previewVersion, switchVersion } from '@/components/canvas/actions';
 import { loadStudio } from '@/lib/designs/studio';
 import { execFileSync } from 'node:child_process';
@@ -21,6 +21,10 @@ import { GET } from '@/app/api/designs/[versionId]/runs/[runId]/route';
 
 import { updateTag, revalidateTag } from 'next/cache';
 import { saveManualVersion } from '@/components/canvas/save';
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: vi.fn(),
+}));
 vi.mock('next/cache', () => ({
   io: vi.fn(),
   refresh: vi.fn(),
@@ -74,11 +78,12 @@ async function login(member: boolean, isAdmin = false) {
   return id;
 }
 const calls: string[] = [];
-const mock = mockGemini((payload) => {
+const mock = mockGemini((payload, flash) => {
   calls.push(payload);
-  if (calls.length === 1) return { cssOverrides: starterCss };
+  if (flash) return artDirection;
+  if (calls.length === 2) return { cssOverrides: starterCss };
   if (
-    calls.length === 2 &&
+    calls.length === 3 &&
     payload.includes('Missing styles for Events, RSVP, Gifts, FAQ')
   )
     return { cssOverrides: generatedCss };
@@ -259,10 +264,9 @@ it('streams repair, stores an immutable result and refunds terminal failure befo
   await storage.remove([path]);
   expect(calls[0]).toContain('cmVmZXJlbmNlIGJ5dGVz');
   expect(calls[0]).not.toContain(path);
+  expect(calls.slice(1).join('')).not.toContain('cmVmZXJlbmNlIGJ5dGVz');
   expect(success.map((e) => e.phase)).toEqual([
     'reserving_credit',
-    'generating',
-    'sanitizing',
     'generating',
     'sanitizing',
     'completed',
@@ -292,8 +296,8 @@ it('streams repair, stores an immutable result and refunds terminal failure befo
     .throwOnError();
   expect(run).toMatchObject({
     repair_retry_triggered: true,
-    input_tokens: 200,
-    output_tokens: 1000,
+    input_tokens: 300,
+    output_tokens: 1500,
     status: 'succeeded',
     credit_source: 'wedding_starter',
   });
@@ -312,7 +316,7 @@ it('streams repair, stores an immutable result and refunds terminal failure befo
     ).data?.wallet_credits_balance,
   ).toBe(1);
   expect(calls.join('')).not.toContain('CanaryPartner');
-  expect(calls[2]).toContain('romantic');
+  expect(calls[3]).toContain('romantic');
   for (const body of [
     { referenceIds: [crypto.randomUUID()] },
     { prompt: 'x'.repeat(501) },
@@ -323,9 +327,9 @@ it('streams repair, stores an immutable result and refunds terminal failure befo
   const throttled = await generate();
   expect(throttled.status).toBe(429);
   expect(Number(throttled.headers.get('retry-after'))).toBeGreaterThan(0);
-  expect(calls).toHaveLength(4);
-  expect(calls[3]).toContain('Removed an invalid or unsafe declaration');
-  expect(calls[3]).not.toContain('invalid.example');
+  expect(calls).toHaveLength(6);
+  expect(calls[5]).toContain('Removed an invalid or unsafe declaration');
+  expect(calls[5]).not.toContain('invalid.example');
   const { data: versions } = await admin
     .from('design_versions')
     .select('id')
@@ -581,6 +585,23 @@ it('restricts Studio editing to SaaS Admins and keeps published Studio selection
     expect(revalidateTag).not.toHaveBeenCalled();
     const result = (await events(await generate({}, studio))).at(-1);
     expect(result.phase).toBe('completed');
+    const session = await createSupabaseServerClient();
+    const forged = await session
+      .from('generation_runs')
+      .update({ phase: 'failed' })
+      .eq('id', result.runId)
+      .select('id');
+    expect(forged.data).toEqual([]);
+    expect(
+      (
+        await admin
+          .from('ai_credit_transactions')
+          .select('id')
+          .eq('generation_run_id', result.runId)
+          .throwOnError()
+      ).data,
+    ).toEqual([]);
+    expect((await generate({ parentVersionId: id }, studio)).status).toBe(400);
     expect(revalidateTag).not.toHaveBeenCalled();
     expect(await previewVersion(target)).toMatchObject({ id });
     expect(await switchVersion(target)).toBeNull();
@@ -701,3 +722,170 @@ it('can resume a run finishing during Canvas hydration and reads its new working
     transport.mockRestore();
   }
 });
+
+it.each([
+  ['reserving_credit', 'gemini-2.5-flash'],
+  ['generating', 'gemini-2.5-pro'],
+  ['sanitizing', '/rpc/complete_generation'],
+])(
+  'reconnects during %s and settles once even if the completion response is lost',
+  async (phase, gate) => {
+    await login(true);
+    const parent = await seedVersion();
+    const runId = crypto.randomUUID();
+    const request = { runId, parentVersionId: parent.id };
+    const blocked = Promise.withResolvers<void>();
+    const original = globalThis.fetch;
+    const transport = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input, options) => {
+        if (String(input).includes(gate)) await blocked.promise;
+        const response = await original(input, options);
+        if (String(input).includes('/rpc/complete_generation'))
+          throw Error('lost response');
+        return response;
+      });
+    try {
+      const response = await generate(request);
+      expect(response.status).toBe(200);
+      const reader = response
+        .body!.pipeThrough(new TextDecoderStream())
+        .getReader();
+      for (const expected of ['reserving_credit', 'generating', 'sanitizing']) {
+        const chunk = await reader.read();
+        expect(JSON.parse(chunk.value!)).toEqual({ runId, phase: expected });
+        if (expected === phase) break;
+      }
+      await reader.cancel();
+      expect(await (await reconnect(runId)).json()).toEqual({ runId, phase });
+      expect((await generate(request)).status).toBe(409);
+      blocked.resolve();
+      await expect
+        .poll(async () => (await (await reconnect(runId)).json()).phase)
+        .toBe('completed');
+      const { versionId } = await (await reconnect(runId)).json();
+      expect((await generate({ runId })).status).toBe(409);
+      expect(
+        (
+          await admin
+            .from('design_versions')
+            .select(
+              'id,parent_version_id,designs!design_versions_design_id_fkey(current_version_id)',
+            )
+            .eq('design_id', designId)
+            .eq('source', 'ai')
+            .throwOnError()
+        ).data,
+      ).toEqual([
+        {
+          id: versionId,
+          parent_version_id: parent.id,
+          designs: { current_version_id: versionId },
+        },
+      ]);
+      expect(
+        (
+          await admin
+            .from('ai_credit_transactions')
+            .select('delta')
+            .eq('wedding_id', weddingId)
+            .throwOnError()
+        ).data,
+      ).toEqual([{ delta: -1 }]);
+      expect(calls).toHaveLength(3);
+    } finally {
+      blocked.resolve();
+      transport.mockRestore();
+    }
+  },
+);
+
+it('blocks concurrent saves and version switches, and refuses to complete after membership revocation', async () => {
+  const actor = await login(true);
+  const parent = await seedVersion();
+  const { data: run } = await reserve(actor).throwOnError();
+  expect(
+    await saveManualVersion({
+      designId,
+      parentVersionId: parent.id,
+      tokens: {},
+      googleFonts: [],
+      cssOverrides: starterCss,
+    }),
+  ).toBeTruthy();
+  expect(
+    await switchVersion({ weddingId, designId, versionId: parent.id }),
+  ).toBeTruthy();
+  await admin
+    .from('wedding_collaborators')
+    .delete()
+    .eq('user_id', actor)
+    .throwOnError();
+  const { error } = await admin.rpc('complete_generation', {
+    p_run_id: run.run_id,
+    p_result: {},
+  });
+  expect(error?.code).toBe('42501');
+  expect(
+    (
+      await admin
+        .from('design_versions')
+        .select('id')
+        .eq('design_id', designId)
+        .throwOnError()
+    ).data,
+  ).toEqual([parent]);
+});
+
+it.each(['gemini-2.5-flash', 'gemini-2.5-pro', '/rpc/complete_generation'])(
+  'refunds once after a failure at %s and permits a fresh retry',
+  async (gate) => {
+    await login(true);
+    const parent = await seedVersion();
+    const request = { runId: crypto.randomUUID(), parentVersionId: parent.id };
+    const original = globalThis.fetch;
+    const transport = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input, options) => {
+        if (String(input).includes(gate)) throw Error('offline');
+        const response = await original(input, options);
+        if (String(input).includes('/rpc/refund_generation_credit'))
+          throw Error('refund response lost');
+        return response;
+      });
+    try {
+      const last = (await events(await generate(request))).at(-1);
+      expect(last).toMatchObject({
+        runId: request.runId,
+        phase: 'failed',
+        refunded: true,
+      });
+      expect(await (await reconnect(request.runId)).json()).toEqual(last);
+      expect((await generate(request)).status).toBe(409);
+      const { data } = await admin
+        .from('design_versions')
+        .select('id')
+        .eq('design_id', designId)
+        .throwOnError();
+      expect(data).toEqual([parent]);
+    } finally {
+      transport.mockRestore();
+    }
+    calls.length = 0;
+    const success = (
+      await events(await generate({ ...request, runId: crypto.randomUUID() }))
+    ).at(-1);
+    expect(success.phase).toBe('completed');
+    const { data } = await admin
+      .from('ai_credit_transactions')
+      .select('generation_run_id,delta')
+      .eq('wedding_id', weddingId)
+      .order('created_at')
+      .throwOnError();
+    expect(data).toEqual([
+      { generation_run_id: request.runId, delta: -1 },
+      { generation_run_id: request.runId, delta: 1 },
+      { generation_run_id: success.runId, delta: -1 },
+    ]);
+  },
+);

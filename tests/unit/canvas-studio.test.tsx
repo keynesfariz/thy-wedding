@@ -42,7 +42,8 @@ vi.mock('@/components/canvas/actions', () => ({
 }));
 vi.mock('@/components/canvas/generate', () => ({
   useGeneration: () => ({
-    message: mocks.generationBusy ? 'Generating' : '',
+    message: mocks.generationBusy ? '2 of 3 · Creating your design' : '',
+    progress: mocks.generationBusy ? 50 : null,
     busy: mocks.generationBusy,
     generate: mocks.generate,
   }),
@@ -111,6 +112,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 function makeStudio(overrides: Record<string, unknown> = {}): StudioModel {
@@ -551,4 +553,39 @@ it('keeps up to three references selected across workspace changes and detaches 
   );
   expect(button('References (2/3)')).toBeDefined();
   expect(screen.getAllByRole('img', { name: /Reference/ })).toHaveLength(3);
+});
+
+it('places the live generation stage by the browsable preview, including outside closed mobile controls', async () => {
+  mocks.generationBusy = true;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  const agent = createAgent();
+  render(<Studio studio={makeStudio()} />);
+  const label = '2 of 3 · Creating your design';
+  const bar = screen.getByRole('progressbar', { name: label });
+  expect(bar.getAttribute('aria-valuenow')).toBe('50');
+  expect(
+    screen.getByLabelText('Creative prompt').closest('fieldset')?.disabled,
+  ).toBe(true);
+  expect(
+    screen.getByRole('button', { name: 'Save version' }).closest('fieldset')
+      ?.disabled,
+  ).toBe(true);
+  expect(
+    screen.getByRole('button', { name: 'Publish Design' }).closest('fieldset')
+      ?.disabled,
+  ).toBe(true);
+  expectNamedControls(agent);
+  fireEvent.click(screen.getByRole('button', { name: 'Events' }));
+  expect(screen.getByTestId('canvas-frame').getAttribute('data-page')).toBe(
+    'events',
+  );
+  setDesktop(false);
+  expect(screen.getByRole('progressbar', { name: label })).toBeDefined();
 });

@@ -1,62 +1,42 @@
+import type { StudioModel } from '@/lib/designs/studio';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import type { GenerationEvent } from '@/lib/designs/generation';
+import { terminal, type GenerationEvent } from '@/lib/designs/generation';
 import { toast } from '@/components/ui/toast';
 
-function terminal({ phase }: GenerationEvent) {
-  return phase === 'completed' || phase === 'failed';
-}
-
-export async function readGeneration(
-  response: Response,
-  receive: (event: GenerationEvent) => void,
-) {
-  const reader = response
-    .body!.pipeThrough(new TextDecoderStream())
-    .getReader();
-  let tail = '';
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) throw Error('Generation stream interrupted');
-    const lines = (tail + value).split('\n');
-    tail = lines.pop()!;
-    for (const line of lines) {
-      const event = JSON.parse(line) as GenerationEvent;
-      receive(event);
-      if (terminal(event)) return;
-    }
-  }
-}
-
-export async function generationRejection(response: Response) {
-  const { error, runId } = await response.json();
-  if (response.status === 429)
-    return {
-      message:
-        'Too many requests. Try again in ' +
-        response.headers.get('Retry-After') +
-        ' seconds.',
-    };
-  if (error === 'version_limit_reached')
-    return { message: 'This Design has reached the 50-version limit.' };
-  if (error === 'generation_in_progress')
-    return {
-      message: 'A generation is already in progress.',
-      runId: runId as string | undefined,
-    };
-  if (response.status === 402)
-    return { message: 'Top Up AI Credits to generate again.' };
-  return {
-    message: 'Could not start generation. Check the prompt and references.',
-  };
-}
-
-const phases = {
-  reserving_credit: 'Reserving credit',
-  generating: 'Generating',
-  sanitizing: 'Sanitizing',
-  completed: 'Completed',
-  failed: 'Generation failed.',
+import {
+  readGeneration,
+  generationRejection,
+  usePolling,
+} from './generation-transport';
+const copy = {
+  en: {
+    reserving_credit: '1 of 3 · Understanding your style',
+    generating: '2 of 3 · Creating your design',
+    sanitizing: '3 of 3 · Checking your design',
+    completed: 'Generation completed',
+    failed: 'Generation failed. Select Generate to retry.',
+    refunded: ' 1 AI Credit refunded.',
+    connecting: 'Checking generation status…',
+    unavailable: 'Generation unavailable. Reload to check its status.',
+  },
+  id: {
+    reserving_credit: '1 dari 3 · Memahami gaya Anda',
+    generating: '2 dari 3 · Membuat desain Anda',
+    sanitizing: '3 dari 3 · Memeriksa desain Anda',
+    completed: 'Desain selesai dibuat',
+    failed: 'Pembuatan desain gagal. Pilih Generate untuk mencoba lagi.',
+    refunded: ' 1 Kredit AI dikembalikan.',
+    connecting: 'Memeriksa status pembuatan desain…',
+    unavailable: 'Status tidak tersedia. Muat ulang untuk memeriksa.',
+  },
+};
+const percent = {
+  reserving_credit: 25,
+  generating: 50,
+  sanitizing: 75,
+  completed: 100,
+  failed: null,
 };
 type Brief = {
   vibes: string[];
@@ -66,106 +46,130 @@ type Brief = {
   parentVersionId: string;
 };
 
-export function useGeneration(designId: string, activeRun: string | null) {
-  const router = useRouter();
-  const base = '/api/designs/' + designId;
+type Labels = typeof copy.en;
+function describe(event: GenerationEvent, labels: Labels) {
+  return labels[event.phase] + (event.refunded ? labels.refunded : '');
+}
+
+function useRunStatus({ activeRun, versions }: StudioModel, labels: Labels) {
+  const { refresh } = useRouter();
+  const [event, record] = useState<GenerationEvent | null>(null);
+  const [notice, report] = useState('');
+  const [local, poll] = useState<string>();
+  const current =
+    activeRun && activeRun.id !== event?.runId
+      ? {
+          runId: activeRun.id,
+          phase: activeRun.phase as GenerationEvent['phase'],
+        }
+      : event;
+  const reconnect = terminal(current) ? undefined : (local ?? current?.runId);
+  const pending =
+    !!event?.versionId &&
+    !versions.some((version) => version.id === event.versionId);
+  const receive = useCallback(
+    (next: GenerationEvent) => {
+      report('');
+      record(next);
+      if (!terminal(next)) return;
+      poll(undefined);
+      if (next.phase === 'failed') toast.error(describe(next, labels));
+      else toast.success(labels.completed);
+      refresh();
+    },
+    [refresh, labels],
+  );
+  const unavailable = useCallback(
+    (id: string) => {
+      poll(undefined);
+      record({ phase: 'failed', runId: id });
+      report(labels.unavailable);
+      refresh();
+    },
+    [refresh, labels],
+  );
+  useEffect(() => {
+    if (!pending) return;
+    const retry = setInterval(refresh, 3000);
+    return () => clearInterval(retry);
+  }, [refresh, pending]);
+  return {
+    receive,
+    unavailable,
+    reconnect,
+    current,
+    pending,
+    notice,
+    report,
+    poll,
+    record,
+  };
+}
+
+export function useGeneration(studio: StudioModel) {
+  const { refresh } = useRouter();
+  const labels = copy[studio.structure.locale === 'id' ? 'id' : 'en'];
+  const base = '/api/designs/' + studio.designId;
   const posting = useRef(false);
   const [streaming, setStreaming] = useState(false);
-  const { reconnect, poll, report, message, receive } = useRun(
-    base,
-    activeRun,
-    streaming,
-  );
+  const {
+    receive,
+    unavailable,
+    reconnect,
+    current,
+    pending,
+    notice,
+    report,
+    poll,
+    record,
+  } = useRunStatus(studio, labels);
+  const busy = streaming || !!reconnect || pending;
+  usePolling(base, streaming ? undefined : reconnect, receive, unavailable);
   async function generate(brief: Brief) {
-    if (posting.current || reconnect) return;
+    if (posting.current || busy) return;
     posting.current = true;
     setStreaming(true);
-    report(phases.reserving_credit);
-    let runId: string | null = null;
+    report('');
+    record(null);
+    const runId = crypto.randomUUID();
     try {
       const response = await fetch(base + '/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(brief),
+        body: JSON.stringify({ ...brief, runId }),
       });
+      if (response.status >= 500) throw Error();
       if (!response.ok) {
-        const rejected = await generationRejection(response);
+        const rejected = await generationRejection(
+          response,
+          studio.structure.locale,
+        );
         report(rejected.message);
         toast.error(rejected.message);
-        poll(rejected.runId ?? null);
-        router.refresh();
+        poll(rejected.runId);
+        refresh();
         return;
       }
-      router.refresh();
-      await readGeneration(response, (event) => {
-        runId = event.runId;
-        receive(event);
-      });
+      refresh();
+      await readGeneration(response, receive);
     } catch {
-      report('Connection lost. Checking generation status…');
       poll(runId);
-      router.refresh();
+      refresh();
     } finally {
       posting.current = false;
       setStreaming(false);
     }
   }
-  return { message, busy: streaming || !!reconnect, generate };
-}
 
-function useRun(base: string, activeRun: string | null, streaming: boolean) {
-  const router = useRouter();
-  const [local, poll] = useState<string | null>(null);
-  const [message, report] = useState('');
-  const [finished, finish] = useState<string | null>(null);
-  const run = local ?? activeRun;
-  const reconnect = streaming || finished === run ? null : run;
-  const receive = useCallback(
-    (event: GenerationEvent) => {
-      const status =
-        phases[event.phase] + (event.refunded ? ' 1 AI Credit refunded.' : '');
-      report(status);
-      if (!terminal(event)) return;
-      finish(event.runId);
-      poll(null);
-      if (event.phase === 'failed') toast.error(status);
-      else toast.success('Generation completed');
-      router.refresh();
-    },
-    [router],
-  );
-  useEffect(() => {
-    if (!reconnect) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function check() {
-      try {
-        const res = await fetch(base + '/runs/' + reconnect, {
-          signal: controller.signal,
-          cache: 'no-store',
-        });
-        if (!res.ok && res.status < 500) {
-          finish(reconnect);
-          report('Generation unavailable. Reload to check its status.');
-          poll(null);
-          return;
-        }
-        if (!res.ok) throw Error();
-        const event: GenerationEvent = await res.json();
-        if (controller.signal.aborted) return;
-        receive(event);
-        if (terminal(event)) return;
-      } catch {
-        if (controller.signal.aborted) return;
-        report('Reconnecting to generation…');
-      }
-      timer = setTimeout(check, 1500);
-    }
-    void check();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [base, receive, reconnect]);
-  return { reconnect, poll, report, message, receive };
+  const status = current
+    ? describe(current, labels)
+    : busy
+      ? labels.connecting
+      : '';
+  return {
+    message: notice || status,
+    progress: current ? percent[current.phase] : null,
+    busy,
+    generate,
+  };
 }

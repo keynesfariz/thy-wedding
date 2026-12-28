@@ -75,7 +75,8 @@ REVOKE ALL ON FUNCTION public.reclaim_stale_generation_runs(uuid) FROM PUBLIC, a
 GRANT EXECUTE ON FUNCTION public.reclaim_stale_generation_runs(uuid) TO service_role;
 
 CREATE FUNCTION public.reserve_generation_credit(
-  p_design_id uuid, p_actor_user_id uuid, p_parent_version_id uuid DEFAULT NULL
+  p_design_id uuid, p_actor_user_id uuid, p_parent_version_id uuid DEFAULT NULL,
+  p_run_id uuid DEFAULT NULL
 ) RETURNS TABLE(run_id uuid, credit_source text, starter_credits_remaining integer, wallet_credits_balance integer)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -104,13 +105,16 @@ BEGIN
     SELECT CASE WHEN weddings.starter_credits_remaining>0 THEN 'wedding_starter' ELSE 'user_wallet' END
       INTO source FROM public.weddings WHERE id=d.wedding_id;
   END IF;
+  IF d.current_version_id IS NOT NULL AND p_parent_version_id IS NOT NULL
+    AND p_parent_version_id <> d.current_version_id
+    THEN RAISE EXCEPTION 'invalid_parent' USING ERRCODE='22023'; END IF;
   IF p_parent_version_id IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM public.design_versions WHERE id=p_parent_version_id AND design_id=d.id
   ) THEN RAISE EXCEPTION 'invalid_parent' USING ERRCODE='22023'; END IF;
   IF EXISTS (SELECT 1 FROM public.design_versions WHERE design_id=d.id AND version_number=50)
     THEN RAISE EXCEPTION 'version_limit_reached' USING ERRCODE='23514'; END IF;
-  INSERT INTO public.generation_runs(design_id,wedding_id,actor_user_id,parent_version_id,credit_source)
-    VALUES (d.id,d.wedding_id,p_actor_user_id,p_parent_version_id,source) RETURNING id INTO run_id;
+  INSERT INTO public.generation_runs(id,design_id,wedding_id,actor_user_id,parent_version_id,credit_source)
+    VALUES (coalesce(p_run_id,private.uuidv7()),d.id,d.wedding_id,p_actor_user_id,coalesce(p_parent_version_id,d.current_version_id),source) RETURNING id INTO run_id;
   IF source<>'admin_bypass' THEN
     IF source='wedding_starter' THEN
       UPDATE public.weddings SET starter_credits_remaining=weddings.starter_credits_remaining-1 WHERE id=d.wedding_id;
@@ -127,8 +131,8 @@ BEGIN
     FROM public.profiles p LEFT JOIN public.weddings w ON w.id=d.wedding_id WHERE p.id=p_actor_user_id;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.reserve_generation_credit(uuid,uuid,uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.reserve_generation_credit(uuid,uuid,uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.reserve_generation_credit(uuid,uuid,uuid,uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reserve_generation_credit(uuid,uuid,uuid,uuid) TO service_role;
 
 -- The run, its immutable result and the working pointer commit together.
 CREATE FUNCTION public.complete_generation(p_run_id uuid, p_result jsonb)
@@ -141,6 +145,13 @@ BEGIN
     FROM public.designs d JOIN public.generation_runs g ON g.design_id=d.id
     WHERE g.id=p_run_id FOR UPDATE OF d;
   SELECT * INTO STRICT r FROM public.generation_runs WHERE id=p_run_id AND status='running' FOR UPDATE;
+  IF r.wedding_id IS NULL THEN
+    PERFORM 1 FROM auth.users WHERE id=r.actor_user_id AND raw_app_meta_data->'is_saas_admin'='true'::jsonb FOR SHARE;
+  ELSE
+    PERFORM 1 FROM public.wedding_collaborators
+      WHERE wedding_id=r.wedding_id AND user_id=r.actor_user_id FOR KEY SHARE;
+  END IF;
+  IF NOT FOUND THEN RAISE insufficient_privilege; END IF;
   INSERT INTO public.design_versions(design_id,parent_version_id,created_by,source,summary,prompt_summary,
     tokens_json,google_fonts_json,theme_config_json,raw_css,sanitized_css,sanitizer_version)
   VALUES (r.design_id,r.parent_version_id,r.actor_user_id,'ai',p_result->>'summary',p_result->>'prompt_summary',

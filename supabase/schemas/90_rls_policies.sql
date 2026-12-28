@@ -608,30 +608,6 @@ CREATE POLICY "generation_runs_select_authenticated"
     OR (SELECT private.is_saas_admin())
   );
 
-CREATE POLICY "generation_runs_insert_authenticated"
-  ON public.generation_runs FOR INSERT
-  TO authenticated
-  WITH CHECK (
-    (SELECT private.is_saas_admin())
-  );
-
-CREATE POLICY "generation_runs_update_authenticated"
-  ON public.generation_runs FOR UPDATE
-  TO authenticated
-  USING (
-    (SELECT private.is_saas_admin())
-  )
-  WITH CHECK (
-    (SELECT private.is_saas_admin())
-  );
-
-CREATE POLICY "generation_runs_delete_authenticated"
-  ON public.generation_runs FOR DELETE
-  TO authenticated
-  USING (
-    (SELECT private.is_saas_admin())
-  );
-
 -- -----------------------------------------------------------------------------
 -- 17. public.pricing_catalog (ONLY table readable by anon; active rows only)
 -- -----------------------------------------------------------------------------

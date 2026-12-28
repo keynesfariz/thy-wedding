@@ -73,7 +73,11 @@ type Props = {
   usage: number;
   credits: number | null;
   full: boolean;
-  generation: ReturnType<typeof useGeneration>;
+  generation: Pick<
+    ReturnType<typeof useGeneration>,
+    'message' | 'busy' | 'generate'
+  >;
+  blocked?: boolean;
   state?: ComposerState;
   onOpenPalette?: () => void;
 };
@@ -213,9 +217,6 @@ function GenerateAction({
           {copy.submit}
         </Button>
       </div>
-      <p role="status" className="text-sm">
-        {generation.message}
-      </p>
     </>
   );
 }
@@ -229,6 +230,7 @@ export function Composer({
   credits,
   full,
   generation,
+  blocked = false,
   state: externalState,
   onOpenPalette,
 }: Props) {
@@ -294,7 +296,7 @@ export function Composer({
         full={full}
         generation={generation}
         onSubmit={submit}
-        mediaBusy={state.mediaBusy}
+        mediaBusy={state.mediaBusy || blocked}
       />
     </section>
   );

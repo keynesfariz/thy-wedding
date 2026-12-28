@@ -7,6 +7,7 @@ import { loadDesignStructure } from './structure';
 import { resolveThemeConfig } from './theme-config';
 
 const inputSchema = z.strictObject({
+  runId: z.uuidv4().optional(),
   parentVersionId: z.uuid().optional(),
   vibes: z.array(z.enum(vibePresets)).max(vibePresets.length).default([]),
   palette: z
@@ -60,7 +61,7 @@ async function history({ client, designId }: Access, id: string | null) {
 export async function prepareBrief(request: Request, access: Access) {
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return null;
-  const { parentVersionId, referenceIds, ...creative } = parsed.data;
+  const { runId, parentVersionId, referenceIds, ...creative } = parsed.data;
   const parent = parentVersionId ?? access.parent;
   const [images, branch, structure, prompt] = await Promise.all([
     referenceImages(access, referenceIds),
@@ -71,6 +72,7 @@ export async function prepareBrief(request: Request, access: Access) {
   if (!branch || !images) return null;
   return {
     parent,
+    runId,
     brief: { creative: { ...creative, prompt }, structure, images, ...branch },
   };
 }

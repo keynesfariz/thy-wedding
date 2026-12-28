@@ -133,7 +133,9 @@ The sweep removes unconfirmed files only after their reservations expire. Check
 
 Set the server-only `GOOGLE_GENERATIVE_AI_API_KEY` for a paid-tier project.
 `GOOGLE_GENERATIVE_AI_MODEL` and `GOOGLE_GENERATIVE_AI_FALLBACK_MODEL` select
-the primary and fallback models. The defaults are Gemini 2.5 Pro and Flash.
+the CSS and art direction models. Gemini 2.5 Flash interprets the brief and
+private images first. After palette repair, Gemini 2.5 Pro writes scoped CSS.
+Both stages and one optional validation retry share a single reservation.
 For local tests, point `GOOGLE_GENERATIVE_AI_BASE_URL` at a mock server
 including its API version path and use a dummy key. The automated suites
 supply their own mocks.

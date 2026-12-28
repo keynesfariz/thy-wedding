@@ -2,7 +2,7 @@ import { it, expect } from 'vitest';
 import {
   readGeneration,
   generationRejection,
-} from '@/components/canvas/generate';
+} from '@/components/canvas/generation-transport';
 it('streams complete progress events across HTTP chunk boundaries and reports a disconnection', async () => {
   const body = new ReadableStream({
     start(c) {
@@ -36,3 +36,13 @@ it.each([
     expect((await generationRejection(response)).message).toMatch(feedback);
   },
 );
+
+it('explains Indonesian credit rejection without implying a refund', async () => {
+  const response = Response.json(
+    { error: 'insufficient_credits' },
+    { status: 402 },
+  );
+  expect((await generationRejection(response, 'id')).message).toContain(
+    'Isi ulang Kredit AI',
+  );
+});
