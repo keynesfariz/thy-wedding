@@ -34,6 +34,7 @@ import {
   type ThemeConfig,
 } from '@/lib/designs/theme-config';
 import { Palette } from './composer';
+import { MotionControls } from './motion-controls';
 import { Swatch } from './swatch';
 import { DecorationControls, LayoutControls } from './theme-controls';
 
@@ -295,6 +296,12 @@ export function EditorPanel({
       <CanvasSection title="Typography">
         <TypographyControls tokens={tokens} update={update} />
       </CanvasSection>
+      <CanvasSection title="Motion">
+        <MotionControls
+          value={themeConfig.motion}
+          onChange={(motion) => updateTheme('motion', motion)}
+        />
+      </CanvasSection>
       <CanvasSection title="Advanced CSS & External AI">
         <AdvancedCssControls
           draft={draft}
@@ -397,7 +404,7 @@ function editableCss({ rawCss, sanitizedCss }: EditableVersion) {
 export function useDraft(version: EditableVersion, preview: Props['preview']) {
   const [versionId, setVersionId] = useState(version.id);
   const [tokens, setTokens] = useState(() => editableTokens(version));
-  const [themeConfig, setThemeConfig] = useState(() =>
+  const [themeConfig, setThemeConfig] = useState<ThemeConfig>(() =>
     resolveThemeConfig(version.themeConfig),
   );
   const [css, setCss] = useState(() => editableCss(version));

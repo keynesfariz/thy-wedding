@@ -1,5 +1,5 @@
 import { useTransition, type ReactNode } from 'react';
-import { ArrowLeft, Check, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Check, ExternalLink, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@ui-sdk/react/tooltip';
 import { Badge } from '@/components/ui/badge';
@@ -51,12 +51,16 @@ export function Toolbar({
   href,
   selected,
   unsaved = false,
+  canReplayMotion = false,
+  onReplayMotion,
   history,
 }: {
   studio: StudioModel;
   href: string;
   selected: string;
   unsaved?: boolean;
+  canReplayMotion?: boolean;
+  onReplayMotion?: () => void;
   history: ReactNode;
 }) {
   return (
@@ -95,10 +99,21 @@ export function Toolbar({
           <span>Studio · 0 AI Credits</span>
         )}
         <Button
+          size="sm"
+          variant="outline"
+          type="button"
+          disabled={!canReplayMotion}
+          onClick={onReplayMotion}>
+          <RotateCcw data-icon="inline-start" />
+          Replay motion
+        </Button>
+        <Button
           size="icon-sm"
           variant="outline"
           aria-label="Open Full Preview"
-          title="Open Full Preview"
+          title={
+            unsaved ? 'Open Full Preview (saved version)' : 'Open Full Preview'
+          }
           render={<a target="_blank" rel="noopener noreferrer" href={href} />}>
           <ExternalLink />
         </Button>

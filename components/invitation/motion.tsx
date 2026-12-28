@@ -1,0 +1,128 @@
+'use client';
+
+import { createContext, useContext, type ReactNode } from 'react';
+import { LazyMotion, MotionConfig, domAnimation, m } from 'motion/react';
+import type { ThemeConfig } from '@/lib/designs/theme-config';
+import type { Page } from '@/lib/invitation/model';
+
+type MotionPreset = ThemeConfig['motion'];
+
+type MotionContextValue = {
+  preset: MotionPreset;
+  inert: boolean;
+};
+
+const MotionContext = createContext<MotionContextValue>({
+  preset: 'none',
+  inert: false,
+});
+
+const PRESET_CURVES: Record<
+  Exclude<MotionPreset, 'none'>,
+  {
+    y: number;
+    duration: number;
+    stagger: number;
+    ease: [number, number, number, number];
+  }
+> = {
+  subtle: {
+    y: 12,
+    duration: 0.36,
+    stagger: 0.05,
+    ease: [0.22, 1, 0.36, 1],
+  },
+  editorial: {
+    y: 20,
+    duration: 0.54,
+    stagger: 0.08,
+    ease: [0.16, 1, 0.3, 1],
+  },
+  expressive: {
+    y: 30,
+    duration: 0.72,
+    stagger: 0.1,
+    ease: [0.12, 0.9, 0.2, 1],
+  },
+};
+
+const PAGE_ORDER: readonly Page[] = ['home', 'events', 'rsvp', 'gifts', 'faq'];
+
+export function navTransitionTypes(
+  from: Page | undefined,
+  to: Page,
+  motion: MotionPreset,
+): string[] | undefined {
+  if (motion === 'none' || !from || from === to) return undefined;
+  return PAGE_ORDER.indexOf(to) > PAGE_ORDER.indexOf(from)
+    ? ['nav-forward']
+    : ['nav-back'];
+}
+
+export function useMotionPreset(): MotionPreset {
+  return useContext(MotionContext).preset;
+}
+
+export function InvitationMotionProvider({
+  preset,
+  inert = false,
+  children,
+}: {
+  preset: MotionPreset;
+  inert?: boolean;
+  children: ReactNode;
+}) {
+  const value = { preset, inert };
+  if (inert || preset === 'none') {
+    return (
+      <MotionContext.Provider value={value}>{children}</MotionContext.Provider>
+    );
+  }
+  return (
+    <MotionConfig reducedMotion="user">
+      <LazyMotion features={domAnimation} strict>
+        <MotionContext.Provider value={value}>
+          {children}
+        </MotionContext.Provider>
+      </LazyMotion>
+    </MotionConfig>
+  );
+}
+
+export function MotionReveal({
+  children,
+  className,
+  delayIndex = 0,
+}: {
+  children: ReactNode;
+  className?: string;
+  delayIndex?: number;
+}) {
+  const { preset, inert } = useContext(MotionContext);
+  if (preset === 'none') {
+    return <div className={className}>{children}</div>;
+  }
+  if (inert) {
+    return (
+      <div className={className} data-tw-reveal="true">
+        {children}
+      </div>
+    );
+  }
+  const curve = PRESET_CURVES[preset];
+  return (
+    <m.div
+      className={className}
+      data-tw-reveal="true"
+      initial={{ opacity: 0, y: curve.y }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.15 }}
+      transition={{
+        duration: curve.duration,
+        delay: Math.min(delayIndex, 4) * curve.stagger,
+        ease: curve.ease,
+      }}>
+      {children}
+    </m.div>
+  );
+}
