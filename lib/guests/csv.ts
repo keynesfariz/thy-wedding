@@ -1,3 +1,4 @@
+import { sortOccasions } from '@/lib/events/order';
 import type {
   GuestOccasionAssignment,
   GuestRecord,
@@ -27,20 +28,24 @@ function formatCsvRow(
 }
 
 export function buildCsvTemplate(
-  occasions: Pick<OccasionSummary, 'id' | 'title'>[],
+  occasions: Array<
+    Pick<OccasionSummary, 'id' | 'title'> &
+      Partial<Pick<OccasionSummary, 'start_at' | 'sort_order'>>
+  >,
   defaultMaxPax: number,
 ): string {
+  const ordered = sortOccasions(occasions);
   const header = [
     'display_name',
     'phone',
     'group_label',
-    ...occasions.map((o) => o.title),
+    ...ordered.map((o) => o.title),
   ];
   const sample = [
     'Budi Santoso',
     '08123456789',
     'Family',
-    ...occasions.map(() => String(defaultMaxPax)),
+    ...ordered.map(() => String(defaultMaxPax)),
   ];
   return `${formatCsvRow(header)}\n${formatCsvRow(sample)}\n`;
 }
@@ -327,13 +332,14 @@ export function buildGuestsExportCsv(
   occasions: OccasionSummary[],
   mealOptions: MealOptionSummary[],
 ): string {
+  const orderedOccasions = sortOccasions(occasions);
   const mealLabels = new Map(mealOptions.map((m) => [m.id, m.label]));
   const header = [
     'display_name',
     'phone',
     'group_label',
     'invitation_sent_at',
-    ...occasions.flatMap((o) => [
+    ...orderedOccasions.flatMap((o) => [
       `${o.title} - Status`,
       `${o.title} - Attending Pax`,
       `${o.title} - Max Pax`,
@@ -350,7 +356,7 @@ export function buildGuestsExportCsv(
       guest.phone ?? '',
       guest.group_label ?? '',
       guest.invitation_sent_at ?? '',
-      ...occasions.flatMap((occ) =>
+      ...orderedOccasions.flatMap((occ) =>
         formatOccasionExportCells(rsvpByOccasion.get(occ.id), mealLabels),
       ),
     ];

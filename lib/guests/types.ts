@@ -2,6 +2,7 @@ export interface OccasionSummary {
   id: string;
   title: string;
   visibility: string;
+  start_at?: string;
   sort_order: number;
 }
 

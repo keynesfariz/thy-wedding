@@ -13,7 +13,7 @@ import {
   FeatureHeader,
   FeatureVisibilitySwitch,
 } from '@/components/content/feature-header';
-import { ReorderList } from '@/components/reorder-list';
+import { sortOccasions } from '@/lib/events/order';
 import { toast } from '@/components/ui/toast';
 import { dress, labels as labelsSchema, type Dress } from '@/lib/events/schema';
 import type { EventLabelsDraft } from '@/lib/events/labels';
@@ -120,6 +120,73 @@ function EventRowActions({
   );
 }
 
+function formatEventStart(
+  startAt: string,
+  locale: string,
+  timeZone: string,
+): string {
+  const instant = new Date(startAt);
+  if (Number.isNaN(instant.getTime())) return timeZone;
+  const formatted = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    hourCycle: 'h23',
+    timeZone,
+  }).format(instant);
+  return `${formatted} · ${timeZone}`;
+}
+
+function EventScheduleList({
+  events,
+  locale,
+  zone,
+  pinned,
+  onSelect,
+  onCommit,
+}: {
+  events: Occasion[];
+  locale: string;
+  zone: string;
+  pinned: string | null;
+  onSelect: (id: string) => void;
+  onCommit: Commit;
+}) {
+  if (events.length === 0) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        No events yet. Add your first event to start the schedule.
+      </p>
+    );
+  }
+  return (
+    <ol aria-label="Wedding events" className="flex flex-col gap-2">
+      {events.map((row) => {
+        const effectiveZone = row.timezone || zone;
+        return (
+          <li
+            key={row.id}
+            className="flex flex-wrap items-center justify-between gap-3 border p-3">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium wrap-anywhere">{row.title}</p>
+              <p className="text-muted-foreground text-xs">
+                <time dateTime={row.start_at}>
+                  {formatEventStart(row.start_at, locale, effectiveZone)}
+                </time>
+              </p>
+            </div>
+            <EventRowActions
+              row={row}
+              isPinned={pinned === row.id}
+              onSelect={onSelect}
+              onCommit={onCommit}
+            />
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function ScheduleView({
   props,
   onOpen,
@@ -129,13 +196,14 @@ function ScheduleView({
   onOpen: (view: string) => void;
   onCommit: Commit;
 }) {
-  const { id, owner = false, events, pinned } = props;
+  const { id, owner = false, events, pinned, locale, zone } = props;
+  const orderedEvents = sortOccasions(events);
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <FeatureHeader
         weddingId={id}
         title="Events"
-        description="Manage your schedule, pin an upcoming countdown, and open General Settings for Wedding-wide defaults."
+        description="Events appear in chronological order by start time. Pin an upcoming countdown or open General Settings for Wedding-wide defaults."
         feature={props.occasionsFeature ?? null}
         owner={owner}
         actions={
@@ -159,25 +227,14 @@ function ScheduleView({
           <CardTitle className="text-base">Schedule</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <ReorderList
-            title="Wedding events"
-            items={events}
-            label={(row) => row.title}
-            onChange={(rows) =>
-              void onCommit(
-                { kind: 'order', ids: rows.map((r) => r.id) },
-                'Event order saved.',
-              )
-            }>
-            {(row) => (
-              <EventRowActions
-                row={row}
-                isPinned={pinned === row.id}
-                onSelect={onOpen}
-                onCommit={onCommit}
-              />
-            )}
-          </ReorderList>
+          <EventScheduleList
+            events={orderedEvents}
+            locale={locale}
+            zone={zone}
+            pinned={pinned}
+            onSelect={onOpen}
+            onCommit={onCommit}
+          />
         </CardContent>
       </Card>
       <FeatureDisplaySettings

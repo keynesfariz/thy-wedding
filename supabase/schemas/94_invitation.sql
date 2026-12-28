@@ -89,10 +89,10 @@ returns jsonb language sql stable security invoker set search_path='' as $$
   )
   select jsonb_build_object(
     'name',v.display_name,
-    'rsvps',coalesce((select jsonb_agg(i) from invitations i),'[]'),
+    'rsvps',coalesce((select jsonb_agg(i order by o.start_at, o.sort_order, o.id) from invitations i join public.occasions o on o.id=i.occasion_id),'[]'),
     'primary_countdown_occasion_id',(select id from events where id=v.primary_countdown_occasion_id),
-    'occasions',coalesce((select jsonb_agg(e order by sort_order) from events e),'[]'),
-    'faqs',coalesce((select jsonb_agg(q order by sort_order) from questions q),'[]')
+    'occasions',coalesce((select jsonb_agg(e order by e.start_at, e.sort_order, e.id) from events e),'[]'),
+    'faqs',coalesce((select jsonb_agg(q order by q.sort_order, q.id) from questions q),'[]')
   ) from visitor v
 $$;
 

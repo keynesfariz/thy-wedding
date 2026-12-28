@@ -41,10 +41,9 @@ test('author a private occasion and place its venue pin explicitly', async ({
   ).toBeVisible();
 
   await page.reload();
-  await click('Move After party up');
   await expect(
-    page.getByRole('button', { name: 'Move After party up' }),
-  ).toBeDisabled();
+    page.getByRole('button', { name: /Move After party (up|down)/i }),
+  ).toHaveCount(0);
   const party = page.getByRole('listitem').filter({
     has: page.getByRole('button', { name: 'Edit After party', exact: true }),
   });
