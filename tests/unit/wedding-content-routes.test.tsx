@@ -270,7 +270,7 @@ describe('Dedicated Wedding content destinations (#112)', () => {
       screen.getByRole('heading', { name: 'FAQs', level: 1 }),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add question' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save FAQ' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save FAQ' })).toBeNull();
   });
 
   it('blocks unauthorized users before reading Wedding data on every destination', async () => {

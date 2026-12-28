@@ -62,13 +62,20 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await field('Question').fill('What time?');
   await field('Answer').fill('At noon');
   const [occasion] = await field('Audience').selectOption({ index: 1 });
-  await save('FAQ');
+  await button('Save changes').click();
+  await expect(
+    page.getByRole('heading', { name: 'Add question' }),
+  ).toBeHidden();
+  await expect(page.getByText('What time?')).toBeVisible();
   await page.reload();
+  await button('Edit What time?').click();
   await expect(field('Audience')).toHaveValue(occasion);
-  await button('Remove question').click();
-  await save('FAQ');
+  await button('Cancel').click();
+  await button('Delete What time?').click();
+  await button('Delete question').click();
+  await expect(page.getByText('What time?')).toBeHidden();
   await page.reload();
-  await expect(field('Question')).toHaveCount(0);
+  await expect(page.getByText('What time?')).toHaveCount(0);
 });
 
 test('resizes multiple gallery photos, saves order and keeps detached files', async ({
