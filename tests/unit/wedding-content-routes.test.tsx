@@ -215,8 +215,8 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add member' })).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Save Entourage members' }),
-    ).toBeTruthy();
+      screen.queryByRole('button', { name: 'Save Entourage members' }),
+    ).toBeNull();
   });
 
   it('renders Love Story on /love-story with unpaid draft indicator', async () => {
@@ -227,8 +227,8 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     expect(screen.getByText('Love Story · Unpaid draft')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add milestone' })).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Save Milestones' }),
-    ).toBeTruthy();
+      screen.queryByRole('button', { name: 'Save Milestones' }),
+    ).toBeNull();
   });
 
   it('renders Photo Gallery on /gallery', async () => {

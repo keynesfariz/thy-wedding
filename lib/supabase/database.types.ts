@@ -1590,6 +1590,15 @@ export type Database = {
           wedding_id: string;
         }[];
       };
+      delete_collection_item: {
+        Args: {
+          p_collection: string;
+          p_expected?: Json;
+          p_item_id: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
+      };
       delete_media_asset: {
         Args: { p_asset_id: string; p_confirmed_uses?: string[] };
         Returns: {
@@ -1700,6 +1709,14 @@ export type Database = {
         Args: { p_error_code: string; p_run_id: string };
         Returns: undefined;
       };
+      reorder_collection_items: {
+        Args: {
+          p_collection: string;
+          p_ids: string[];
+          p_wedding_id: string;
+        };
+        Returns: Json;
+      };
       reorder_events: {
         Args: { p_ids: string[]; p_occasion_id?: string; p_wedding_id: string };
         Returns: undefined;
@@ -1735,6 +1752,15 @@ export type Database = {
           remaining_bytes: number;
           used_bytes: number;
         }[];
+      };
+      save_collection_item: {
+        Args: {
+          p_collection: string;
+          p_expected?: Json;
+          p_item: Json;
+          p_wedding_id: string;
+        };
+        Returns: Json;
       };
       save_faqs: {
         Args: { p_before: Json; p_rows: Json; p_wedding_id: string };

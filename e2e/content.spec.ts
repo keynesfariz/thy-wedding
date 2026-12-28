@@ -53,15 +53,19 @@ test('saves partner, entourage, quote, logo and Love Story', async ({
   await save('Partners');
   await page.goto(wedding + '/entourage');
   await button('Add member').click();
-  await field('Name').fill('Lee');
-  await field('Role').fill('Friend');
-  await save('Entourage members');
+  const entourageSheet = page.getByRole('dialog');
+  await entourageSheet.getByLabel(/Name/).fill('Lee');
+  await entourageSheet.getByLabel(/Role/).fill('Friend');
+  await entourageSheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Member saved')).toBeVisible();
   await page.goto(wedding + '/love-story');
   await button('Add milestone').click();
-  await field('Date label').fill('June');
-  await field('Title').fill('Hello');
-  await field('Story').fill('First date');
-  await save('Milestones');
+  const storySheet = page.getByRole('dialog');
+  await storySheet.getByLabel(/Date label/).fill('June');
+  await storySheet.getByLabel(/Title/).fill('Hello');
+  await storySheet.getByLabel(/Story/).fill('First date');
+  await storySheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Milestone saved')).toBeVisible();
   await page.goto(wedding + '/hero');
   await field('Quote').fill('Yes');
   await page.getByRole('switch', { name: /Adapt monochrome/ }).click();
@@ -87,9 +91,9 @@ test('saves partner, entourage, quote, logo and Love Story', async ({
   await page.goto(wedding + '/partners');
   await expect(field('Partner 1 full name')).toHaveValue('Sam Jones');
   await page.goto(wedding + '/entourage');
-  await expect(field('Name')).toHaveValue('Lee');
+  await expect(page.getByText('Lee')).toBeVisible();
   await page.goto(wedding + '/love-story');
-  await expect(field('Story')).toHaveValue('First date');
+  await expect(page.getByText('Hello')).toBeVisible();
 });
 
 test('visibility saves for owners and paid toggles stay locked for editors', async ({
