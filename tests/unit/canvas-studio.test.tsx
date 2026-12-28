@@ -136,6 +136,7 @@ function makeStudio(overrides: Record<string, unknown> = {}): StudioModel {
     wedding: demoWedding,
     baseCss: '',
     activeRun: null,
+    references: [],
     usage: 4,
     structure: {
       locale: 'en',
@@ -516,4 +517,38 @@ it('syncs Palette swatches with manual Colors tokens and live preview while allo
       palette: ['#216135'],
     }),
   );
+});
+
+it('keeps up to three references selected across workspace changes and detaches without deleting', () => {
+  Element.prototype.checkVisibility = () => true;
+  const studio = makeStudio({
+    references: ['first', 'second', 'third', 'fourth'],
+  });
+  const { rerender } = render(<Studio studio={studio} />);
+  const button = (name: string) =>
+    screen.getByRole<HTMLButtonElement>('button', { name });
+  fireEvent.click(button('References'));
+  expect(expectNamedControls(createAgent())).toContain('Select reference 1');
+  for (const i of [1, 2, 3]) fireEvent.click(button('Select reference ' + i));
+  expect(button('Select reference 4').disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Add reference' })).toBeNull();
+  fireEvent.click(button('Detach reference 2'));
+  expect(button('Select reference 2').disabled).toBe(false);
+  fireEvent.click(button('Select reference 4'));
+  fireEvent.click(button('Generate (1 AI Credit)'));
+  expect(mocks.generate).toHaveBeenCalledWith(
+    expect.objectContaining({ referenceIds: ['first', 'third', 'fourth'] }),
+  );
+  mocks.generationBusy = true;
+  rerender(<Studio studio={studio} />);
+  expect(button('Detach reference 1').disabled).toBe(true);
+  expect(button('Delete reference 2').disabled).toBe(true);
+  mocks.generationBusy = false;
+  rerender(
+    <Studio
+      studio={{ ...studio, references: ['first', 'second', 'fourth'] }}
+    />,
+  );
+  expect(button('References (2/3)')).toBeDefined();
+  expect(screen.getAllByRole('img', { name: /Reference/ })).toHaveLength(3);
 });

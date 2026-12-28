@@ -9,42 +9,54 @@ import {
   FieldDescription,
 } from '@/components/ui/field';
 import { Button } from '@/components/ui/button';
-import { Progress, ProgressLabel } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Toggle as SwitchField } from '@/components/content/fields';
-import { MediaUpload, DeleteMedia } from '@/components/media-upload';
 import { vibePresets } from '@/lib/designs/generation';
+import { References } from './references';
 import { Swatch } from './swatch';
 import type { useGeneration } from './generate';
-
-type Reference = { id: string; url: string };
 
 type ComposerState = {
   prompt: string;
   vibes: string[];
   palette: string[];
-  images: Reference[];
+  images: string[];
   referencesOpen: boolean;
+  mediaBusy: boolean;
+  setMediaBusy: (busy: boolean) => void;
   setPrompt: (value: string) => void;
   setVibes: (value: string[]) => void;
   setPalette: (value: string[]) => void;
-  setImages: (value: Reference[]) => void;
+  setImages: React.Dispatch<React.SetStateAction<string[]>>;
   setReferencesOpen: (open: boolean) => void;
 };
 
-export function useComposerState(): ComposerState {
+export function useComposerState(references: string[]): ComposerState {
   const [prompt, setPrompt] = useState('');
   const [vibes, setVibes] = useState<string[]>([]);
   const [palette, setPalette] = useState<string[]>([]);
-  const [images, setImages] = useState<Reference[]>([]);
+  const [images, setImages] = useState<string[]>([]);
   const [referencesOpen, setReferencesOpen] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
+  const [previous, remember] = useState(references);
+  if (previous !== references) {
+    remember(references);
+    // Keep freshly uploaded selections until their first server refresh arrives.
+    setImages((selected) =>
+      selected.filter(
+        (id) => !previous.includes(id) || references.includes(id),
+      ),
+    );
+  }
   return {
     prompt,
     vibes,
     palette,
     images,
     referencesOpen,
+    mediaBusy,
+    setMediaBusy,
     setPrompt,
     setVibes,
     setPalette,
@@ -54,6 +66,8 @@ export function useComposerState(): ComposerState {
 }
 
 type Props = {
+  designId: string;
+  references: string[];
   weddingId: string | null;
   parent: string;
   usage: number;
@@ -112,53 +126,6 @@ export function Palette({
   );
 }
 
-function References({
-  weddingId,
-  usage,
-  images,
-  change,
-}: Pick<Props, 'weddingId' | 'usage'> & {
-  images: Reference[];
-  change: (images: Reference[]) => void;
-}) {
-  if (!weddingId) return null;
-  return (
-    <Field className="rounded-lg border p-3">
-      <FieldTitle>Private references · {images.length} / 3</FieldTitle>
-      {images.map((image, i) => (
-        <div className="flex items-center gap-3" key={image.id}>
-          <picture>
-            <img
-              src={image.url}
-              alt={'Reference ' + (i + 1)}
-              className="size-14 object-cover"
-            />
-          </picture>
-          <DeleteMedia
-            weddingId={weddingId}
-            id={image.id}
-            label={'reference ' + (i + 1)}
-            onDeleted={() =>
-              change(images.filter((item) => item.id !== image.id))
-            }
-          />
-        </div>
-      ))}
-      {images.length < 3 && (
-        <MediaUpload
-          label="Add reference"
-          weddingId={weddingId}
-          category="ai_reference"
-          onUploaded={(asset) => change([...images, asset])}
-        />
-      )}
-      <Progress value={usage * 2}>
-        <ProgressLabel>{usage.toFixed(1)} / 50 MB used</ProgressLabel>
-      </Progress>
-    </Field>
-  );
-}
-
 function TopUp({ weddingId }: { weddingId: string }) {
   return (
     <Alert>
@@ -176,11 +143,9 @@ function TopUp({ weddingId }: { weddingId: string }) {
 }
 
 function QuickAccess({
-  weddingId,
   state,
   onOpenPalette,
 }: {
-  weddingId: string | null;
   state: ComposerState;
   onOpenPalette?: () => void;
 }) {
@@ -188,16 +153,14 @@ function QuickAccess({
   const paletteCount = state.palette.length ? ` (${state.palette.length})` : '';
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {weddingId && (
-        <Button
-          size="sm"
-          variant="outline"
-          aria-expanded={state.referencesOpen}
-          onClick={() => state.setReferencesOpen(!state.referencesOpen)}>
-          <ImagePlus data-icon="inline-start" />
-          References{refCount}
-        </Button>
-      )}
+      <Button
+        size="sm"
+        variant="outline"
+        aria-expanded={state.referencesOpen}
+        onClick={() => state.setReferencesOpen(!state.referencesOpen)}>
+        <ImagePlus data-icon="inline-start" />
+        References{refCount}
+      </Button>
       <Button
         size="sm"
         variant="outline"
@@ -227,8 +190,10 @@ function GenerateAction({
   full,
   generation,
   onSubmit,
+  mediaBusy,
 }: Pick<Props, 'weddingId' | 'credits' | 'full' | 'generation'> & {
   onSubmit: () => void;
+  mediaBusy: boolean;
 }) {
   const copy =
     credits === null ? generationCopy.studio : generationCopy.wedding;
@@ -243,7 +208,7 @@ function GenerateAction({
         <p className="text-muted-foreground text-xs">{copy.cost}</p>
         <Button
           data-agent-confirm="Sends prompt and references to Gemini to generate a new Design Version"
-          disabled={generation.busy || full || depleted}
+          disabled={generation.busy || full || depleted || mediaBusy}
           onClick={onSubmit}>
           {copy.submit}
         </Button>
@@ -256,6 +221,8 @@ function GenerateAction({
 }
 
 export function Composer({
+  designId,
+  references,
   parent,
   weddingId,
   usage,
@@ -265,7 +232,7 @@ export function Composer({
   state: externalState,
   onOpenPalette,
 }: Props) {
-  const internalState = useComposerState();
+  const internalState = useComposerState(references);
   const state = externalState ?? internalState;
   const submit = () =>
     generation.generate({
@@ -273,7 +240,7 @@ export function Composer({
       prompt: state.prompt,
       palette: state.palette,
       vibes: state.vibes,
-      referenceIds: state.images.map((image) => image.id),
+      referenceIds: state.images,
     });
   return (
     <section aria-label="AI Prompt" className="flex flex-col gap-4">
@@ -290,13 +257,13 @@ export function Composer({
           {state.prompt.length} / 500 · Leave out names and private details.
         </FieldDescription>
       </Field>
-      <QuickAccess
-        weddingId={weddingId}
-        state={state}
-        onOpenPalette={onOpenPalette}
-      />
-      {weddingId && state.referencesOpen && (
+      <QuickAccess state={state} onOpenPalette={onOpenPalette} />
+      {state.referencesOpen && (
         <References
+          designId={designId}
+          references={references}
+          busy={generation.busy || state.mediaBusy}
+          onBusyChange={state.setMediaBusy}
           weddingId={weddingId}
           usage={usage}
           images={state.images}
@@ -327,6 +294,7 @@ export function Composer({
         full={full}
         generation={generation}
         onSubmit={submit}
+        mediaBusy={state.mediaBusy}
       />
     </section>
   );

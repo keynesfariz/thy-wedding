@@ -1,3 +1,4 @@
+import { studioReferenceIds } from './references';
 import { demoWedding } from './demo';
 import { cache } from 'react';
 import { notFound } from 'next/navigation';
@@ -62,6 +63,13 @@ async function weddingContext(
   return {
     wedding,
     usage: quota.mb,
+    references: quota.assets
+      .filter(
+        (row) =>
+          row.category === 'ai_reference' &&
+          row.bucket_id === 'design-references',
+      )
+      .map((row) => row.id),
     starter: state.starter_credits_remaining,
     wallet: profile.wallet_credits_balance,
     credits: state.starter_credits_remaining + profile.wallet_credits_balance,
@@ -90,9 +98,10 @@ export const loadStudio = cache(
             tier: design.tier,
             exclusive_billing_status: design.exclusive_billing_status,
           })
-        : {
+        : studioReferenceIds(db, designId).then((references) => ({
             wedding: demoWedding,
             usage: 0,
+            references,
             credits: null,
             starter: null,
             wallet: null,
@@ -100,7 +109,7 @@ export const loadStudio = cache(
             published: design.studio_published
               ? design.studio_published_version_id
               : null,
-          },
+          })),
       loadStructuralCss(),
       db
         .from('design_versions')

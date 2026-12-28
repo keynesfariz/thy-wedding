@@ -7,7 +7,7 @@ import {
 import { createContext, useContext, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { deleteMedia, uploadMedia } from '@/lib/media/client';
+import { deleteMedia, uploadMedia, type MediaScope } from '@/lib/media/client';
 import { MediaPicker } from './media-picker';
 import { raster, maxRaster, type LibraryImage } from '@/lib/media/common';
 
@@ -50,8 +50,16 @@ export function StorageProvider({
   }, [router]);
   return <Storage value={{ full, images, removed }}>{children}</Storage>;
 }
-type Props = {
-  weddingId: string;
+function mediaScope(props: MediaScope) {
+  return 'studioDesignId' in props
+    ? { studioDesignId: props.studioDesignId }
+    : { weddingId: props.weddingId };
+}
+type MediaControl = MediaScope & {
+  disabled?: boolean;
+  onBusyChange?: (busy: boolean) => void;
+};
+type Props = MediaControl & {
   category: Parameters<typeof uploadMedia>[1];
   label: string;
   multiple?: boolean;
@@ -59,20 +67,22 @@ type Props = {
   onUploaded?: (asset: { id: string; url: string }) => void;
   onPick?: (asset: LibraryImage) => void;
 };
-export function MediaUpload({
-  weddingId,
-  category,
-  label,
-  multiple,
-  onUploaded,
-  onPick = onUploaded,
-  exclude,
-}: Props) {
+export function MediaUpload(props: Props) {
+  const {
+    disabled,
+    category,
+    label,
+    multiple,
+    onUploaded,
+    onPick = onUploaded,
+    exclude,
+  } = props;
   const { full, images } = useContext(Storage);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('Drop files here');
   async function upload(files: readonly File[]) {
     setBusy(true);
+    props.onBusyChange?.(true);
     try {
       for (const [index, file] of files.entries()) {
         const progress = (percent: number) =>
@@ -86,10 +96,15 @@ export function MediaUpload({
               '%',
           );
         progress(0);
-        const asset = await uploadMedia(weddingId, category, file, progress);
+        const asset = await uploadMedia(
+          mediaScope(props),
+          category,
+          file,
+          progress,
+        );
         onUploaded?.(asset);
         window.dispatchEvent(new Event('media-change'));
-        if (!asset.remaining_bytes) {
+        if (asset.remaining_bytes === 0) {
           setMessage('Storage full');
           return;
         }
@@ -99,13 +114,14 @@ export function MediaUpload({
       setMessage(error instanceof Error ? error.message : 'Upload failed');
     } finally {
       setBusy(false);
+      props.onBusyChange?.(false);
     }
   }
   return (
     <div className="grid min-w-0 gap-2">
       <FileInput
         value={[]}
-        disabled={busy || full}
+        disabled={disabled || busy || full}
         accept={
           category === 'logo'
             ? ['image/svg+xml', 'image/webp', 'image/png']
@@ -147,19 +163,15 @@ export function MediaUpload({
   );
 }
 
-export function DeleteMedia({
-  weddingId,
-  id,
-  label,
-  uses = [],
-  onDeleted,
-}: {
-  weddingId: string;
-  id: string;
-  label: string;
-  uses?: LibraryImage['uses'];
-  onDeleted?: () => void;
-}) {
+export function DeleteMedia(
+  props: MediaControl & {
+    id: string;
+    label: string;
+    uses?: LibraryImage['uses'];
+    onDeleted?: () => void;
+  },
+) {
+  const { id, label, uses = [], onDeleted, disabled } = props;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const warning = uses.length
@@ -170,7 +182,7 @@ export function DeleteMedia({
   return (
     <>
       <Button
-        disabled={busy}
+        disabled={disabled || busy}
         variant="destructive"
         data-agent-confirm={'Permanently deletes ' + label + '.' + warning}
         size="sm"
@@ -188,9 +200,10 @@ export function DeleteMedia({
           )
             return;
           setBusy(true);
+          props.onBusyChange?.(true);
           try {
             await deleteMedia(
-              weddingId,
+              mediaScope(props),
               id,
               uses.map((use) => use.id),
             );
@@ -201,6 +214,8 @@ export function DeleteMedia({
             );
             setBusy(false);
             window.dispatchEvent(new Event('media-change'));
+          } finally {
+            props.onBusyChange?.(false);
           }
         }}>
         Delete {label}

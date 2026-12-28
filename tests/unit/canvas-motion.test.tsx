@@ -54,6 +54,7 @@ function makeStudio(
     credits: 3,
     starter: 3,
     wallet: 0,
+    references: [],
     usage: 0,
     published: null,
     publishGate: undefined,

@@ -138,7 +138,7 @@ export function Studio({ studio }: { studio: StudioModel }) {
     studio.designId,
     studio.activeRun?.id ?? null,
   );
-  const composer = useComposerState();
+  const composer = useComposerState(studio.references);
   const [colorsOpen, setColorsOpen] = useState(true);
   const [focusColorsTick, setFocusColorsTick] = useState(0);
   const colorsRef = useRef<HTMLDivElement | null>(null);
@@ -207,6 +207,8 @@ export function Studio({ studio }: { studio: StudioModel }) {
     <div className="flex flex-col gap-5">
       <StorageProvider images={[]} full={studio.usage >= 50}>
         <Composer
+          designId={studio.designId}
+          references={studio.references}
           parent={working}
           weddingId={studio.weddingId}
           generation={generation}
