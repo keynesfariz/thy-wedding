@@ -26,6 +26,16 @@ vi.mock('@/components/ui/toast', () => ({
 
 import { Editor } from '@/components/canvas/editor';
 import { starterCss } from '@/lib/designs/starter';
+import {
+  CARD_VARIANTS,
+  HEADER_VARIANTS,
+  HERO_VARIANTS,
+  MOTIF_VARIANTS,
+  NAV_VARIANTS,
+} from '@/lib/designs/theme-config';
+import { createAgent } from '@ui-sdk/react/agent';
+import { within } from '@testing-library/react';
+import { expectNamedControls } from './agent-controls';
 
 afterEach(() => {
   cleanup();
@@ -223,4 +233,152 @@ it('preserves unsaved edits when Save version fails and enforces the 50-version 
   expect(
     screen.getByText('This Design has reached the 50-version limit.'),
   ).toBeDefined();
+});
+
+it('renders Customize groups in Spec order with visual Layout and Decoration selectors that preview and save themeConfig', async () => {
+  const preview = edit();
+
+  const layoutBtn = screen.getByRole('button', { name: 'Layout' });
+  const decorationBtn = screen.getByRole('button', { name: 'Decoration' });
+  const colorsBtn = screen.getByRole('button', { name: 'Colors' });
+  const typographyBtn = screen.getByRole('button', { name: 'Typography' });
+  const advancedBtn = screen.getByRole('button', {
+    name: 'Advanced CSS & External AI',
+  });
+  const saveBtn = screen.getByRole('button', { name: 'Save version' });
+
+  const ordered = [
+    layoutBtn,
+    decorationBtn,
+    colorsBtn,
+    typographyBtn,
+    advancedBtn,
+    saveBtn,
+  ];
+  for (let i = 0; i < ordered.length - 1; i++) {
+    expect(
+      ordered[i].compareDocumentPosition(ordered[i + 1]) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  }
+
+  openGroup('Layout');
+  const heroGroup = screen.getByRole('radiogroup', { name: 'Hero' });
+  const headerGroup = screen.getByRole('radiogroup', { name: 'Header' });
+  const cardsGroup = screen.getByRole('radiogroup', { name: 'Cards' });
+  const navGroup = screen.getByRole('radiogroup', { name: 'Navigation' });
+
+  expect(within(heroGroup).getAllByRole('radio')).toHaveLength(
+    HERO_VARIANTS.length,
+  );
+  expect(within(headerGroup).getAllByRole('radio')).toHaveLength(
+    HEADER_VARIANTS.length,
+  );
+  expect(within(cardsGroup).getAllByRole('radio')).toHaveLength(
+    CARD_VARIANTS.length,
+  );
+  expect(within(navGroup).getAllByRole('radio')).toHaveLength(
+    NAV_VARIANTS.length,
+  );
+
+  // Each visual option includes a decorative SVG preview thumbnail.
+  for (const radio of within(heroGroup).getAllByRole('radio')) {
+    expect(radio.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  }
+
+  // Default active state is marked via aria-checked.
+  const splitHero = within(heroGroup).getByRole('radio', { name: 'Split' });
+  expect(splitHero.getAttribute('aria-checked')).toBe('true');
+
+  // Selecting Layout variants updates preview immediately and marks unsaved.
+  const archHero = within(heroGroup).getByRole('radio', {
+    name: 'Editorial Arch',
+  });
+  fireEvent.click(archHero);
+  expect(archHero.getAttribute('aria-checked')).toBe('true');
+  expect(splitHero.getAttribute('aria-checked')).toBe('false');
+  expect(screen.getByText('Unsaved changes')).toBeDefined();
+  expect(preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      themeConfig: expect.objectContaining({ hero: 'editorial-arch' }),
+    }),
+  );
+
+  // Keyboard arrow navigation selects the next option in Header.
+  const centeredHeader = within(headerGroup).getByRole('radio', {
+    name: 'Centered',
+  });
+  centeredHeader.focus();
+  fireEvent.keyDown(centeredHeader, { key: 'ArrowRight' });
+  const editorialHeader = within(headerGroup).getByRole('radio', {
+    name: 'Editorial Left',
+  });
+  expect(editorialHeader.getAttribute('aria-checked')).toBe('true');
+  expect(preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      themeConfig: expect.objectContaining({
+        hero: 'editorial-arch',
+        header: 'editorial-left',
+      }),
+    }),
+  );
+
+  fireEvent.click(within(cardsGroup).getByRole('radio', { name: 'Framed' }));
+  fireEvent.click(
+    within(navGroup).getByRole('radio', { name: 'Floating Pill' }),
+  );
+
+  openGroup('Decoration');
+  const motifGroup = screen.getByRole('radiogroup', { name: 'Motif' });
+  expect(within(motifGroup).getAllByRole('radio')).toHaveLength(
+    MOTIF_VARIANTS.length,
+  );
+  const batikMotif = within(motifGroup).getByRole('radio', {
+    name: 'Batik Border',
+  });
+  fireEvent.click(batikMotif);
+  expect(batikMotif.getAttribute('aria-checked')).toBe('true');
+  expect(preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      themeConfig: expect.objectContaining({
+        hero: 'editorial-arch',
+        header: 'editorial-left',
+        cards: 'framed',
+        nav: 'floating-pill',
+        motif: 'batik-border',
+      }),
+    }),
+  );
+
+  // Expanded Typography catalog updates preview googleFonts.
+  openGroup('Typography');
+  fireEvent.change(screen.getByLabelText('Display font'), {
+    target: { value: 'Fraunces' },
+  });
+  expect(preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      googleFonts: ['Fraunces', 'Plus Jakarta Sans', 'Pinyon Script'],
+    }),
+  );
+
+  // Every control has an accessible name.
+  expectNamedControls(createAgent());
+
+  // Save version persists the updated themeConfig.
+  fireEvent.click(saveBtn);
+  await waitFor(() => {
+    expect(saveManualVersionMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        themeConfig: {
+          hero: 'editorial-arch',
+          header: 'editorial-left',
+          cards: 'framed',
+          nav: 'floating-pill',
+          motif: 'batik-border',
+          motion: 'none',
+        },
+        googleFonts: ['Fraunces', 'Plus Jakarta Sans', 'Pinyon Script'],
+      }),
+    );
+  });
 });
