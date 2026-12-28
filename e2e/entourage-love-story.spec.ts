@@ -40,7 +40,7 @@ test('saves Entourage and Love Story entries individually with inline photo pick
   await page.reload();
   await expect(
     page.getByRole('button', { name: 'Move Jordan Lee up' }),
-  ).toBeDisabled();
+  ).toHaveAttribute('aria-disabled', 'true');
 
   // Confirm discard of modified draft
   await page.getByRole('button', { name: 'Edit Alex Rivera' }).click();

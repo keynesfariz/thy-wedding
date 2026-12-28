@@ -524,8 +524,8 @@ describe('Entourage and Love Story persistence and recovery (#119)', () => {
     expect(
       screen
         .getByRole('button', { name: 'Move Alex Rivera up' })
-        .hasAttribute('disabled'),
-    ).toBe(true);
+        .getAttribute('aria-disabled'),
+    ).toBe('true');
   });
 
   it('exposes named controls for agents', () => {
