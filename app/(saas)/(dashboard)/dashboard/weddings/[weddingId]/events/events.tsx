@@ -78,6 +78,19 @@ function breadcrumbClick(action: () => void) {
   };
 }
 
+function defaultDressScope(events: Occasion[]): string {
+  const ordered = sortOccasions(events);
+  if (ordered.length === 0) return 'Default dress code for future events.';
+  const inheriting = ordered.filter((e) => e.dress_code === null);
+  if (inheriting.length === 0) {
+    return 'No events currently inherit this default. Custom event dress codes stay unchanged.';
+  }
+  const names = inheriting.map((e) => e.title).join(', ');
+  return inheriting.length < ordered.length
+    ? `Applies to ${names}. Custom event dress codes stay unchanged.`
+    : `Applies to ${names}.`;
+}
+
 function EventRowActions({
   row,
   isPinned,
@@ -531,6 +544,7 @@ function EventEditorView({
           dirty={drafts.dressDirty}
           onSave={() => void drafts.saveDress()}
           event={event.id}
+          scope={`${event.title} only`}
           id={id}
           urls={urls}
           invalid={drafts.dressInvalid}
@@ -673,6 +687,7 @@ function GeneralSettingsView({
           onChange={setDressDraft}
           dirty={dressDirty}
           onSave={() => void saveDefaultDress()}
+          scope={defaultDressScope(props.events)}
           id={id}
           urls={urls}
           invalid={dressInvalid}
