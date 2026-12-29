@@ -337,7 +337,7 @@ test('guest filters fit the dashboard and keep the linked occasion', async ({
     const search = page.getByLabel('Search guests by name or phone');
     await expect(search).toHaveValue('Ada');
     await expect(
-      page.getByRole('combobox', { name: 'Filter by Occasion' }),
+      page.getByRole('combobox', { name: 'Filter by Event' }),
     ).toHaveText('Ceremony');
     const sent = page.getByRole('combobox', {
       name: 'Filter by invitation sent',
