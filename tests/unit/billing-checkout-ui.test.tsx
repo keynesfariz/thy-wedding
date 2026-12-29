@@ -191,7 +191,9 @@ describe('CheckoutPanel', () => {
     expect((noteInput as HTMLTextAreaElement).value).toBe('Sent from Maya');
 
     // Retry succeeds -> replaces form with awaiting verification + direct link to order
-    fireEvent.click(screen.getByRole('button', { name: /Confirm payment/i }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Confirm payment/i }),
+    );
 
     await waitFor(() =>
       expect(
