@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FieldGroup } from '@/components/ui/field';
 import { Button } from '@/components/ui/button';
 import { ReorderList } from '@/components/reorder-list';
@@ -29,10 +29,12 @@ export function Blocks({
   kind,
   event,
   save,
+  guestLinks,
 }: {
   kind: Kind;
   event: Occasion;
   save: Save;
+  guestLinks?: ReactNode;
 }) {
   const schema = sections[kind];
   const { name, add, fields } = config[kind];
@@ -85,20 +87,23 @@ export function Blocks({
           ))}
         </datalist>
       )}
-      <Button
-        variant="outline"
-        onClick={() =>
-          set([
-            ...rows,
-            {
-              id: crypto.randomUUID(),
-              title: '',
-              ...(kind === 'travel_blocks' ? { category: 'Parking' } : {}),
-            },
-          ])
-        }>
-        Add {add}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {guestLinks}
+        <Button
+          variant="outline"
+          onClick={() =>
+            set([
+              ...rows,
+              {
+                id: crypto.randomUUID(),
+                title: '',
+                ...(kind === 'travel_blocks' ? { category: 'Parking' } : {}),
+              },
+            ])
+          }>
+          Add {add}
+        </Button>
+      </div>
       <Button onClick={() => save({ kind, event: event.id, value: rows })}>
         Save {name}
       </Button>

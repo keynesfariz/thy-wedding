@@ -2,6 +2,31 @@ import { storage } from '../storage';
 import { getWedding } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { Events } from './events';
+import { groupOccasionGuests, type EventGuestRow } from './occasion-guests';
+
+type DB = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+async function loadOccasionGuests(
+  db: DB,
+  weddingId: string,
+  enabled: boolean,
+): Promise<Record<string, EventGuestRow[]>> {
+  if (!enabled) return {};
+  const [guestsRes, rsvpsRes] = await Promise.all([
+    db
+      .from('guests')
+      .select('id,display_name,group_label')
+      .eq('wedding_id', weddingId)
+      .order('display_name')
+      .throwOnError(),
+    db
+      .from('guest_occasion_rsvps')
+      .select('guest_id,occasion_id,status,max_pax,attending_pax')
+      .eq('wedding_id', weddingId)
+      .throwOnError(),
+  ]);
+  return groupOccasionGuests(guestsRes.data, rsvpsRes.data);
+}
 
 function tallyMealSelections(
   rows: Array<{ meal_option_id: string; quantity: number }>,
@@ -52,15 +77,18 @@ export default async function Page({
         .from('wedding_features')
         .select('*')
         .eq('wedding_id', weddingId)
-        .in('feature_key', ['occasions', 'countdown'])
+        .in('feature_key', ['occasions', 'countdown', 'smart_rsvp'])
         .throwOnError(),
       storage(weddingId),
     ]);
   const mealCounts = tallyMealSelections(selections.data);
-  const occasionsFeature =
-    features.data.find((f) => f.feature_key === 'occasions') ?? null;
-  const countdownFeature =
-    features.data.find((f) => f.feature_key === 'countdown') ?? null;
+  const byKey = new Map(features.data.map((f) => [f.feature_key, f]));
+  const smartRsvpEnabled = Boolean(byKey.get('smart_rsvp')?.enabled);
+  const occasionGuests = await loadOccasionGuests(
+    db,
+    weddingId,
+    smartRsvpEnabled,
+  );
 
   return (
     <Events
@@ -75,8 +103,10 @@ export default async function Page({
       mealCounts={mealCounts}
       defaults={defaults.data}
       urls={urls}
-      occasionsFeature={occasionsFeature}
-      countdownFeature={countdownFeature}
+      occasionsFeature={byKey.get('occasions')}
+      countdownFeature={byKey.get('countdown')}
+      occasionGuests={occasionGuests}
+      smartRsvpEnabled={smartRsvpEnabled}
     />
   );
 }
