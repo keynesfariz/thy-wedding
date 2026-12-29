@@ -26,16 +26,20 @@ test('author a private occasion and place its venue pin explicitly', async ({
       .click({ timeout: 8000 });
 
   await click('Add event');
-  await page.getByLabel(/^Title/).fill('After party');
-  await page.getByLabel(/^Start/).fill('2031-02-03T19:30');
-  await page.getByLabel('Visibility').selectOption('invite_only');
-  await page.getByLabel('Venue address').fill('Jakarta');
+  await page.getByLabel(/Event title/).fill('After party');
+  await page.getByLabel(/^Start date/).fill('2031-02-03');
+  await page.getByLabel(/^Start time/).fill('19:30');
+  await page.getByRole('radio', { name: 'Private' }).click();
+  await page.getByLabel('Address').fill('Jakarta');
   expect(searches).toBe(0);
   await click('Find on Map');
   await expect(page.getByLabel('Coordinates')).toHaveValue('-6.2, 106.8');
   expect(searches).toBe(1);
-  await click('Save event');
+  await click('Create event');
   await expect(page.getByText('After party created.')).toBeVisible();
+  await expect(
+    page.getByRole('tab', { name: 'Details & Venue' }),
+  ).toHaveAttribute('aria-selected', 'true');
   await expect(
     page.getByText('Private', { exact: true }).first(),
   ).toBeVisible();
@@ -63,7 +67,7 @@ test('author a private occasion and place its venue pin explicitly', async ({
     .dragTo(map, { targetPosition: { x: 154, y: 120 } });
   await expect(page.getByLabel('Coordinates')).not.toHaveValue(placed);
   await click('Clear pin');
-  await click('Save event');
+  await click('Save details');
   await expect(page.getByText('After party saved.')).toBeVisible();
 
   await backToEvents();
@@ -120,10 +124,11 @@ test('edit occasion sections and general settings with independent drafts', asyn
 
   await tab('Rundown');
   await click('Add rundown item');
-  await fill('Start time', '18:00');
-  await fill(/^Title/, 'Toast');
-  await click('Save rundown');
-  await expect(page.getByText(/Rundown saved/)).toBeVisible();
+  const rundownSheet = page.getByRole('dialog');
+  await rundownSheet.getByLabel(/^Title/).fill('Toast');
+  await rundownSheet.getByLabel(/^Start time/).fill('18:00');
+  await rundownSheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Toast saved.')).toBeVisible();
 
   await tab('Guest Information');
   await click('Add note');
@@ -165,7 +170,6 @@ test('edit occasion sections and general settings with independent drafts', asyn
     .click({ timeout: 8000 });
   for (const [name, value] of [
     ['Guest Information', 'Access'],
-    ['Rundown', 'Toast'],
     ['Travel', 'Valet'],
     ['Meal Options', 'Vegan'],
   ]) {
@@ -177,6 +181,13 @@ test('edit occasion sections and general settings with independent drafts', asyn
         .first(),
     ).toHaveValue(value, { timeout: 2500 });
   }
+  await tab('Rundown');
+  await expect(
+    page.getByRole('list', { name: 'Rundown' }).getByText('Toast'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('list', { name: 'Rundown' }).getByText('18:00'),
+  ).toBeVisible();
   await tab('Dress Code');
   await expect(page.getByLabel('Hex color 1')).toHaveValue('#123456');
   await expect(
@@ -220,4 +231,73 @@ test('detaching dress inspiration keeps the library file', async ({
   await expect(page.getByText('Default dress code saved.')).toBeVisible();
   await expect(page.getByAltText('For Men inspiration 1')).toBeHidden();
   await expect(meter).not.toContainText('0.0 / 50 MB');
+});
+
+test('reorder rundown activities with Undo while preserving unsaved event draft (#125)', async ({
+  page,
+  baseURL,
+}) => {
+  await page.route('https://tile.openstreetmap.org/**', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/events');
+
+  await page
+    .getByRole('button', { name: /^Edit / })
+    .first()
+    .click({ timeout: 8000 });
+
+  await page.getByLabel('Subtitle').fill('Unsaved subtitle draft');
+
+  await page.getByRole('tab', { name: 'Rundown' }).click();
+  for (const [title, start, end] of [
+    ['Doors Open', '17:00', '17:30'],
+    ['Dinner Service', '18:00', ''],
+  ]) {
+    await page.getByRole('button', { name: 'Add rundown item' }).click();
+    const sheet = page.getByRole('dialog');
+    await sheet.getByLabel(/^Title/).fill(title);
+    await sheet.getByLabel(/^Start time/).fill(start);
+    if (end) await sheet.getByLabel(/^End time/).fill(end);
+    await sheet.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText(`${title} saved.`)).toBeVisible();
+  }
+
+  const list = page.getByRole('list', { name: 'Rundown' });
+  await page.getByRole('button', { name: 'Move Doors Open down' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Order saved' }),
+  ).toBeVisible();
+  await expect(list.getByRole('listitem').first()).toContainText(
+    'Dinner Service',
+  );
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Move undone' }),
+  ).toBeVisible();
+  await expect(list.getByRole('listitem').first()).toContainText('Doors Open');
+
+  await page.getByRole('button', { name: 'Move Doors Open down' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Order saved' }),
+  ).toBeVisible();
+
+  await page.getByRole('tab', { name: /Details & Venue/ }).click();
+  await expect(page.getByLabel('Subtitle')).toHaveValue(
+    'Unsaved subtitle draft',
+  );
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.reload();
+  await page
+    .getByRole('button', { name: /^Edit / })
+    .first()
+    .click({ timeout: 8000 });
+  await page.getByRole('tab', { name: 'Rundown' }).click();
+  await expect(
+    page.getByRole('list', { name: 'Rundown' }).getByRole('listitem').first(),
+  ).toContainText('Dinner Service');
 });
