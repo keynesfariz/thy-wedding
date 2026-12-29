@@ -37,7 +37,7 @@ async function verifyEditorReadOnlyGating(editorPage: Page, weddingId: string) {
   ).toBeDisabled();
   await editorPage.getByRole('tab', { name: /^Checkout/ }).click();
   await expect(
-    editorPage.getByRole('button', { name: /Submit Payment Confirmation/ }),
+    editorPage.getByRole('button', { name: /Confirm payment/ }),
   ).toBeDisabled();
 
   await editorPage.goto(`/dashboard/weddings/${weddingId}`);
@@ -81,25 +81,32 @@ async function verifyInitialCheckoutAndPublish(params: {
   await ownerPage.getByRole('switch', { name: /Toggle Smart RSVP/ }).click();
   await expect(toastTitle(ownerPage, /Smart RSVP.*enabled\./)).toBeVisible();
   await ownerPage.getByRole('tab', { name: /^Checkout/ }).click();
-  await expect(
-    ownerPage.getByRole('button', {
-      name: /Submit Payment Confirmation \(Rp\s+178\.000\)/,
-    }),
-  ).toBeVisible();
-  await expect(
-    ownerPage.getByText('Manual Payment Instructions'),
-  ).toBeVisible();
+  await expect(ownerPage.getByText('Amount due')).toBeVisible();
+  await expect(ownerPage.getByText(/Rp\s+178\.000/).first()).toBeVisible();
+  await expect(ownerPage.getByText('Payment instructions')).toBeVisible();
+  await expect(ownerPage.getByText('8420-5193-02')).toBeVisible();
+  await expect(ownerPage.getByText(/NMID ID1026000048291/)).toHaveCount(0);
+  await ownerPage.getByRole('radio', { name: 'QRIS' }).click();
+  await expect(ownerPage.getByText('8420-5193-02')).toHaveCount(0);
+  await expect(ownerPage.getByText(/NMID ID1026000048291/)).toBeVisible();
+  await ownerPage.getByRole('radio', { name: 'Bank transfer' }).click();
+  await expect(ownerPage.getByText('8420-5193-02')).toBeVisible();
 
-  await ownerPage.getByLabel('Transfer Reference').fill(initialRef);
+  await ownerPage.getByLabel('Reference (optional)').fill(initialRef);
   await ownerPage
-    .getByLabel('Note for Admin (optional)')
+    .getByLabel('Note (optional)')
     .fill('Initial publish transfer');
-  await ownerPage
-    .getByRole('button', { name: /Submit Payment Confirmation/ })
-    .click();
+  await ownerPage.getByRole('button', { name: /Confirm payment/ }).click();
   await expect(
-    toastTitle(ownerPage, /Order submitted for verification/),
+    toastTitle(ownerPage, /Payment claim submitted for verification/),
   ).toBeVisible();
+  await expect(ownerPage.getByText('Awaiting verification')).toBeVisible();
+  await expect(
+    ownerPage.getByRole('link', { name: /View order in History/ }),
+  ).toBeVisible();
+  await expect(
+    ownerPage.getByRole('button', { name: /Confirm payment/ }),
+  ).toHaveCount(0);
 
   await adminPage.goto('/admin');
   await expect(
@@ -188,17 +195,18 @@ async function verifyNonRefundableDisableAndDeltaCheckout(params: {
   expect(await stillLiveRes.text()).not.toContain('id="tw-wishes"');
 
   await ownerPage.getByRole('tab', { name: /^Checkout/ }).click();
+  await expect(ownerPage.getByText('Amount due')).toBeVisible();
+  await expect(ownerPage.getByText(/Rp\s+29\.000/).first()).toBeVisible();
   await expect(
-    ownerPage.getByText('Post-Payment Delta Checkout'),
+    ownerPage.getByRole('button', { name: /Paid items/ }),
   ).toBeVisible();
-  await ownerPage.getByLabel('Transfer Reference').fill(deltaRef);
-  await ownerPage
-    .getByRole('button', {
-      name: /Submit Payment Confirmation \(Rp\s+29\.000\)/,
-    })
-    .click();
+  await ownerPage.getByLabel('Reference (optional)').fill(deltaRef);
+  await ownerPage.getByRole('button', { name: /Confirm payment/ }).click();
   await expect(
-    toastTitle(ownerPage, /Order submitted for verification/),
+    toastTitle(ownerPage, /Payment claim submitted for verification/),
+  ).toBeVisible();
+  await expect(
+    ownerPage.getByRole('link', { name: /View order in History/ }),
   ).toBeVisible();
 
   await approvePendingOrder(adminPage, deltaRef);
@@ -235,10 +243,9 @@ async function verifyPricingImmutability(params: {
   await ownerPage.getByRole('switch', { name: /Toggle Video/ }).click();
   await expect(toastTitle(ownerPage, /Video.*enabled\./)).toBeVisible();
   await ownerPage.getByRole('tab', { name: /^Checkout/ }).click();
+  await expect(ownerPage.getByText(/Rp\s+35\.000/).first()).toBeVisible();
   await expect(
-    ownerPage.getByRole('button', {
-      name: /Submit Payment Confirmation \(Rp\s+35\.000\)/,
-    }),
+    ownerPage.getByRole('button', { name: /Confirm payment/ }),
   ).toBeVisible();
 }
 
@@ -845,6 +852,82 @@ test.describe('Transaction History reconciliation', () => {
         editor.cleanup(),
         outsider.cleanup(),
       ]);
+    }
+  });
+});
+
+test.describe('Checkout guidance and awaiting verification', () => {
+  test('omits instructions when nothing is due, links pending order to History, and restores Checkout after owner cancellation', async ({
+    browser,
+    baseURL,
+  }) => {
+    const owner = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-chk-owner',
+      displayName: 'Checkout Owner',
+    });
+    const wedding = await seedJourney2Wedding(owner.userId, {
+      prefix: 'j2chk',
+      published: true,
+    });
+
+    try {
+      // 1. No balance due omits transfer instructions and payment form
+      await owner.page.goto(
+        `/dashboard/weddings/${wedding.weddingId}/billing?tab=checkout`,
+      );
+      await expect(owner.page.getByText('No balance due')).toBeVisible();
+      await expect(owner.page.getByText('Payment instructions')).toHaveCount(0);
+      await expect(
+        owner.page.getByRole('button', { name: /Confirm payment/ }),
+      ).toHaveCount(0);
+
+      // 2. Enable a paid feature -> submit optional-ref order -> replaced by awaiting verification
+      await owner.page.getByRole('tab', { name: /^Features$/ }).click();
+      await owner.page
+        .getByRole('switch', { name: /Toggle Wedding Wishes/ })
+        .click();
+      await expect(
+        toastTitle(owner.page, /Wedding Wishes.*enabled\./),
+      ).toBeVisible();
+
+      await owner.page.getByRole('tab', { name: /^Checkout/ }).click();
+      await expect(owner.page.getByText('Amount due')).toBeVisible();
+      await expect(
+        owner.page.getByRole('button', { name: /Paid items/ }),
+      ).toBeVisible();
+      await owner.page.getByRole('radio', { name: 'QRIS' }).click();
+      await expect(owner.page.getByText(/NMID ID1026000048291/)).toBeVisible();
+      await expect(owner.page.getByText('8420-5193-02')).toHaveCount(0);
+
+      await owner.page.getByRole('button', { name: /Confirm payment/ }).click();
+      await expect(
+        toastTitle(owner.page, /Payment claim submitted for verification/),
+      ).toBeVisible();
+
+      // 3. Direct link opens the pending order in History where owner can cancel it
+      const historyLink = owner.page.getByRole('link', {
+        name: /View order in History/,
+      });
+      await expect(historyLink).toBeVisible();
+      await historyLink.click();
+      await expect(
+        owner.page.getByRole('heading', { name: 'Transaction History' }),
+      ).toBeVisible();
+      await owner.page
+        .getByRole('button', { name: /Cancel pending order/ })
+        .click();
+      await expect(
+        toastTitle(owner.page, 'Pending order cancelled.'),
+      ).toBeVisible();
+
+      // 4. Checkout form returns after cancellation
+      await owner.page.getByRole('tab', { name: /^Checkout/ }).click();
+      await expect(
+        owner.page.getByRole('button', { name: /Confirm payment/ }),
+      ).toBeVisible();
+    } finally {
+      await wedding.cleanup();
+      await owner.cleanup();
     }
   });
 });
