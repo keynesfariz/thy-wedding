@@ -57,6 +57,7 @@ export function Gifts({ wedding }: Props) {
                         kind="number"
                         value={account.account_number}
                         locale={locale}
+                        context={account.provider}
                       />
                     </div>
                   </article>
@@ -154,7 +155,8 @@ function Product({
           className="tw-wishlist-link"
           href={item.url}
           target="_blank"
-          rel="noreferrer">
+          rel="noreferrer"
+          aria-label={`${{ en, id }[wedding.locale].visit} — ${item.item_name}`}>
           {{ en, id }[wedding.locale].visit}
         </a>
       </div>

@@ -472,12 +472,12 @@ test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
       await expect(
         user.page.getByRole('heading', { name: '0 wallet credits' }),
       ).toBeVisible();
-      await user.page.getByLabel('Transfer Reference').fill(topupRef);
+      await user.page.getByLabel('Reference (optional)').fill(topupRef);
       await user.page
-        .getByRole('button', { name: /Submit Top-Up Order \(Rp\s+49\.000\)/ })
+        .getByRole('button', { name: /Confirm payment \(Rp\s+49\.000\)/ })
         .click();
       await expect(
-        toastTitle(user.page, /Top-up order submitted/),
+        toastTitle(user.page, /Payment claim submitted for verification/),
       ).toBeVisible();
       await expect(user.page.getByText(topupRef)).toBeVisible();
 

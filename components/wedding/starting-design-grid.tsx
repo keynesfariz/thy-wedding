@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatIdr } from '@/lib/billing/idr';
 import { formatCreatorName } from '@/lib/gallery/format';
 import { galleryPreviewLink } from '@/lib/gallery/query';
+import { useNearViewport } from '@/lib/use-near-viewport';
 import type { Page } from '@/lib/invitation/model';
 
 export type StartingDesignOption = {
@@ -179,32 +180,10 @@ function GalleryThumbFrame({
   name: string;
   active: boolean;
 }) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const { ref: containerRef, visible } = useNearViewport(active);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [visible, setVisible] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      typeof IntersectionObserver === 'undefined',
-  );
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    if (!active || visible) return;
-    const node = containerRef.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '200px' },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [active, visible]);
 
   const shouldRenderFrame = active && visible && !failed;
 

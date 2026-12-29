@@ -443,6 +443,7 @@ export default async function AdminOverviewPage() {
                       variant="outline"
                       size="sm"
                       className="w-full justify-between"
+                      aria-label={`Open ${title}`}
                       render={<Link href={href} />}>
                       Open
                       <ArrowRightIcon

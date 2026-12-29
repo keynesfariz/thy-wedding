@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { GitFork } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +10,7 @@ import { formatIdr } from '@/lib/billing/idr';
 import type { GalleryCardItem } from '@/lib/gallery/data';
 import { formatCreatorName, formatRemixCount } from '@/lib/gallery/format';
 import { galleryPreviewLink } from '@/lib/gallery/query';
+import { useNearViewport } from '@/lib/use-near-viewport';
 
 function cardBadge(item: GalleryCardItem): {
   label: string;
@@ -25,29 +26,8 @@ function cardBadge(item: GalleryCardItem): {
 }
 
 export function GalleryCard({ item }: { item: GalleryCardItem }) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      typeof IntersectionObserver === 'undefined',
-  );
+  const { ref: containerRef, visible } = useNearViewport();
   const [loaded, setLoaded] = useState(false);
-
-  useEffect(() => {
-    const node = containerRef.current;
-    if (!node || visible || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '200px' },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [visible]);
 
   const badge = cardBadge(item);
   const href = `/gallery/${encodeURIComponent(item.designId)}`;
@@ -108,6 +88,7 @@ export function GalleryCard({ item }: { item: GalleryCardItem }) {
         </span>
         <Link
           href={href}
+          aria-label={`Preview ${item.name}`}
           className="text-foreground font-medium hover:underline">
           Preview
         </Link>

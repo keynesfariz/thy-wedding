@@ -180,7 +180,7 @@ describe('VisualShowcaseSection & FeaturedGalleryGrid', () => {
   it('presents the 3-step workflow and 5-page Guest invitation experience', () => {
     render(<VisualShowcaseSection />);
 
-    expect(screen.getByText(/Pick Modular Features/i)).toBeTruthy();
+    expect(screen.getByText(/Pick Features/i)).toBeTruthy();
     expect(screen.getByText(/Style in AI Design Canvas/i)).toBeTruthy();
     expect(screen.getByText(/Share & Track Smart RSVP/i)).toBeTruthy();
 

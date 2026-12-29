@@ -76,7 +76,7 @@ function OccasionMatrixField({
   if (occasions.length === 0) {
     return (
       <FieldDescription>
-        No Occasions exist yet. Add Occasions in Events to assign invitations.
+        No Events yet. Add an Event first to assign invitations.
       </FieldDescription>
     );
   }
@@ -127,7 +127,7 @@ function formCopy(isEdit: boolean) {
   return isEdit
     ? {
         title: 'Edit Guest',
-        description: 'Update guest details and per-Occasion seat allocations.',
+        description: 'Update guest details and seats per Event.',
         submit: 'Save Changes',
         success: 'Guest updated',
       }
@@ -302,7 +302,7 @@ export function GuestFormSheet({
             <GuestBasicFields fields={fields} onChange={handleFieldPatch} />
 
             <FieldSet>
-              <FieldLegend>Invited Occasions &amp; Max Pax</FieldLegend>
+              <FieldLegend>Invited Events &amp; Max Pax</FieldLegend>
               <OccasionMatrixField
                 occasions={occasions}
                 defaultMaxPax={defaultMaxPax}

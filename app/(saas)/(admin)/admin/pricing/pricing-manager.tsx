@@ -284,6 +284,7 @@ function CatalogItemRow({
           variant="outline"
           size="sm"
           disabled={!hydrated}
+          aria-label={`Edit ${item.label}`}
           onClick={() => onEdit(item)}>
           <PencilIcon data-icon="inline-start" aria-hidden="true" />
           Edit
@@ -311,9 +312,9 @@ export function PricingCatalogManager({
         <InfoIcon aria-hidden="true" />
         <AlertTitle>Immutable Historical Snapshots</AlertTitle>
         <AlertDescription>
-          Catalog edits apply strictly to new billing orders and immediately
-          invalidate the pricing-catalog cache. Existing submitted and paid
-          billing_order_items snapshots are never altered.
+          Changes apply only to new billing orders and refresh the catalog cache
+          immediately. Existing submitted and paid orders keep their original
+          prices.
         </AlertDescription>
       </Alert>
 

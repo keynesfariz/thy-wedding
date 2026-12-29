@@ -150,7 +150,7 @@ export function PricingCalculator({
         <CardHeader>
           <CardTitle>Your One-Time Estimate</CardTitle>
           <CardDescription>
-            Integer-IDR pricing synced with your checkout total.
+            One-time IDR total carried into checkout.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">

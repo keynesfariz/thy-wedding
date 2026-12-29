@@ -72,7 +72,7 @@ function WeddingOptionList({
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <Badge variant="outline">
-                {wedding.role === 'owner' ? 'Owner' : 'Editor'}
+                {wedding.role === 'owner' ? 'Owner' : 'Collaborator'}
               </Badge>
               <Badge
                 variant={wedding.isFull ? 'destructive' : 'secondary'}
@@ -172,7 +172,8 @@ export function RemixPickerDialog({
               size="sm"
               disabled={pending}
               render={<Link href={buildNewWeddingRemixUrl(design.designId)} />}>
-              <Plus data-icon="inline-start" />+ New Wedding with this Design
+              <Plus data-icon="inline-start" />
+              New Wedding with this Design
             </Button>
           </DialogFooter>
         </DialogContent>

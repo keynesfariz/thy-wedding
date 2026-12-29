@@ -238,7 +238,7 @@ function parseSingleRow(
 
   const warnings =
     assignments.length === 0 && errors.length === 0
-      ? ['No Occasions assigned']
+      ? ['No Events assigned']
       : [];
 
   return {

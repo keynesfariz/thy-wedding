@@ -393,7 +393,7 @@ test('Journey 5.4: Auth-preserving Remix into AI Design Canvas & one-time non-se
     const dialog = page.getByRole('dialog', { name: 'Choose Target Wedding' });
     await expect(dialog).toBeVisible();
     await expect(
-      dialog.getByRole('link', { name: /\+ New Wedding with this Design/ }),
+      dialog.getByRole('link', { name: /New Wedding with this Design/ }),
     ).toHaveAttribute(
       'href',
       `/dashboard/new?remix=${fixture.openDesign.designId}`,

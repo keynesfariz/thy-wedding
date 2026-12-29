@@ -2,10 +2,10 @@ export type RsvpUiLocale = 'en' | 'id';
 
 const en = {
   notice:
-    'Please open your personal invitation link to see your celebrations. If you need a hand, just reach out to us.',
+    'Open your personal invitation link to see your Events. Ask the couple if you need a link.',
   deadline: 'Please reply by',
   deadlinePassed:
-    'The RSVP deadline has passed. Your saved response is now read-only.',
+    'The RSVP deadline has passed. Your saved response is read-only.',
   max: 'Seats reserved',
   pending: 'Awaiting your reply',
   attending: 'Attending',
@@ -27,12 +27,10 @@ const en = {
   savingButton: 'Saving…',
   savedMessage:
     'Your RSVP has been saved. You can revisit this link anytime before the deadline to make changes.',
-  selectAttendanceHint:
-    'Please choose attending or unable to join for every celebration.',
-  mealSumError:
-    'Please make sure your meal selections match the number of attending guests.',
+  selectAttendanceHint: 'Choose attending or unable to join for every Event.',
+  mealSumError: 'Match your meal choices to the number of attending guests.',
   networkError:
-    'Could not connect to save your RSVP. Please check your connection and try again.',
+    'Could not save your RSVP. Check your connection and try again.',
   mealsLabel: 'Meals',
   savedUnavailableMealsLabel: 'Previously selected (no longer available)',
   notesLabel: 'Dietary notes',
@@ -40,10 +38,10 @@ const en = {
 
 const id: typeof en = {
   notice:
-    'Silakan buka tautan undangan pribadi Anda untuk melihat rangkaian acara. Jika perlu bantuan, silakan hubungi kami.',
+    'Buka tautan undangan pribadi Anda untuk melihat acara. Hubungi kedua mempelai jika Anda memerlukan tautan.',
   deadline: 'Mohon konfirmasi sebelum',
   deadlinePassed:
-    'Batas waktu konfirmasi telah berakhir. Tanggapan Anda yang tersimpan kini bersifat hanya-baca.',
+    'Batas waktu RSVP telah berakhir. Tanggapan tersimpan bersifat hanya-baca.',
   max: 'Kursi tersedia',
   pending: 'Menunggu konfirmasi',
   attending: 'Hadir',
@@ -65,10 +63,9 @@ const id: typeof en = {
   savedMessage:
     'Konfirmasi kehadiran Anda telah tersimpan. Anda dapat membuka tautan ini kembali sebelum batas waktu untuk mengubahnya.',
   selectAttendanceHint:
-    'Mohon pilih status kehadiran untuk setiap acara yang tertera.',
-  mealSumError: 'Pastikan total porsi menu sama dengan jumlah tamu yang hadir.',
-  networkError:
-    'Gagal terhubung untuk menyimpan RSVP. Periksa koneksi Anda lalu coba lagi.',
+    'Pilih hadir atau tidak dapat hadir untuk setiap acara.',
+  mealSumError: 'Samakan jumlah pilihan menu dengan jumlah tamu yang hadir.',
+  networkError: 'Gagal menyimpan RSVP. Periksa koneksi Anda lalu coba lagi.',
   mealsLabel: 'Pilihan menu',
   savedUnavailableMealsLabel: 'Pilihan tersimpan (tidak lagi tersedia)',
   notesLabel: 'Catatan diet',

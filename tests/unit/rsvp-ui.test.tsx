@@ -181,9 +181,7 @@ describe('Interactive Guest /rsvp UI', () => {
     );
 
     expect(screen.queryByRole('button', { name: /simpan|save/i })).toBeNull();
-    expect(
-      screen.getByText(/batas waktu konfirmasi telah berakhir/i),
-    ).toBeTruthy();
+    expect(screen.getByText(/batas waktu rsvp telah berakhir/i)).toBeTruthy();
     expect(screen.getByText(/Beef Rendang/i)).toBeTruthy();
     expect(screen.getByText(/No nuts/i)).toBeTruthy();
   });

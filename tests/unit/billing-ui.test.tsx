@@ -457,12 +457,10 @@ describe('CreditTopupSection UI', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('Transfer Reference'), {
+    fireEvent.change(screen.getByLabelText('Reference (optional)'), {
       target: { value: 'QRIS-99' },
     });
-    fireEvent.click(
-      screen.getByRole('button', { name: /Submit Top-Up Order/i }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /Confirm payment/i }));
 
     await waitFor(() =>
       expect(submitCreditTopupActionMock).toHaveBeenCalledWith({

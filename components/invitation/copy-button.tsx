@@ -6,10 +6,12 @@ export function CopyButton({
   value,
   kind,
   locale,
+  context,
 }: {
   value: string;
   kind: 'address' | 'number';
   locale: 'en' | 'id';
+  context?: string;
 }) {
   const hydrated = useHydrated();
   const labels =
@@ -38,14 +40,21 @@ export function CopyButton({
       setResult(2);
     }
   }
+  const currentLabel = labels[result];
+  const ariaLabel = context
+    ? locale === 'id'
+      ? `${currentLabel} untuk ${context}`
+      : `${currentLabel} for ${context}`
+    : undefined;
   return (
     <Button
       disabled={!hydrated}
       type="button"
       className="tw-copy-inline-btn"
       onClick={copy}
+      aria-label={ariaLabel}
       aria-live="polite">
-      {labels[result]}
+      {currentLabel}
     </Button>
   );
 }

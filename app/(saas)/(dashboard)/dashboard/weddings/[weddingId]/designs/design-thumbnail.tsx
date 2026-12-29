@@ -1,40 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Palette } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useNearViewport } from '@/lib/use-near-viewport';
 
 type FetchResult = {
   versionId: string;
   html: string | null;
 };
-
-function useInView() {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      typeof IntersectionObserver === 'undefined',
-  );
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node || visible || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: '200px' },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [visible]);
-
-  return { ref, visible };
-}
 
 async function fetchThumbnailHtml(
   versionId: string,
@@ -93,7 +67,7 @@ export function DesignThumbnail({
   versionId: string | null;
   name: string;
 }) {
-  const { ref, visible } = useInView();
+  const { ref, visible } = useNearViewport();
   const [result, setResult] = useState<FetchResult | null>(null);
 
   useEffect(() => {
