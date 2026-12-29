@@ -492,8 +492,8 @@ for (const width of [1280, 390]) {
         await page.goto(
           '/dashboard/weddings/' + wedding.weddingId + '/designs',
         );
-        await button(page, 'New Design from Scratch').click();
-        await page.getByRole('link', { name: 'Open AI Design Canvas' }).click();
+        await button(page, 'New Design').click();
+        await page.getByRole('link', { name: /Open Canvas/ }).click();
         if (mobile) await button(page, 'Edit Design').tap();
         await expect(button(page, 'Generate (1 AI Credit)')).toBeDisabled();
         await openSection(page, 'CSS lanjutan & AI eksternal');
@@ -586,8 +586,8 @@ for (const width of [1280, 390]) {
         await page.goto(
           '/dashboard/weddings/' + wedding.weddingId + '/designs',
         );
-        await button(page, 'New Design from Scratch').click();
-        await page.getByRole('link', { name: 'Open AI Design Canvas' }).click();
+        await button(page, 'New Design').click();
+        await page.getByRole('link', { name: /Open Canvas/ }).click();
         await expect(working(page)).toHaveText('History · v1 · starter');
         if (mobile) await button(page, 'Edit Design').click();
         const version = await repair(page);
