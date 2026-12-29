@@ -59,7 +59,10 @@ function ReadOnlySummary({
           );
           const meals = (response.meal_selections ?? []).map((sel) => ({
             id: sel.meal_option_id,
-            label: mealLabels.get(sel.meal_option_id) ?? sel.meal_option_id,
+            label:
+              sel.label ??
+              mealLabels.get(sel.meal_option_id) ??
+              sel.meal_option_id,
             quantity: sel.quantity,
           }));
           return (

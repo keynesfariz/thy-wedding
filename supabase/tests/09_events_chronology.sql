@@ -124,6 +124,63 @@ SELECT is(
   'submit_guest_rsvp returns responses ordered chronologically'
 );
 
+-- 3b. Retained meal selections keep their label in invitation_details even after a meal becomes inactive
+INSERT INTO public.occasion_meal_options(id, wedding_id, occasion_id, label, sort_order, is_active)
+SELECT '20000000-0000-4000-8000-000000000003'::uuid, wed_id, occ_priv_early, 'Herb Chicken', 0, true FROM chrono_fixture
+UNION ALL
+SELECT '20000000-0000-4000-8000-000000000004'::uuid, wed_id, occ_priv_early, 'Vegan Curry', 1, true FROM chrono_fixture;
+
+SELECT lives_ok(
+  $$SELECT public.submit_guest_rsvp(
+    (SELECT wed_id FROM chrono_fixture),
+    'Ch12Ro34No56',
+    jsonb_build_array(
+      jsonb_build_object(
+        'occasion_id', (SELECT occ_priv_early FROM chrono_fixture),
+        'status', 'attending',
+        'attending_pax', 1,
+        'meal_selections', jsonb_build_array(
+          jsonb_build_object('meal_option_id', '20000000-0000-4000-8000-000000000003', 'quantity', 1)
+        )
+      )
+    )
+  )$$,
+  'guest can select an active meal option'
+);
+
+UPDATE public.occasion_meal_options
+SET is_active = false
+WHERE id = '20000000-0000-4000-8000-000000000003'::uuid;
+
+SELECT is(
+  (
+    SELECT rsvp -> 'meal_selections' -> 0 ->> 'label'
+    FROM jsonb_array_elements(
+      public.invitation_details((SELECT wed_id FROM chrono_fixture), 'Ch12Ro34No56') -> 'rsvps'
+    ) AS rsvp
+    WHERE (rsvp ->> 'occasion_id')::uuid = (SELECT occ_priv_early FROM chrono_fixture)
+  ),
+  'Herb Chicken',
+  'invitation_details preserves retained meal label after option becomes inactive'
+);
+
+SELECT is(
+  (
+    SELECT array_agg(opt ->> 'label')
+    FROM jsonb_array_elements(
+      (
+        SELECT rsvp -> 'meal_options'
+        FROM jsonb_array_elements(
+          public.invitation_details((SELECT wed_id FROM chrono_fixture), 'Ch12Ro34No56') -> 'rsvps'
+        ) AS rsvp
+        WHERE (rsvp ->> 'occasion_id')::uuid = (SELECT occ_priv_early FROM chrono_fixture)
+      )
+    ) AS opt
+  ),
+  ARRAY['Vegan Curry'],
+  'invitation_details excludes inactive meal from selectable meal_options'
+);
+
 -- 4. reorder_events rejects manual occasion ordering (p_occasion_id IS NULL) and keeps meal option ordering
 GRANT SELECT ON chrono_fixture TO authenticated;
 SET LOCAL ROLE authenticated;

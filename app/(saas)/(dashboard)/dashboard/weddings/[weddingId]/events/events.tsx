@@ -19,7 +19,8 @@ import { dress, labels as labelsSchema, type Dress } from '@/lib/events/schema';
 import type { EventLabelsDraft } from '@/lib/events/labels';
 import type { Tables } from '@/lib/supabase/database.types';
 import type { Change, Occasion } from './types';
-import { Blocks, Meals } from './sections';
+import { Blocks } from './sections';
+import { Meals } from './meals';
 import { Rundown } from './rundown';
 import { Attire, Labels } from './dress';
 import { Core } from './core';
@@ -52,13 +53,14 @@ const NOTICE_ID = 'event-editor';
 type Commit = (
   change: Change,
   notice: string,
-) => Promise<{ ok: boolean; created?: string }>;
+) => Promise<{ ok: boolean; error?: string; created?: string }>;
 
 type Props = {
   id: string;
   owner?: boolean;
   events: Occasion[];
   meals: Tables<'occasion_meal_options'>[];
+  mealCounts?: Record<string, number>;
   zone: string;
   locale: string;
   pinned: string | null;
@@ -455,6 +457,7 @@ function EventEditorView({
     locale,
     urls,
     meals,
+    mealCounts = {},
     pinned,
     countdownFeature,
     defaults,
@@ -524,9 +527,12 @@ function EventEditorView({
       name: 'Meal Options',
       body: (
         <Meals
-          event={event.id}
-          save={saveSection}
+          weddingId={id}
+          eventId={event.id}
+          eventTitle={event.title}
           rows={meals.filter((x) => x.occasion_id === event.id)}
+          selectionCounts={mealCounts}
+          onCommit={onCommit}
         />
       ),
     },
@@ -755,7 +761,7 @@ export function Events(props: Props) {
         const result = await saveEvents(id, change);
         if (result.error) {
           toast.error(result.error, { id: NOTICE_ID });
-          resolve({ ok: false });
+          resolve({ ok: false, error: result.error });
           return;
         }
         if (change.kind === 'delete') setView('');

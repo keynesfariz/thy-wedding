@@ -145,8 +145,9 @@ test('edit occasion sections and general settings with independent drafts', asyn
   await expect(page.getByText(/Travel saved/)).toBeVisible();
 
   await tab('Meal Options');
+  await click('Add meal option');
   await fill(/^Label/, 'Vegan');
-  await click('Add meal');
+  await click('Save changes');
   await expect(page.getByText(/Meal option saved/)).toBeVisible();
 
   await tab('Dress Code');
@@ -171,16 +172,21 @@ test('edit occasion sections and general settings with independent drafts', asyn
   for (const [name, value] of [
     ['Guest Information', 'Access'],
     ['Travel', 'Valet'],
-    ['Meal Options', 'Vegan'],
   ]) {
     await tab(name);
     await expect(
       page
-        .getByLabel(name === 'Meal Options' ? /^Label/ : /^Title/)
+        .getByLabel(/^Title/)
         .filter({ visible: true })
         .first(),
     ).toHaveValue(value, { timeout: 2500 });
   }
+  await tab('Meal Options');
+  await expect(
+    page
+      .getByRole('list', { name: 'Meal options' })
+      .getByText('Vegan', { exact: true }),
+  ).toBeVisible({ timeout: 2500 });
   await tab('Rundown');
   await expect(
     page.getByRole('list', { name: 'Rundown' }).getByText('Toast'),
