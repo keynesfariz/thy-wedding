@@ -100,7 +100,9 @@ async function verifyInitialCheckoutAndPublish(params: {
   await expect(
     toastTitle(ownerPage, /Payment claim submitted for verification/),
   ).toBeVisible();
-  await expect(ownerPage.getByText('Awaiting verification')).toBeVisible();
+  await expect(
+    ownerPage.getByRole('heading', { name: 'Awaiting verification' }),
+  ).toBeVisible();
   await expect(
     ownerPage.getByRole('link', { name: /View order in History/ }),
   ).toBeVisible();
@@ -803,13 +805,16 @@ test.describe('Transaction History reconciliation', () => {
       ).toBeVisible();
 
       // 4. Cross-Wedding isolation: foreign order ID on outsider's Wedding and direct wedding route
+      const outsiderBillingResponse = await outsider.page.request.get(
+        `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+      );
+      const outsiderBillingHtml = await outsiderBillingResponse.text();
       expect(
-        (
-          await outsider.page.request.get(
-            `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
-          )
-        ).status(),
-      ).toBe(404);
+        outsiderBillingResponse.status() === 404 ||
+          outsiderBillingHtml.includes('NEXT_HTTP_ERROR_FALLBACK;404'),
+      ).toBe(true);
+      expect(outsiderBillingHtml).not.toContain(multiReceiptRef);
+      expect(outsiderBillingHtml).not.toContain(multiOrder.id);
       await outsider.page.goto(
         `/dashboard/weddings/${otherWedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
       );
