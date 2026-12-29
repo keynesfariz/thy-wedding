@@ -29,6 +29,11 @@ import {
   shouldShowBurstQuarantineBanner,
 } from '@/lib/wishes/moderation';
 import {
+  wishQueueParser,
+  wishQueueValues,
+  wishesQueueHref,
+} from '@/lib/wishes/queue';
+import {
   deleteWish,
   moderateWish,
   saveCoupleReply,
@@ -72,6 +77,24 @@ describe('wishes moderation domain helpers', () => {
     expect(grouped.approved.map((w) => w.id)).toEqual(['1', '3']);
     expect(grouped.pending.map((w) => w.id)).toEqual(['2']);
     expect(grouped.hidden.map((w) => w.id)).toEqual(['4']);
+  });
+
+  it('builds stable queue deep links and falls back invalid queue values to approved', () => {
+    expect(wishQueueValues).toEqual(['approved', 'pending', 'hidden']);
+    expect(wishesQueueHref(WEDDING_ID)).toBe(
+      `/dashboard/weddings/${WEDDING_ID}/wishes`,
+    );
+    expect(wishesQueueHref(WEDDING_ID, 'approved')).toBe(
+      `/dashboard/weddings/${WEDDING_ID}/wishes`,
+    );
+    expect(wishesQueueHref(WEDDING_ID, 'pending')).toBe(
+      `/dashboard/weddings/${WEDDING_ID}/wishes?queue=pending`,
+    );
+    expect(wishesQueueHref(WEDDING_ID, 'hidden')).toBe(
+      `/dashboard/weddings/${WEDDING_ID}/wishes?queue=hidden`,
+    );
+    expect(wishQueueParser.parse('pending')).toBe('pending');
+    expect(wishQueueParser.parse('settings')).toBeNull();
   });
 });
 

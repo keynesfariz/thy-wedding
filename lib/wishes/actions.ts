@@ -40,7 +40,7 @@ export async function updateWishSettings(
       return {
         ok: false,
         error:
-          'Enable Smart RSVP first to restrict Wishes to RSVP Token holders.',
+          'Enable Smart RSVP in Billing & Features to restrict Wishes to personal invitation links.',
       };
     }
   }
@@ -52,7 +52,7 @@ export async function updateWishSettings(
   if (error) {
     return {
       ok: false,
-      error: 'Could not update Wishes settings. Refresh and try again.',
+      error: 'Could not save Wishes settings. Try again.',
     };
   }
 

@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { MessageSquareHeartIcon } from 'lucide-react';
+import { useQueryState } from 'nuqs';
+import { MessageSquareHeartIcon, SettingsIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Empty,
   EmptyDescription,
@@ -26,10 +28,11 @@ import {
   type WishModerationSettings,
   type WishModerationStatus,
 } from '@/lib/wishes/moderation';
+import { wishQueueParser, wishQueueValues } from '@/lib/wishes/queue';
 import { BurstQuarantineBanner } from './burst-quarantine-banner';
 import { DeleteWishDialog } from './delete-wish-dialog';
 import { WishCard } from './wish-card';
-import { WishSettingsCard } from './wish-settings-card';
+import { WishSettingsSheet } from './wish-settings-sheet';
 
 type Props = {
   weddingId: string;
@@ -46,19 +49,24 @@ const EMPTY_COPY: Record<
   approved: {
     title: 'No published Wishes yet',
     description:
-      'Approved Wishes from your Guests will appear here and on your published Wedding page.',
+      'Approved Wishes from your Guests appear here and on your published invitation.',
   },
   pending: {
     title: 'No Wishes waiting for approval',
     description:
-      'When pre-moderation or burst protection holds a Wish, it will show up here for your review.',
+      'Wishes held by approval or burst protection appear here for review.',
   },
   hidden: {
     title: 'No hidden Wishes',
-    description:
-      'Wishes you hide from your published Wedding page stay archived here.',
+    description: 'Wishes you hide from your invitation stay archived here.',
   },
 };
+
+function isWishQueue(value: string | null): value is WishModerationStatus {
+  return (
+    value !== null && (wishQueueValues as readonly string[]).includes(value)
+  );
+}
 
 export function WishesWorkspace({
   weddingId,
@@ -70,11 +78,16 @@ export function WishesWorkspace({
   const router = useRouter();
   const [settings, setSettings] = useState(initialSettings);
   const [wishes, setWishes] = useState(initialWishes);
-  const [activeTab, setActiveTab] = useState<WishModerationStatus | 'settings'>(
-    'approved',
-  );
+  const [activeQueue, setActiveQueue] = useQueryState('queue', wishQueueParser);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DashboardWish | null>(null);
   const [isPending, startTransition] = useTransition();
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
+  const savedScrollYRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => () => setSettingsOpen(false), []);
 
   const grouped = groupWishesByStatus(wishes);
   const showBurstBanner = shouldShowBurstQuarantineBanner(
@@ -82,10 +95,54 @@ export function WishesWorkspace({
     grouped.pending.length,
   );
 
-  function handleSettingsChange(patch: Partial<WishModerationSettings>) {
+  function openSettings() {
+    savedScrollYRef.current = window.scrollY;
+    setSettingsError(null);
+    setSettingsOpen(true);
+  }
+
+  function closeSettings() {
+    setSettingsOpen(false);
+    setSettingsError(null);
+    const targetScrollY = savedScrollYRef.current;
+    savedScrollYRef.current = null;
+    queueMicrotask(() => {
+      settingsTriggerRef.current?.focus({ preventScroll: true });
+      if (targetScrollY !== null && window.scrollY !== targetScrollY) {
+        window.scrollTo(0, targetScrollY);
+      }
+    });
+  }
+
+  async function handleSaveSettings(
+    patch: Partial<WishModerationSettings>,
+  ): Promise<boolean> {
+    setSettingsSaving(true);
+    setSettingsError(null);
+    try {
+      const result = await updateWishSettings(weddingId, patch);
+      if (!result.ok) {
+        setSettingsError(result.error);
+        return false;
+      }
+      setSettings((current) => ({ ...current, ...patch }));
+      toast({ type: 'success', title: 'Wishes settings updated.' });
+      closeSettings();
+      router.refresh();
+      return true;
+    } catch {
+      setSettingsError(
+        'Could not save settings. Check your connection and try again.',
+      );
+      return false;
+    } finally {
+      setSettingsSaving(false);
+    }
+  }
+
+  function handleQuickSettings(patch: Partial<WishModerationSettings>) {
     const previous = settings;
-    const next = { ...settings, ...patch };
-    setSettings(next);
+    setSettings({ ...settings, ...patch });
     startTransition(async () => {
       const result = await updateWishSettings(weddingId, patch);
       if (!result.ok) {
@@ -171,56 +228,64 @@ export function WishesWorkspace({
           pendingCount={grouped.pending.length}
           smartRsvpEnabled={smartRsvpEnabled}
           tokenOnlyEnabled={settings.wishes_token_only}
-          busy={isPending}
-          onReviewPending={() => setActiveTab('pending')}
+          busy={isPending || settingsSaving}
+          onReviewPending={() => {
+            void setActiveQueue('pending');
+          }}
           onEnableApproval={() =>
-            handleSettingsChange({ wishes_require_approval: true })
+            handleQuickSettings({ wishes_require_approval: true })
           }
           onEnableTokenOnly={() =>
-            handleSettingsChange({ wishes_token_only: true })
+            handleQuickSettings({ wishes_token_only: true })
           }
         />
       )}
 
       <Tabs
-        value={activeTab}
+        value={activeQueue}
         onValueChange={(value) => {
-          if (
-            value === 'approved' ||
-            value === 'pending' ||
-            value === 'hidden' ||
-            value === 'settings'
-          ) {
-            setActiveTab(value);
+          if (isWishQueue(value)) {
+            void setActiveQueue(value);
           }
         }}>
-        <TabsList aria-label="Wish moderation queues">
-          <TabsTrigger value="approved">
-            Published
-            <Badge variant="secondary" className="tabular-nums">
-              {grouped.approved.length}
-            </Badge>
-          </TabsTrigger>
-          <TabsTrigger value="pending">
-            Pending Approval
-            <Badge
-              className="tabular-nums"
-              variant={
-                grouped.pending.length > 0 ? 'destructive' : 'secondary'
-              }>
-              {grouped.pending.length}
-            </Badge>
-          </TabsTrigger>
-          <TabsTrigger value="hidden">
-            Hidden
-            <Badge variant="secondary" className="tabular-nums">
-              {grouped.hidden.length}
-            </Badge>
-          </TabsTrigger>
-          <TabsTrigger value="settings">Moderation Settings</TabsTrigger>
-        </TabsList>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList aria-label="Wish moderation queues">
+            <TabsTrigger value="approved">
+              Published
+              <Badge variant="secondary" className="tabular-nums">
+                {grouped.approved.length}
+              </Badge>
+            </TabsTrigger>
+            <TabsTrigger value="pending">
+              Pending Approval
+              <Badge
+                className="tabular-nums"
+                variant={
+                  grouped.pending.length > 0 ? 'destructive' : 'secondary'
+                }>
+                {grouped.pending.length}
+              </Badge>
+            </TabsTrigger>
+            <TabsTrigger value="hidden">
+              Hidden
+              <Badge variant="secondary" className="tabular-nums">
+                {grouped.hidden.length}
+              </Badge>
+            </TabsTrigger>
+          </TabsList>
 
-        {(['approved', 'pending', 'hidden'] as const).map((status) => (
+          <Button
+            ref={settingsTriggerRef}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={openSettings}>
+            <SettingsIcon data-icon="inline-start" aria-hidden="true" />
+            Settings
+          </Button>
+        </div>
+
+        {wishQueueValues.map((status) => (
           <TabsContent key={status} value={status}>
             {grouped[status].length === 0 ? (
               <Empty className="border">
@@ -251,16 +316,23 @@ export function WishesWorkspace({
             )}
           </TabsContent>
         ))}
-
-        <TabsContent value="settings">
-          <WishSettingsCard
-            settings={settings}
-            smartRsvpEnabled={smartRsvpEnabled}
-            pending={isPending}
-            onChange={handleSettingsChange}
-          />
-        </TabsContent>
       </Tabs>
+
+      <WishSettingsSheet
+        open={settingsOpen}
+        settings={settings}
+        smartRsvpEnabled={smartRsvpEnabled}
+        pending={settingsSaving}
+        error={settingsError}
+        onOpenChange={(nextOpen) => {
+          if (nextOpen) {
+            openSettings();
+          } else {
+            closeSettings();
+          }
+        }}
+        onSave={handleSaveSettings}
+      />
 
       <DeleteWishDialog
         wish={deleteTarget}
