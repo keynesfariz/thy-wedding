@@ -90,9 +90,6 @@ export function EventDate({
           autoComplete="off"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          onPointerDown={(event) => {
-            if (event.pointerType === 'touch') event.preventDefault();
-          }}
           onClick={() => setOpen('input')}
           onKeyDown={(e) => {
             if (e.key === 'Enter') setOpen(null);

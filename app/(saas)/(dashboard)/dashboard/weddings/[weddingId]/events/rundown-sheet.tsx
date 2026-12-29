@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import type { RundownItem } from '@/lib/events/schema';
+import { RequiredLabel } from './event-fields';
 
 export type RundownDraft = {
   id: string;
@@ -158,14 +159,7 @@ function TextInputField({
   const invalid = error ? true : undefined;
   return (
     <Field data-invalid={invalid}>
-      <FieldLabel htmlFor={id} className="gap-1">
-        {label}
-        {required && (
-          <span aria-hidden="true" className="text-destructive">
-            *
-          </span>
-        )}
-      </FieldLabel>
+      <RequiredLabel htmlFor={id} label={label} required={required} />
       <Input
         id={id}
         type={type}

@@ -11,7 +11,7 @@ import dynamic from 'next/dynamic';
 import { Plus } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldGroup } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
@@ -29,6 +29,7 @@ import {
   type InformationItem,
   type TravelBlock,
 } from '@/lib/events/schema';
+import { RequiredLabel } from './event-fields';
 import {
   deleteOccasionInformationItem,
   deleteOccasionTravelBlock,
@@ -64,27 +65,6 @@ type SummaryRow = {
   icon?: string;
   summary: string;
 };
-
-function RequiredLabel({
-  htmlFor,
-  label,
-  required,
-}: {
-  htmlFor: string;
-  label: string;
-  required?: boolean;
-}) {
-  return (
-    <FieldLabel htmlFor={htmlFor} className="gap-1">
-      {label}
-      {required && (
-        <span aria-hidden="true" className="text-destructive">
-          *
-        </span>
-      )}
-    </FieldLabel>
-  );
-}
 
 function TextControl({
   label,

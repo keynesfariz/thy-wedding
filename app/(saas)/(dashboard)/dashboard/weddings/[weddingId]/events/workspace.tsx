@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { PageHeader } from '@/components/saas-page-header';
 import {
   ShellBreadcrumb,
@@ -8,6 +8,14 @@ import {
 } from '@/components/saas-shell-nav';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+export function breadcrumbClick(action: () => void) {
+  return (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    action();
+  };
+}
 
 export type WorkspaceSection = {
   id: string;
@@ -39,11 +47,22 @@ export function TabbedWorkspace({
   tabListLabel?: string;
 }) {
   const pending = sections.filter((s) => s.dirty).map((s) => s.name);
+  const tablistRef = useRef<HTMLDivElement | null>(null);
+  const prevTabRef = useRef(activeTab);
+
+  useEffect(() => {
+    if (prevTabRef.current === activeTab) return;
+    prevTabRef.current = activeTab;
+    const selected = tablistRef.current?.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"]',
+    );
+    selected?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeTab]);
 
   function handleTabChange(next: string | null) {
     if (!next) return;
     onTabChange(next);
-    const tablist = document.querySelector('[role="tablist"]');
+    const tablist = tablistRef.current;
     if (tablist && tablist.getBoundingClientRect().top === 0) {
       window.scrollTo(0, 0);
     }
@@ -76,6 +95,7 @@ export function TabbedWorkspace({
         value={activeTab}
         onValueChange={handleTabChange}>
         <TabsList
+          ref={tablistRef}
           aria-label={tabListLabel}
           variant="line"
           className="bg-background sticky top-0 z-10 w-full justify-start gap-6 overflow-x-auto overflow-y-hidden border-b p-0 group-data-horizontal/tabs:h-11 group-data-horizontal/tabs:flex-nowrap">

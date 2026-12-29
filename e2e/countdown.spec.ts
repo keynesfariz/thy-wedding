@@ -25,9 +25,10 @@ test('General Settings Show Countdown toggle hides pin actions and retains futur
       .click({ timeout: 8000 });
 
   await click('Add event');
-  await page.getByLabel(/^Title/).fill('Reception');
-  await page.getByLabel(/^Start/).fill('2031-06-15T18:00');
-  await click('Save event');
+  await page.getByLabel(/^Event title/).fill('Reception');
+  await page.getByLabel(/^Start date/).fill('2031-06-15');
+  await page.getByLabel(/^Start time/).fill('18:00');
+  await click('Create event');
   await expect(page.getByText('Reception created.')).toBeVisible();
   await backToEvents();
 
@@ -180,10 +181,8 @@ test('Reception and private After party countdown respects viewer access and clo
   const invitedPage = await invitedContext.newPage();
 
   try {
-    await publicPage.clock.install({ time: new Date('2031-06-15T10:59:50Z') });
-    await invitedPage.clock.install({
-      time: new Date('2031-06-15T10:59:50Z'),
-    });
+    await publicPage.clock.setFixedTime(new Date('2031-06-15T10:59:50Z'));
+    await invitedPage.clock.setFixedTime(new Date('2031-06-15T10:59:50Z'));
 
     await publicPage.goto(`/wedding/${weddingId}`);
     await invitedPage.goto(`/wedding/${weddingId}?invite=${invite}`);
@@ -193,15 +192,22 @@ test('Reception and private After party countdown respects viewer access and clo
     expect(publicHtml).not.toContain('After party');
     expect(publicHtml).not.toContain('2031-06-15T14:00:00');
 
-    await expect(publicPage.locator('#tw-countdown')).toBeVisible();
-    await expect(invitedPage.locator('#tw-countdown')).toBeVisible();
-    await expect(publicPage.locator('.tw-countdown-value')).toHaveText([
+    const publicCountdown = publicPage
+      .getByRole('main')
+      .locator('#tw-countdown');
+    const invitedCountdown = invitedPage
+      .getByRole('main')
+      .locator('#tw-countdown');
+
+    await expect(publicCountdown).toBeVisible();
+    await expect(invitedCountdown).toBeVisible();
+    await expect(publicCountdown.locator('.tw-countdown-value')).toHaveText([
       '00',
       '00',
       '00',
       '10',
     ]);
-    await expect(invitedPage.locator('.tw-countdown-value')).toHaveText([
+    await expect(invitedCountdown.locator('.tw-countdown-value')).toHaveText([
       '00',
       '00',
       '00',
@@ -209,12 +215,12 @@ test('Reception and private After party countdown respects viewer access and clo
     ]);
 
     // Advance 10s to exact Reception start: public vanishes, invited advances to After party (3h)
-    await publicPage.clock.runFor(10_000);
-    await invitedPage.clock.runFor(10_000);
+    await publicPage.clock.setFixedTime(new Date('2031-06-15T11:00:00Z'));
+    await invitedPage.clock.setFixedTime(new Date('2031-06-15T11:00:00Z'));
 
-    await expect(publicPage.locator('#tw-countdown')).toHaveCount(0);
-    await expect(invitedPage.locator('#tw-countdown')).toBeVisible();
-    await expect(invitedPage.locator('.tw-countdown-value')).toHaveText([
+    await expect(publicCountdown).toHaveCount(0);
+    await expect(invitedCountdown).toBeVisible();
+    await expect(invitedCountdown.locator('.tw-countdown-value')).toHaveText([
       '00',
       '03',
       '00',
@@ -222,8 +228,8 @@ test('Reception and private After party countdown respects viewer access and clo
     ]);
 
     // Advance 3h to After party start: both timers vanish
-    await invitedPage.clock.fastForward(3 * 60 * 60 * 1000);
-    await expect(invitedPage.locator('#tw-countdown')).toHaveCount(0);
+    await invitedPage.clock.setFixedTime(new Date('2031-06-15T14:00:00Z'));
+    await expect(invitedCountdown).toHaveCount(0);
   } finally {
     await publicContext.close();
     await invitedContext.close();

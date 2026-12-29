@@ -2,7 +2,7 @@
 
 import { MotionConfig, motion } from 'motion/react';
 import { Pencil, Plus, Undo2 } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,6 +34,7 @@ import { useSerializedOrder } from '@/components/content/use-serialized-order';
 import { cn } from '@/lib/utils';
 import type { Tables } from '@/lib/supabase/database.types';
 import { saveEvents } from './actions';
+import { RequiredLabel } from './event-fields';
 import type { Change, MealSnapshot } from './types';
 
 type Meal = Tables<'occasion_meal_options'>;
@@ -109,7 +110,7 @@ function MealRow({
           describedBy={helpId}
         />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-4">
-          <div className="text-foreground/70 flex flex-wrap items-center gap-2 text-xs tabular-nums sm:w-48 sm:shrink-0">
+          <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs tabular-nums sm:w-48 sm:shrink-0">
             <Badge variant={row.is_active ? 'secondary' : 'outline'}>
               {row.is_active ? 'Available' : 'Unavailable'}
             </Badge>
@@ -118,7 +119,7 @@ function MealRow({
           <div className="min-w-0">
             <p className="font-medium wrap-anywhere">{row.label}</p>
             {row.description && (
-              <p className="text-foreground/70 truncate text-xs">
+              <p className="text-muted-foreground truncate text-xs">
                 {row.description}
               </p>
             )}
@@ -174,6 +175,7 @@ function MealSheetForm({
 
   return (
     <form
+      noValidate
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(e) => {
         e.preventDefault();
@@ -186,12 +188,7 @@ function MealSheetForm({
           </p>
         )}
         <Field data-disabled={busy || undefined}>
-          <FieldLabel htmlFor={labelId} className="gap-1">
-            Label
-            <span aria-hidden="true" className="text-destructive">
-              *
-            </span>
-          </FieldLabel>
+          <RequiredLabel htmlFor={labelId} label="Label" required />
           <Input
             id={labelId}
             required
@@ -250,6 +247,81 @@ function MealSheetForm({
   );
 }
 
+function MealsList({
+  weddingId,
+  eventId,
+  rows,
+  selectionCounts,
+  onEdit,
+}: {
+  weddingId: string;
+  eventId: string;
+  rows: Meal[];
+  selectionCounts: Record<string, number>;
+  onEdit: (row: Meal, trigger: HTMLElement | null) => void;
+}) {
+  const helpId = useId();
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const { order, change, undo, message, failed } = useSerializedOrder(
+    rows.map((row) => row.id),
+    async (ids) => {
+      const result = await saveEvents(weddingId, {
+        kind: 'order',
+        event: eventId,
+        ids,
+      });
+      return result.error ?? null;
+    },
+  );
+
+  return (
+    <>
+      <CompactReorderHelp id={helpId} />
+      <CompactReorderRoot
+        aria-label="Meal options"
+        value={order}
+        onValueChange={change}
+        getLabel={(id) => byId.get(id)?.label ?? id}>
+        {({ order: currentOrder, active }) => (
+          <ol
+            aria-label="Meal options"
+            className="bg-card divide-y overflow-clip rounded-xl border">
+            {currentOrder.map((id, index) => {
+              const row = byId.get(id);
+              if (!row) return null;
+              return (
+                <MealRow
+                  key={id}
+                  row={row}
+                  index={index}
+                  total={currentOrder.length}
+                  active={active === id}
+                  selections={selectionCounts[id] ?? 0}
+                  helpId={helpId}
+                  onEdit={onEdit}
+                />
+              );
+            })}
+          </ol>
+        )}
+      </CompactReorderRoot>
+      {(message || undo) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span role="status" className={cn(failed && 'text-destructive')}>
+            {message}
+          </span>
+          {undo && (
+            <Button type="button" variant="outline" size="sm" onClick={undo}>
+              <Undo2 data-icon="inline-start" />
+              Undo order
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function Meals({
   weddingId,
   eventId,
@@ -265,7 +337,6 @@ export function Meals({
   selectionCounts: Record<string, number>;
   onCommit: CommitMeal;
 }) {
-  const helpId = useId();
   const [session, setSession] = useState<EditorSession | null>(null);
   const [draft, setDraft] = useState<MealDraft>({
     label: '',
@@ -275,29 +346,30 @@ export function Meals({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const addButtonRef = useRef<HTMLButtonElement | null>(null);
+  const pendingFocusRef = useRef<HTMLElement | null>(null);
 
   useLayoutEffect(() => () => setSession(null), []);
 
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const { order, change, undo, message, failed } = useSerializedOrder(
-    rows.map((row) => row.id),
-    async (ids) => {
-      const result = await saveEvents(weddingId, {
-        kind: 'order',
-        event: eventId,
-        ids,
-      });
-      return result.error ?? null;
-    },
-  );
+  useEffect(() => {
+    if (session !== null || !pendingFocusRef.current) return;
+    const target = pendingFocusRef.current.isConnected
+      ? pendingFocusRef.current
+      : addButtonRef.current;
+    if (!target || target.matches(':disabled')) return;
+    pendingFocusRef.current = null;
+    target.focus();
+  });
 
-  function closeSheet(restoreFocus = true) {
-    const target = session?.returnFocusTo ?? null;
+  function closeSheet(fallbackToAdd = false) {
+    const target = fallbackToAdd
+      ? addButtonRef.current
+      : (session?.returnFocusTo ?? addButtonRef.current);
+    pendingFocusRef.current = target?.isConnected
+      ? target
+      : addButtonRef.current;
     setSession(null);
     setSaveError(null);
-    if (restoreFocus) {
-      queueMicrotask(() => target?.focus());
-    }
   }
 
   function openCreate(trigger: HTMLElement | null) {
@@ -339,7 +411,7 @@ export function Meals({
   async function runAction(
     payload: Change,
     notice: string,
-    restoreFocus = true,
+    fallbackToAdd = false,
   ) {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -352,11 +424,15 @@ export function Meals({
       setSaveError(res.error ?? 'Could not save. Refresh and try again.');
       return;
     }
-    closeSheet(restoreFocus);
+    closeSheet(fallbackToAdd);
   }
 
   function handleSubmit() {
-    if (!session || !draft.label.trim()) return;
+    if (!session) return;
+    if (!draft.label.trim()) {
+      setSaveError('Label is required.');
+      return;
+    }
     const payload: Change =
       session.mode === 'edit'
         ? {
@@ -388,7 +464,7 @@ export function Meals({
         expected: session.expected,
       },
       `Meal option deleted for ${eventTitle}.`,
-      false,
+      true,
     );
   }
 
@@ -396,10 +472,11 @@ export function Meals({
     <MotionConfig reducedMotion="user">
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-foreground/70 min-w-44 flex-1 text-sm">
+          <span className="text-muted-foreground min-w-44 flex-1 text-sm">
             {eventTitle} only · {rows.length} saved
           </span>
           <Button
+            ref={addButtonRef}
             type="button"
             variant="outline"
             onClick={(e) => openCreate(e.currentTarget)}>
@@ -414,56 +491,17 @@ export function Meals({
             RSVP.
           </p>
         ) : (
-          <>
-            <CompactReorderHelp id={helpId} />
-            <CompactReorderRoot
-              aria-label="Meal options"
-              value={order}
-              onValueChange={change}
-              getLabel={(id) => byId.get(id)?.label ?? id}>
-              {({ order: currentOrder, active }) => (
-                <ol
-                  aria-label="Meal options"
-                  className="bg-card divide-y overflow-clip rounded-xl border">
-                  {currentOrder.map((id, index) => {
-                    const row = byId.get(id);
-                    if (!row) return null;
-                    return (
-                      <MealRow
-                        key={id}
-                        row={row}
-                        index={index}
-                        total={currentOrder.length}
-                        active={active === id}
-                        selections={selectionCounts[id] ?? 0}
-                        helpId={helpId}
-                        onEdit={openEdit}
-                      />
-                    );
-                  })}
-                </ol>
-              )}
-            </CompactReorderRoot>
-            {(message || undo) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span
-                  role="status"
-                  className={cn(failed && 'text-destructive')}>
-                  {message}
-                </span>
-                {undo && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={undo}>
-                    <Undo2 data-icon="inline-start" />
-                    Undo order
-                  </Button>
-                )}
-              </div>
-            )}
-          </>
+          <MealsList
+            key={rows
+              .map((row) => row.id)
+              .sort()
+              .join(',')}
+            weddingId={weddingId}
+            eventId={eventId}
+            rows={rows}
+            selectionCounts={selectionCounts}
+            onEdit={openEdit}
+          />
         )}
 
         <Sheet
@@ -484,7 +522,9 @@ export function Meals({
             }
             closeSheet();
           }}>
-          <SheetContent className="data-[side=right]:w-full motion-reduce:transition-none">
+          <SheetContent
+            finalFocus="none"
+            className="data-[side=right]:w-full motion-reduce:transition-none">
             <SheetHeader>
               <SheetTitle>
                 {session?.mode === 'edit'

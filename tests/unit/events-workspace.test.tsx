@@ -205,11 +205,23 @@ describe('Events full-width tabbed editor & General Settings (#123)', () => {
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
 
     tabs[0].focus();
+    const scrollSpy = vi.mocked(HTMLElement.prototype.scrollIntoView);
+    scrollSpy.mockClear();
+
     fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(scrollSpy).toHaveBeenCalledWith({
+      block: 'nearest',
+      inline: 'nearest',
+    });
 
+    scrollSpy.mockClear();
     fireEvent.keyDown(tabs[1], { key: 'End' });
     expect(tabs[5].getAttribute('aria-selected')).toBe('true');
+    expect(scrollSpy).toHaveBeenCalledWith({
+      block: 'nearest',
+      inline: 'nearest',
+    });
 
     fireEvent.keyDown(tabs[5], { key: 'Home' });
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');

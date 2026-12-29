@@ -73,7 +73,6 @@ function ControlledAttire({
   return (
     <Attire
       draft={draft}
-      saved={initial}
       onChange={setDraft}
       dirty={JSON.stringify(draft) !== JSON.stringify(initial)}
       onSave={() => save({ value: draft })}

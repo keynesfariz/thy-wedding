@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useTransition, type MouseEvent } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import {
   CalendarDays,
   ChevronRight,
@@ -34,7 +34,11 @@ import { Attire, Labels } from './dress';
 import { Core } from './core';
 import { saveEvents } from './actions';
 import { useCountdownBoundary } from './countdown-clock';
-import { TabbedWorkspace, type WorkspaceSection } from './workspace';
+import {
+  TabbedWorkspace,
+  breadcrumbClick,
+  type WorkspaceSection,
+} from './workspace';
 import {
   EventGuestListView,
   GuestInformationLinks,
@@ -80,14 +84,6 @@ type Props = {
   occasionGuests?: Record<string, EventGuestRow[]>;
   smartRsvpEnabled?: boolean;
 };
-
-function breadcrumbClick(action: () => void) {
-  return (e: MouseEvent<HTMLAnchorElement>) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    action();
-  };
-}
 
 function PinCountdownAction({
   row,
@@ -489,7 +485,6 @@ function useEventDrafts(event: Occasion, zone: string, onCommit: Commit) {
     detailsDirty,
     saveDetails,
     dressDraft,
-    savedDress,
     setDressDraft,
     dressDirty,
     dressInvalid,
@@ -600,7 +595,6 @@ function EventEditorView({
       body: (
         <Attire
           draft={drafts.dressDraft}
-          saved={drafts.savedDress}
           defaults={weddingDefaults}
           onChange={drafts.setDressDraft}
           dirty={drafts.dressDirty}
@@ -752,7 +746,6 @@ function GeneralSettingsView({
       body: (
         <Attire
           draft={dressDraft}
-          saved={savedDress}
           onChange={setDressDraft}
           dirty={dressDirty}
           onSave={() => void saveDefaultDress()}

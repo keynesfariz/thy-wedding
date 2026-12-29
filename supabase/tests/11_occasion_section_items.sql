@@ -75,6 +75,32 @@ SELECT throws_ok(
   'reject unsupported section'
 );
 
+SELECT throws_ok(
+  $$SELECT public.save_occasion_section_item(
+    mine_id,
+    ceremony_id,
+    'rundown_items',
+    jsonb_build_object('id', i1_id, 'title', 'Toast', 'start_time', '18:00'),
+    NULL
+  ) FROM occ_fixture$$,
+  'P0001',
+  'Invalid occasion section',
+  'reject rundown_items on section item RPC'
+);
+
+SELECT throws_ok(
+  $$SELECT public.delete_occasion_section_item(
+    mine_id,
+    ceremony_id,
+    'rundown_items',
+    i1_id,
+    NULL
+  ) FROM occ_fixture$$,
+  'P0001',
+  'Invalid occasion section',
+  'reject rundown_items on delete section item RPC'
+);
+
 -- Create two Guest Information items individually on Ceremony
 SELECT lives_ok(
   $$SELECT public.save_occasion_section_item(

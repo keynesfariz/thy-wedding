@@ -72,6 +72,7 @@ test('edit occasion sections and general settings with independent drafts', asyn
   await page.getByRole('button', { name: 'Info', exact: true }).click();
   await click('Save changes');
   await expect(page.getByText(/guest information saved\./i)).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.locator('[data-lucide-icon="Info"]')).toBeVisible();
 
   await tab('Travel');
@@ -83,6 +84,7 @@ test('edit occasion sections and general settings with independent drafts', asyn
   await page.getByRole('button', { name: 'Car', exact: true }).click();
   await click('Save changes');
   await expect(page.getByText(/travel tip saved\./i)).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.locator('[data-lucide-icon="Car"]')).toBeVisible();
 
   await tab('Meal Options');
@@ -93,8 +95,8 @@ test('edit occasion sections and general settings with independent drafts', asyn
 
   await tab('Dress Code');
   await page
-    .getByRole('checkbox', { name: 'Customize for this Event' })
-    .check({ timeout: 4000 });
+    .getByRole('button', { name: 'Customize for this event', exact: true })
+    .click({ timeout: 4000 });
   await click('Add color');
   await fill('Hex color 1', '#123456');
   await page.getByLabel('Hex color 1').blur();
@@ -134,7 +136,7 @@ test('edit occasion sections and general settings with independent drafts', asyn
   await tab('Dress Code');
   await expect(page.getByLabel('Hex color 1')).toHaveValue('#123456');
   await expect(
-    page.getByRole('button', { name: 'Remove color' }),
+    page.getByRole('button', { name: 'Remove color 1', exact: true }),
   ).toBeVisible();
 });
 
@@ -149,8 +151,11 @@ test('detaching dress inspiration keeps the library file', async ({
     page.getByRole('button', { name, exact: true });
   await button('General Settings').click();
   await page.getByRole('tab', { name: 'Default dress code' }).click();
+  await button('Add photos · For Men').click();
+  const picker = page.getByRole('dialog');
+  await picker.getByRole('tab', { name: 'Upload' }).click();
   const chooser = page.waitForEvent('filechooser');
-  await button('Photo For Men').click();
+  await picker.getByRole('button', { name: 'Upload images' }).click();
   const { default: sharp } = await import('sharp');
   const { randomBytes } = await import('node:crypto');
   const buffer = await sharp(randomBytes(512 * 512 * 3), {
@@ -161,6 +166,7 @@ test('detaching dress inspiration keeps the library file', async ({
   await (
     await chooser
   ).setFiles({ name: 'suit.png', mimeType: 'image/png', buffer });
+  await picker.getByRole('button', { name: 'Use image', exact: true }).click();
   await expect(page.getByAltText('For Men inspiration 1')).toBeVisible();
   await button('Save dress code').click();
   await expect(page.getByText('Default dress code saved.')).toBeVisible();
@@ -169,7 +175,7 @@ test('detaching dress inspiration keeps the library file', async ({
   await page.reload();
   await button('General Settings').click();
   await page.getByRole('tab', { name: 'Default dress code' }).click();
-  await button('Detach photo').click();
+  await button('Remove For Men photo 1').click();
   await button('Save dress code').click();
   await expect(page.getByText('Default dress code saved.')).toBeVisible();
   await expect(page.getByAltText('For Men inspiration 1')).toBeHidden();
@@ -217,7 +223,7 @@ test('reorder rundown activities with Undo while preserving unsaved event draft 
     'Dinner Service',
   );
 
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Move undone' }),
   ).toBeVisible();

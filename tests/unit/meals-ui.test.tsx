@@ -326,4 +326,84 @@ describe('Meal Options authoring & Compact reorder (#128)', () => {
     expect(names).toContain('Move Beef Rendang down');
     expect(names).toContain('Edit Beef Rendang');
   });
+
+  it('shows an inline validation error when submitting a whitespace-only meal label', async () => {
+    openMealOptionsTab();
+    fireEvent.click(screen.getByRole('button', { name: 'Add meal option' }));
+
+    const labelInput = screen.getByLabelText(/^Label/) as HTMLInputElement;
+    fireEvent.change(labelInput, { target: { value: '   ' } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    });
+
+    expect(mockSaveEvents).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('alert').textContent).toMatch(
+      /label is required/i,
+    );
+  });
+
+  it('clears stale Undo order history when meal IDs change and restores focus to Add meal option after delete', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const initialMeals = makeMeals();
+    const { rerender } = render(
+      <Events
+        id={WEDDING_ID}
+        owner
+        zone="Asia/Jakarta"
+        locale="en"
+        pinned={null}
+        events={[makeEvent()]}
+        meals={initialMeals}
+        mealCounts={{ [BEEF_ID]: 0, [SALMON_ID]: 0 }}
+        defaults={{ default_dress_code: null, occasion_labels: {} }}
+        urls={{}}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Edit Reception Dinner' }),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Meal Options' }));
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Move Beef Rendang down' }),
+      );
+    });
+    expect(screen.getByRole('button', { name: 'Undo order' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Beef Rendang' }));
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Remove meal option' }),
+      );
+    });
+
+    rerender(
+      <Events
+        id={WEDDING_ID}
+        owner
+        zone="Asia/Jakarta"
+        locale="en"
+        pinned={null}
+        events={[makeEvent()]}
+        meals={[initialMeals[1]]}
+        mealCounts={{ [SALMON_ID]: 0 }}
+        defaults={{ default_dress_code: null, occasion_labels: {} }}
+        urls={{}}
+      />,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByRole('button', { name: 'Undo order' })).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Add meal option' }),
+    );
+  });
 });

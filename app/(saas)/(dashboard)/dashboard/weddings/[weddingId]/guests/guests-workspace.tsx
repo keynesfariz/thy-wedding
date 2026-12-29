@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, useSyncExternalStore, useTransition } from 'react';
-import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { useQueryStates } from 'nuqs';
 import { DownloadIcon, PlusIcon, UploadIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -39,6 +39,7 @@ import {
 import { BreakdownSheet } from './breakdown-sheet';
 import { ConfirmDialog } from './confirm-dialog';
 import { CsvImportDialog } from './csv-import-dialog';
+import { guestFilterParams, guestFilterUrlKeys } from './filters';
 import { GuestFormSheet } from './guest-form-sheet';
 import { GuestTable } from './guest-table';
 import { KpiStrip } from './kpi-strip';
@@ -93,22 +94,10 @@ function confirmDialogCopy(state: ConfirmState | null) {
   };
 }
 
-const guestFilterParams = {
-  search: parseAsString.withDefault(''),
-  group: parseAsString.withDefault(''),
-  occasionId: parseAsString.withDefault('all'),
-  status: parseAsStringLiteral(
-    rsvpStatusOptions.map((o) => o.value),
-  ).withDefault('all'),
-  sent: parseAsStringLiteral(
-    invitationSentOptions.map((o) => o.value),
-  ).withDefault('all'),
-};
-
 function useGuestFilters(guests: GuestRecord[], occasions: OccasionSummary[]) {
   const groups = useMemo(() => extractGroups(guests), [guests]);
   const [params, setFilters] = useQueryStates(guestFilterParams, {
-    urlKeys: { search: 'query' },
+    urlKeys: guestFilterUrlKeys,
   });
   // Group and occasion choices can change after an edit without a URL change.
   const filters = useMemo<GuestFilters>(

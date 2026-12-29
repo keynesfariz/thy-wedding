@@ -185,4 +185,37 @@ describe('Details & Venue form (#124)', () => {
       '-6.2000, 106.8167',
     );
   });
+
+  it('allows touch users to focus and edit YYYY-MM-DD in EventDate while opening the calendar popover', () => {
+    render(
+      <Harness
+        initial={{
+          ...blankDetails(),
+          title: 'Dancing',
+          startDate: '2027-06-12',
+          startTime: '23:40',
+        }}
+      />,
+    );
+
+    const startDate = screen.getByLabelText(/^Start date/i) as HTMLInputElement;
+    const pointerDown = new Event('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(pointerDown, 'pointerType', { value: 'touch' });
+    startDate.dispatchEvent(pointerDown);
+
+    expect(pointerDown.defaultPrevented).toBe(false);
+
+    fireEvent.click(startDate);
+    expect(
+      screen
+        .getByRole('button', { name: 'Choose start date' })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+
+    fireEvent.change(startDate, { target: { value: '2027-06-13' } });
+    expect(startDate.value).toBe('2027-06-13');
+  });
 });

@@ -5,14 +5,7 @@ import { z } from 'zod';
 import { getWedding } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { invalidateImmediate, cacheTags } from '@/lib/cache/tags';
-import {
-  core,
-  sections,
-  meal,
-  dress,
-  labels,
-  photoIds,
-} from '@/lib/events/schema';
+import { core, meal, dress, labels, photoIds } from '@/lib/events/schema';
 import { isFutureStart } from '@/lib/events/countdown';
 
 import type { Change } from './types';
@@ -180,12 +173,6 @@ async function apply(db: DB, id: string, zone: string, change: Change) {
       ).data
     : null;
 
-  const block = () => {
-    const key = z
-      .enum(['rundown_items', 'information_items', 'travel_blocks'])
-      .parse(change.kind);
-    return update({ [key]: sections[key].parse(change.value) });
-  };
   const choice = () => saveMeal(db, id, z.uuid().parse(event), change);
   const commands = {
     create: async () => {
@@ -243,9 +230,6 @@ async function apply(db: DB, id: string, zone: string, change: Change) {
     dress: () => attire(db, id, event, change.value),
     meal: choice,
     removeMeal: choice,
-    rundown_items: block,
-    information_items: block,
-    travel_blocks: block,
   };
   if (!Object.hasOwn(commands, change.kind)) throw Error();
   if (change.kind === 'create') return (await commands.create()).data.id;

@@ -1,17 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-
-function subscribe(refresh: () => void) {
-  const timer = window.setInterval(refresh, 1000);
-  window.addEventListener('focus', refresh);
-  document.addEventListener('visibilitychange', refresh);
-  return () => {
-    window.clearInterval(timer);
-    window.removeEventListener('focus', refresh);
-    document.removeEventListener('visibilitychange', refresh);
-  };
-}
+import { subscribeCountdownTick } from '@/lib/events/countdown';
 
 function serverCutoff() {
   return -Infinity;
@@ -21,7 +11,7 @@ export function useCountdownBoundary(
   events: readonly { start_at: string }[],
 ): number {
   return useSyncExternalStore(
-    subscribe,
+    subscribeCountdownTick,
     () => {
       const now = Date.now();
       let latestStarted = -Infinity;

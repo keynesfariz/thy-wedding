@@ -62,7 +62,7 @@ function formatGuestRsvps(
   guest: GuestRecord,
   occasions: OccasionSummary[],
 ): string {
-  if (guest.rsvps.length === 0) return 'No Occasions';
+  if (guest.rsvps.length === 0) return 'No Events';
   const orderById = new Map(occasions.map((o, idx) => [o.id, idx]));
   const titleById = new Map(occasions.map((o) => [o.id, o.title]));
   const ordered = guest.rsvps.toSorted(
@@ -72,7 +72,7 @@ function formatGuestRsvps(
   );
   return ordered
     .map((rsvp) => {
-      const title = titleById.get(rsvp.occasion_id) ?? 'Occasion';
+      const title = titleById.get(rsvp.occasion_id) ?? 'Event';
       const detail =
         rsvp.status === 'attending'
           ? `${rsvp.attending_pax ?? 0}/${rsvp.max_pax}`

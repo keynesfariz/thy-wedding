@@ -510,7 +510,6 @@ export function Attire({
   invalid = false,
 }: {
   draft: Dress | null;
-  saved?: Dress | null;
   defaults?: Dress | null;
   onChange: (next: DressUpdater) => void;
   dirty: boolean;

@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Users } from 'lucide-react';
-import { createSerializer, parseAsString } from 'nuqs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/saas-page-header';
@@ -10,14 +9,14 @@ import {
   ShellBreadcrumb,
   type BreadcrumbLink,
 } from '@/components/saas-shell-nav';
+import { serializeGuestFilters } from '../guests/filters';
 import type { EventGuestRow } from './occasion-guests';
+import { breadcrumbClick } from './workspace';
 
 export type { EventGuestRow };
 
-const serializeGuestsUrl = createSerializer({ occasionId: parseAsString });
-
 function buildOccasionRsvpHref(weddingId: string, occasionId: string): string {
-  return serializeGuestsUrl(
+  return serializeGuestFilters(
     `/dashboard/weddings/${encodeURIComponent(weddingId)}/guests`,
     { occasionId },
   );
@@ -103,14 +102,6 @@ export function GuestInformationLinks({
   );
 }
 
-function navClick(action: () => void) {
-  return (e: MouseEvent<HTMLAnchorElement>) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    action();
-  };
-}
-
 export function EventGuestListView({
   weddingId,
   eventId,
@@ -133,16 +124,20 @@ export function EventGuestListView({
   onReturnInformation: () => void;
 }) {
   const parents: BreadcrumbLink[] = [
-    { label: 'Events', href: '#events', onClick: navClick(onLeaveEvents) },
+    {
+      label: 'Events',
+      href: '#events',
+      onClick: breadcrumbClick(onLeaveEvents),
+    },
     {
       label: eventTitle,
       href: `#event-${eventId}-details`,
-      onClick: navClick(onReturnDetails),
+      onClick: breadcrumbClick(onReturnDetails),
     },
     {
       label: 'Guest Information',
       href: `#event-${eventId}-information`,
-      onClick: navClick(onReturnInformation),
+      onClick: breadcrumbClick(onReturnInformation),
     },
   ];
   const rsvpHref = buildOccasionRsvpHref(weddingId, eventId);

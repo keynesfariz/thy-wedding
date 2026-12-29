@@ -1,5 +1,4 @@
 import type { Tables } from '@/lib/supabase/database.types';
-import type { sections } from '@/lib/events/schema';
 export type Occasion = Tables<'occasions'>;
 export type MealSnapshot = {
   label: string;
@@ -13,7 +12,6 @@ export type Change = {
     | 'meal'
     | 'labels'
     | 'dress'
-    | keyof typeof sections
     | 'pin'
     | 'delete'
     | 'removeMeal'

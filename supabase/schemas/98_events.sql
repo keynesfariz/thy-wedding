@@ -275,7 +275,7 @@ DECLARE
   existing_item jsonb;
   existing_pos integer;
 BEGIN
-  IF p_section NOT IN ('rundown_items', 'information_items', 'travel_blocks') THEN
+  IF p_section NOT IN ('information_items', 'travel_blocks') THEN
     RAISE EXCEPTION 'Invalid occasion section';
   END IF;
 
@@ -298,7 +298,6 @@ BEGIN
   END IF;
 
   SELECT CASE
-    WHEN p_section = 'rundown_items' THEN coalesce(rundown_items, '[]'::jsonb)
     WHEN p_section = 'information_items' THEN coalesce(information_items, '[]'::jsonb)
     ELSE coalesce(travel_blocks, '[]'::jsonb)
   END
@@ -332,11 +331,7 @@ BEGIN
     next_items := jsonb_set(current_items, ARRAY[(existing_pos - 1)::text], p_item, false);
   END IF;
 
-  IF p_section = 'rundown_items' THEN
-    UPDATE public.occasions
-    SET rundown_items = next_items, updated_at = now()
-    WHERE wedding_id = p_wedding_id AND id = p_occasion_id;
-  ELSIF p_section = 'information_items' THEN
+  IF p_section = 'information_items' THEN
     UPDATE public.occasions
     SET information_items = next_items, updated_at = now()
     WHERE wedding_id = p_wedding_id AND id = p_occasion_id;
@@ -367,7 +362,7 @@ DECLARE
   next_items jsonb;
   existing_item jsonb;
 BEGIN
-  IF p_section NOT IN ('rundown_items', 'information_items', 'travel_blocks') THEN
+  IF p_section NOT IN ('information_items', 'travel_blocks') THEN
     RAISE EXCEPTION 'Invalid occasion section';
   END IF;
 
@@ -380,7 +375,6 @@ BEGIN
   END IF;
 
   SELECT CASE
-    WHEN p_section = 'rundown_items' THEN coalesce(rundown_items, '[]'::jsonb)
     WHEN p_section = 'information_items' THEN coalesce(information_items, '[]'::jsonb)
     ELSE coalesce(travel_blocks, '[]'::jsonb)
   END
@@ -414,11 +408,7 @@ BEGIN
   FROM jsonb_array_elements(current_items) WITH ORDINALITY AS t(elem, pos)
   WHERE (elem->>'id')::uuid IS DISTINCT FROM p_item_id;
 
-  IF p_section = 'rundown_items' THEN
-    UPDATE public.occasions
-    SET rundown_items = next_items, updated_at = now()
-    WHERE wedding_id = p_wedding_id AND id = p_occasion_id;
-  ELSIF p_section = 'information_items' THEN
+  IF p_section = 'information_items' THEN
     UPDATE public.occasions
     SET information_items = next_items, updated_at = now()
     WHERE wedding_id = p_wedding_id AND id = p_occasion_id;
