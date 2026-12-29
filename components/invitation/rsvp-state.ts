@@ -1,5 +1,11 @@
 import type { GuestOccasionRsvp, MealOption } from '@/lib/invitation/model';
 
+interface RetainedMealSelection {
+  id: string;
+  label: string;
+  quantity: number;
+}
+
 export interface OccasionDraft {
   occasionId: string;
   title: string;
@@ -9,6 +15,21 @@ export interface OccasionDraft {
   dietaryNotes: string;
   mealOptions: MealOption[];
   mealQuantities: Record<string, number>;
+  inactiveSelections: RetainedMealSelection[];
+}
+
+function buildInactiveSelections(
+  response: GuestOccasionRsvp,
+  mealOptions: MealOption[],
+): RetainedMealSelection[] {
+  const activeIds = new Set(mealOptions.map((m) => m.id));
+  return (response.meal_selections ?? [])
+    .filter((sel) => !activeIds.has(sel.meal_option_id) && sel.quantity > 0)
+    .map((sel) => ({
+      id: sel.meal_option_id,
+      label: sel.label ?? sel.meal_option_id,
+      quantity: sel.quantity,
+    }));
 }
 
 function buildInitialMealQuantities(
@@ -46,6 +67,7 @@ function toOccasionDraft(
     dietaryNotes: response.dietary_notes ?? '',
     mealOptions,
     mealQuantities: buildInitialMealQuantities(response, mealOptions),
+    inactiveSelections: buildInactiveSelections(response, mealOptions),
   };
 }
 

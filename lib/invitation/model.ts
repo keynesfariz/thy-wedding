@@ -64,6 +64,7 @@ export type MealOption = {
 type MealSelection = {
   meal_option_id: string;
   quantity: number;
+  label?: string;
 };
 
 export type GuestOccasionRsvp = Pick<

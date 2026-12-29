@@ -187,4 +187,73 @@ describe('Interactive Guest /rsvp UI', () => {
     expect(screen.getByText(/Beef Rendang/i)).toBeTruthy();
     expect(screen.getByText(/No nuts/i)).toBeTruthy();
   });
+
+  it('renders previously selected inactive meal labels in read-only summary without exposing raw UUIDs', () => {
+    const guestWithInactiveSelection = makeGuest({
+      rsvps: [
+        {
+          occasion_id: DINNER_ID,
+          status: 'attending',
+          attending_pax: 2,
+          max_pax: 3,
+          dietary_notes: null,
+          responded_at: '2026-12-20T00:00:00Z',
+          meal_selections: [
+            { meal_option_id: BEEF_ID, quantity: 2, label: 'Beef Rendang' },
+          ],
+          meal_options: [
+            {
+              id: SALMON_ID,
+              label: 'Grilled Salmon',
+              description: null,
+              sort_order: 1,
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <Rsvp
+        wedding={makeWedding({ rsvp_deadline: '2020-01-01T00:00:00Z' })}
+        guest={guestWithInactiveSelection}
+      />,
+    );
+
+    expect(screen.getByText(/Beef Rendang × 2/)).toBeTruthy();
+    expect(screen.queryByText(new RegExp(BEEF_ID))).toBeNull();
+  });
+
+  it('hides unavailable meals from RSVP selection while showing retained inactive selections before deadline', () => {
+    const guestWithInactiveSelection = makeGuest({
+      rsvps: [
+        {
+          occasion_id: DINNER_ID,
+          status: 'attending',
+          attending_pax: 1,
+          max_pax: 2,
+          dietary_notes: null,
+          responded_at: '2026-12-20T00:00:00Z',
+          meal_selections: [
+            { meal_option_id: BEEF_ID, quantity: 1, label: 'Beef Rendang' },
+          ],
+          meal_options: [
+            {
+              id: SALMON_ID,
+              label: 'Grilled Salmon',
+              description: null,
+              sort_order: 1,
+            },
+          ],
+        },
+      ],
+    });
+
+    render(<Rsvp wedding={makeWedding()} guest={guestWithInactiveSelection} />);
+
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(1);
+    expect(radios[0].getAttribute('aria-label')).toBe('Grilled Salmon');
+    expect(screen.getByText(/Beef Rendang × 1/)).toBeTruthy();
+  });
 });

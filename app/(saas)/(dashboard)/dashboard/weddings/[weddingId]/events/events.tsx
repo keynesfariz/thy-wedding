@@ -19,8 +19,8 @@ import { dress, labels as labelsSchema, type Dress } from '@/lib/events/schema';
 import type { EventLabelsDraft } from '@/lib/events/labels';
 import type { Tables } from '@/lib/supabase/database.types';
 import type { Change, Occasion } from './types';
-import { Meals } from './sections';
 import { GuestInformationSection, TravelSection } from './info-travel-sections';
+import { Meals } from './meals';
 import { Rundown } from './rundown';
 import { Attire, Labels } from './dress';
 import { Core } from './core';
@@ -53,13 +53,14 @@ const NOTICE_ID = 'event-editor';
 type Commit = (
   change: Change,
   notice: string,
-) => Promise<{ ok: boolean; created?: string }>;
+) => Promise<{ ok: boolean; error?: string; created?: string }>;
 
 type Props = {
   id: string;
   owner?: boolean;
   events: Occasion[];
   meals: Tables<'occasion_meal_options'>[];
+  mealCounts?: Record<string, number>;
   zone: string;
   locale: string;
   pinned: string | null;
@@ -77,6 +78,19 @@ function breadcrumbClick(action: () => void) {
     e.preventDefault();
     action();
   };
+}
+
+function defaultDressScope(events: Occasion[]): string {
+  const ordered = sortOccasions(events);
+  if (ordered.length === 0) return 'Default dress code for future events.';
+  const inheriting = ordered.filter((e) => e.dress_code === null);
+  if (inheriting.length === 0) {
+    return 'No events currently inherit this default. Custom event dress codes stay unchanged.';
+  }
+  const names = inheriting.map((e) => e.title).join(', ');
+  return inheriting.length < ordered.length
+    ? `Applies to ${names}. Custom event dress codes stay unchanged.`
+    : `Applies to ${names}.`;
 }
 
 function EventRowActions({
@@ -349,20 +363,6 @@ function NewEventView({
   );
 }
 
-const SECTION_NOTICE_PREFIX: Record<string, string> = {
-  rundown_items: 'Rundown saved for',
-  information_items: 'Guest Information saved for',
-  travel_blocks: 'Travel saved for',
-  meal: 'Meal option saved for',
-  removeMeal: 'Meal option deleted for',
-  order: 'Meal order saved for',
-};
-
-function sectionSaveNotice(kind: Change['kind'], title: string) {
-  const prefix = SECTION_NOTICE_PREFIX[kind];
-  return prefix ? `${prefix} ${title}.` : `${title} saved.`;
-}
-
 function useEventDrafts(event: Occasion, zone: string, onCommit: Commit) {
   const [savedDetails, setSavedDetails] = useState<DetailsDraft>(() =>
     detailsFromOccasion(event, zone),
@@ -443,6 +443,7 @@ function EventEditorView({
     locale,
     urls,
     meals,
+    mealCounts = {},
     pinned,
     countdownFeature,
     defaults,
@@ -457,10 +458,6 @@ function EventEditorView({
   function leave() {
     if (confirmDiscard(drafts.pendingNames)) onClose();
   }
-
-  const saveSection = (change: Change) => {
-    void onCommit(change, sectionSaveNotice(change.kind, event.title));
-  };
 
   const sections: WorkspaceSection[] = [
     {
@@ -511,9 +508,12 @@ function EventEditorView({
       name: 'Meal Options',
       body: (
         <Meals
-          event={event.id}
-          save={saveSection}
+          weddingId={id}
+          eventId={event.id}
+          eventTitle={event.title}
           rows={meals.filter((x) => x.occasion_id === event.id)}
+          selectionCounts={mealCounts}
+          onCommit={onCommit}
         />
       ),
     },
@@ -531,6 +531,7 @@ function EventEditorView({
           dirty={drafts.dressDirty}
           onSave={() => void drafts.saveDress()}
           event={event.id}
+          scope={`${event.title} only`}
           id={id}
           urls={urls}
           invalid={drafts.dressInvalid}
@@ -673,6 +674,7 @@ function GeneralSettingsView({
           onChange={setDressDraft}
           dirty={dressDirty}
           onSave={() => void saveDefaultDress()}
+          scope={defaultDressScope(props.events)}
           id={id}
           urls={urls}
           invalid={dressInvalid}
@@ -740,7 +742,7 @@ export function Events(props: Props) {
         const result = await saveEvents(id, change);
         if (result.error) {
           toast.error(result.error, { id: NOTICE_ID });
-          resolve({ ok: false });
+          resolve({ ok: false, error: result.error });
           return;
         }
         if (change.kind === 'delete') setView('');

@@ -250,7 +250,7 @@ describe('Events full-width tabbed editor & General Settings (#123)', () => {
     expect(mocks.saveEvents).not.toHaveBeenCalled();
 
     fireEvent.click(
-      screen.getByRole('checkbox', { name: /Customize for this Event/i }),
+      screen.getByRole('button', { name: /Customize for this event/i }),
     );
     const dressTitle = screen.getByLabelText(/Dress code title/i);
     fireEvent.change(dressTitle, { target: { value: 'Black Tie' } });

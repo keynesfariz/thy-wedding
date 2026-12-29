@@ -16,6 +16,33 @@ import {
 
 import type { Change } from './types';
 type DB = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+class StaleWriteError extends Error {}
+
+const mealSnapshot = z.object({
+  label: z.string(),
+  description: z.string().nullable(),
+  is_active: z.boolean(),
+});
+
+type MealFilter<T> = {
+  eq(col: 'label', val: string): T;
+  eq(col: 'is_active', val: boolean): T;
+  eq(col: 'description', val: string): T;
+  is(col: 'description', val: null): T;
+};
+
+function matchExpectedMeal<T extends MealFilter<T>>(
+  query: T,
+  expected: z.infer<typeof mealSnapshot>,
+): T {
+  const next = query
+    .eq('label', expected.label)
+    .eq('is_active', expected.is_active);
+  return expected.description === null
+    ? next.is('description', null)
+    : next.eq('description', expected.description);
+}
 async function attire(
   db: DB,
   wedding: string,
@@ -44,54 +71,86 @@ async function attire(
       .single()
       .throwOnError();
 }
-async function saveMeal(
+async function removeMeal(
+  db: DB,
+  wedding_id: string,
+  occasion_id: string,
+  change: Change,
+) {
+  let del = db
+    .from('occasion_meal_options')
+    .delete()
+    .eq('wedding_id', wedding_id)
+    .eq('occasion_id', occasion_id)
+    .eq('id', z.uuid().parse(change.option));
+  if (change.expected) {
+    del = matchExpectedMeal(del, mealSnapshot.parse(change.expected));
+  }
+  const { data, error } = await del.select('id').maybeSingle();
+  if (error) throw error;
+  if (!data) throw new StaleWriteError();
+}
+
+async function updateMeal(
+  db: DB,
+  wedding_id: string,
+  occasion_id: string,
+  change: Change,
+) {
+  let upd = db
+    .from('occasion_meal_options')
+    .update(meal.parse(change.value))
+    .eq('wedding_id', wedding_id)
+    .eq('occasion_id', occasion_id)
+    .eq('id', z.uuid().parse(change.option));
+  if (change.expected) {
+    upd = matchExpectedMeal(upd, mealSnapshot.parse(change.expected));
+  }
+  const { data, error } = await upd.select('id').maybeSingle();
+  if (error) throw error;
+  if (!data) throw new StaleWriteError();
+}
+
+async function createMeal(
   db: DB,
   wedding_id: string,
   occasion_id: string,
   change: Change,
 ) {
   const query = () => db.from('occasion_meal_options');
-  if (change.kind === 'removeMeal') {
-    await query()
-      .delete()
-      .eq('wedding_id', wedding_id)
-      .eq('occasion_id', occasion_id)
-      .eq('id', z.uuid().parse(change.option))
-      .select('id')
-      .single()
-      .throwOnError();
-    return;
-  }
+  const { data } = await query()
+    .select('sort_order')
+    .eq('wedding_id', wedding_id)
+    .eq('occasion_id', occasion_id)
+    .order('sort_order', { ascending: false })
+    .limit(1)
+    .throwOnError();
+  const id = change.clientId ? z.uuid().parse(change.clientId) : undefined;
+  await query()
+    .insert({
+      ...(id ? { id } : {}),
+      ...meal.parse(change.value),
+      wedding_id,
+      occasion_id,
+      sort_order: nextOrder(data),
+    })
+    .select('id')
+    .single()
+    .throwOnError();
+}
 
-  const fields = meal.parse(change.value);
-  if (change.option) {
-    await query()
-      .update(fields)
-      .eq('wedding_id', wedding_id)
-      .eq('occasion_id', occasion_id)
-      .eq('id', z.uuid().parse(change.option))
-      .select('id')
-      .single()
-      .throwOnError();
-  } else {
-    const { data } = await query()
-      .select('sort_order')
-      .eq('wedding_id', wedding_id)
-      .eq('occasion_id', occasion_id)
-      .order('sort_order', { ascending: false })
-      .limit(1)
-      .throwOnError();
-    await query()
-      .insert({
-        ...fields,
-        wedding_id,
-        occasion_id,
-        sort_order: nextOrder(data),
-      })
-      .select('id')
-      .single()
-      .throwOnError();
+function saveMeal(
+  db: DB,
+  wedding_id: string,
+  occasion_id: string,
+  change: Change,
+) {
+  if (change.kind === 'removeMeal') {
+    return removeMeal(db, wedding_id, occasion_id, change);
   }
+  return change.option
+    ? updateMeal(db, wedding_id, occasion_id, change)
+    : createMeal(db, wedding_id, occasion_id, change);
 }
 function nextOrder(rows: { sort_order: number }[]) {
   return (rows[0]?.sort_order ?? -1) + 1;
@@ -202,7 +261,18 @@ export async function saveEvents(id: string, change: Change) {
       const issue = error.issues[0];
       return { error: [issue.path.join(' '), issue.message].join(' ') };
     }
-    if ((error as { code: string }).code === '23503')
+    if (error instanceof StaleWriteError) {
+      return {
+        error: 'This meal option changed elsewhere. Refresh and try again.',
+      };
+    }
+    if ((error as { code?: string }).code === '23505') {
+      return {
+        error:
+          'This meal option was already saved. Refresh to see the latest list.',
+      };
+    }
+    if ((error as { code?: string }).code === '23503')
       return {
         error: 'Move or delete scoped FAQs in FAQs before deleting this event.',
       };
