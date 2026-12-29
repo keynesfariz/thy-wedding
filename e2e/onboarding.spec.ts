@@ -508,6 +508,7 @@ test('previews and prices Starting Designs across onboarding and /dashboard/new,
     await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
     createdWeddingIds.push(page.url().split('/').pop()!);
   } finally {
+    await page.goto('about:blank').catch(() => undefined);
     if (createdWeddingIds.length > 0) {
       await db
         .from('weddings')
