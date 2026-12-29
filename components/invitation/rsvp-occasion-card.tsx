@@ -178,6 +178,15 @@ export function RsvpOccasionCard({ draft, locale, disabled, onChange }: Props) {
               </div>
             </div>
 
+            {draft.inactiveSelections.length > 0 && (
+              <p className="tw-rsvp-readonly-meta">
+                <strong>{text.savedUnavailableMealsLabel}:</strong>{' '}
+                {draft.inactiveSelections
+                  .map((m) => `${m.label} × ${m.quantity}`)
+                  .join(', ')}
+              </p>
+            )}
+
             {draft.mealOptions.length > 0 && (
               <MealSelector
                 draft={draft}
