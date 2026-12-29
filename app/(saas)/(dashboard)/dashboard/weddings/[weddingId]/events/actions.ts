@@ -13,6 +13,7 @@ import {
   labels,
   photoIds,
 } from '@/lib/events/schema';
+import { isFutureStart } from '@/lib/events/countdown';
 
 import type { Change } from './types';
 type DB = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -168,13 +169,16 @@ async function apply(db: DB, id: string, zone: string, change: Change) {
       .select('id')
       .single()
       .throwOnError();
-  if (event)
-    await occasions()
-      .select('id')
-      .eq('wedding_id', id)
-      .eq('id', event)
-      .single()
-      .throwOnError();
+  const existing = event
+    ? (
+        await occasions()
+          .select('id,start_at')
+          .eq('wedding_id', id)
+          .eq('id', event)
+          .single()
+          .throwOnError()
+      ).data
+    : null;
 
   const block = () => {
     const key = z
@@ -218,14 +222,16 @@ async function apply(db: DB, id: string, zone: string, change: Change) {
         .select('id')
         .single()
         .throwOnError(),
-    pin: () =>
-      db
-        .from('weddings')
-        .update({ primary_countdown_occasion_id: event ?? null })
-        .eq('id', id)
-        .select('id')
-        .single()
-        .throwOnError(),
+    pin: () => {
+      if (event && (!existing || !isFutureStart(existing.start_at, Date.now())))
+        throw Error('Event already started');
+      return db
+        .rpc('pin_countdown_occasion', {
+          p_wedding_id: id,
+          p_occasion_id: event ?? null,
+        })
+        .throwOnError();
+    },
     labels: () =>
       db
         .from('weddings')
@@ -245,6 +251,30 @@ async function apply(db: DB, id: string, zone: string, change: Change) {
   if (change.kind === 'create') return (await commands.create()).data.id;
   await commands[change.kind]();
 }
+const DB_ERROR_MESSAGES: Record<string, string> = {
+  '23503': 'Move or delete scoped FAQs in FAQs before deleting this event.',
+  '23505':
+    'This meal option was already saved. Refresh to see the latest list.',
+};
+
+function formatSaveError(error: unknown): string {
+  if (error instanceof z.ZodError) {
+    const issue = error.issues[0];
+    return [issue.path.join(' '), issue.message].join(' ');
+  }
+  if (error instanceof StaleWriteError) {
+    return 'This meal option changed elsewhere. Refresh and try again.';
+  }
+  const pg = error as { code?: string; message?: string };
+  if (pg.code && pg.code in DB_ERROR_MESSAGES) {
+    return DB_ERROR_MESSAGES[pg.code];
+  }
+  if (pg.message === 'Event already started') {
+    return 'Only upcoming events can be pinned to the countdown.';
+  }
+  return 'Could not save. Refresh and try again.';
+}
+
 export async function saveEvents(id: string, change: Change) {
   const { wedding } = await getWedding(id);
   const db = await createSupabaseServerClient();
@@ -257,25 +287,6 @@ export async function saveEvents(id: string, change: Change) {
     refresh();
     return { created };
   } catch (error) {
-    if (error instanceof z.ZodError) {
-      const issue = error.issues[0];
-      return { error: [issue.path.join(' '), issue.message].join(' ') };
-    }
-    if (error instanceof StaleWriteError) {
-      return {
-        error: 'This meal option changed elsewhere. Refresh and try again.',
-      };
-    }
-    if ((error as { code?: string }).code === '23505') {
-      return {
-        error:
-          'This meal option was already saved. Refresh to see the latest list.',
-      };
-    }
-    if ((error as { code?: string }).code === '23503')
-      return {
-        error: 'Move or delete scoped FAQs in FAQs before deleting this event.',
-      };
-    return { error: 'Could not save. Refresh and try again.' };
+    return { error: formatSaveError(error) };
   }
 }

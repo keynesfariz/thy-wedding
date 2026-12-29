@@ -1696,6 +1696,10 @@ export type Database = {
           storage_path: string;
         }[];
       };
+      pin_countdown_occasion: {
+        Args: { p_occasion_id?: string | null; p_wedding_id: string };
+        Returns: undefined;
+      };
       prune_expired_media: {
         Args: { p_removed_paths: string[] };
         Returns: undefined;

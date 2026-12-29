@@ -1,7 +1,14 @@
 'use client';
 
 import { useEffect, useState, useTransition, type MouseEvent } from 'react';
-import { CalendarDays, ChevronRight, Plus, Settings2 } from 'lucide-react';
+import {
+  CalendarDays,
+  ChevronRight,
+  Pin,
+  PinOff,
+  Plus,
+  Settings2,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FieldSet } from '@/components/ui/field';
 import { Badge } from '@/components/ui/badge';
@@ -13,6 +20,7 @@ import {
   FeatureHeader,
   FeatureVisibilitySwitch,
 } from '@/components/content/feature-header';
+import { isFutureStart } from '@/lib/events/countdown';
 import { sortOccasions } from '@/lib/events/order';
 import { toast } from '@/components/ui/toast';
 import { dress, labels as labelsSchema, type Dress } from '@/lib/events/schema';
@@ -25,6 +33,7 @@ import { Rundown } from './rundown';
 import { Attire, Labels } from './dress';
 import { Core } from './core';
 import { saveEvents } from './actions';
+import { useCountdownBoundary } from './countdown-clock';
 import { TabbedWorkspace, type WorkspaceSection } from './workspace';
 import {
   EventGuestListView,
@@ -80,6 +89,55 @@ function breadcrumbClick(action: () => void) {
   };
 }
 
+function PinCountdownAction({
+  row,
+  isPinned,
+  countdownEnabled,
+  startedCutoff,
+  onCommit,
+}: {
+  row: Occasion;
+  isPinned: boolean;
+  countdownEnabled: boolean;
+  startedCutoff: number;
+  onCommit: Commit;
+}) {
+  if (!countdownEnabled) return null;
+  if (!isFutureStart(row.start_at, startedCutoff)) {
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled
+        aria-label={'Pin countdown for ' + row.title}>
+        Already started
+      </Button>
+    );
+  }
+  return (
+    <Button
+      size="sm"
+      variant={isPinned ? 'secondary' : 'outline'}
+      aria-pressed={isPinned}
+      aria-label={
+        (isPinned ? 'Clear countdown for ' : 'Pin countdown for ') + row.title
+      }
+      onClick={() =>
+        void onCommit(
+          { kind: 'pin', event: isPinned ? undefined : row.id },
+          isPinned ? 'Countdown cleared.' : `Countdown pinned to ${row.title}.`,
+        )
+      }>
+      {isPinned ? (
+        <PinOff data-icon="inline-start" />
+      ) : (
+        <Pin data-icon="inline-start" />
+      )}
+      {isPinned ? 'Clear countdown' : 'Pin countdown'}
+    </Button>
+  );
+}
+
 function defaultDressScope(events: Occasion[]): string {
   const ordered = sortOccasions(events);
   if (ordered.length === 0) return 'Default dress code for future events.';
@@ -96,29 +154,27 @@ function defaultDressScope(events: Occasion[]): string {
 function EventRowActions({
   row,
   isPinned,
+  countdownEnabled,
+  startedCutoff,
   onSelect,
   onCommit,
 }: {
   row: Occasion;
   isPinned: boolean;
+  countdownEnabled: boolean;
+  startedCutoff: number;
   onSelect: (id: string) => void;
   onCommit: Commit;
 }) {
   return (
     <div className="flex w-full flex-wrap items-center justify-end gap-2 md:w-auto">
-      <Button
-        size="sm"
-        variant={isPinned ? 'secondary' : 'outline'}
-        onClick={() =>
-          void onCommit(
-            { kind: 'pin', event: isPinned ? undefined : row.id },
-            isPinned
-              ? 'Countdown cleared.'
-              : `Countdown pinned to ${row.title}.`,
-          )
-        }>
-        {isPinned ? 'Clear countdown' : 'Pin countdown'}
-      </Button>
+      <PinCountdownAction
+        row={row}
+        isPinned={isPinned}
+        countdownEnabled={countdownEnabled}
+        startedCutoff={startedCutoff}
+        onCommit={onCommit}
+      />
       <Button
         id={`event-edit-${row.id}`}
         size="sm"
@@ -166,6 +222,8 @@ function EventScheduleList({
   locale,
   zone,
   pinned,
+  countdownEnabled,
+  startedCutoff,
   onSelect,
   onCommit,
 }: {
@@ -173,6 +231,8 @@ function EventScheduleList({
   locale: string;
   zone: string;
   pinned: string | null;
+  countdownEnabled: boolean;
+  startedCutoff: number;
   onSelect: (id: string) => void;
   onCommit: Commit;
 }) {
@@ -231,6 +291,8 @@ function EventScheduleList({
               <EventRowActions
                 row={row}
                 isPinned={pinned === row.id}
+                countdownEnabled={countdownEnabled}
+                startedCutoff={startedCutoff}
                 onSelect={onSelect}
                 onCommit={onCommit}
               />
@@ -244,12 +306,16 @@ function EventScheduleList({
 
 function ScheduleView({
   props,
+  countdownEnabled,
+  startedCutoff,
   returnFocusId,
   onFocusRestored,
   onOpen,
   onCommit,
 }: {
   props: Props;
+  countdownEnabled: boolean;
+  startedCutoff: number;
   returnFocusId: string;
   onFocusRestored: () => void;
   onOpen: (view: string) => void;
@@ -269,7 +335,11 @@ function ScheduleView({
       <FeatureHeader
         weddingId={id}
         title="Events"
-        description="Events appear in chronological order by start time. Pin an upcoming countdown or open General Settings for Wedding-wide defaults."
+        description={
+          countdownEnabled
+            ? 'Events appear in chronological order by start time. Pin an upcoming countdown or open General Settings for Wedding-wide defaults.'
+            : 'Countdown hidden. Turn it on in General Settings.'
+        }
         feature={props.occasionsFeature ?? null}
         owner={owner}
         actions={
@@ -294,6 +364,8 @@ function ScheduleView({
         locale={locale}
         zone={zone}
         pinned={pinned}
+        countdownEnabled={countdownEnabled}
+        startedCutoff={startedCutoff}
         onSelect={onOpen}
         onCommit={onCommit}
       />
@@ -443,11 +515,15 @@ function useEventDrafts(event: Occasion, zone: string, onCommit: Commit) {
 function EventEditorView({
   props,
   event,
+  countdownEnabled,
+  startedCutoff,
   onCommit,
   onClose,
 }: {
   props: Props;
   event: Occasion;
+  countdownEnabled: boolean;
+  startedCutoff: number;
   onCommit: Commit;
   onClose: () => void;
 }) {
@@ -459,7 +535,6 @@ function EventEditorView({
     meals,
     mealCounts = {},
     pinned,
-    countdownFeature,
     defaults,
     occasionGuests = {},
     smartRsvpEnabled = true,
@@ -559,7 +634,10 @@ function EventEditorView({
     },
   ];
 
-  const isPinned = pinned === event.id && (countdownFeature?.enabled ?? true);
+  const isPinned =
+    countdownEnabled &&
+    pinned === event.id &&
+    isFutureStart(event.start_at, startedCutoff);
   const subtitle = formatEventSubtitle(event, zone, locale, isPinned);
 
   return (
@@ -602,10 +680,14 @@ function EventEditorView({
 
 function GeneralSettingsView({
   props,
+  countdownEnabled,
+  onCountdownEnabledChange,
   onCommit,
   onClose,
 }: {
   props: Props;
+  countdownEnabled: boolean;
+  onCountdownEnabledChange: (enabled: boolean) => void;
   onCommit: Commit;
   onClose: () => void;
 }) {
@@ -706,19 +788,37 @@ function GeneralSettingsView({
       body: countdownFeature ? (
         <Card className="gap-0 py-0">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 p-4">
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <CardTitle className="text-sm font-medium">
                 Wedding countdown
               </CardTitle>
               <p className="text-muted-foreground text-xs">
-                Show or hide the Wedding-wide countdown synchronized with Hero
-                &amp; Branding and Home Order.
+                {countdownEnabled
+                  ? 'Guests see the pinned event or the next event visible to them. When an event starts, the countdown moves to the next one or disappears if none remain.'
+                  : 'The countdown is hidden for everyone. Your pin stays in place until the event starts.'}
               </p>
             </div>
             <FeatureVisibilitySwitch
               weddingId={id}
-              item={countdownFeature}
+              item={{ ...countdownFeature, enabled: countdownEnabled }}
               owner={owner}
+              onEnabledChange={onCountdownEnabledChange}
+              onResult={(result) => {
+                if (result.ok) {
+                  toast.success(
+                    result.enabled
+                      ? 'Countdown shown on your wedding.'
+                      : 'Countdown hidden for everyone.',
+                    { id: NOTICE_ID, duration: 3000 },
+                  );
+                } else {
+                  toast.error(
+                    result.error ??
+                      'Unable to update visibility. Please try again.',
+                    { id: NOTICE_ID },
+                  );
+                }
+              }}
             />
           </CardHeader>
         </Card>
@@ -748,10 +848,20 @@ function GeneralSettingsView({
 }
 
 export function Events(props: Props) {
-  const { events, id, zone, locale } = props;
+  const { events, id, zone, locale, countdownFeature } = props;
   const [view, setView] = useState('');
   const [returnFocusId, setReturnFocusId] = useState('');
   const [pending, start] = useTransition();
+  const propCountdownEnabled = countdownFeature?.enabled ?? true;
+  const [countdownEnabled, setCountdownEnabled] =
+    useState(propCountdownEnabled);
+  const [syncedCountdownEnabled, setSyncedCountdownEnabled] =
+    useState(propCountdownEnabled);
+  if (propCountdownEnabled !== syncedCountdownEnabled) {
+    setSyncedCountdownEnabled(propCountdownEnabled);
+    setCountdownEnabled(propCountdownEnabled);
+  }
+  const startedCutoff = useCountdownBoundary(events);
 
   const current = events.find((x) => x.id === view);
 
@@ -779,6 +889,8 @@ export function Events(props: Props) {
       {!view && (
         <ScheduleView
           props={props}
+          countdownEnabled={countdownEnabled}
+          startedCutoff={startedCutoff}
           returnFocusId={returnFocusId}
           onFocusRestored={() => setReturnFocusId('')}
           onOpen={setView}
@@ -799,6 +911,8 @@ export function Events(props: Props) {
       {view === 'settings' && (
         <GeneralSettingsView
           props={props}
+          countdownEnabled={countdownEnabled}
+          onCountdownEnabledChange={setCountdownEnabled}
           onCommit={commit}
           onClose={() => {
             setReturnFocusId('general-settings-btn');
@@ -811,6 +925,8 @@ export function Events(props: Props) {
           key={current.id}
           props={props}
           event={current}
+          countdownEnabled={countdownEnabled}
+          startedCutoff={startedCutoff}
           onCommit={commit}
           onClose={() => {
             setReturnFocusId(`event-edit-${current.id}`);

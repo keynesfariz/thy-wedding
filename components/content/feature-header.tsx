@@ -104,6 +104,7 @@ export function FeatureVisibilitySwitch({
   label,
   showStatusBadge = false,
   onEnabledChange,
+  onResult,
 }: {
   weddingId: string;
   item: FeatureRow;
@@ -111,6 +112,11 @@ export function FeatureVisibilitySwitch({
   label?: string;
   showStatusBadge?: boolean;
   onEnabledChange?: (enabled: boolean) => void;
+  onResult?: (result: {
+    ok: boolean;
+    enabled: boolean;
+    error?: string;
+  }) => void;
 }) {
   const router = useRouter();
   const id = useId();
@@ -137,6 +143,7 @@ export function FeatureVisibilitySwitch({
     setEnabled(previous);
     onEnabledChange?.(previous);
     setError(message);
+    onResult?.({ ok: false, enabled: previous, error: message });
   }
 
   function commitToggle(nextEnabled: boolean) {
@@ -156,6 +163,7 @@ export function FeatureVisibilitySwitch({
           rollback(previous, err);
           return;
         }
+        onResult?.({ ok: true, enabled: nextEnabled });
         router.refresh();
       } catch {
         rollback(previous, 'Unable to update visibility. Please try again.');
