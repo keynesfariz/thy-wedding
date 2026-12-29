@@ -69,17 +69,47 @@ vi.mock('@/components/billing/publish-controls', () => ({
 
 vi.mock('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => ({
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            throwOnError: async () => ({
-              data: [{ id: 'f-1' }, { id: 'f-2' }],
+    from: (table: string) => {
+      if (table === 'wedding_features') {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                throwOnError: async () => ({ data: [] }),
+              }),
+              in: () => ({
+                throwOnError: async () => ({
+                  data: [
+                    { feature_key: 'smart_rsvp', enabled: true },
+                    { feature_key: 'wishes', enabled: false },
+                  ],
+                }),
+              }),
             }),
           }),
+        };
+      }
+      if (table === 'occasions') {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: () => ({
+                  throwOnError: async () => ({ data: null }),
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            throwOnError: async () => ({ data: [] }),
+          }),
         }),
-      }),
-    }),
+      };
+    },
   }),
 }));
 
@@ -438,7 +468,7 @@ describe('WeddingLayout, Overview deduplication, and lightweight topbar shell (#
 
     expect(screen.queryByText('AI Credits')).toBeNull();
     expect(screen.queryByText('Storage')).toBeNull();
-    expect(screen.getByText('Enabled features')).toBeTruthy();
+    expect(screen.getByText('Guest parties')).toBeTruthy();
   });
 
   it('renders a lightweight sticky top bar without a Wedding sidebar for Account and New Wedding', () => {

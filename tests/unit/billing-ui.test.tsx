@@ -278,12 +278,7 @@ describe('PublishReadinessCard and WeddingDangerZone UI', () => {
           weddingId={WEDDING_ID}
           weddingStatus="draft"
           isOwner={false}
-          checks={{
-            'Couple details': true,
-            'Primary Event': true,
-            'Published Design Version': false,
-            'Payment verified': false,
-          }}
+          optionalSetup={{ coupleDetails: true, primaryEvent: true }}
           readiness={{
             canPublish: false,
             blockers: [
