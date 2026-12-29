@@ -1,6 +1,7 @@
 import { test } from './runtime';
 import { expect } from '@playwright/test';
-import { createWedding, login } from './setup';
+import { createSupabaseAdminClient } from '../lib/supabase/admin';
+import { createWedding, login, seedSession } from './setup';
 
 test('Magic Link preserves onboarding choices and allows sign out', async ({
   page,
@@ -122,4 +123,179 @@ test('onboarding hydrates across time zone and rupiah formatting differences', a
   await expect(
     zone.locator('option', { hasText: /^Asia\/Makassar$/ }),
   ).toHaveCount(1);
+});
+
+test('suggests live Wedding URLs, supports Customize/Reset, identical roles, and centers on desktop and mobile', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await expect(page.getByPlaceholder(/sam-and-alex/i)).toHaveCount(0);
+  await expect(page.getByText(/marked with/i)).toHaveCount(1);
+
+  const form = page.locator('form').first();
+  const box = await form.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y).toBeGreaterThan(20);
+
+  // Identical roles disambiguate by name and drive live normalized URL suggestions.
+  await page.getByLabel('Groom role').fill('Bride');
+  await page.getByLabel('First bride full name').fill('Renée Lestari');
+  await page.getByLabel('Second bride full name').fill('Sari Dewi');
+  await expect(
+    page.getByLabel('Bride (Renée Lestari) full name'),
+  ).toBeVisible();
+  await expect(page.getByLabel('Bride (Sari Dewi) full name')).toBeVisible();
+  await expect(page.getByText('/wedding/renee-and-sari')).toBeVisible();
+
+  // Nickname takes precedence over first name in Partner order.
+  await page.getByLabel('Bride (Renée Lestari) nickname').fill('Nana');
+  await expect(page.getByText('/wedding/nana-and-sari')).toBeVisible();
+
+  // Customize stops automatic replacement and checks availability.
+  await page.getByRole('button', { name: 'Customize' }).click();
+  const urlInput = page.getByRole('textbox', { name: 'Wedding URL' });
+  await expect(urlInput).toHaveValue('nana-and-sari');
+  const customSlug = 'custom-' + crypto.randomUUID().slice(0, 8);
+  await urlInput.fill(customSlug);
+  await expect(page.getByText('Available', { exact: true })).toBeVisible();
+  await page.getByLabel('Bride (Nana) nickname').fill('Lina');
+  await expect(urlInput).toHaveValue(customSlug);
+
+  // Reset resumes automatic URL suggestion from current nicknames.
+  await page.getByRole('button', { name: 'Reset to suggested URL' }).click();
+  await expect(page.getByText('/wedding/lina-and-sari')).toBeVisible();
+
+  // Mobile layout stays free of horizontal overflow and keeps Continue reachable.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const hasOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(hasOverflow).toBe(false);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Date and time').fill('2031-06-15T10:00');
+  await page.getByLabel('Venue name').fill('Pendopo');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(
+    page.getByRole('checkbox', { name: /Smart RSVP/ }),
+  ).toBeChecked();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByLabel('Venue name')).toHaveValue('Pendopo');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Create wedding' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
+
+  // Non-Latin names on /dashboard/new fall back to an automatic wedding-<hex> slug.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/dashboard/new');
+  const newFormBox = await page.locator('main form').first().boundingBox();
+  expect(newFormBox).not.toBeNull();
+  expect(newFormBox!.y).toBeGreaterThan(56);
+  await page.getByLabel('Bride full name').fill('🌸');
+  await page.getByLabel('Groom full name').fill('✨');
+  await expect(page.getByText(/Assigned when you create/i)).toBeVisible();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Date and time').fill('2031-07-20T14:00');
+  await page.getByLabel('Venue name').fill('Pavilion');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Create wedding' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
+
+  const secondId = page.url().split('/').pop()!;
+  const { data: secondWedding } = await createSupabaseAdminClient()
+    .from('weddings')
+    .select('slug')
+    .eq('id', secondId)
+    .single()
+    .throwOnError();
+  expect(secondWedding.slug).toMatch(/^wedding-[a-f0-9]{8}$/);
+});
+
+test('handles automatic and custom URL collisions while preserving entered values', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  const token = crypto.randomUUID().slice(0, 6);
+  const firstPartner = `luna${token}`;
+  const secondPartner = `aria${token}`;
+
+  // First wedding claims the automatic slug.
+  await page.getByLabel('Bride full name').fill(firstPartner);
+  await page.getByLabel('Groom full name').fill(secondPartner);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Date and time').fill('2031-08-01T10:00');
+  await page.getByLabel('Venue name').fill('Hall A');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Create wedding' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
+  const firstId = page.url().split('/').pop()!;
+
+  // Second wedding with identical names in automatic mode resolves collision with a suffix.
+  await page.goto('/dashboard/new');
+  await page.getByLabel('Bride full name').fill(firstPartner);
+  await page.getByLabel('Groom full name').fill(secondPartner);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Date and time').fill('2031-08-02T10:00');
+  await page.getByLabel('Venue name').fill('Hall B');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Create wedding' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
+  const secondId = page.url().split('/').pop()!;
+
+  const db = createSupabaseAdminClient();
+  const { data: secondWedding } = await db
+    .from('weddings')
+    .select('slug')
+    .eq('id', secondId)
+    .single()
+    .throwOnError();
+  expect(secondWedding.slug).toMatch(
+    new RegExp(`^${firstPartner}-and-${secondPartner}-[a-f0-9]{8}$`),
+  );
+
+  // Concurrent custom URL conflict returns to Step 0 with entered values preserved.
+  const contestedSlug = `contested-${token}`;
+  await page.goto('/dashboard/new');
+  await page.getByLabel('Bride full name').fill('Dina Pratama');
+  await page.getByLabel('Groom full name').fill('Fajar Nugroho');
+  await page.getByRole('button', { name: 'Customize' }).click();
+  await page.getByRole('textbox', { name: 'Wedding URL' }).fill(contestedSlug);
+  await expect(page.getByText('Available', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Date and time').fill('2031-09-10T11:00');
+  await page.getByLabel('Venue name').fill('Taman');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  // Claim contestedSlug concurrently right before final submission.
+  await db
+    .from('weddings')
+    .update({ slug: contestedSlug })
+    .eq('id', firstId)
+    .throwOnError();
+
+  await page.getByRole('button', { name: 'Create wedding' }).click();
+  await expect(
+    page.getByText(
+      'This URL is taken. Choose another or reset to the suggested URL.',
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Wedding URL' })).toHaveValue(
+    contestedSlug,
+  );
+  await expect(page.getByLabel('Bride full name')).toHaveValue('Dina Pratama');
+
+  // Resetting to suggested URL recovers cleanly with preserved Step 1 inputs.
+  await page.getByRole('button', { name: 'Reset to suggested URL' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByLabel('Venue name')).toHaveValue('Taman');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Create wedding' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
 });
