@@ -267,7 +267,9 @@ describe('Meal Options authoring & Compact reorder (#128)', () => {
       screen.getByRole('button', { name: 'Edit Reception Dinner' }),
     );
 
-    const titleInput = screen.getByLabelText(/^Title/) as HTMLInputElement;
+    const titleInput = screen.getByLabelText(
+      /^Event title/,
+    ) as HTMLInputElement;
     fireEvent.change(titleInput, {
       target: { value: 'Reception Dinner (Draft)' },
     });
@@ -309,9 +311,9 @@ describe('Meal Options authoring & Compact reorder (#128)', () => {
     expect(screen.getByText(/Last saved order restored/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: /Details & Venue/i }));
-    expect((screen.getByLabelText(/^Title/) as HTMLInputElement).value).toBe(
-      'Reception Dinner (Draft)',
-    );
+    expect(
+      (screen.getByLabelText(/^Event title/) as HTMLInputElement).value,
+    ).toBe('Reception Dinner (Draft)');
   });
 
   it('names all visible Meal Options controls for agents', () => {
