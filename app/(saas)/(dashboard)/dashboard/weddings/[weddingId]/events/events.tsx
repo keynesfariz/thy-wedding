@@ -20,6 +20,7 @@ import type { EventLabelsDraft } from '@/lib/events/labels';
 import type { Tables } from '@/lib/supabase/database.types';
 import type { Change, Occasion } from './types';
 import { Blocks, Meals } from './sections';
+import { Rundown } from './rundown';
 import { Attire, Labels } from './dress';
 import { Core } from './core';
 import { saveEvents } from './actions';
@@ -445,7 +446,7 @@ function EventEditorView({
     {
       id: 'rundown',
       name: 'Rundown',
-      body: <Blocks kind="rundown_items" event={event} save={saveSection} />,
+      body: <Rundown weddingId={id} event={event} />,
     },
     {
       id: 'information',
