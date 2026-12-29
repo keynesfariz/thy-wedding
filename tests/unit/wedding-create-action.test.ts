@@ -1,15 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { mockRedirect, mockGetProfile, mockRequireUser, mockRpc } = vi.hoisted(
-  () => ({
-    mockRedirect: vi.fn((url: string) => {
-      throw new Error(`NEXT_REDIRECT:${url}`);
-    }),
-    mockGetProfile: vi.fn(),
-    mockRequireUser: vi.fn(),
-    mockRpc: vi.fn(),
+const {
+  mockRedirect,
+  mockGetProfile,
+  mockRequireUser,
+  mockRpc,
+  mockAdminFrom,
+} = vi.hoisted(() => ({
+  mockRedirect: vi.fn((url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
   }),
-);
+  mockGetProfile: vi.fn(),
+  mockRequireUser: vi.fn(),
+  mockRpc: vi.fn(),
+  mockAdminFrom: vi.fn(),
+}));
 
 vi.mock('next/navigation', () => ({ redirect: mockRedirect }));
 vi.mock('@/lib/auth/session', () => ({
@@ -22,7 +27,9 @@ vi.mock('@/lib/supabase/server', () => ({
   })),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  createSupabaseAdminClient: vi.fn(),
+  createSupabaseAdminClient: vi.fn(() => ({
+    from: mockAdminFrom,
+  })),
 }));
 
 import { createWedding } from '@/lib/wedding/actions';
@@ -209,5 +216,77 @@ describe('createWedding server action', () => {
         ],
       }),
     );
+    expect(mockAdminFrom).not.toHaveBeenCalled();
+  });
+
+  it('rechecks gallery availability before creating a wedding from a selected starting design', async () => {
+    const designId = '11111111-1111-4111-8111-111111111111';
+    mockGetProfile.mockResolvedValue({ display_name: 'Ayu' });
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: { design_id: designId },
+      error: null,
+    });
+    const or = vi.fn(() => ({ maybeSingle }));
+    const eq = vi.fn(() => ({ or }));
+    const select = vi.fn(() => ({ eq }));
+    mockAdminFrom.mockReturnValue({ select });
+    mockRpc.mockReturnValue({
+      single: vi.fn().mockResolvedValue({
+        data: { wedding_id: 'w-5', design_id: 'd-5' },
+        error: null,
+      }),
+    });
+
+    await expect(createWedding(makeForm({ design: designId }))).rejects.toThrow(
+      'NEXT_REDIRECT:/dashboard/weddings/w-5',
+    );
+
+    expect(mockAdminFrom).toHaveBeenCalledWith('public_gallery_designs');
+    expect(eq).toHaveBeenCalledWith('design_id', designId);
+    expect(or).toHaveBeenCalledWith('kind.eq.studio,tier.eq.open');
+    expect(mockRpc).toHaveBeenCalledWith(
+      'create_wedding',
+      expect.objectContaining({
+        p_source_design_id: designId,
+      }),
+    );
+  });
+
+  it('blocks creation and returns a design field error when the selected starting design is no longer available', async () => {
+    const designId = '22222222-2222-4222-8222-222222222222';
+    mockGetProfile.mockResolvedValue({ display_name: 'Ayu' });
+    const maybeSingle = vi.fn().mockResolvedValue({
+      data: null,
+      error: null,
+    });
+    const or = vi.fn(() => ({ maybeSingle }));
+    const eq = vi.fn(() => ({ or }));
+    const select = vi.fn(() => ({ eq }));
+    mockAdminFrom.mockReturnValue({ select });
+
+    const result = await createWedding(makeForm({ design: designId }));
+
+    expect(mockRpc).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      field: 'design',
+      unavailableDesignId: designId,
+      message:
+        'This starting design is no longer available in the Shared Gallery. Choose another starting design to continue.',
+    });
+  });
+
+  it('blocks creation when an invalid non-UUID starting design value is submitted', async () => {
+    mockGetProfile.mockResolvedValue({ display_name: 'Ayu' });
+
+    const result = await createWedding(makeForm({ design: 'not-a-uuid' }));
+
+    expect(mockAdminFrom).not.toHaveBeenCalled();
+    expect(mockRpc).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      field: 'design',
+      unavailableDesignId: 'not-a-uuid',
+      message:
+        'This starting design is no longer available in the Shared Gallery. Choose another starting design to continue.',
+    });
   });
 });

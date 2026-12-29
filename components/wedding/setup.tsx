@@ -3,6 +3,7 @@ import { cacheTags } from '@/lib/cache/tags';
 import { cacheLife, cacheTag } from 'next/cache';
 import { getProfile } from '@/lib/auth/session';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import type { StartingDesignOption } from './starting-design-grid';
 import { Wizard } from './wizard';
 
 // ICU aliases and UTC support vary between Node and browsers.
@@ -28,7 +29,7 @@ async function gallery(id?: string) {
   cacheTag(cacheTags.gallery());
   const query = createSupabaseAdminClient()
     .from('public_gallery_designs')
-    .select('design_id,name,kind')
+    .select('design_id,name,kind,tier,studio_price_idr,creator_display_name')
     .or('kind.eq.studio,tier.eq.open');
   const { data } = await (
     id
@@ -52,9 +53,17 @@ export default async function Setup({
     remix && !popular.some((d) => d.design_id === remix)
       ? await gallery(remix)
       : [];
-  const designs = [...extra, ...popular].flatMap((d) =>
-    d.design_id ? [{ id: d.design_id, label: d.kind + ' · ' + d.name }] : [],
-  );
+  const designs: StartingDesignOption[] = [...extra, ...popular]
+    .filter((d): d is typeof d & { design_id: string; name: string } =>
+      Boolean(d.design_id && d.name),
+    )
+    .map((d) => ({
+      id: d.design_id,
+      name: d.name,
+      kind: d.kind === 'studio' ? 'studio' : 'community',
+      creatorDisplayName: d.creator_display_name,
+      studioPriceIdr: Number(d.studio_price_idr ?? 0),
+    }));
   return (
     <Wizard
       timeZones={timeZones}

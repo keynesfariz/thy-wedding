@@ -299,3 +299,217 @@ test('handles automatic and custom URL collisions while preserving entered value
   await page.getByRole('button', { name: 'Create wedding' }).click();
   await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
 });
+
+test('previews and prices Starting Designs across onboarding and /dashboard/new, handles Start with AI and availability loss', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  const db = createSupabaseAdminClient();
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const studioId = crypto.randomUUID();
+  const studioPublishedVersionId = crypto.randomUUID();
+  const studioWorkingVersionId = crypto.randomUUID();
+  const studioName = `Studio Botanical ${suffix}`;
+
+  await db
+    .from('designs')
+    .insert({
+      id: studioId,
+      name: studioName,
+      kind: 'studio',
+      tier: 'open',
+      studio_price_idr: 149_000,
+      studio_published: false,
+      remix_count: 9999,
+    })
+    .throwOnError();
+  await db
+    .from('design_versions')
+    .insert([
+      {
+        id: studioPublishedVersionId,
+        design_id: studioId,
+        source: 'studio_seed',
+        version_number: 1,
+        tokens_json: { background: '#faf6f0', foreground: '#231f20' },
+        google_fonts_json: ['Playfair Display'],
+        sanitized_css: '.tw-hero { color: #231f20; }',
+        sanitizer_version: '1',
+      },
+      {
+        id: studioWorkingVersionId,
+        design_id: studioId,
+        source: 'manual',
+        version_number: 2,
+        tokens_json: { background: '#111111', foreground: '#ffffff' },
+        google_fonts_json: ['Inter'],
+        sanitized_css: '.tw-hero { color: #ffffff; }',
+        sanitizer_version: '1',
+      },
+    ])
+    .throwOnError();
+  await db
+    .from('designs')
+    .update({
+      studio_published: true,
+      studio_published_version_id: studioPublishedVersionId,
+      current_version_id: studioWorkingVersionId,
+    })
+    .eq('id', studioId)
+    .throwOnError();
+
+  const createdWeddingIds: string[] = [];
+  try {
+    // 1. Incoming valid Remix on /onboarding preserves selection, updates paid estimate, and supports independent Preview.
+    await page.goto(`/onboarding?remix=${studioId}`);
+    await page.getByLabel('Bride full name').fill('Nadia Putri');
+    await page.getByLabel('Groom full name').fill('Raka Pratama');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel('Date and time').fill('2031-10-10T10:00');
+    await page.getByLabel('Venue name').fill('Pendopo');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.locator('strong[aria-live="polite"]')).toHaveText(
+      /^Estimated total Rp\u00a0248\.000$/,
+    );
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    await expect(page.locator('[data-illustration="blank"]')).toBeVisible();
+    await expect(page.locator('[data-illustration="ai"]')).toBeVisible();
+    const studioRadio = page.getByRole('radio', {
+      name: new RegExp(studioName),
+    });
+    await expect(studioRadio).toBeChecked();
+    await expect(
+      page.locator(`iframe[title="${studioName} thumbnail"]`),
+    ).toHaveAttribute('sandbox', '');
+    await expect(page.getByText(/pay only when publishing/i)).toBeVisible();
+
+    // Separate enlarged Preview opens dialog without changing selection.
+    await page.getByRole('button', { name: `Preview ${studioName}` }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(
+      page.locator(`iframe[title="${studioName} enlarged preview"]`),
+    ).toHaveAttribute('sandbox', '');
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(studioRadio).toBeChecked();
+
+    // Switching away removes the paid Studio Design charge; selecting it again restores it.
+    const blankRadio = page.getByRole('radio', { name: 'Blank starter' });
+    await blankRadio.click();
+    await expect(page.locator('strong[aria-live="polite"]')).toHaveText(
+      /^Estimated total Rp\u00a099\.000$/,
+    );
+    await studioRadio.click();
+    await expect(page.locator('strong[aria-live="polite"]')).toHaveText(
+      /^Estimated total Rp\u00a0248\.000$/,
+    );
+
+    // Creating a wedding from the paid Studio Design uses the published version and preserves attribution.
+    await page.getByRole('button', { name: 'Create wedding' }).click();
+    await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
+    const remixWeddingId = page.url().split('/').pop()!;
+    createdWeddingIds.push(remixWeddingId);
+
+    const { data: remixedDesign } = await db
+      .from('designs')
+      .select('id,parent_design_id,root_design_id,current_version_id')
+      .eq('wedding_id', remixWeddingId)
+      .single()
+      .throwOnError();
+    expect(remixedDesign.parent_design_id).toBe(studioId);
+    expect(remixedDesign.root_design_id).toBe(studioId);
+    const { data: remixedVersion } = await db
+      .from('design_versions')
+      .select('source,sanitized_css')
+      .eq('id', remixedDesign.current_version_id!)
+      .single()
+      .throwOnError();
+    expect(remixedVersion.source).toBe('remix');
+    expect(remixedVersion.sanitized_css).toContain('#231f20');
+
+    // 2. /dashboard/new: Start with AI opens Canvas without generation or credit debit, after keyboard selection.
+    await page.goto('/dashboard/new');
+    await page.getByLabel('Bride full name').fill('Sinta Dewi');
+    await page.getByLabel('Groom full name').fill('Bima Sakti');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel('Date and time').fill('2031-11-11T10:00');
+    await page.getByLabel('Venue name').fill('Garden Hall');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    await page.getByRole('radio', { name: 'Blank starter' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(
+      page.getByRole('radio', { name: 'Start with AI' }),
+    ).toBeChecked();
+    await page.getByRole('button', { name: 'Create wedding' }).click();
+    await expect(page).toHaveURL(
+      /\/dashboard\/weddings\/[a-f0-9-]{36}\/designs\/[a-f0-9-]{36}$/,
+    );
+    const aiWeddingId = page.url().split('/')[5]!;
+    createdWeddingIds.push(aiWeddingId);
+
+    const { data: aiWedding } = await db
+      .from('weddings')
+      .select('starter_credits_remaining')
+      .eq('id', aiWeddingId)
+      .single()
+      .throwOnError();
+    expect(aiWedding.starter_credits_remaining).toBe(5);
+    const { count: runCount } = await db
+      .from('generation_runs')
+      .select('id', { count: 'exact', head: true })
+      .eq('wedding_id', aiWeddingId);
+    expect(runCount).toBe(0);
+
+    // 3. Availability recheck on /dashboard/new when selected Studio Design is unpublished before submit.
+    await page.goto(`/dashboard/new?remix=${studioId}`);
+    await page.getByLabel('Bride full name').fill('Laras Ayu');
+    await page.getByLabel('Groom full name').fill('Dimas Adi');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel('Date and time').fill('2031-12-12T10:00');
+    await page.getByLabel('Venue name').fill('Balai');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(
+      page.getByRole('radio', { name: new RegExp(studioName) }),
+    ).toBeChecked();
+
+    await db
+      .from('designs')
+      .update({ studio_published: false })
+      .eq('id', studioId)
+      .throwOnError();
+
+    await page.getByRole('button', { name: 'Create wedding' }).click();
+    await expect(
+      page.getByText(/no longer available in the Shared Gallery/i),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('radio', { name: 'Blank starter' }),
+    ).toBeChecked();
+    await expect(page.locator('strong[aria-live="polite"]')).toHaveText(
+      /^Estimated total Rp\u00a099\.000$/,
+    );
+
+    // Reselecting Blank starter and submitting succeeds on mobile width too.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(hasOverflow).toBe(false);
+    await page.getByRole('button', { name: 'Create wedding' }).click();
+    await expect(page).toHaveURL(/\/dashboard\/weddings\/[a-f0-9-]{36}$/);
+    createdWeddingIds.push(page.url().split('/').pop()!);
+  } finally {
+    if (createdWeddingIds.length > 0) {
+      await db
+        .from('weddings')
+        .delete()
+        .in('id', createdWeddingIds)
+        .throwOnError();
+    }
+    await db.from('designs').delete().eq('id', studioId).throwOnError();
+  }
+});

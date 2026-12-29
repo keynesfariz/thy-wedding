@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, useTransition, type FormEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { cn } from 'cn';
 import { FieldDescription, FieldLegend, FieldSet } from '@/components/ui/field';
 import {
@@ -18,12 +19,38 @@ import { createWedding } from '@/lib/wedding/actions';
 import { validSlug } from '@/lib/wedding/slug';
 import { Couple, Occasion, type WizardPartner } from './wedding-details';
 import {
-  Designs,
   OnboardingFeatures,
+  PricingEstimate,
   type WeddingOptions,
 } from './wedding-options';
+import {
+  PreviewDesignDialog,
+  StartingDesignGrid,
+  type StartingDesignOption,
+} from './starting-design-grid';
 
 type SetupProps = WeddingOptions & { timeZones: string[]; askName: boolean };
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function resolveInitialRemix(
+  rawRemix: string | null,
+  designs: StartingDesignOption[],
+): { choice: string; notice: string | null } {
+  const remix = rawRemix?.trim().toLowerCase() ?? '';
+  if (remix && designs.some((d) => d.id === remix)) {
+    return { choice: remix, notice: null };
+  }
+  if (remix && UUID_RE.test(remix)) {
+    return {
+      choice: 'blank',
+      notice:
+        'The linked starting design is no longer available. Blank starter is selected instead.',
+    };
+  }
+  return { choice: 'blank', notice: null };
+}
 
 const titles = [
   'Profile & couple',
@@ -75,16 +102,40 @@ function validateStepOne(form: FormData) {
 }
 
 export function Wizard({ askName, catalog, designs, timeZones }: SetupProps) {
+  const query = useSearchParams();
   const [step, setStep] = useState(0);
   const [locale, setLocale] = useState('id');
   const [partners, setPartners] = useState<WizardPartner[]>(INITIAL_PARTNERS);
   const [customMode, setCustomMode] = useState(false);
   const [customSlug, setCustomSlug] = useState('');
+  const [selectedFeatures, setSelectedFeatures] = useState(
+    () => query.get('features')?.split(',').filter(Boolean) ?? [],
+  );
+  const [initialRemix] = useState(() =>
+    resolveInitialRemix(query.get('remix'), designs),
+  );
+  const [selectedDesign, setSelectedDesign] = useState(initialRemix.choice);
+  const [unavailableDesignIds, setUnavailableDesignIds] = useState<string[]>(
+    [],
+  );
+  const [designNotice, setDesignNotice] = useState<string | null>(
+    initialRemix.notice,
+  );
+  const [previewDesign, setPreviewDesign] =
+    useState<StartingDesignOption | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const last = step === titles.length - 1;
+  const availableDesigns = designs.filter(
+    (d) => !unavailableDesignIds.includes(d.id),
+  );
+  const selectedStudioDesign =
+    availableDesigns.find(
+      (d) =>
+        d.id === selectedDesign && d.kind === 'studio' && d.studioPriceIdr > 0,
+    ) ?? null;
 
   function registerInput(key: string, node: HTMLInputElement | null) {
     inputRefs.current[key] = node;
@@ -142,106 +193,151 @@ export function Wizard({ askName, catalog, designs, timeZones }: SetupProps) {
         setCustomMode(true);
         setErrors((prev) => ({ ...prev, slug: result.message }));
         focusField('slug');
+        return;
+      }
+      if (result.field === 'design') {
+        setStep(titles.length - 1);
+        setDesignNotice(result.message);
+        if (result.unavailableDesignId) {
+          setUnavailableDesignIds((prev) =>
+            prev.includes(result.unavailableDesignId!)
+              ? prev
+              : [...prev, result.unavailableDesignId!],
+          );
+          setSelectedDesign('blank');
+        }
       }
     });
   }
 
   return (
-    <form noValidate className="m-auto w-full max-w-xl py-2" onSubmit={submit}>
-      <Card size="sm" className="overflow-visible">
-        <CardHeader>
-          <Progress value={step + 1} max={titles.length}>
-            <ProgressLabel>
-              ThyWedding · Step {step + 1} of {titles.length}
-            </ProgressLabel>
-          </Progress>
-          <CardTitle className="mt-3">
-            <h1 aria-live="polite">{titles[step]}</h1>
-          </CardTitle>
-          {step <= 1 && (
-            <FieldDescription>
-              Fields marked with{' '}
-              <span className="text-destructive" aria-hidden="true">
-                *
-              </span>{' '}
-              are required.
-            </FieldDescription>
-          )}
-        </CardHeader>
-        <CardContent>
-          <FieldSet
-            hidden={step !== 0}
-            className={cn('min-w-0', step === 0 && STEP_TRANSITION)}>
-            <Couple
-              askName={askName}
-              locale={locale}
-              onLocaleChange={setLocale}
-              partners={partners}
-              onPartnersChange={setPartners}
-              errors={errors}
-              registerInput={registerInput}
-              onClearError={clearError}
-              slugControl={{
-                customMode,
-                customSlug,
-                onCustomize: (suggested) => {
-                  setCustomMode(true);
-                  setCustomSlug(suggested ?? '');
-                  clearError('slug');
-                  focusField('slug');
-                },
-                onReset: () => {
-                  setCustomMode(false);
-                  setCustomSlug('');
-                  clearError('slug');
-                },
-                onCustomSlugChange: (value) => {
-                  setCustomSlug(value);
-                  clearError('slug');
-                },
-              }}
-            />
-          </FieldSet>
-          <FieldSet
-            hidden={step !== 1}
-            className={cn('min-w-0 gap-5', step === 1 && STEP_TRANSITION)}>
-            <Occasion
-              timeZones={timeZones}
-              locale={locale}
-              errors={errors}
-              registerInput={registerInput}
-              onClearError={clearError}
-            />
-          </FieldSet>
-          <FieldSet
-            hidden={step !== 2}
-            className={cn('min-w-0 gap-3', step === 2 && STEP_TRANSITION)}>
-            <FieldLegend className="sr-only">Optional features</FieldLegend>
-            <OnboardingFeatures catalog={catalog} />
-          </FieldSet>
-          <FieldSet
-            hidden={!last}
-            className={cn('min-w-0 gap-3', last && STEP_TRANSITION)}>
-            <FieldLegend className="sr-only">Starting design</FieldLegend>
-            <Designs designs={designs} />
-          </FieldSet>
-        </CardContent>
-        <CardFooter className="bg-card/95 sticky bottom-0 flex-wrap justify-end gap-3 border-t backdrop-blur-sm">
-          {step > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={pending}
-              onClick={() => setStep(step - 1)}>
-              Back
+    <>
+      <form
+        noValidate
+        className={cn('m-auto w-full py-2', last ? 'max-w-2xl' : 'max-w-xl')}
+        onSubmit={submit}>
+        <Card size="sm" className="overflow-visible">
+          <CardHeader>
+            <Progress value={step + 1} max={titles.length}>
+              <ProgressLabel>
+                ThyWedding · Step {step + 1} of {titles.length}
+              </ProgressLabel>
+            </Progress>
+            <CardTitle className="mt-3">
+              <h1 aria-live="polite">{titles[step]}</h1>
+            </CardTitle>
+            {step <= 1 && (
+              <FieldDescription>
+                Fields marked with{' '}
+                <span className="text-destructive" aria-hidden="true">
+                  *
+                </span>{' '}
+                are required.
+              </FieldDescription>
+            )}
+          </CardHeader>
+          <CardContent>
+            <FieldSet
+              hidden={step !== 0}
+              className={cn('min-w-0', step === 0 && STEP_TRANSITION)}>
+              <Couple
+                askName={askName}
+                locale={locale}
+                onLocaleChange={setLocale}
+                partners={partners}
+                onPartnersChange={setPartners}
+                errors={errors}
+                registerInput={registerInput}
+                onClearError={clearError}
+                slugControl={{
+                  customMode,
+                  customSlug,
+                  onCustomize: (suggested) => {
+                    setCustomMode(true);
+                    setCustomSlug(suggested ?? '');
+                    clearError('slug');
+                    focusField('slug');
+                  },
+                  onReset: () => {
+                    setCustomMode(false);
+                    setCustomSlug('');
+                    clearError('slug');
+                  },
+                  onCustomSlugChange: (value) => {
+                    setCustomSlug(value);
+                    clearError('slug');
+                  },
+                }}
+              />
+            </FieldSet>
+            <FieldSet
+              hidden={step !== 1}
+              className={cn('min-w-0 gap-5', step === 1 && STEP_TRANSITION)}>
+              <Occasion
+                timeZones={timeZones}
+                locale={locale}
+                errors={errors}
+                registerInput={registerInput}
+                onClearError={clearError}
+              />
+            </FieldSet>
+            <FieldSet
+              hidden={step !== 2}
+              className={cn('min-w-0 gap-3', step === 2 && STEP_TRANSITION)}>
+              <FieldLegend className="sr-only">Optional features</FieldLegend>
+              <OnboardingFeatures
+                catalog={catalog}
+                selected={selectedFeatures}
+                onSelectedChange={setSelectedFeatures}
+              />
+            </FieldSet>
+            <FieldSet
+              hidden={!last}
+              className={cn('min-w-0 gap-3', last && STEP_TRANSITION)}>
+              <FieldLegend className="sr-only">Starting design</FieldLegend>
+              <StartingDesignGrid
+                designs={availableDesigns}
+                value={selectedDesign}
+                onValueChange={(next) => {
+                  setSelectedDesign(next);
+                  setDesignNotice(null);
+                }}
+                onPreview={setPreviewDesign}
+                active={last}
+                unavailableNotice={designNotice}
+              />
+            </FieldSet>
+            {step >= 2 && (
+              <div className="mt-4">
+                <PricingEstimate
+                  catalog={catalog}
+                  selectedFeatures={selectedFeatures}
+                  selectedStudioDesign={selectedStudioDesign}
+                />
+              </div>
+            )}
+          </CardContent>
+          <CardFooter className="bg-card/95 sticky bottom-0 flex-wrap justify-end gap-3 border-t backdrop-blur-sm">
+            {step > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                onClick={() => setStep(step - 1)}>
+                Back
+              </Button>
+            )}
+            <Button type="submit" disabled={pending}>
+              {submitLabel(pending, last)}
             </Button>
-          )}
-          <Button type="submit" disabled={pending}>
-            {submitLabel(pending, last)}
-          </Button>
-        </CardFooter>
-      </Card>
-    </form>
+          </CardFooter>
+        </Card>
+      </form>
+      <PreviewDesignDialog
+        design={previewDesign}
+        onClose={() => setPreviewDesign(null)}
+      />
+    </>
   );
 }
 
