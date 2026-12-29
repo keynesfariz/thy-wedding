@@ -7,7 +7,7 @@ import { createWedding, seedSession } from './setup';
 
 async function checkLayout(page: Page) {
   const surface = page.locator(
-    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible,ol[aria-label="Home sections"]:visible',
+    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible,ol[aria-label="Home sections"]:visible,[role=tabpanel]:visible',
   );
   await expect(surface.first()).toBeVisible();
   await expect.soft
@@ -31,7 +31,8 @@ async function checkLayout(page: Page) {
           return nodes
             .filter((node) => {
               if (hasOverflow(node)) return true;
-              if (node.closest('[data-slot=table-container]')) return false;
+              if (node.closest('[data-slot=table-container],[role=tablist]'))
+                return false;
               const { left, right } = node.getBoundingClientRect();
               const card = node.closest('[role=dialog]')
                 ? undefined
@@ -244,9 +245,7 @@ test('event editor and map fit the dashboard', async ({ page, baseURL }) => {
   await expect(page.getByLabel('Coordinates')).toBeVisible();
   await checkLayout(page);
   await page.getByRole('tab', { name: 'Dress Code' }).click();
-  await page
-    .getByRole('checkbox', { name: 'Customize for this Event' })
-    .check();
+  await page.getByRole('button', { name: 'Customize for this event' }).click();
   await page.getByRole('button', { name: 'Add color' }).click();
   await checkLayout(page);
 });

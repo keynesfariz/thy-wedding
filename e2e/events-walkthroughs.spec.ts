@@ -151,16 +151,17 @@ test('Tabs & return paths walkthrough (#143)', async ({ page, baseURL }) => {
     rsvpPage.getByText('Alice Tan').filter({ visible: true }).first(),
   ).toBeVisible();
 
-  await rsvpPage.getByLabel('Search guests by name or phone').fill('Alice');
+  const guestSearch = rsvpPage.getByRole('textbox', {
+    name: 'Search guests by name or phone',
+  });
+  await guestSearch.fill('Alice');
   await rsvpPage.getByRole('combobox', { name: 'Filter by Occasion' }).click();
   await rsvpPage.getByRole('option', { name: 'After party' }).click();
   await expect(rsvpPage).toHaveURL(new RegExp(`occasionId=${afterParty.id}`));
   await expect(rsvpPage).toHaveURL(/query=Alice/);
 
   await rsvpPage.reload();
-  await expect(
-    rsvpPage.getByLabel('Search guests by name or phone'),
-  ).toHaveValue('Alice');
+  await expect(guestSearch).toHaveValue('Alice');
   await expect(
     rsvpPage.getByRole('combobox', { name: 'Filter by Occasion' }),
   ).toContainText('After party');

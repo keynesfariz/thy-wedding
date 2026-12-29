@@ -103,13 +103,16 @@ export function TabbedWorkspace({
             <TabsTrigger
               key={section.id}
               value={section.id}
-              className="aria-selected:text-foreground after:bg-primary h-full flex-none rounded-none border-0 px-0 group-data-horizontal/tabs:after:bottom-0 last:mr-3 focus-visible:ring-inset">
-              {section.name}
-              {section.dirty && (
-                <span className="bg-primary absolute -right-2.5 size-1.5 rounded-full">
-                  <span className="sr-only">Unsaved</span>
-                </span>
-              )}
+              className="aria-selected:text-foreground after:bg-primary h-full flex-none gap-1.5 rounded-none border-0 px-0 group-data-horizontal/tabs:after:bottom-0 last:mr-3 focus-visible:ring-inset">
+              <span>{section.name}</span>
+              <span
+                className={
+                  section.dirty
+                    ? 'bg-primary size-1.5 shrink-0 rounded-full'
+                    : 'size-1.5 shrink-0 rounded-full opacity-0'
+                }>
+                {section.dirty && <span className="sr-only">Unsaved</span>}
+              </span>
             </TabsTrigger>
           ))}
         </TabsList>
