@@ -6,7 +6,6 @@ export type MealSnapshot = {
   description: string | null;
   is_active: boolean;
 };
-export type Save = (change: Change) => void;
 export type Change = {
   kind:
     | 'create'

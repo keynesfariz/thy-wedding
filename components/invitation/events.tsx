@@ -4,6 +4,7 @@ import { dress, sections, type Dress } from '@/lib/events/schema';
 import { Venue } from './venue';
 import { eventLabels, type EventProps } from './occasion';
 import { Tabs, TabsTab, TabsPanel, TabsList } from '@ui-sdk/react/tabs';
+import { LucideIcon } from '@/components/lucide-icon';
 import { copy } from './copy';
 import { MotionReveal } from './motion';
 import { schedule } from './occasion';
@@ -101,7 +102,10 @@ function Travel({ wedding, event }: EventProps) {
         {blocks.map((item) => (
           <article key={item.id} className="tw-travel-card">
             <span className="tw-travel-category">{item.category}</span>
-            <h4 className="tw-travel-title">{item.title}</h4>
+            <h4 className="tw-travel-title">
+              <LucideIcon name={item.icon} className="tw-icon-sm" />
+              <span>{item.title}</span>
+            </h4>
             <p className="tw-travel-desc">{item.description}</p>
             {item.link_url && (
               <a
@@ -160,7 +164,10 @@ function Details(props: EventProps) {
               <ul className="tw-info-list">
                 {notes.map((item) => (
                   <li key={item.id} className="tw-info-item">
-                    <strong className="tw-info-title">{item.title}</strong>
+                    <strong className="tw-info-title">
+                      <LucideIcon name={item.icon} className="tw-icon-sm" />
+                      <span>{item.title}</span>
+                    </strong>
                     <p className="tw-info-body">{item.body}</p>
                   </li>
                 ))}

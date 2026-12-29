@@ -27,7 +27,7 @@ import { dress, labels as labelsSchema, type Dress } from '@/lib/events/schema';
 import type { EventLabelsDraft } from '@/lib/events/labels';
 import type { Tables } from '@/lib/supabase/database.types';
 import type { Change, Occasion } from './types';
-import { Blocks } from './sections';
+import { GuestInformationSection, TravelSection } from './info-travel-sections';
 import { Meals } from './meals';
 import { Rundown } from './rundown';
 import { Attire, Labels } from './dress';
@@ -435,20 +435,6 @@ function NewEventView({
   );
 }
 
-const SECTION_NOTICE_PREFIX: Record<string, string> = {
-  rundown_items: 'Rundown saved for',
-  information_items: 'Guest Information saved for',
-  travel_blocks: 'Travel saved for',
-  meal: 'Meal option saved for',
-  removeMeal: 'Meal option deleted for',
-  order: 'Meal order saved for',
-};
-
-function sectionSaveNotice(kind: Change['kind'], title: string) {
-  const prefix = SECTION_NOTICE_PREFIX[kind];
-  return prefix ? `${prefix} ${title}.` : `${title} saved.`;
-}
-
 function useEventDrafts(event: Occasion, zone: string, onCommit: Commit) {
   const [savedDetails, setSavedDetails] = useState<DetailsDraft>(() =>
     detailsFromOccasion(event, zone),
@@ -548,10 +534,6 @@ function EventEditorView({
     if (confirmDiscard(drafts.pendingNames)) onClose();
   }
 
-  const saveSection = (change: Change) => {
-    void onCommit(change, sectionSaveNotice(change.kind, event.title));
-  };
-
   const sections: WorkspaceSection[] = [
     {
       id: 'details',
@@ -578,10 +560,9 @@ function EventEditorView({
       id: 'information',
       name: 'Guest Information',
       body: (
-        <Blocks
-          kind="information_items"
+        <GuestInformationSection
+          weddingId={id}
           event={event}
-          save={saveSection}
           guestLinks={
             <GuestInformationLinks
               weddingId={id}
@@ -595,7 +576,7 @@ function EventEditorView({
     {
       id: 'travel',
       name: 'Travel',
-      body: <Blocks kind="travel_blocks" event={event} save={saveSection} />,
+      body: <TravelSection weddingId={id} event={event} />,
     },
     {
       id: 'meals',

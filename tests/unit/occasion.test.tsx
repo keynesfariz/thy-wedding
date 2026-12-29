@@ -155,3 +155,74 @@ it('rejects a direct Events request when occasions are disabled before rendering
   ).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
   expect(render).not.toHaveBeenCalled();
 });
+
+it('renders validated Lucide icons beside Guest Information and Travel titles and isolates occasions', () => {
+  const infoId = '019c0000-0000-7000-8000-000000000201';
+  const travelId = '019c0000-0000-7000-8000-000000000202';
+  const html = renderToStaticMarkup(
+    <Events
+      wedding={
+        {
+          ...wedding,
+          occasions: [
+            {
+              ...event,
+              id: 'ceremony',
+              title: 'Ceremony',
+              information_items: [
+                {
+                  id: infoId,
+                  title: 'Step-free access',
+                  body: 'North lift',
+                  icon: 'Info',
+                },
+              ],
+              travel_blocks: [
+                {
+                  id: travelId,
+                  category: 'Parking',
+                  title: 'Valet',
+                  description: 'At main gate',
+                  icon: 'Car',
+                },
+              ],
+            },
+            {
+              ...event,
+              id: 'reception',
+              title: 'Reception',
+              information_items: [],
+              travel_blocks: [],
+            },
+          ],
+        } as unknown as Wedding
+      }
+    />,
+  );
+  expect(html).toContain('data-lucide-icon="Info"');
+  expect(html).toContain('data-lucide-icon="Car"');
+  expect(html).toContain('Step-free access');
+  expect(html).toContain('Valet');
+
+  const receptionOnlyHtml = renderToStaticMarkup(
+    <Events
+      wedding={
+        {
+          ...wedding,
+          occasions: [
+            {
+              ...event,
+              id: 'reception',
+              title: 'Reception',
+              information_items: [],
+              travel_blocks: [],
+            },
+          ],
+        } as unknown as Wedding
+      }
+    />,
+  );
+  expect(receptionOnlyHtml).not.toContain('Step-free access');
+  expect(receptionOnlyHtml).not.toContain('Valet');
+  expect(receptionOnlyHtml).not.toContain('data-lucide-icon=');
+});
