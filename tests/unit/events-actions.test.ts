@@ -1,13 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { rpcMock, fromMock, getWeddingMock, invalidateMock, refreshMock } =
-  vi.hoisted(() => ({
-    rpcMock: vi.fn(),
-    fromMock: vi.fn(),
-    getWeddingMock: vi.fn(),
-    invalidateMock: vi.fn(),
-    refreshMock: vi.fn(),
-  }));
+const {
+  rpcMock,
+  fromMock,
+  getWeddingMock,
+  invalidateMock,
+  refreshMock,
+  verifyMediaMock,
+} = vi.hoisted(() => ({
+  rpcMock: vi.fn(),
+  fromMock: vi.fn(),
+  getWeddingMock: vi.fn(),
+  invalidateMock: vi.fn(),
+  refreshMock: vi.fn(),
+  verifyMediaMock: vi.fn(),
+}));
+
+vi.mock('@/lib/content/server', () => ({
+  verifyMedia: verifyMediaMock,
+}));
 
 vi.mock('@/lib/auth/session', () => ({
   getWedding: getWeddingMock,
@@ -83,5 +94,140 @@ describe('saveEvents order command', () => {
       p_occasion_id: occasionId,
       p_ids: [mealB, mealA],
     });
+  });
+});
+
+describe('saveEvents dress command (#129)', () => {
+  const photoA = '55555555-5555-4555-8555-555555555555';
+  const photoB = '66666666-6666-4666-8666-666666666666';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getWeddingMock.mockResolvedValue({
+      wedding: { slug: 'demo', default_timezone: 'Asia/Jakarta' },
+      role: 'owner',
+    });
+    verifyMediaMock.mockResolvedValue(true);
+  });
+
+  it('updates only the named Event dress_code and restores null default', async () => {
+    const updatePayloads: { table: string; payload: unknown }[] = [];
+    fromMock.mockImplementation((table: string) => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            single: () => ({
+              throwOnError: async () => ({ data: { id: occasionId } }),
+            }),
+          }),
+        }),
+      }),
+      update: (payload: unknown) => {
+        updatePayloads.push({ table, payload });
+        return {
+          eq: () => ({
+            eq: () => ({
+              select: () => ({
+                single: () => ({
+                  throwOnError: async () => ({ data: { id: occasionId } }),
+                }),
+              }),
+            }),
+            select: () => ({
+              single: () => ({
+                throwOnError: async () => ({ data: { id: weddingId } }),
+              }),
+            }),
+          }),
+        };
+      },
+    }));
+
+    const custom = {
+      title: 'Cocktail Sparkle',
+      summary: 'Evening wear',
+      color_palette: ['#112233'],
+      women: { description: 'Dress', photo_media_ids: [photoA] },
+      men: { description: 'Suit', photo_media_ids: [photoB] },
+    };
+    const res1 = await saveEvents(weddingId, {
+      kind: 'dress',
+      event: occasionId,
+      value: custom,
+    });
+    expect(res1.error).toBeUndefined();
+    expect(verifyMediaMock).toHaveBeenCalledWith(
+      expect.anything(),
+      weddingId,
+      'dress_code',
+      [photoA, photoB],
+    );
+    expect(updatePayloads[0]).toEqual({
+      table: 'occasions',
+      payload: { dress_code: custom },
+    });
+    expect(invalidateMock).toHaveBeenCalledWith([
+      `wedding:${weddingId}`,
+      'wedding-slug:demo',
+    ]);
+
+    const res2 = await saveEvents(weddingId, {
+      kind: 'dress',
+      event: occasionId,
+      value: null,
+    });
+    expect(res2.error).toBeUndefined();
+    expect(updatePayloads[1]).toEqual({
+      table: 'occasions',
+      payload: { dress_code: null },
+    });
+  });
+
+  it('updates only weddings.default_dress_code when event is omitted and rejects duplicate or unverified photos', async () => {
+    const updatePayloads: { table: string; payload: unknown }[] = [];
+    fromMock.mockImplementation((table: string) => ({
+      update: (payload: unknown) => {
+        updatePayloads.push({ table, payload });
+        return {
+          eq: () => ({
+            select: () => ({
+              single: () => ({
+                throwOnError: async () => ({ data: { id: weddingId } }),
+              }),
+            }),
+          }),
+        };
+      },
+    }));
+
+    const shared = {
+      title: 'Garden Pastel',
+      summary: 'Soft colors',
+      color_palette: ['#d8bd94'],
+      women: { photo_media_ids: [photoA] },
+      men: { photo_media_ids: [photoB] },
+    };
+    const ok = await saveEvents(weddingId, { kind: 'dress', value: shared });
+    expect(ok.error).toBeUndefined();
+    expect(updatePayloads).toEqual([
+      { table: 'weddings', payload: { default_dress_code: shared } },
+    ]);
+
+    const dup = await saveEvents(weddingId, {
+      kind: 'dress',
+      value: {
+        color_palette: [],
+        women: { photo_media_ids: [photoA] },
+        men: { photo_media_ids: [photoA] },
+      },
+    });
+    expect(dup.error).toMatch(/distinct inspiration photos/i);
+
+    verifyMediaMock.mockResolvedValueOnce(false);
+    const badMedia = await saveEvents(weddingId, {
+      kind: 'dress',
+      value: shared,
+    });
+    expect(badMedia.error).toBeTruthy();
   });
 });
