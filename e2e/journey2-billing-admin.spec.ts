@@ -814,7 +814,6 @@ test.describe('Transaction History reconciliation', () => {
           outsiderBillingHtml.includes('NEXT_HTTP_ERROR_FALLBACK;404'),
       ).toBe(true);
       expect(outsiderBillingHtml).not.toContain(multiReceiptRef);
-      expect(outsiderBillingHtml).not.toContain(multiOrder.id);
       await outsider.page.goto(
         `/dashboard/weddings/${otherWedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
       );

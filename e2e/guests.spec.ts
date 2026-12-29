@@ -479,7 +479,7 @@ test('Guests Awaiting RSVP, partial responses, Event-scoped status, and narrow r
     ).toHaveCount(0);
 
     // Narrow mobile reload retains shared URL filters and renders stacked cards without overflow.
-    await expect(page).toHaveURL(/occasion=/);
+    await expect(page).toHaveURL(/occasionId=/);
     await expect(page).toHaveURL(/status=pending/);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
