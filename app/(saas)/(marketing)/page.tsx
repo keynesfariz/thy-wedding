@@ -23,7 +23,7 @@ import { AccountLink, isSignedIn } from './account-link';
 export const metadata: Metadata = {
   title: 'ThyWedding — Editorial Digital Wedding Invitations',
   description:
-    'Design, customize, and publish editorial 5-page wedding invitations with AI Design Canvas, transparent modular integer-IDR pricing, Smart RSVP, and Shared Gallery inspiration.',
+    'Design, customize, and publish editorial 5-page wedding invitations with AI Design Canvas, transparent one-time IDR pricing, Smart RSVP, and Shared Gallery inspiration.',
 };
 
 async function AuthenticatedPricingCalculator() {
@@ -64,16 +64,14 @@ export default function MarketingHomePage() {
     <div className="flex flex-col">
       <section className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 px-6 py-14 lg:grid-cols-12 lg:py-20">
         <div className="flex flex-col items-start gap-5 lg:col-span-7">
-          <Badge variant="outline">
-            Draft for free · One-time integer-IDR pricing
-          </Badge>
+          <Badge variant="outline">Draft for free · One-time IDR pricing</Badge>
           <h1 className="font-heading text-4xl font-semibold tracking-tight sm:text-5xl">
             Editorial digital wedding invitations, crafted in minutes.
           </h1>
           <p className="text-muted-foreground max-w-xl text-base/relaxed">
             Style a bespoke 5-page wedding invitation in the AI Design Canvas or
-            remix curated Shared Gallery Designs. Add modular Features like
-            Smart RSVP and pay once when you publish.
+            remix curated Shared Gallery Designs. Add Features like Smart RSVP
+            and pay once when you publish.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <AccountLink primary signedOutAction="Start Designing Free" />
@@ -101,14 +99,14 @@ export default function MarketingHomePage() {
         className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 py-16">
         <header className="flex max-w-2xl flex-col gap-2">
           <p className="text-primary text-xs font-semibold tracking-widest uppercase">
-            Modular Pricing
+            Pricing
           </p>
           <h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
             Pay Only for the Features You Use
           </h2>
           <p className="text-muted-foreground text-sm/relaxed sm:text-base">
-            Every price is a single one-time integer-IDR fee. Pick your Features
-            below and carry them straight into onboarding.
+            One-time IDR fees with no subscriptions. Pick your Features below
+            and carry them straight into setup.
           </p>
         </header>
         <Suspense fallback={<StaticPricingCalculatorFallback />}>
@@ -158,8 +156,8 @@ export default function MarketingHomePage() {
               Common Questions
             </h2>
             <p className="text-muted-foreground text-sm/relaxed">
-              Everything you need to know about free drafting, modular IDR
-              pricing, AI Credits, and privacy.
+              Answers about free drafting, one-time IDR pricing, AI Credits, and
+              privacy.
             </p>
           </header>
           <div className="lg:col-span-7">

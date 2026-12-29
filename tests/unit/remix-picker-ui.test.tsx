@@ -96,7 +96,7 @@ describe('RemixPickerDialog', () => {
     expect(fullButton.hasAttribute('disabled')).toBe(true);
 
     const newWeddingLink = screen.getByRole('link', {
-      name: /\+ New Wedding with this Design/i,
+      name: /New Wedding with this Design/i,
       hidden: true,
     });
     expect(newWeddingLink.getAttribute('href')).toBe(
@@ -112,7 +112,7 @@ describe('RemixPickerDialog', () => {
     expect(screen.getByText(/You don’t have any Weddings yet/i)).toBeTruthy();
     expect(
       screen.getByRole('link', {
-        name: /\+ New Wedding with this Design/i,
+        name: /New Wedding with this Design/i,
         hidden: true,
       }),
     ).toBeTruthy();

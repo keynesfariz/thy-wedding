@@ -25,8 +25,8 @@ const MESSAGES: Record<RsvpLocale, Record<RsvpErrorCode, string>> = {
     invalid_meal_option:
       'One or more selected meal options are no longer available. Please refresh and try again.',
     uninvited_occasion:
-      'One of the selected celebrations is not part of your personal invitation.',
-    duplicate_occasion: 'Duplicate celebration entries are not allowed.',
+      'One of the selected Events is not part of your personal invitation.',
+    duplicate_occasion: 'Duplicate Event entries are not allowed.',
     invalid_dietary_notes: 'Dietary notes must be 500 characters or fewer.',
     invalid_status: 'Please select whether you will attend or decline.',
     invalid_responses:

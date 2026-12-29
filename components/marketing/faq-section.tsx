@@ -18,9 +18,9 @@ const FAQ_ITEMS = [
   },
   {
     value: 'modular-pricing',
-    question: 'How do modular Features and integer-IDR pricing work?',
+    question: 'How do paid Features and one-time IDR pricing work?',
     answer:
-      'Every published wedding starts with the Base Wedding Invitation. You toggle only the paid Features you need — such as Smart RSVP, Photo Gallery, Cash Fund & Registry, or Wedding Wishes — and you can add more features later via one-time delta upgrades with zero subscriptions.',
+      'Every published Wedding starts with the Base Wedding Invitation. Turn on only the paid Features you need — such as Smart RSVP, Photo Gallery, Cash Fund & Registry, or Wedding Wishes — and add more later with one-time upgrades and no subscriptions.',
   },
   {
     value: 'ai-credits',

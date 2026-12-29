@@ -305,6 +305,7 @@ function StudioDesignRow({
           <Button
             size="sm"
             variant="outline"
+            aria-label={`Open Canvas for ${design.name}`}
             render={<Link href={`/admin/studio-designs/${design.id}`} />}>
             <PaletteIcon data-icon="inline-start" aria-hidden="true" />
             Open Canvas
@@ -313,6 +314,7 @@ function StudioDesignRow({
             type="button"
             size="sm"
             variant="outline"
+            aria-label={`Edit ${design.name}`}
             onClick={() => onEdit(design)}>
             <PencilIcon data-icon="inline-start" aria-hidden="true" />
             Edit
@@ -321,6 +323,7 @@ function StudioDesignRow({
             type="button"
             size="sm"
             variant={design.studio_published ? 'secondary' : 'default'}
+            aria-label={`${design.studio_published ? 'Unpublish' : 'Publish'} ${design.name}`}
             disabled={pending || (!design.studio_published && !canPublish)}
             onClick={handleTogglePublish}>
             {design.studio_published ? 'Unpublish' : 'Publish'}

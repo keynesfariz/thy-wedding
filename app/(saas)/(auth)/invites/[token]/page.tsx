@@ -46,14 +46,18 @@ export default async function Invitation({
   if (!data)
     return (
       <Alert>
-        <AlertDescription>This invitation is invalid.</AlertDescription>
+        <AlertDescription>
+          This invitation link is invalid. Ask the Owner for a new link.
+        </AlertDescription>
       </Alert>
     );
   const unavailable = invalidReason(data);
   if (unavailable)
     return (
       <Alert>
-        <AlertDescription>This invitation is {unavailable}.</AlertDescription>
+        <AlertDescription>
+          This invitation is {unavailable}. Ask the Owner for a new link.
+        </AlertDescription>
       </Alert>
     );
   return (
@@ -64,7 +68,7 @@ export default async function Invitation({
         </CardTitle>
         <CardDescription>
           {inviter(data.profiles)} invited {data.email[0]}•••@
-          {data.email.split('@')[1]} as an Editor.
+          {data.email.split('@')[1]} as a Collaborator.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

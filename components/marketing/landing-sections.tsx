@@ -35,9 +35,9 @@ import type { GalleryCardItem } from '@/lib/gallery/data';
 const WORKFLOW_STEPS = [
   {
     step: '01',
-    title: 'Pick Modular Features',
+    title: 'Pick Features',
     description:
-      'Start with the Base Wedding Invitation and toggle only the paid Features you need — no bloated bundles or recurring subscriptions.',
+      'Start with the Base Wedding Invitation and turn on only the paid Features you need — one-time IDR pricing, no subscriptions.',
     icon: SlidersHorizontal,
   },
   {
@@ -51,7 +51,7 @@ const WORKFLOW_STEPS = [
     step: '03',
     title: 'Share & Track Smart RSVP',
     description:
-      'Send personalized WhatsApp guest links, track per-occasion attendance and meal choices, and moderate heartfelt Wedding Wishes.',
+      'Send personalized WhatsApp guest links, track per-Event attendance and meal choices, and moderate Wedding Wishes.',
     icon: Users,
   },
 ] as const;
@@ -70,7 +70,7 @@ const GUEST_PAGES = [
   },
   {
     name: 'RSVP',
-    summary: 'Personalized guest greeting, pax limits, and per-occasion reply.',
+    summary: 'Personalized guest greeting, pax limits, and per-Event reply.',
     icon: CheckCircle2,
   },
   {
@@ -251,8 +251,8 @@ export function FinalCtaBand({
             Ready to craft an invitation guests will remember?
           </h3>
           <p className="text-muted-foreground text-sm/relaxed">
-            Draft your wedding for free with 5 starter AI Credits. Pay one
-            transparent integer-IDR total only when you publish.
+            Draft your Wedding for free with 5 starter AI Credits. Pay one
+            transparent IDR total only when you publish.
           </p>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-3">

@@ -176,11 +176,16 @@ function OrderCard({
             type="button"
             variant="outline"
             size="sm"
+            aria-label={`Reject / Cancel ${orderKindLabel(order.order_kind)} (${formatIdr(order.total_idr)})`}
             onClick={() => onReject?.(order)}>
             <XCircleIcon data-icon="inline-start" aria-hidden="true" />
             Reject / Cancel
           </Button>
-          <Button type="button" size="sm" onClick={() => onMarkPaid?.(order)}>
+          <Button
+            type="button"
+            size="sm"
+            aria-label={`Mark Paid ${orderKindLabel(order.order_kind)} (${formatIdr(order.total_idr)})`}
+            onClick={() => onMarkPaid?.(order)}>
             <CheckCircle2Icon data-icon="inline-start" aria-hidden="true" />
             Mark Paid
           </Button>

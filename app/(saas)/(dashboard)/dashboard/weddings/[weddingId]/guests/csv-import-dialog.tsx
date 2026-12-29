@@ -99,7 +99,7 @@ function ImportPreviewSection({
               <TableHead>Row</TableHead>
               <TableHead>Name</TableHead>
               <TableHead>Group</TableHead>
-              <TableHead>Occasions</TableHead>
+              <TableHead>Events</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
@@ -181,8 +181,8 @@ function CsvImportBody({
             onChange={onFileChange}
           />
           <FieldDescription>
-            Use <code>yes</code> or a number <code>1–20</code> under each
-            Occasion column to assign seats.
+            Use <code>yes</code> or a number <code>1–20</code> under each Event
+            column to assign seats.
           </FieldDescription>
         </Field>
       </FieldGroup>
@@ -245,8 +245,8 @@ export function CsvImportDialog({
         <DialogHeader>
           <DialogTitle>Import Guests from CSV</DialogTitle>
           <DialogDescription>
-            Download the template aligned to your current Occasions, fill in
-            guests, and review the validation preview before importing.
+            Download the CSV template for your Events, add guests, and review
+            before importing.
           </DialogDescription>
         </DialogHeader>
 

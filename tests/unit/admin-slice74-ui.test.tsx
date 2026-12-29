@@ -90,10 +90,14 @@ describe('StudioDesignsManager UI', () => {
       '/admin/studio-designs/019c0000-0000-7000-8000-000000000401',
     );
 
-    const publishButton = screen.getByRole('button', { name: 'Publish' });
+    const publishButton = screen.getByRole('button', {
+      name: /^Publish Royal Javanese Gold$/i,
+    });
     expect(publishButton.hasAttribute('disabled')).toBe(true);
 
-    const unpublishButton = screen.getByRole('button', { name: 'Unpublish' });
+    const unpublishButton = screen.getByRole('button', {
+      name: /^Unpublish Botanical Sage$/i,
+    });
     fireEvent.click(unpublishButton);
     expect(
       studioActionMocks.toggleStudioDesignPublishAction,
@@ -171,7 +175,7 @@ describe('WeddingsConsole UI', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Inspect' }));
+    fireEvent.click(screen.getByRole('button', { name: /Inspect rina-budi/i }));
 
     expect(screen.getByText('Wedding: /wedding/rina-budi')).toBeDefined();
     expect(screen.getByText('Verified transfer')).toBeDefined();
