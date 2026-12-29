@@ -312,8 +312,8 @@ test('marketing landing, shared gallery, preview, and dashboard designs fit the 
     await owner.page.goto(`/dashboard/weddings/${wedding.weddingId}/designs`);
     await checkLayout(owner.page);
   } finally {
-    await wedding.cleanup();
     await owner.cleanup();
+    await wedding.cleanup();
   }
 });
 
