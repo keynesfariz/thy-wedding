@@ -20,10 +20,17 @@ import type { EventLabelsDraft } from '@/lib/events/labels';
 import type { Tables } from '@/lib/supabase/database.types';
 import type { Change, Occasion } from './types';
 import { Blocks, Meals } from './sections';
+import { Rundown } from './rundown';
 import { Attire, Labels } from './dress';
 import { Core } from './core';
 import { saveEvents } from './actions';
 import { TabbedWorkspace, type WorkspaceSection } from './workspace';
+import {
+  EventGuestListView,
+  GuestInformationLinks,
+  useEventGuestView,
+  type EventGuestRow,
+} from './guest-list';
 import {
   blankDetails,
   confirmDiscard,
@@ -59,6 +66,8 @@ type Props = {
   urls: Record<string, string>;
   occasionsFeature?: Tables<'wedding_features'> | null;
   countdownFeature?: Tables<'wedding_features'> | null;
+  occasionGuests?: Record<string, EventGuestRow[]>;
+  smartRsvpEnabled?: boolean;
 };
 
 function breadcrumbClick(action: () => void) {
@@ -339,21 +348,21 @@ function NewEventView({
   );
 }
 
-function EventEditorView({
-  props,
-  event,
-  onCommit,
-  onClose,
-}: {
-  props: Props;
-  event: Occasion;
-  onCommit: Commit;
-  onClose: () => void;
-}) {
-  const { id, zone, locale, urls, meals, pinned, countdownFeature, defaults } =
-    props;
-  const [activeTab, setActiveTab] = useState('details');
+const SECTION_NOTICE_PREFIX: Record<string, string> = {
+  rundown_items: 'Rundown saved for',
+  information_items: 'Guest Information saved for',
+  travel_blocks: 'Travel saved for',
+  meal: 'Meal option saved for',
+  removeMeal: 'Meal option deleted for',
+  order: 'Meal order saved for',
+};
 
+function sectionSaveNotice(kind: Change['kind'], title: string) {
+  const prefix = SECTION_NOTICE_PREFIX[kind];
+  return prefix ? `${prefix} ${title}.` : `${title} saved.`;
+}
+
+function useEventDrafts(event: Occasion, zone: string, onCommit: Commit) {
   const [savedDetails, setSavedDetails] = useState<DetailsDraft>(() =>
     detailsFromOccasion(event, zone),
   );
@@ -372,16 +381,11 @@ function EventEditorView({
 
   const detailsDirty = isDetailsDirty(detailsDraft, savedDetails);
   const dressDirty = !dressInvalid && isDressDirty(dressDraft, savedDress);
-  const weddingDefaults = normalizeDress(defaults.default_dress_code);
 
   const pendingNames = [
     ...(detailsDirty ? ['Details & Venue'] : []),
     ...(dressDirty ? ['Dress Code'] : []),
   ];
-
-  function leave() {
-    if (confirmDiscard(pendingNames)) onClose();
-  }
 
   async function saveDetails() {
     const res = await onCommit(
@@ -406,45 +410,95 @@ function EventEditorView({
     if (res.ok) setSavedDress(dressDraft);
   }
 
+  return {
+    detailsDraft,
+    setDetailsDraft,
+    detailsDirty,
+    saveDetails,
+    dressDraft,
+    savedDress,
+    setDressDraft,
+    dressDirty,
+    dressInvalid,
+    saveDress,
+    pendingNames,
+  };
+}
+
+function EventEditorView({
+  props,
+  event,
+  onCommit,
+  onClose,
+}: {
+  props: Props;
+  event: Occasion;
+  onCommit: Commit;
+  onClose: () => void;
+}) {
+  const {
+    id,
+    zone,
+    locale,
+    urls,
+    meals,
+    pinned,
+    countdownFeature,
+    defaults,
+    occasionGuests = {},
+    smartRsvpEnabled = true,
+  } = props;
+  const [activeTab, setActiveTab] = useState('details');
+  const guestView = useEventGuestView(setActiveTab);
+  const drafts = useEventDrafts(event, zone, onCommit);
+  const weddingDefaults = normalizeDress(defaults.default_dress_code);
+
+  function leave() {
+    if (confirmDiscard(drafts.pendingNames)) onClose();
+  }
+
   const saveSection = (change: Change) => {
-    const names: Record<string, string> = {
-      rundown_items: `Rundown saved for ${event.title}.`,
-      information_items: `Guest Information saved for ${event.title}.`,
-      travel_blocks: `Travel saved for ${event.title}.`,
-      meal: `Meal option saved for ${event.title}.`,
-      removeMeal: `Meal option deleted for ${event.title}.`,
-      order: `Meal order saved for ${event.title}.`,
-    };
-    void onCommit(change, names[change.kind] ?? `${event.title} saved.`);
+    void onCommit(change, sectionSaveNotice(change.kind, event.title));
   };
 
   const sections: WorkspaceSection[] = [
     {
       id: 'details',
       name: 'Details & Venue',
-      dirty: detailsDirty,
+      dirty: drafts.detailsDirty,
       keepMounted: true,
       body: (
         <Core
           zone={zone}
           locale={locale}
-          draft={detailsDraft}
-          onChange={setDetailsDraft}
-          dirty={detailsDirty}
-          onSave={() => void saveDetails()}
+          draft={drafts.detailsDraft}
+          onChange={drafts.setDetailsDraft}
+          dirty={drafts.detailsDirty}
+          onSave={() => void drafts.saveDetails()}
         />
       ),
     },
     {
       id: 'rundown',
       name: 'Rundown',
-      body: <Blocks kind="rundown_items" event={event} save={saveSection} />,
+      body: <Rundown weddingId={id} event={event} />,
     },
     {
       id: 'information',
       name: 'Guest Information',
       body: (
-        <Blocks kind="information_items" event={event} save={saveSection} />
+        <Blocks
+          kind="information_items"
+          event={event}
+          save={saveSection}
+          guestLinks={
+            <GuestInformationLinks
+              weddingId={id}
+              occasionId={event.id}
+              onOpenGuestList={guestView.openGuestList}
+            />
+          }
+        />
       ),
     },
     {
@@ -466,41 +520,63 @@ function EventEditorView({
     {
       id: 'dress',
       name: 'Dress Code',
-      dirty: dressDirty,
+      dirty: drafts.dressDirty,
       keepMounted: true,
       body: (
         <Attire
-          draft={dressDraft}
-          saved={savedDress}
+          draft={drafts.dressDraft}
+          saved={drafts.savedDress}
           defaults={weddingDefaults}
-          onChange={setDressDraft}
-          dirty={dressDirty}
-          onSave={() => void saveDress()}
+          onChange={drafts.setDressDraft}
+          dirty={drafts.dressDirty}
+          onSave={() => void drafts.saveDress()}
           event={event.id}
           id={id}
           urls={urls}
-          invalid={dressInvalid}
+          invalid={drafts.dressInvalid}
         />
       ),
     },
   ];
 
   const isPinned = pinned === event.id && (countdownFeature?.enabled ?? true);
+  const subtitle = formatEventSubtitle(event, zone, locale, isPinned);
 
   return (
-    <TabbedWorkspace
-      parents={[
-        { label: 'Events', href: '#events', onClick: breadcrumbClick(leave) },
-      ]}
-      currentLabel={event.title}
-      title={event.title}
-      badge={visibilityLabel(event.visibility)}
-      subtitle={formatEventSubtitle(event, zone, locale, isPinned)}
-      sections={sections}
-      activeTab={activeTab}
-      onTabChange={setActiveTab}
-      tabListLabel="Event sections"
-    />
+    <>
+      {guestView.open && (
+        <EventGuestListView
+          weddingId={id}
+          eventId={event.id}
+          eventTitle={event.title}
+          subtitle={subtitle}
+          guests={occasionGuests[event.id] ?? []}
+          smartRsvpEnabled={smartRsvpEnabled}
+          onLeaveEvents={leave}
+          onReturnDetails={() => guestView.closeGuestList(false)}
+          onReturnInformation={() => guestView.closeGuestList(true)}
+        />
+      )}
+      <div hidden={guestView.open} className="flex min-w-0 flex-col gap-5">
+        <TabbedWorkspace
+          parents={[
+            {
+              label: 'Events',
+              href: '#events',
+              onClick: breadcrumbClick(leave),
+            },
+          ]}
+          currentLabel={event.title}
+          title={event.title}
+          badge={visibilityLabel(event.visibility)}
+          subtitle={subtitle}
+          sections={sections}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          tabListLabel="Event sections"
+        />
+      </div>
+    </>
   );
 }
 
