@@ -587,3 +587,264 @@ test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
     }
   });
 });
+
+test.describe('Transaction History reconciliation', () => {
+  test('reconciles orders and receipts in Transaction History with direct order links, owner-only receipts, cross-wedding isolation, and Indonesian copy', async ({
+    browser,
+    baseURL,
+  }) => {
+    const owner = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-hist-owner',
+      displayName: 'History Owner',
+    });
+    const editor = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-hist-editor',
+      displayName: 'History Editor',
+    });
+    const outsider = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-hist-outsider',
+      displayName: 'History Outsider',
+    });
+    const wedding = await seedJourney2Wedding(owner.userId, {
+      prefix: 'j2hist',
+      published: true,
+      editorId: editor.userId,
+    });
+    const otherWedding = await seedJourney2Wedding(outsider.userId, {
+      prefix: 'j2other',
+      published: true,
+    });
+
+    const missingReceiptRef = `NO-RCPT-${wedding.weddingId.slice(0, 6).toUpperCase()}`;
+    const multiReceiptRef = `MULTI-${wedding.weddingId.slice(0, 6).toUpperCase()}`;
+    const secretReceiptRef = `OWNER-SECRET-${wedding.weddingId.slice(0, 6).toUpperCase()}`;
+    const refundReceiptRef = `REFUND-SECRET-${wedding.weddingId.slice(0, 6).toUpperCase()}`;
+    const standaloneNote = `Standalone goodwill ${wedding.weddingId.slice(0, 6)}`;
+    const topupRef = `ACCT-TOPUP-${owner.userId.slice(0, 6).toUpperCase()}`;
+
+    const { data: missingReceiptOrder } = await db
+      .from('billing_orders')
+      .insert({
+        wedding_id: wedding.weddingId,
+        buyer_user_id: owner.userId,
+        order_kind: 'initial_publish',
+        status: 'paid',
+        total_idr: 99000,
+        transfer_reference: missingReceiptRef,
+        submitted_at: '2026-12-18T10:00:00Z',
+        paid_at: '2026-12-18T11:00:00Z',
+      })
+      .select('id')
+      .single()
+      .throwOnError();
+
+    await db
+      .from('billing_order_items')
+      .insert({
+        billing_order_id: missingReceiptOrder.id,
+        item_type: 'base_wedding',
+        catalog_code: 'base_wedding',
+        label_snapshot: 'Base Wedding Invitation',
+        unit_price_idr: 99000,
+        credits_granted: 0,
+      })
+      .throwOnError();
+
+    const { data: multiOrder } = await db
+      .from('billing_orders')
+      .insert({
+        wedding_id: wedding.weddingId,
+        buyer_user_id: owner.userId,
+        order_kind: 'delta_upgrade',
+        status: 'refunded',
+        total_idr: 108000,
+        transfer_reference: multiReceiptRef,
+        couple_note: 'Couple note preserved verbatim',
+        submitted_at: '2026-12-20T10:00:00Z',
+        paid_at: '2026-12-20T11:00:00Z',
+      })
+      .select('id')
+      .single()
+      .throwOnError();
+
+    await db
+      .from('billing_order_items')
+      .insert([
+        {
+          billing_order_id: multiOrder.id,
+          item_type: 'feature',
+          catalog_code: 'feature_smart_rsvp',
+          feature_key: 'smart_rsvp',
+          label_snapshot: 'Smart RSVP',
+          unit_price_idr: 79000,
+          credits_granted: 0,
+        },
+        {
+          billing_order_id: multiOrder.id,
+          item_type: 'feature',
+          catalog_code: 'feature_wishes',
+          feature_key: 'wishes',
+          label_snapshot: 'Wedding Wishes',
+          unit_price_idr: 29000,
+          credits_granted: 0,
+        },
+      ])
+      .throwOnError();
+
+    // Account-level AI credit top-up must remain separate from Wedding Transaction History
+    await db
+      .from('billing_orders')
+      .insert({
+        wedding_id: null,
+        buyer_user_id: owner.userId,
+        order_kind: 'credit_topup',
+        status: 'paid',
+        total_idr: 49000,
+        transfer_reference: topupRef,
+        submitted_at: '2026-12-23T10:00:00Z',
+        paid_at: '2026-12-23T11:00:00Z',
+      })
+      .throwOnError();
+
+    await db
+      .from('payment_histories')
+      .insert([
+        {
+          billing_order_id: multiOrder.id,
+          wedding_id: wedding.weddingId,
+          entry_type: 'payment',
+          amount_idr: 108000,
+          payment_method: 'qris',
+          reference_code: secretReceiptRef,
+          admin_notes: 'Verified QRIS payment',
+          recorded_by: owner.userId,
+          recorded_at: '2026-12-20T11:00:00Z',
+        },
+        {
+          billing_order_id: multiOrder.id,
+          wedding_id: wedding.weddingId,
+          entry_type: 'refund',
+          amount_idr: -29000,
+          payment_method: 'bank_transfer',
+          reference_code: refundReceiptRef,
+          admin_notes: 'Partial Wishes refund',
+          recorded_by: owner.userId,
+          recorded_at: '2026-12-21T09:00:00Z',
+        },
+        {
+          billing_order_id: null,
+          wedding_id: wedding.weddingId,
+          entry_type: 'adjustment',
+          amount_idr: -10000,
+          payment_method: 'bank_transfer',
+          reference_code: 'ADJ-STANDALONE',
+          admin_notes: standaloneNote,
+          recorded_by: owner.userId,
+          recorded_at: '2026-12-22T08:00:00Z',
+        },
+      ])
+      .throwOnError();
+
+    try {
+      // 1. Direct order link opens History tab and expands target order with reconciled receipts
+      await owner.page.goto(
+        `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+      );
+      await expect(
+        owner.page.getByRole('heading', { name: 'Transaction History' }),
+      ).toBeVisible();
+      await expect(owner.page.getByText(/Rp\s+168\.000/)).toBeVisible();
+      await expect(owner.page.getByText(multiReceiptRef)).toBeVisible();
+      await expect(owner.page.getByText(secretReceiptRef)).toBeVisible();
+      await expect(owner.page.getByText(refundReceiptRef)).toBeVisible();
+      await expect(owner.page.getByText(/-Rp\s+29\.000/)).toBeVisible();
+      await expect(owner.page.getByText(topupRef)).toHaveCount(0);
+
+      // 2. Keyboard expansion for standalone adjustment and missing-receipt order
+      const standaloneTrigger = owner.page.getByRole('button', {
+        name: new RegExp(standaloneNote),
+      });
+      await standaloneTrigger.focus();
+      await owner.page.keyboard.press('Enter');
+      await expect(owner.page.getByText('ADJ-STANDALONE')).toBeVisible();
+
+      const missingReceiptTrigger = owner.page.getByRole('button', {
+        name: /Initial publish/,
+      });
+      await missingReceiptTrigger.click();
+      await expect(
+        owner.page.getByText('No payment receipt recorded.'),
+      ).toBeVisible();
+
+      // 3. Non-owner (Editor) never receives owner-only receipt data from the server
+      const editorHtml = await (
+        await editor.page.request.get(
+          `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+        )
+      ).text();
+      expect(editorHtml).not.toContain(secretReceiptRef);
+      expect(editorHtml).not.toContain(refundReceiptRef);
+      expect(editorHtml).not.toContain(standaloneNote);
+
+      await editor.page.goto(
+        `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+      );
+      await expect(
+        editor.page.getByText(
+          'Owner only — payment receipts are visible only to the Wedding owner.',
+        ),
+      ).toBeVisible();
+
+      // 4. Cross-Wedding isolation: foreign order ID on outsider's Wedding and direct wedding route
+      expect(
+        (
+          await outsider.page.request.get(
+            `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+          )
+        ).status(),
+      ).toBe(404);
+      await outsider.page.goto(
+        `/dashboard/weddings/${otherWedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+      );
+      await expect(outsider.page.getByText('Order not found')).toBeVisible();
+      await expect(outsider.page.getByText(multiReceiptRef)).toHaveCount(0);
+
+      // 5. Indonesian localization preserves authored/snapshot content
+      await db
+        .from('weddings')
+        .update({ locale: 'id' })
+        .eq('id', wedding.weddingId)
+        .throwOnError();
+      await owner.page.goto(
+        `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+      );
+      await expect(
+        owner.page.getByRole('tab', { name: /^Fitur$/ }),
+      ).toBeVisible();
+      await expect(
+        owner.page.getByRole('tab', { name: /^Pembayaran/ }),
+      ).toBeVisible();
+      await expect(
+        owner.page.getByRole('tab', { name: /^Riwayat/ }),
+      ).toBeVisible();
+      await expect(
+        owner.page.getByRole('heading', { name: 'Riwayat Transaksi' }),
+      ).toBeVisible();
+      await expect(
+        owner.page.getByText('Couple note preserved verbatim'),
+      ).toBeVisible();
+    } finally {
+      await db
+        .from('billing_orders')
+        .delete()
+        .eq('buyer_user_id', owner.userId)
+        .is('wedding_id', null);
+      await Promise.all([wedding.cleanup(), otherWedding.cleanup()]);
+      await Promise.all([
+        owner.cleanup(),
+        editor.cleanup(),
+        outsider.cleanup(),
+      ]);
+    }
+  });
+});

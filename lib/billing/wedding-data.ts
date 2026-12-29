@@ -56,6 +56,7 @@ export type BillingOrderView = {
 
 export type PaymentHistoryView = {
   id: string;
+  billingOrderId: string | null;
   entryType: string;
   amountIdr: number;
   paymentMethod: string;
@@ -180,13 +181,14 @@ async function fetchPaymentHistories(
   const { data } = await db
     .from('payment_histories')
     .select(
-      'id,entry_type,amount_idr,payment_method,reference_code,admin_notes,recorded_at',
+      'id,billing_order_id,entry_type,amount_idr,payment_method,reference_code,admin_notes,recorded_at',
     )
     .eq('wedding_id', weddingId)
     .order('recorded_at', { ascending: false })
     .throwOnError();
   return data.map((entry) => ({
     id: entry.id,
+    billingOrderId: entry.billing_order_id,
     entryType: entry.entry_type,
     amountIdr: entry.amount_idr,
     paymentMethod: entry.payment_method,
@@ -262,9 +264,10 @@ export async function loadWeddingBillingData(
     db
       .from('billing_orders')
       .select(
-        'id,order_kind,status,total_idr,transfer_reference,couple_note,submitted_at,paid_at,created_at,billing_order_items(id,item_type,label_snapshot,unit_price_idr,credits_granted)',
+        'id,order_kind,status,total_idr,transfer_reference,couple_note,submitted_at,paid_at,created_at,billing_order_items(id,item_type,catalog_code,feature_key,design_id,label_snapshot,unit_price_idr,credits_granted)',
       )
       .eq('wedding_id', wedding.id)
+      .neq('order_kind', 'credit_topup')
       .order('created_at', { ascending: false })
       .throwOnError(),
     fetchPaymentHistories(db, wedding.id, role),
@@ -321,6 +324,15 @@ export async function loadWeddingBillingData(
       exclusiveBillingStatus:
         d.exclusive_billing_status as ExclusiveBillingStatus,
       studioAncestor: resolveStudioAncestor(d, studioMap, entitlementMap),
+    })),
+    storedOrders: orderRows.map((order) => ({
+      status: order.status,
+      items: order.billing_order_items.map((item) => ({
+        itemType: item.item_type,
+        featureKey: item.feature_key,
+        designId: item.design_id,
+        unitPriceIdr: item.unit_price_idr,
+      })),
     })),
   });
 

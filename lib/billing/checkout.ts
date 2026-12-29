@@ -36,6 +36,16 @@ type WeddingDesignBillingInput = {
   studioAncestor?: StudioAncestorInput | null;
 };
 
+type StoredOrderSnapshot = {
+  status: string;
+  items: {
+    itemType: string;
+    featureKey?: string | null;
+    designId?: string | null;
+    unitPriceIdr: number;
+  }[];
+};
+
 type WeddingCheckoutInput = {
   isPaid: boolean;
   hasPendingBaseOrder?: boolean;
@@ -43,6 +53,7 @@ type WeddingCheckoutInput = {
   catalog: CatalogPriceItem[];
   features: WeddingFeatureBillingInput[];
   designs: WeddingDesignBillingInput[];
+  storedOrders?: StoredOrderSnapshot[];
 };
 
 type CheckoutLineItem = {
@@ -219,6 +230,58 @@ function sumIdr(items: CheckoutLineItem[]): number {
   return items.reduce((sum, item) => sum + item.unitPriceIdr, 0);
 }
 
+function snapshotKey(
+  itemType: string,
+  featureKey?: string | null,
+  designId?: string | null,
+): string | null {
+  if (itemType === 'base_wedding') return 'base_wedding';
+  if (itemType === 'feature' && featureKey) return `feature:${featureKey}`;
+  if (itemType === 'exclusive_upgrade' && designId) {
+    return `exclusive_upgrade:${designId}`;
+  }
+  if (itemType === 'studio_design' && designId) {
+    return `studio_design:${designId}`;
+  }
+  return null;
+}
+
+function recordOrderSnapshotPrices(
+  order: StoredOrderSnapshot,
+  prices: Map<string, number>,
+): void {
+  if (order.status !== 'paid' && order.status !== 'pending_verification') {
+    return;
+  }
+  for (const item of order.items) {
+    const key = snapshotKey(item.itemType, item.featureKey, item.designId);
+    if (!key) continue;
+    const scopedKey = `${order.status}:${key}`;
+    if (!prices.has(scopedKey)) prices.set(scopedKey, item.unitPriceIdr);
+  }
+}
+
+function buildStoredPriceMap(
+  orders: StoredOrderSnapshot[] | undefined,
+): Map<string, number> {
+  const prices = new Map<string, number>();
+  for (const order of orders ?? []) {
+    recordOrderSnapshotPrices(order, prices);
+  }
+  return prices;
+}
+
+function applyStoredPrice(
+  item: CheckoutLineItem,
+  storedPrices: Map<string, number>,
+): CheckoutLineItem {
+  if (item.status === 'unpaid') return item;
+  const key = snapshotKey(item.itemType, item.featureKey, item.designId);
+  if (!key) return item;
+  const stored = storedPrices.get(`${item.status}:${key}`);
+  return stored === undefined ? item : { ...item, unitPriceIdr: stored };
+}
+
 export function calculateWeddingCheckout(
   input: WeddingCheckoutInput,
 ): WeddingCheckoutSummary {
@@ -229,11 +292,16 @@ export function calculateWeddingCheckout(
   collectFeatureItems(input.features, catalogMap, out);
   collectDesignItems(input.designs, input.activeDesignId, catalogMap, out);
 
-  const paidItems = out.items.filter((i) => i.status === 'paid');
-  const pendingItems = out.items.filter(
+  const storedPrices = buildStoredPriceMap(input.storedOrders);
+  const pricedItems = out.items.map((item) =>
+    applyStoredPrice(item, storedPrices),
+  );
+
+  const paidItems = pricedItems.filter((i) => i.status === 'paid');
+  const pendingItems = pricedItems.filter(
     (i) => i.status === 'pending_verification',
   );
-  const unpaidItems = out.items.filter((i) => i.status === 'unpaid');
+  const unpaidItems = pricedItems.filter((i) => i.status === 'unpaid');
 
   return {
     orderKind: input.isPaid ? 'delta_upgrade' : 'initial_publish',
