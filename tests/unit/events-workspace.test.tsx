@@ -225,9 +225,13 @@ describe('Events full-width tabbed editor & General Settings (#123)', () => {
       screen.getByRole('button', { name: 'Edit Holy Matrimony' }),
     );
 
-    const titleInput = screen.getByLabelText(/^Title/i) as HTMLInputElement;
+    const titleInput = screen.getByLabelText(
+      /Event title/i,
+    ) as HTMLInputElement;
     expect(titleInput.required).toBe(true);
-    const startInput = screen.getByLabelText(/^Start/i) as HTMLInputElement;
+    const startInput = screen.getByLabelText(
+      /^Start date/i,
+    ) as HTMLInputElement;
     expect(startInput.required).toBe(true);
 
     fireEvent.change(titleInput, {
@@ -253,11 +257,11 @@ describe('Events full-width tabbed editor & General Settings (#123)', () => {
     expect(dressTab.textContent).toContain('Unsaved');
 
     fireEvent.click(detailsTab);
-    expect((screen.getByLabelText(/^Title/i) as HTMLInputElement).value).toBe(
-      'Holy Matrimony Edited',
-    );
+    expect(
+      (screen.getByLabelText(/Event title/i) as HTMLInputElement).value,
+    ).toBe('Holy Matrimony Edited');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save event' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
     await waitFor(() => {
       expect(mocks.saveEvents).toHaveBeenCalledTimes(1);
     });
@@ -375,7 +379,7 @@ describe('Events full-width tabbed editor & General Settings (#123)', () => {
       within(breadcrumb).getByText('New event').getAttribute('aria-current'),
     ).toBe('page');
 
-    fireEvent.change(screen.getByLabelText(/^Title/i), {
+    fireEvent.change(screen.getByLabelText(/Event title/i), {
       target: { value: 'Welcome Dinner' },
     });
     fireEvent.click(within(breadcrumb).getByRole('link', { name: 'Events' }));

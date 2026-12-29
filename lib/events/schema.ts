@@ -25,7 +25,7 @@ export const coordinates = z
 
 const required = z.string().trim().min(1);
 const title = required.max(120);
-const maps = https.refine((value) => {
+export const googleMapsUrl = https.refine((value) => {
   const { hostname, pathname } = new URL(value);
   if (hostname === 'maps.google.com') return true;
   if (hostname === 'maps.app.goo.gl') return pathname.length > 1;
@@ -51,7 +51,7 @@ export function core(defaultZone: string) {
       venue_name: z.string(),
       venue_address: z.string(),
       coordinates,
-      google_maps_url: z.union([z.literal(''), maps]),
+      google_maps_url: z.union([z.literal(''), googleMapsUrl]),
     })
     .transform(
       (
