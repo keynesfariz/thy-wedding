@@ -1,6 +1,6 @@
-type BillingLocale = 'en' | 'id';
+export type BillingLocale = 'en' | 'id';
 
-function resolveBillingLocale(
+export function resolveBillingLocale(
   locale: string | null | undefined,
 ): BillingLocale {
   return locale === 'id' ? 'id' : 'en';
@@ -209,6 +209,14 @@ export function formatPaymentMethodLabel(
   copy: BillingCopy,
 ): string {
   return copy.paymentMethod[method] ?? method.replaceAll('_', ' ');
+}
+
+export function formatOrderStatusLabel(
+  status: string,
+  locale?: string | null,
+): string {
+  const copy = getBillingCopy(locale);
+  return copy.orderStatus[status] ?? status.replaceAll('_', ' ');
 }
 
 export function formatEntryTypeLabel(

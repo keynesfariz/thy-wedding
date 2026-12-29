@@ -112,7 +112,7 @@ async function regenerateAndVerifyRevocation(
 
   await page.goto(`${home}/rsvp?invite=${oldToken}`);
   await expect(page.locator('.tw-rsvp-token-notice:visible')).toContainText(
-    'Please open your personal invitation link',
+    'Open your personal invitation link',
   );
 
   await page.goto(`${home}/rsvp?invite=${newToken}`);
@@ -186,7 +186,9 @@ test('Dashboard Guests & RSVP (Base tier): ?to= Quick Link Generator and WhatsAp
 
   try {
     await page.goto(`/dashboard/weddings/${fixture.weddingId}/guests`);
-    await expect(page.getByText('Base Tier', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Base Tier', { exact: true }),
+    ).toBeVisible();
     await expect(page.getByText('Quick Link Generator')).toBeVisible();
 
     await page.getByLabel('Guest Name').fill('Citra & Partner');

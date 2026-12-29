@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/saas-page-header';
 import { getWedding } from '@/lib/auth/session';
 import { loadWeddingPublishState } from '@/lib/billing/wedding-data';
 import { formatCoupleNames } from '@/lib/guests/links';
-import type { GuestRecord, GuestRsvpRecord } from '@/lib/guests/types';
+import type { GuestKpiInput, GuestRsvpStatus } from '@/lib/guests/summary';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
   buildOverviewMetrics,
@@ -35,41 +35,29 @@ async function loadGuestMetricsInput(
   db: ServerDb,
   weddingId: string,
   enabled: boolean,
-): Promise<GuestRecord[]> {
+): Promise<GuestKpiInput[]> {
   if (!enabled) return [];
   const [{ data: guestRows }, { data: rsvpRows }] = await Promise.all([
     db.from('guests').select('id').eq('wedding_id', weddingId).throwOnError(),
     db
       .from('guest_occasion_rsvps')
-      .select('guest_id,occasion_id,max_pax,status,attending_pax')
+      .select('guest_id,max_pax,status,attending_pax')
       .eq('wedding_id', weddingId)
       .throwOnError(),
   ]);
 
-  const rsvpsByGuest = new Map<string, GuestRsvpRecord[]>();
+  const rsvpsByGuest = new Map<string, GuestKpiInput['rsvps'][number][]>();
   for (const row of rsvpRows) {
     const list = rsvpsByGuest.get(row.guest_id) ?? [];
     list.push({
-      id: `${row.guest_id}:${row.occasion_id}`,
-      occasion_id: row.occasion_id,
       max_pax: row.max_pax,
-      status: row.status as GuestRsvpRecord['status'],
+      status: row.status as GuestRsvpStatus,
       attending_pax: row.attending_pax,
-      dietary_notes: null,
-      responded_at: null,
-      meals: [],
     });
     rsvpsByGuest.set(row.guest_id, list);
   }
 
   return guestRows.map((guest) => ({
-    id: guest.id,
-    display_name: '',
-    phone: null,
-    group_label: null,
-    rsvp_token: '',
-    invitation_sent_at: null,
-    created_at: '',
     rsvps: rsvpsByGuest.get(guest.id) ?? [],
   }));
 }

@@ -39,7 +39,7 @@ export type StandaloneReceiptEntry = {
 
 type TransactionHistoryEntry = ReconciledOrderEntry | StandaloneReceiptEntry;
 
-type TransactionHistorySummary = {
+export type TransactionHistorySummary = {
   entries: TransactionHistoryEntry[];
   reconciledNetPaidIdr: number;
   pendingTotalIdr: number;

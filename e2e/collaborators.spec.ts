@@ -22,16 +22,13 @@ test('Journey 6: Owner invites an Editor and transfers ownership', async ({
   await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Open dashboard' }).first().click();
   await expect(page).toHaveURL(/\/onboarding$/);
-  await page
-    .getByText('Customize names and URL')
-    .filter({ visible: true })
-    .click();
+  await page.getByRole('button', { name: 'Customize' }).click();
   runtime.abortSlugCheck(page);
   await page.route('**/onboarding', (route) => route.abort(), { times: 1 });
   const slugInput = page.getByRole('textbox', { name: 'Wedding URL' });
   await slugInput.fill('custom-wedding');
   await expect(page.getByText('Check failed. Try again.')).toBeVisible();
-  await slugInput.clear();
+  await page.getByRole('button', { name: 'Reset to suggested URL' }).click();
   await createWedding(page, 0);
   const wedding = page.url();
   await page.getByRole('link', { name: 'Settings & Team' }).click();

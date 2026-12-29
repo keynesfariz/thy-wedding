@@ -38,6 +38,7 @@ import {
   submitCreditTopupAction,
 } from '@/lib/billing/account-actions';
 import { formatUtcTimestamp } from '@/lib/billing/format';
+import { formatOrderStatusLabel } from '@/lib/billing/history-copy';
 import { formatIdr } from '@/lib/billing/idr';
 
 export type CreditPackOption = {
@@ -59,17 +60,6 @@ export type CreditTopupOrderView = {
   packLabel: string;
   creditsGranted: number;
 };
-
-const TOPUP_STATUS_LABELS: Record<string, string> = {
-  pending_verification: 'Pending verification',
-  paid: 'Paid',
-  cancelled: 'Cancelled',
-  refunded: 'Refunded',
-};
-
-function formatTopupStatus(status: string): string {
-  return TOPUP_STATUS_LABELS[status] ?? status.replaceAll('_', ' ');
-}
 
 function PackOptionList({
   packs,
@@ -307,7 +297,7 @@ function TopupOrderHistoryCard({ orders }: { orders: CreditTopupOrderView[] }) {
                         variant={
                           order.status === 'paid' ? 'default' : 'secondary'
                         }>
-                        {formatTopupStatus(order.status)}
+                        {formatOrderStatusLabel(order.status)}
                       </Badge>
                     </TableCell>
                     <TableCell>{order.transferReference ?? '—'}</TableCell>

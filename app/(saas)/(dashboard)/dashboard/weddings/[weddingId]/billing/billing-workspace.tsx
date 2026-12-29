@@ -126,10 +126,11 @@ export function BillingWorkspace({
     [orders],
   );
 
-  const historyCount = useMemo(
-    () => reconcileTransactionHistory(orders, paymentHistories).entries.length,
+  const historySummary = useMemo(
+    () => reconcileTransactionHistory(orders, paymentHistories),
     [orders, paymentHistories],
   );
+  const historyCount = historySummary.entries.length;
 
   function handleTabChange(nextValue: string | null) {
     if (
@@ -213,8 +214,7 @@ export function BillingWorkspace({
         <TabsContent value="history">
           <OrderHistorySection
             weddingId={weddingId}
-            orders={orders}
-            paymentHistories={paymentHistories}
+            summary={historySummary}
             isOwner={isOwner}
             locale={locale}
             selectedOrderId={selectedOrderId}

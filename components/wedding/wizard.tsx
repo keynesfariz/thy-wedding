@@ -1,6 +1,12 @@
 'use client';
 
-import { useRef, useState, useTransition, type FormEvent } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+} from 'react';
 import { useSearchParams } from 'next/navigation';
 import { cn } from 'cn';
 import { FieldDescription, FieldLegend, FieldSet } from '@/components/ui/field';
@@ -16,7 +22,7 @@ import { toast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { derivePartnerLabels } from '@/lib/content/partner-labels';
 import { createWedding } from '@/lib/wedding/actions';
-import { validSlug } from '@/lib/wedding/slug';
+import { INVALID_SLUG_MESSAGE, validSlug } from '@/lib/wedding/slug';
 import { Couple, Occasion, type WizardPartner } from './wedding-details';
 import {
   OnboardingFeatures,
@@ -80,8 +86,7 @@ function validateStepZero(
     }
   });
   if (customMode && !validSlug(customSlug)) {
-    errors.slug =
-      'Use 3–80 lowercase letters or numbers separated by single hyphens.';
+    errors.slug = INVALID_SLUG_MESSAGE;
   }
   return errors;
 }
@@ -123,6 +128,7 @@ export function Wizard({ askName, catalog, designs, timeZones }: SetupProps) {
   );
   const [previewDesign, setPreviewDesign] =
     useState<StartingDesignOption | null>(null);
+  useLayoutEffect(() => () => setPreviewDesign(null), []);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});

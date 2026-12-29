@@ -173,18 +173,39 @@ test('Wedding Overview: offline blockers, published link & clipboard fallback, d
       .throwOnError();
 
     // 3. Make Wedding ready to publish, publish live, check collapsed checks & links
-    const { data: designVersion } = await db
-      .from('design_versions')
-      .select('id')
-      .limit(1)
-      .single()
+    const designId = crypto.randomUUID();
+    const designVersionId = crypto.randomUUID();
+    await db
+      .from('designs')
+      .insert({
+        id: designId,
+        wedding_id: fixture.weddingId,
+        kind: 'community',
+        name: 'Overview Ready Design',
+      })
       .throwOnError();
-
+    await db
+      .from('design_versions')
+      .insert({
+        id: designVersionId,
+        design_id: designId,
+        version_number: 1,
+        source: 'manual',
+        tokens_json: {},
+        sanitized_css: '#tw-hero { color: inherit; }',
+        sanitizer_version: 'test',
+      })
+      .throwOnError();
+    await db
+      .from('designs')
+      .update({ current_version_id: designVersionId })
+      .eq('id', designId)
+      .throwOnError();
     await db
       .from('weddings')
       .update({
         is_paid: true,
-        published_design_version_id: designVersion.id,
+        published_design_version_id: designVersionId,
       })
       .eq('id', fixture.weddingId)
       .throwOnError();
@@ -243,7 +264,9 @@ test('Wedding Overview: offline blockers, published link & clipboard fallback, d
     await expect(page).toHaveURL(
       new RegExp(`${overviewUrl}/guests\\?status=pending$`),
     );
-    await expect(page.getByText('Rafi Pratama')).toBeVisible();
+    await expect(
+      page.getByRole('table').getByText('Rafi Pratama'),
+    ).toBeVisible();
 
     await page.goto(overviewUrl);
     await main

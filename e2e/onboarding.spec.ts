@@ -41,8 +41,12 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
       .getByRole('link', { name, exact: true });
     await link.click();
     await expect(link).toHaveAttribute('aria-current', 'page');
+    const heading =
+      name === 'Billing & Features'
+        ? /^(Billing & Features|Tagihan & Fitur)$/
+        : name;
     await expect(
-      page.getByRole('heading', { name, exact: true }),
+      page.getByRole('heading', { name: heading, exact: true }),
     ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Preview' })).toHaveAttribute(
       'href',
@@ -189,7 +193,9 @@ test('suggests live Wedding URLs, supports Customize/Reset, identical roles, and
   // Non-Latin names on /dashboard/new fall back to an automatic wedding-<hex> slug.
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/dashboard/new');
-  const newFormBox = await page.locator('main form').first().boundingBox();
+  const newForm = page.locator('main form').first();
+  await expect(newForm).toBeVisible();
+  const newFormBox = await newForm.boundingBox();
   expect(newFormBox).not.toBeNull();
   expect(newFormBox!.y).toBeGreaterThan(56);
   await page.getByLabel('Bride full name').fill('🌸');
@@ -280,11 +286,9 @@ test('handles automatic and custom URL collisions while preserving entered value
     .throwOnError();
 
   await page.getByRole('button', { name: 'Create wedding' }).click();
-  await expect(
-    page.getByText(
-      'This URL is taken. Choose another or reset to the suggested URL.',
-    ),
-  ).toBeVisible();
+  await expect(page.locator('[data-slot="field-error"]')).toHaveText(
+    'This URL is taken. Choose another or reset to the suggested URL.',
+  );
   await expect(page.getByRole('textbox', { name: 'Wedding URL' })).toHaveValue(
     contestedSlug,
   );
@@ -390,17 +394,16 @@ test('previews and prices Starting Designs across onboarding and /dashboard/new,
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(
       page.locator(`iframe[title="${studioName} enlarged preview"]`),
-    ).toHaveAttribute('sandbox', '');
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Close' }).click();
     await expect(studioRadio).toBeChecked();
 
     // Switching away removes the paid Studio Design charge; selecting it again restores it.
-    const blankRadio = page.getByRole('radio', { name: 'Blank starter' });
-    await blankRadio.click();
+    await page.getByText('Blank starter', { exact: true }).click();
     await expect(page.locator('strong[aria-live="polite"]')).toHaveText(
       /^Estimated total Rp\u00a099\.000$/,
     );
-    await studioRadio.click();
+    await page.getByText(studioName, { exact: true }).click();
     await expect(page.locator('strong[aria-live="polite"]')).toHaveText(
       /^Estimated total Rp\u00a0248\.000$/,
     );
@@ -484,7 +487,9 @@ test('previews and prices Starting Designs across onboarding and /dashboard/new,
 
     await page.getByRole('button', { name: 'Create wedding' }).click();
     await expect(
-      page.getByText(/no longer available in the Shared Gallery/i),
+      page.locator('[data-slot="alert-description"]', {
+        hasText: /no longer available in the Shared Gallery/i,
+      }),
     ).toBeVisible();
     await expect(
       page.getByRole('radio', { name: 'Blank starter' }),

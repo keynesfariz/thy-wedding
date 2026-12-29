@@ -137,11 +137,13 @@ test('Journey 5.2: Shared Gallery (/gallery) filters, pagination, lazy sandbox i
     await owner.page.goto(
       `/dashboard/weddings/${fixture.openDesign.weddingId}/designs`,
     );
-    await owner.page.getByRole('button', { name: 'Rename' }).click();
+    await owner.page
+      .getByRole('button', { name: /More actions/ })
+      .first()
+      .click();
+    await owner.page.getByRole('menuitem', { name: 'Rename' }).click();
     await owner.page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(
-      owner.page.getByRole('button', { name: 'Rename' }),
-    ).toBeVisible();
+    await expect(owner.page.getByRole('dialog')).toHaveCount(0);
 
     const pagination = page.getByRole('navigation', {
       name: 'Gallery pagination',

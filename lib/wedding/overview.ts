@@ -1,7 +1,6 @@
 import type { PublishReadiness } from '@/lib/billing/publish-readiness';
 import { isFutureStart } from '@/lib/events/countdown';
-import { computeGuestKpis } from '@/lib/guests/summary';
-import type { GuestRecord } from '@/lib/guests/types';
+import { computeGuestKpis, type GuestKpiInput } from '@/lib/guests/summary';
 import { wishesQueueHref } from '@/lib/wishes/queue';
 
 export type OverviewMetric = {
@@ -16,7 +15,7 @@ type OverviewMetricsInput = {
   weddingId: string;
   smartRsvpEnabled: boolean;
   wishesEnabled: boolean;
-  guests: GuestRecord[];
+  guests: readonly GuestKpiInput[];
   pendingWishesCount: number;
 };
 

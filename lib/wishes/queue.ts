@@ -1,4 +1,4 @@
-import { createSerializer, parseAsStringLiteral } from 'nuqs';
+import { createSerializer, parseAsStringLiteral } from 'nuqs/server';
 import type { WishModerationStatus } from './moderation';
 
 export const wishQueueValues: readonly WishModerationStatus[] = [

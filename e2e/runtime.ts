@@ -13,6 +13,7 @@ const diagnostic =
 type Runtime = {
   abortSlugCheck: (page: Page) => void;
   nonMember: (page: Page, url: string) => void;
+  expectHttpError: (page: Page, urlPart: string, status: number) => void;
 };
 
 export const test = base.extend<{ runtime: Runtime }>({
@@ -65,6 +66,18 @@ export const test = base.extend<{ runtime: Runtime }>({
                     'Encountered a script tag while rendering React component. Scripts inside React components are never executed when rendering on the client.',
                   ),
             );
+        },
+        expectHttpError(page, urlPart, status) {
+          expected.push(
+            (msg) =>
+              msg.page() === page &&
+              msg.location().url.includes(urlPart) &&
+              msg
+                .text()
+                .startsWith(
+                  `Failed to load resource: the server responded with a status of ${status}`,
+                ),
+          );
         },
       });
       browser.off('context', watch);

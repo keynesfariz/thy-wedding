@@ -1,10 +1,4 @@
-type CheckoutLocale = 'en' | 'id';
-
-function resolveCheckoutLocale(
-  locale: string | null | undefined,
-): CheckoutLocale {
-  return locale === 'id' ? 'id' : 'en';
-}
+import { resolveBillingLocale, type BillingLocale } from './history-copy';
 
 export type CheckoutCopy = {
   amountDueLabel: string;
@@ -54,7 +48,7 @@ export type CheckoutCopy = {
   viewOrderInHistory: string;
 };
 
-const CHECKOUT_COPY: Record<CheckoutLocale, CheckoutCopy> = {
+const CHECKOUT_COPY: Record<BillingLocale, CheckoutCopy> = {
   en: {
     amountDueLabel: 'Amount due',
     initialPurchaseHeading: 'Initial purchase',
@@ -174,5 +168,5 @@ const CHECKOUT_COPY: Record<CheckoutLocale, CheckoutCopy> = {
 };
 
 export function getCheckoutCopy(locale?: string | null): CheckoutCopy {
-  return CHECKOUT_COPY[resolveCheckoutLocale(locale)];
+  return CHECKOUT_COPY[resolveBillingLocale(locale)];
 }

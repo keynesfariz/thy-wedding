@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle';
 import { Check, Eye, ImageOff, Monitor, Smartphone } from 'lucide-react';
 import { cn } from 'cn';
@@ -171,6 +171,25 @@ function SelectedCheckmark({ selected }: { selected: boolean }) {
   );
 }
 
+type ThumbFetchResult = {
+  designId: string;
+  html: string | null;
+};
+
+async function fetchGalleryThumbHtml(
+  designId: string,
+  signal: AbortSignal,
+): Promise<string | null> {
+  const response = await fetch(galleryPreviewLink(designId, 'home', true), {
+    credentials: 'same-origin',
+    signal,
+  });
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!response.ok || !contentType.includes('text/html')) return null;
+  const html = await response.text();
+  return html || null;
+}
+
 function GalleryThumbFrame({
   designId,
   name,
@@ -181,44 +200,41 @@ function GalleryThumbFrame({
   active: boolean;
 }) {
   const { ref: containerRef, visible } = useNearViewport(active);
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  const shouldRenderFrame = active && visible && !failed;
+  const [result, setResult] = useState<ThumbFetchResult | null>(null);
 
   useEffect(() => {
-    const frame = iframeRef.current;
-    if (!shouldRenderFrame || !frame) return;
-    const handleError = () => setFailed(true);
-    frame.addEventListener('error', handleError);
-    return () => frame.removeEventListener('error', handleError);
-  }, [shouldRenderFrame]);
+    if (!active || !visible) return;
+    const controller = new AbortController();
+
+    fetchGalleryThumbHtml(designId, controller.signal)
+      .then((html) => setResult({ designId, html }))
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ designId, html: null });
+      });
+
+    return () => controller.abort();
+  }, [active, designId, visible]);
+
+  const current = result?.designId === designId ? result : null;
 
   return (
     <div
       ref={containerRef}
       className="bg-muted border-border relative aspect-16/10 w-full overflow-hidden border-b">
-      {!loaded && !failed && (
+      {!current ? (
         <Skeleton className="absolute inset-0 size-full rounded-none" />
-      )}
-      {failed && (
+      ) : !current.html ? (
         <div className="text-muted-foreground flex size-full flex-col items-center justify-center gap-1.5 px-3 text-center text-xs">
           <ImageOff className="size-4" aria-hidden="true" />
           <span>Preview unavailable</span>
         </div>
-      )}
-      {shouldRenderFrame && (
+      ) : (
         <iframe
-          ref={iframeRef}
           sandbox=""
-          loading="lazy"
           tabIndex={-1}
           aria-hidden="true"
           title={`${name} thumbnail`}
-          src={galleryPreviewLink(designId, 'home', true)}
-          onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
+          srcDoc={current.html}
           style={{ width: '400%', height: '400%' }}
           className="pointer-events-none absolute top-0 left-0 origin-top-left scale-25 border-0"
         />
@@ -369,6 +385,20 @@ export function PreviewDesignDialog({
 }) {
   const [previewPage, setPreviewPage] = useState<Page>('home');
   const [mobile, setMobile] = useState(false);
+  const onCloseRef = useRef(onClose);
+
+  useLayoutEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  useLayoutEffect(
+    () => () => {
+      onCloseRef.current();
+      setPreviewPage('home');
+      setMobile(false);
+    },
+    [],
+  );
 
   return (
     <Dialog
@@ -440,7 +470,6 @@ export function PreviewDesignDialog({
                 data-mobile={mobile}
                 className="bg-background h-120 w-full overflow-hidden rounded-lg border transition-all data-[mobile=true]:max-w-90 motion-reduce:transition-none">
                 <iframe
-                  sandbox=""
                   title={`${design.name} enlarged preview`}
                   src={galleryPreviewLink(design.id, previewPage)}
                   className="size-full border-0"

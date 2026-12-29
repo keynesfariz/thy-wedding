@@ -4,11 +4,8 @@ import { z } from 'zod';
 import { getProfile, requireUser } from '@/lib/auth/session';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { allowSlugCheck, validSlug } from './slug';
+import { allowSlugCheck, INVALID_SLUG_MESSAGE, validSlug } from './slug';
 import { buildAutomaticSlug } from './suggest-slug';
-
-const INVALID_SLUG_MESSAGE =
-  'Use 3–80 lowercase letters or numbers separated by single hyphens.';
 
 const UNAVAILABLE_DESIGN_MESSAGE =
   'This starting design is no longer available in the Shared Gallery. Choose another starting design to continue.';

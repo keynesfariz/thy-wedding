@@ -107,6 +107,7 @@ test('A full Wedding keeps an earlier published version protected while offline 
   page,
   request,
   baseURL,
+  runtime,
 }) => {
   const ownerUserId = await seedOwnerSession(page, baseURL!);
   const fixture = await seedSlice5Wedding({ ownerUserId });
@@ -147,7 +148,7 @@ test('A full Wedding keeps an earlier published version protected while offline 
       .throwOnError();
     await db
       .from('weddings')
-      .update({ published_design_version_id: published })
+      .update({ status: 'draft', published_design_version_id: published })
       .eq('id', weddingId)
       .throwOnError();
 
@@ -157,6 +158,7 @@ test('A full Wedding keeps an earlier published version protected while offline 
     expect(anonThumb.headers()['cache-control']).toBe('private, no-store');
 
     // Simulate a broken thumbnail response to verify fallback UI
+    runtime.expectHttpError(page, `/api/designs/${working}/thumb`, 500);
     await page.route('**/api/designs/*/thumb', (route) =>
       route.fulfill({ status: 500, body: 'Error' }),
     );
@@ -174,6 +176,7 @@ test('A full Wedding keeps an earlier published version protected while offline 
     const live = main
       .locator('[data-slot="card"]')
       .filter({ hasText: 'Published v1' });
+    await live.scrollIntoViewIfNeeded();
     await expect(live.getByText('Working v2')).toBeVisible();
     await expect(live.getByText('Preview unavailable')).toBeVisible();
     await expect(live.getByRole('link', { name: /Preview/ })).toHaveCount(0);

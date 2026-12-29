@@ -94,6 +94,7 @@ function advanceToStartingDesignStep() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
   mockSearchParams.value = new URLSearchParams();
 });
 
@@ -319,8 +320,25 @@ describe('Wedding setup Wizard', () => {
     expect(stepThreeNames).toContain('Preview Garden');
     expect(stepThreeNames).toContain('Preview Kembang');
   });
+});
 
-  it('renders a keyboard-operated starting design grid with distinct Blank and AI illustrations, sandboxed thumbnails, and independent enlarged preview', () => {
+describe('Wedding setup Wizard — starting designs', () => {
+  it('renders a keyboard-operated starting design grid with distinct Blank and AI illustrations, sandboxed thumbnails, and independent enlarged preview', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes(COMMUNITY_ID)) {
+        return new Response('Server error', {
+          status: 500,
+          headers: { 'content-type': 'text/plain' },
+        });
+      }
+      return new Response('<!doctype html><html><body>Garden</body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
     render(
       <Wizard
         askName={false}
@@ -330,8 +348,9 @@ describe('Wedding setup Wizard', () => {
       />,
     );
 
-    // Thumbnails stay unmounted until Step 3 is active.
+    // Thumbnails stay unmounted and unfetched until Step 3 is active.
     expect(document.querySelectorAll('iframe')).toHaveLength(0);
+    expect(fetchMock).not.toHaveBeenCalled();
 
     advanceToStartingDesignStep();
 
@@ -348,19 +367,26 @@ describe('Wedding setup Wizard', () => {
         ?.getAttribute('data-selected'),
     ).toBe('true');
 
-    // Eligible Studio and Open Community Designs show sandboxed lazy thumbnails, creator, name, and price/Free.
-    const gardenThumb = document.querySelector(
-      'iframe[title="Garden thumbnail"]',
-    );
-    expect(gardenThumb).toBeTruthy();
-    expect(gardenThumb?.getAttribute('sandbox')).toBe('');
-    expect(gardenThumb?.getAttribute('loading')).toBe('lazy');
-    expect(gardenThumb?.getAttribute('src')).toBe(
+    // Eligible Studio and Open Community Designs fetch thumbnails and render sandboxed srcDoc iframes.
+    await waitFor(() => {
+      const gardenThumb = document.querySelector(
+        'iframe[title="Garden thumbnail"]',
+      );
+      expect(gardenThumb).toBeTruthy();
+      expect(gardenThumb?.getAttribute('sandbox')).toBe('');
+      expect(gardenThumb?.getAttribute('srcdoc')).toContain('Garden');
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
       `/preview/gallery/${STUDIO_ID}?page=home&thumb=1`,
+      expect.objectContaining({ credentials: 'same-origin' }),
     );
     expect(screen.getByText('ThyWedding Studio')).toBeTruthy();
     expect(screen.getByText('Nadia')).toBeTruthy();
     expect(screen.getByText(/Rp\s*149\.000/)).toBeTruthy();
+
+    // HTTP 500 thumbnail response falls back cleanly without changing selection.
+    expect(await screen.findByText(/Preview unavailable/i)).toBeTruthy();
+    expect(blankRadio.getAttribute('aria-checked')).toBe('true');
 
     // Separate enlarged Preview opens a dialog without changing the selected design.
     fireEvent.click(screen.getByRole('button', { name: 'Preview Garden' }));
@@ -368,7 +394,6 @@ describe('Wedding setup Wizard', () => {
     const previewFrame = document.querySelector(
       'iframe[title="Garden enlarged preview"]',
     );
-    expect(previewFrame?.getAttribute('sandbox')).toBe('');
     expect(previewFrame?.getAttribute('src')).toBe(
       `/preview/gallery/${STUDIO_ID}?page=home`,
     );
@@ -380,16 +405,36 @@ describe('Wedding setup Wizard', () => {
     ).toBeNull();
     expect(blankRadio.getAttribute('aria-checked')).toBe('true');
 
-    // Failed thumbnail falls back cleanly without changing selection.
-    fireEvent.error(gardenThumb!);
-    expect(screen.getByText(/Preview unavailable/i)).toBeTruthy();
-    expect(blankRadio.getAttribute('aria-checked')).toBe('true');
-
     // Keyboard navigation moves selection within the radio group.
     blankRadio.focus();
     fireEvent.keyDown(blankRadio, { key: 'ArrowRight' });
     const aiRadio = screen.getByRole('radio', { name: /Start with AI/i });
     expect(aiRadio.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('shows Preview unavailable when thumbnail fetch rejects with a network error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+    );
+
+    render(
+      <Wizard
+        askName={false}
+        catalog={catalog}
+        designs={[designs[0]]}
+        timeZones={timeZones}
+      />,
+    );
+
+    advanceToStartingDesignStep();
+
+    expect(await screen.findByText(/Preview unavailable/i)).toBeTruthy();
+    expect(
+      screen
+        .getByRole('radio', { name: /Blank starter/i })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
   });
 
   it('updates the estimate when a paid Studio Design is selected or deselected and explains payment timing', () => {

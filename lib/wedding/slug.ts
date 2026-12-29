@@ -1,4 +1,8 @@
 import { checkRateLimit } from '@/lib/rate-limit';
+
+export const INVALID_SLUG_MESSAGE =
+  'Use 3–80 lowercase letters or numbers separated by single hyphens.';
+
 export async function allowSlugCheck(userId: string, now?: () => number) {
   return (await checkRateLimit('slugCheckPerUser', userId, { now })).success;
 }

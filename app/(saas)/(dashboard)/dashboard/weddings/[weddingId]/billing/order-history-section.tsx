@@ -32,15 +32,12 @@ import {
 import { formatIdr } from '@/lib/billing/idr';
 import {
   buildBillingOrderHref,
-  reconcileTransactionHistory,
   type ReconciledOrderEntry,
   type StandaloneReceiptEntry,
+  type TransactionHistorySummary,
 } from '@/lib/billing/transaction-history';
 import { cancelPendingWeddingOrderAction } from '@/lib/billing/wedding-actions';
-import type {
-  BillingOrderView,
-  PaymentHistoryView,
-} from '@/lib/billing/wedding-data';
+import type { PaymentHistoryView } from '@/lib/billing/wedding-data';
 
 type BadgeVariant = 'default' | 'secondary' | 'outline' | 'destructive';
 
@@ -456,26 +453,19 @@ function StandaloneHistoryRow({
 
 export function OrderHistorySection({
   weddingId,
-  orders,
-  paymentHistories,
+  summary,
   isOwner,
   locale,
   selectedOrderId = null,
 }: {
   weddingId: string;
-  orders: BillingOrderView[];
-  paymentHistories: PaymentHistoryView[];
+  summary: TransactionHistorySummary;
   isOwner: boolean;
   locale?: string;
   selectedOrderId?: string | null;
 }) {
   const copy = getBillingCopy(locale);
   const [pending, startTransition] = useTransition();
-
-  const summary = useMemo(
-    () => reconcileTransactionHistory(orders, paymentHistories),
-    [orders, paymentHistories],
-  );
 
   const matchingOrderExists = useMemo(
     () =>

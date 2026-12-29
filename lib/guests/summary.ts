@@ -33,13 +33,21 @@ export interface OccasionBreakdown {
 
 export type GuestRsvpStatus = 'attending' | 'declined' | 'pending';
 
+export type GuestKpiInput = {
+  rsvps: readonly {
+    status: GuestRsvpStatus;
+    attending_pax: number | null;
+    max_pax: number;
+  }[];
+};
+
 interface GuestStatusSummary {
   status: GuestRsvpStatus;
   unansweredCount: number;
   isPartial: boolean;
 }
 
-function guestOverallStatus(guest: GuestRecord): GuestRsvpStatus {
+function guestOverallStatus(guest: GuestKpiInput): GuestRsvpStatus {
   if (guest.rsvps.some((r) => r.status === 'attending')) return 'attending';
   if (
     guest.rsvps.length > 0 &&
@@ -86,7 +94,7 @@ export function formatGuestStatusLabel(summary: GuestStatusSummary): string {
   return `${base} · ${summary.unansweredCount} ${noun} unanswered`;
 }
 
-export function computeGuestKpis(guests: GuestRecord[]): GuestKpis {
+export function computeGuestKpis(guests: readonly GuestKpiInput[]): GuestKpis {
   let attendingPax = 0;
   let declinedParties = 0;
   let pendingParties = 0;
