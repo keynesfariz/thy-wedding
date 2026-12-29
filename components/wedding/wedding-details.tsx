@@ -1,11 +1,13 @@
-import { useEffect, useId, useState, type ComponentProps } from 'react';
-import { ChevronDownIcon } from 'lucide-react';
+'use client';
+
+import { useId, useState, type ComponentProps } from 'react';
 import {
   Field,
+  FieldError,
   FieldGroup,
   FieldLabel,
-  FieldSet,
   FieldLegend,
+  FieldSet,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
@@ -13,25 +15,43 @@ import {
   NativeSelectOption,
 } from '@/components/ui/native-select';
 import {
-  Collapsible,
-  CollapsibleTrigger,
-  CollapsibleContent,
-} from '@/components/ui/collapsible';
-import { Button } from '@/components/ui/button';
-import {
   derivePartnerLabels,
   ROLE_SUGGESTIONS,
 } from '@/lib/content/partner-labels';
-import { checkSlug } from '@/lib/wedding/actions';
+import { suggestWeddingSlug } from '@/lib/wedding/suggest-slug';
+import { Address, SuggestedWeddingUrl } from './wedding-url';
+
+export { Address };
+
+export type WizardPartner = {
+  role_label: string;
+  full_name: string;
+  nickname: string;
+};
+
+type WizardSlugControl = {
+  customMode: boolean;
+  customSlug: string;
+  onCustomize: (suggested: string | null) => void;
+  onReset: () => void;
+  onCustomSlugChange: (value: string) => void;
+};
 
 function Entry({
   label,
   required = true,
+  error,
+  inputRef,
   ...props
-}: ComponentProps<typeof Input> & { label: string }) {
+}: ComponentProps<typeof Input> & {
+  label: string;
+  error?: string;
+  inputRef?: (node: HTMLInputElement | null) => void;
+}) {
   const id = useId();
+  const errorId = useId();
   return (
-    <Field className="min-w-0">
+    <Field className="min-w-0" data-invalid={Boolean(error) || undefined}>
       <FieldLabel
         htmlFor={id}
         data-required={required || undefined}
@@ -39,84 +59,16 @@ function Entry({
         {label}
       </FieldLabel>
       <Input
+        ref={inputRef}
         required={required}
         aria-required={required || undefined}
-        pattern=".*\S.*"
+        aria-invalid={Boolean(error) || undefined}
+        aria-describedby={error ? errorId : undefined}
         id={id}
         {...props}
       />
+      {error && <FieldError id={errorId}>{error}</FieldError>}
     </Field>
-  );
-}
-
-export function Address({
-  initial = '',
-  locked = false,
-  onChange,
-}: {
-  initial?: string;
-  locked?: boolean;
-  onChange?: (value: string) => void;
-}) {
-  const [slug, setSlug] = useState(initial);
-  const [status, setStatus] = useState('');
-  useEffect(() => {
-    if (!slug || slug === initial || locked) return;
-    let active = true;
-    function report({ message }: Awaited<ReturnType<typeof checkSlug>>) {
-      if (active) {
-        setStatus(message);
-      }
-    }
-    const timer = setTimeout(
-      () =>
-        checkSlug(slug).then(report, () =>
-          report({ message: 'Check failed. Try again.', available: false }),
-        ),
-      400,
-    );
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [slug, initial, locked]);
-  function updateSlug(value: string) {
-    const next = value.toLowerCase().replace(/\s+/g, '-');
-    if (next === slug) return;
-    setStatus(next ? 'Checking…' : '');
-    setSlug(next);
-    onChange?.(next);
-  }
-  return (
-    <div>
-      <Entry
-        label="Wedding URL"
-        name="slug"
-        readOnly={locked}
-        required={false}
-        pattern="[a-z0-9]+(-[a-z0-9]+)*"
-        minLength={3}
-        value={slug}
-        maxLength={80}
-        placeholder="sam-and-alex"
-        onValueChange={updateSlug}
-        onChange={(event) => updateSlug(event.target.value)}
-      />
-      <p className="text-muted-foreground mt-1 break-all">
-        {slug
-          ? '/wedding/' + slug
-          : initial
-            ? 'Enter a wedding URL.'
-            : 'Leave blank to generate a URL from your names.'}
-      </p>
-      <p role="status">
-        {locked ? (
-          'Slug locked after first publication.'
-        ) : (
-          <span hidden={slug === initial}>{status}</span>
-        )}
-      </p>
-    </div>
   );
 }
 
@@ -126,39 +78,51 @@ function Partner({
   group,
   roleLabel,
   fullNameLabel,
-  role,
-  fullName,
-  onRoleChange,
-  onFullNameChange,
+  nicknameLabel,
+  partner,
+  fullNameError,
+  registerFullName,
+  onUpdate,
 }: {
   number: number;
   listId: string;
   group: string;
   roleLabel: string;
   fullNameLabel: string;
-  role: string;
-  fullName: string;
-  onRoleChange: (value: string) => void;
-  onFullNameChange: (value: string) => void;
+  nicknameLabel: string;
+  partner: WizardPartner;
+  fullNameError?: string;
+  registerFullName?: (node: HTMLInputElement | null) => void;
+  onUpdate: (fields: Partial<WizardPartner>) => void;
 }) {
   return (
-    <FieldSet className="min-w-0">
+    <FieldSet className="min-w-0 gap-4 rounded-2xl border p-4">
       <FieldLegend className="wrap-anywhere">{group}</FieldLegend>
       <Entry
         label={roleLabel}
         name={'role' + number}
         list={listId}
         required={false}
-        value={role}
-        onValueChange={onRoleChange}
-        onChange={(event) => onRoleChange(event.target.value)}
+        value={partner.role_label}
+        onValueChange={(role_label) => onUpdate({ role_label })}
+        onChange={(event) => onUpdate({ role_label: event.target.value })}
       />
       <Entry
         label={fullNameLabel}
         name={'name' + number}
-        value={fullName}
-        onValueChange={onFullNameChange}
-        onChange={(event) => onFullNameChange(event.target.value)}
+        value={partner.full_name}
+        error={fullNameError}
+        inputRef={registerFullName}
+        onValueChange={(full_name) => onUpdate({ full_name })}
+        onChange={(event) => onUpdate({ full_name: event.target.value })}
+      />
+      <Entry
+        label={nicknameLabel}
+        name={'nickname' + number}
+        required={false}
+        value={partner.nickname}
+        onValueChange={(nickname) => onUpdate({ nickname })}
+        onChange={(event) => onUpdate({ nickname: event.target.value })}
       />
     </FieldSet>
   );
@@ -167,22 +131,49 @@ function Partner({
 export function Occasion({
   locale,
   timeZones,
+  errors = {},
+  registerInput,
+  onClearError,
 }: {
   locale: string;
   timeZones: string[];
+  errors?: Record<string, string>;
+  registerInput?: (key: string, node: HTMLInputElement | null) => void;
+  onClearError?: (key: string) => void;
 }) {
+  const [titleEdited, setTitleEdited] = useState(false);
+  const [customTitle, setCustomTitle] = useState('');
+  const defaultTitle =
+    locale === 'id' ? 'Resepsi Pernikahan' : 'Wedding Reception';
+  const titleValue = titleEdited ? customTitle : defaultTitle;
+
+  function updateTitle(value: string) {
+    setTitleEdited(true);
+    setCustomTitle(value);
+    onClearError?.('title');
+  }
+
   return (
     <>
       <Entry
         label="Event title"
         name="title"
-        key={locale}
-        defaultValue={
-          locale === 'id' ? 'Resepsi Pernikahan' : 'Wedding Reception'
-        }
+        value={titleValue}
         maxLength={120}
+        error={errors.title}
+        inputRef={(node) => registerInput?.('title', node)}
+        onValueChange={updateTitle}
+        onChange={(event) => updateTitle(event.target.value)}
       />
-      <Entry label="Date and time" type="datetime-local" name="start" />
+      <Entry
+        label="Date and time"
+        type="datetime-local"
+        name="start"
+        error={errors.start}
+        inputRef={(node) => registerInput?.('start', node)}
+        onValueChange={() => onClearError?.('start')}
+        onChange={() => onClearError?.('start')}
+      />
       <Field>
         <FieldLabel htmlFor="zone">Time zone</FieldLabel>
         <NativeSelect id="zone" name="zone" defaultValue="Asia/Jakarta">
@@ -191,35 +182,93 @@ export function Occasion({
           ))}
         </NativeSelect>
       </Field>
-      <Entry label="Venue name" name="venue" />
+      <Entry
+        label="Venue name"
+        name="venue"
+        error={errors.venue}
+        inputRef={(node) => registerInput?.('venue', node)}
+        onValueChange={() => onClearError?.('venue')}
+        onChange={() => onClearError?.('venue')}
+      />
     </>
   );
 }
+
+const DEFAULT_PARTNERS: WizardPartner[] = [
+  { role_label: 'Bride', full_name: '', nickname: '' },
+  { role_label: 'Groom', full_name: '', nickname: '' },
+];
 
 export function Couple({
   askName,
   locale,
   onLocaleChange,
+  partners: controlledPartners,
+  onPartnersChange,
+  errors = {},
+  registerInput,
+  onClearError,
+  slugControl,
 }: {
   askName: boolean;
   locale: string;
   onLocaleChange: (locale: string) => void;
+  partners?: WizardPartner[];
+  onPartnersChange?: (partners: WizardPartner[]) => void;
+  errors?: Record<string, string>;
+  registerInput?: (key: string, node: HTMLInputElement | null) => void;
+  onClearError?: (key: string) => void;
+  slugControl?: WizardSlugControl;
 }) {
   const listId = useId();
-  const [customize, setCustomize] = useState(false);
-  const [partners, setPartners] = useState([
-    { role_label: 'Bride', full_name: '', nickname: '' },
-    { role_label: 'Groom', full_name: '', nickname: '' },
-  ]);
-  const labels = derivePartnerLabels(partners);
+  const [localPartners, setLocalPartners] =
+    useState<WizardPartner[]>(DEFAULT_PARTNERS);
+  const [localCustomMode, setLocalCustomMode] = useState(false);
+  const [localCustomSlug, setLocalCustomSlug] = useState('');
 
-  function updatePartner(
-    index: number,
-    fields: Partial<(typeof partners)[number]>,
-  ) {
-    setPartners((prev) =>
-      prev.map((row, i) => (i === index ? { ...row, ...fields } : row)),
+  const partners = controlledPartners ?? localPartners;
+  const labels = derivePartnerLabels(partners);
+  const suggested = suggestWeddingSlug(partners);
+
+  function updatePartner(index: number, fields: Partial<WizardPartner>) {
+    const next = partners.map((row, i) =>
+      i === index ? { ...row, ...fields } : row,
     );
+    if (onPartnersChange) {
+      onPartnersChange(next);
+    } else {
+      setLocalPartners(next);
+    }
+    if ('full_name' in fields) onClearError?.(`name${index + 1}`);
+  }
+
+  const customMode = slugControl ? slugControl.customMode : localCustomMode;
+  const customSlug = slugControl ? slugControl.customSlug : localCustomSlug;
+
+  function handleCustomize() {
+    if (slugControl) {
+      slugControl.onCustomize(suggested);
+    } else {
+      setLocalCustomMode(true);
+      setLocalCustomSlug(suggested ?? '');
+    }
+  }
+
+  function handleReset() {
+    if (slugControl) {
+      slugControl.onReset();
+    } else {
+      setLocalCustomMode(false);
+      setLocalCustomSlug('');
+    }
+  }
+
+  function handleCustomSlugChange(value: string) {
+    if (slugControl) {
+      slugControl.onCustomSlugChange(value);
+    } else {
+      setLocalCustomSlug(value);
+    }
   }
 
   return (
@@ -229,18 +278,28 @@ export function Couple({
           <option key={role} value={role} />
         ))}
       </datalist>
-      <Field>
-        <FieldLabel htmlFor="locale">Invitation language</FieldLabel>
-        <NativeSelect
-          id="locale"
-          name="locale"
-          value={locale}
-          onChange={(e) => onLocaleChange(e.target.value)}>
-          <NativeSelectOption value="id">Bahasa Indonesia</NativeSelectOption>
-          <NativeSelectOption value="en">English</NativeSelectOption>
-        </NativeSelect>
-      </Field>
-      <FieldGroup className="grid gap-3 sm:grid-cols-2">
+      <FieldGroup className="grid gap-4 sm:grid-cols-2">
+        <Field>
+          <FieldLabel htmlFor="locale">Invitation language</FieldLabel>
+          <NativeSelect
+            id="locale"
+            name="locale"
+            value={locale}
+            onChange={(e) => onLocaleChange(e.target.value)}>
+            <NativeSelectOption value="id">Bahasa Indonesia</NativeSelectOption>
+            <NativeSelectOption value="en">English</NativeSelectOption>
+          </NativeSelect>
+        </Field>
+        {askName && (
+          <Entry
+            label="Display name"
+            name="display"
+            required={false}
+            maxLength={80}
+          />
+        )}
+      </FieldGroup>
+      <FieldGroup className="grid gap-4 sm:grid-cols-2">
         {partners.map((partner, index) => (
           <Partner
             key={index}
@@ -249,60 +308,26 @@ export function Couple({
             group={labels[index].group}
             roleLabel={labels[index].role}
             fullNameLabel={labels[index].fullName}
-            role={partner.role_label}
-            fullName={partner.full_name}
-            onRoleChange={(role_label) => updatePartner(index, { role_label })}
-            onFullNameChange={(full_name) =>
-              updatePartner(index, { full_name })
+            nicknameLabel={labels[index].nickname}
+            partner={partner}
+            fullNameError={errors[`name${index + 1}`]}
+            registerFullName={(node) =>
+              registerInput?.(`name${index + 1}`, node)
             }
+            onUpdate={(fields) => updatePartner(index, fields)}
           />
         ))}
       </FieldGroup>
-      <Collapsible open={customize} onOpenChange={setCustomize}>
-        <CollapsibleTrigger
-          render={
-            <Button
-              type="button"
-              variant="outline"
-              className="h-auto min-h-10 w-full justify-between whitespace-normal"
-            />
-          }>
-          Customize names and URL
-          <ChevronDownIcon data-icon="inline-end" />
-        </CollapsibleTrigger>
-        <CollapsibleContent
-          keepMounted
-          onInvalidCapture={() => setCustomize(true)}>
-          <FieldGroup className="gap-5 pt-6">
-            {askName && (
-              <Entry
-                label="Display name"
-                name="display"
-                required={false}
-                maxLength={80}
-              />
-            )}
-            <FieldGroup className="grid gap-3 sm:grid-cols-2">
-              {partners.map((partner, index) => (
-                <Entry
-                  key={index}
-                  label={labels[index].nickname}
-                  required={false}
-                  name={'nickname' + (index + 1)}
-                  value={partner.nickname}
-                  onValueChange={(nickname) =>
-                    updatePartner(index, { nickname })
-                  }
-                  onChange={(event) =>
-                    updatePartner(index, { nickname: event.target.value })
-                  }
-                />
-              ))}
-            </FieldGroup>
-            <Address />
-          </FieldGroup>
-        </CollapsibleContent>
-      </Collapsible>
+      <SuggestedWeddingUrl
+        suggested={suggested}
+        customMode={customMode}
+        customSlug={customSlug}
+        error={errors.slug}
+        inputRef={(node) => registerInput?.('slug', node)}
+        onCustomize={handleCustomize}
+        onReset={handleReset}
+        onCustomSlugChange={handleCustomSlugChange}
+      />
     </>
   );
 }

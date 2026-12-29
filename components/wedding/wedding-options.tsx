@@ -60,7 +60,7 @@ export function OnboardingFeatures({
           </Field>
         </FieldLabel>
       ))}
-      <Alert role="note" className="sticky bottom-0">
+      <Alert role="note">
         <AlertTitle>
           <strong aria-live="polite">
             {base
