@@ -26,16 +26,20 @@ test('author a private occasion and place its venue pin explicitly', async ({
       .click({ timeout: 8000 });
 
   await click('Add event');
-  await page.getByLabel(/^Title/).fill('After party');
-  await page.getByLabel(/^Start/).fill('2031-02-03T19:30');
-  await page.getByLabel('Visibility').selectOption('invite_only');
-  await page.getByLabel('Venue address').fill('Jakarta');
+  await page.getByLabel(/Event title/).fill('After party');
+  await page.getByLabel(/^Start date/).fill('2031-02-03');
+  await page.getByLabel(/^Start time/).fill('19:30');
+  await page.getByRole('radio', { name: 'Private' }).click();
+  await page.getByLabel('Address').fill('Jakarta');
   expect(searches).toBe(0);
   await click('Find on Map');
   await expect(page.getByLabel('Coordinates')).toHaveValue('-6.2, 106.8');
   expect(searches).toBe(1);
-  await click('Save event');
+  await click('Create event');
   await expect(page.getByText('After party created.')).toBeVisible();
+  await expect(
+    page.getByRole('tab', { name: 'Details & Venue' }),
+  ).toHaveAttribute('aria-selected', 'true');
   await expect(
     page.getByText('Private', { exact: true }).first(),
   ).toBeVisible();
@@ -63,7 +67,7 @@ test('author a private occasion and place its venue pin explicitly', async ({
     .dragTo(map, { targetPosition: { x: 154, y: 120 } });
   await expect(page.getByLabel('Coordinates')).not.toHaveValue(placed);
   await click('Clear pin');
-  await click('Save event');
+  await click('Save details');
   await expect(page.getByText('After party saved.')).toBeVisible();
 
   await backToEvents();
