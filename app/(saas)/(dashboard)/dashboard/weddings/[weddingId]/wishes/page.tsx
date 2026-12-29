@@ -1,3 +1,4 @@
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { FeatureHeader } from '@/components/content/feature-header';
 import { getWedding } from '@/lib/auth/session';
@@ -61,25 +62,27 @@ export default async function WishesPage({
   }));
 
   return (
-    <section className="flex min-w-0 flex-col gap-5">
-      <FeatureHeader
-        weddingId={weddingId}
-        title="Wishes"
-        description="Moderate congratulatory Wishes, reply as a couple, and manage posting safeguards."
-        feature={wishesFeature}
-        owner={role === 'owner'}
-      />
-      <WishesWorkspace
-        weddingId={weddingId}
-        timezone={wedding.default_timezone}
-        smartRsvpEnabled={smartRsvpFeature?.enabled === true}
-        initialSettings={settingsResult.data}
-        initialWishes={initialWishes}
-      />
-      <FeatureDisplaySettings
-        item={wishesFeature}
-        media={{ weddingId, urls }}
-      />
-    </section>
+    <NuqsAdapter>
+      <section className="flex min-w-0 flex-col gap-5">
+        <FeatureHeader
+          weddingId={weddingId}
+          title="Wishes"
+          description="Review Wishes, reply to Guests, and manage moderation."
+          feature={wishesFeature}
+          owner={role === 'owner'}
+        />
+        <WishesWorkspace
+          weddingId={weddingId}
+          timezone={wedding.default_timezone}
+          smartRsvpEnabled={smartRsvpFeature?.enabled === true}
+          initialSettings={settingsResult.data}
+          initialWishes={initialWishes}
+        />
+        <FeatureDisplaySettings
+          item={wishesFeature}
+          media={{ weddingId, urls }}
+        />
+      </section>
+    </NuqsAdapter>
   );
 }

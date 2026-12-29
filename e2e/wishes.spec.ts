@@ -54,10 +54,12 @@ test('Dashboard Wishes: burst quarantine banner, moderation, reply & immediate l
     const wishesUrl = `/dashboard/weddings/${fixture.weddingId}/wishes`;
     await page.goto(wishesUrl);
 
+    await expect(page.getByRole('tab')).toHaveCount(3);
     await expect(
       page.getByText('Burst protection active — 1 Wish waiting for review'),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Review pending (1)' }).click();
+    await expect(page).toHaveURL(/\?queue=pending$/);
 
     const quarantinedCard = page.locator('[data-slot="card"]', {
       hasText: 'Burst Guest 21',
@@ -112,6 +114,7 @@ test('Dashboard Wishes: burst quarantine banner, moderation, reply & immediate l
 
     await page.goto(wishesUrl);
     await page.getByRole('tab', { name: /Hidden/ }).click();
+    await expect(page).toHaveURL(/\?queue=hidden$/);
     const hiddenCard = page.locator('[data-slot="card"]', {
       hasText: 'Burst Guest 21',
     });
@@ -128,7 +131,7 @@ test('Dashboard Wishes: burst quarantine banner, moderation, reply & immediate l
   }
 });
 
-test('Dashboard Wishes: wishes_require_approval and wishes_token_only toggles reflect immediately on published Wedding', async ({
+test('Dashboard Wishes: moderation settings sheet, deep-linked queue, focus/scroll preservation & live reflection', async ({
   page,
   request,
   baseURL,
@@ -139,6 +142,7 @@ test('Dashboard Wishes: wishes_require_approval and wishes_token_only toggles re
     ownerUserId,
     smartRsvpEnabled: true,
     withGuest: true,
+    seedWishesCount: 16,
   });
 
   try {
@@ -149,14 +153,33 @@ test('Dashboard Wishes: wishes_require_approval and wishes_token_only toggles re
     const liveWishes = page.locator('.tw-wishes:visible');
     await expect(liveWishes.locator('.tw-wishes-form')).toBeVisible();
 
-    // Enable wishes_require_approval in Dashboard and verify immediate pending behavior.
+    // Open Moderation Settings sheet and enable wishes_require_approval.
     await page.goto(wishesUrl);
-    await page.getByRole('tab', { name: 'Settings' }).click();
-    const approvalSwitch = page.getByRole('switch', {
+    await expect(page.getByRole('tab')).toHaveCount(3);
+
+    const settingsTrigger = page.getByRole('button', {
+      name: 'Settings',
+      exact: true,
+    });
+    await settingsTrigger.click();
+
+    const sheet = page.getByRole('dialog', { name: 'Moderation Settings' });
+    await expect(sheet).toBeVisible();
+
+    const viewportWidth = page.viewportSize()?.width ?? 1280;
+    if (viewportWidth < 640) {
+      const box = await sheet.boundingBox();
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(viewportWidth - 2);
+    }
+
+    const approvalSwitch = sheet.getByRole('switch', {
       name: /Require approval before publishing/i,
     });
     await approvalSwitch.click();
     await expect(approvalSwitch).toHaveAttribute('aria-checked', 'true');
+    await sheet.getByRole('button', { name: 'Save settings' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(settingsTrigger).toBeFocused();
     await expect(
       page.locator('[data-slot="toast-title"]', {
         hasText: 'Wishes settings updated.',
@@ -187,25 +210,48 @@ test('Dashboard Wishes: wishes_require_approval and wishes_token_only toggles re
       page.locator('.tw-wishes:visible').getByText('Moderated Guest'),
     ).toHaveCount(0);
 
-    await page.goto(wishesUrl);
-    await page.getByRole('tab', { name: /Pending Approval/ }).click();
+    // Deep-link directly to the Pending Approval queue.
+    await page.goto(`${wishesUrl}?queue=pending`);
+    const pendingTab = page.getByRole('tab', { name: /Pending Approval/ });
+    await expect(pendingTab).toHaveAttribute('aria-selected', 'true');
     await expect(
       page.locator('[data-slot="card"]', { hasText: 'Moderated Guest' }),
     ).toBeVisible();
 
-    // Enable wishes_token_only and verify immediate updateTag effect on published page.
-    await page.getByRole('tab', { name: 'Settings' }).click();
-    const tokenOnlySwitch = page.getByRole('switch', {
-      name: /Require RSVP Token to post/i,
+    // Open Settings sheet from Pending Approval, enable personal-link requirement, and verify queue + focus preservation.
+    await settingsTrigger.click();
+    await expect(sheet).toBeVisible();
+    const tokenOnlySwitch = sheet.getByRole('switch', {
+      name: /Require personal invitation link/i,
     });
     await tokenOnlySwitch.click();
     await expect(tokenOnlySwitch).toHaveAttribute('aria-checked', 'true');
+    await sheet.getByRole('button', { name: 'Save settings' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(pendingTab).toHaveAttribute('aria-selected', 'true');
+    await expect(settingsTrigger).toBeFocused();
     await expect(
       page.locator('[data-slot="toast-title"]', {
         hasText: 'Wishes settings updated.',
       }),
     ).toBeVisible();
 
+    // Scroll down on Published queue, open/dismiss Settings with Escape, and verify scroll + focus return.
+    await page.getByRole('tab', { name: /Published/ }).click();
+    await page.evaluate(() => window.scrollTo(0, 320));
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    await settingsTrigger.evaluate((el) =>
+      (el as HTMLElement).focus({ preventScroll: true }),
+    );
+    await settingsTrigger.press('Enter');
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(settingsTrigger).toBeFocused();
+    const scrollAfter = await page.evaluate(() => window.scrollY);
+    expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThanOrEqual(4);
+
+    // Verify immediate updateTag effect on published Wedding.
     await page.goto(fixture.home);
     const gatedWishes = page.locator('.tw-wishes:visible');
     await expect(gatedWishes.locator('.tw-wishes-token-notice')).toBeVisible();

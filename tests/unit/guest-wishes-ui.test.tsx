@@ -157,4 +157,27 @@ describe('Home WishesSection UI', () => {
       ).toBeTruthy();
     });
   });
+
+  it('renders Indonesian localized moderation notices and pending feedback while preserving authored wish text', async () => {
+    render(
+      <WishesSection
+        slug="nadia-bima"
+        locale="id"
+        wishesTokenOnly={true}
+        guest={null}
+        initialWishes={[sampleWish]}
+        initialNextCursor={null}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        /hanya tamu dengan tautan undangan pribadi yang dapat mengirim ucapan/i,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Siti Rahma')).toBeTruthy();
+    expect(screen.getByText('Semoga langgeng selalu!')).toBeTruthy();
+    expect(screen.getByText('Dari kedua mempelai')).toBeTruthy();
+    expect(screen.getByText('Terima kasih banyak Siti!')).toBeTruthy();
+  });
 });
