@@ -13,6 +13,7 @@ import {
   labels,
   photoIds,
 } from '@/lib/events/schema';
+import { isFutureStart } from '@/lib/events/countdown';
 
 import type { Change } from './types';
 type DB = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -109,13 +110,16 @@ async function apply(db: DB, id: string, zone: string, change: Change) {
       .select('id')
       .single()
       .throwOnError();
-  if (event)
-    await occasions()
-      .select('id')
-      .eq('wedding_id', id)
-      .eq('id', event)
-      .single()
-      .throwOnError();
+  const existing = event
+    ? (
+        await occasions()
+          .select('id,start_at')
+          .eq('wedding_id', id)
+          .eq('id', event)
+          .single()
+          .throwOnError()
+      ).data
+    : null;
 
   const block = () => {
     const key = z
@@ -159,14 +163,16 @@ async function apply(db: DB, id: string, zone: string, change: Change) {
         .select('id')
         .single()
         .throwOnError(),
-    pin: () =>
-      db
-        .from('weddings')
-        .update({ primary_countdown_occasion_id: event ?? null })
-        .eq('id', id)
-        .select('id')
-        .single()
-        .throwOnError(),
+    pin: () => {
+      if (event && (!existing || !isFutureStart(existing.start_at, Date.now())))
+        throw Error('Event already started');
+      return db
+        .rpc('pin_countdown_occasion', {
+          p_wedding_id: id,
+          p_occasion_id: event ?? null,
+        })
+        .throwOnError();
+    },
     labels: () =>
       db
         .from('weddings')
@@ -202,9 +208,13 @@ export async function saveEvents(id: string, change: Change) {
       const issue = error.issues[0];
       return { error: [issue.path.join(' '), issue.message].join(' ') };
     }
-    if ((error as { code: string }).code === '23503')
+    if ((error as { code?: string }).code === '23503')
       return {
         error: 'Move or delete scoped FAQs in FAQs before deleting this event.',
+      };
+    if ((error as { message?: string }).message === 'Event already started')
+      return {
+        error: 'Only upcoming events can be pinned to the countdown.',
       };
     return { error: 'Could not save. Refresh and try again.' };
   }

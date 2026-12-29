@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { rpcMock, fromMock, getWeddingMock, invalidateMock, refreshMock } =
   vi.hoisted(() => ({
@@ -83,5 +83,120 @@ describe('saveEvents order command', () => {
       p_occasion_id: occasionId,
       p_ids: [mealB, mealA],
     });
+  });
+});
+
+describe('saveEvents countdown pin command (#130)', () => {
+  function mockOccasion(row: { id: string; start_at: string }) {
+    fromMock.mockReturnValue({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            single: () => ({
+              throwOnError: async () => ({ data: row }),
+            }),
+          }),
+        }),
+      }),
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getWeddingMock.mockResolvedValue({
+      wedding: { slug: 'demo', default_timezone: 'Asia/Jakarta' },
+      role: 'owner',
+    });
+    rpcMock.mockReturnValue({
+      throwOnError: async () => ({ data: null }),
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('rejects pinning an event at its exact start instant or in the past even if ongoing', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2030-06-15T11:00:00Z'));
+
+    mockOccasion({ id: occasionId, start_at: '2030-06-15T11:00:00Z' });
+    const exact = await saveEvents(weddingId, {
+      kind: 'pin',
+      event: occasionId,
+    });
+    expect(exact.error).toBe(
+      'Only upcoming events can be pinned to the countdown.',
+    );
+    expect(rpcMock).not.toHaveBeenCalled();
+    expect(invalidateMock).not.toHaveBeenCalled();
+
+    mockOccasion({ id: occasionId, start_at: '2030-06-15T10:30:00Z' });
+    const past = await saveEvents(weddingId, {
+      kind: 'pin',
+      event: occasionId,
+    });
+    expect(past.error).toBe(
+      'Only upcoming events can be pinned to the countdown.',
+    );
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it('pins a strictly future event via pin_countdown_occasion RPC and invalidates caches', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2030-06-15T10:59:59Z'));
+
+    mockOccasion({ id: occasionId, start_at: '2030-06-15T11:00:00Z' });
+    const result = await saveEvents(weddingId, {
+      kind: 'pin',
+      event: occasionId,
+    });
+    expect(result.error).toBeUndefined();
+    expect(rpcMock).toHaveBeenCalledWith('pin_countdown_occasion', {
+      p_wedding_id: weddingId,
+      p_occasion_id: occasionId,
+    });
+    expect(invalidateMock).toHaveBeenCalledWith([
+      `wedding:${weddingId}`,
+      'wedding-slug:demo',
+    ]);
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the countdown pin with null occasion id without disabling the feature', async () => {
+    const result = await saveEvents(weddingId, {
+      kind: 'pin',
+      event: undefined,
+    });
+    expect(result.error).toBeUndefined();
+    expect(rpcMock).toHaveBeenCalledWith('pin_countdown_occasion', {
+      p_wedding_id: weddingId,
+      p_occasion_id: null,
+    });
+    expect(invalidateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps database Event already started rejection to a clear user message', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2030-06-15T10:59:59Z'));
+
+    mockOccasion({ id: occasionId, start_at: '2030-06-15T11:00:00Z' });
+    rpcMock.mockReturnValue({
+      throwOnError: async () => {
+        throw Object.assign(new Error('Event already started'), {
+          code: 'P0001',
+          message: 'Event already started',
+        });
+      },
+    });
+
+    const result = await saveEvents(weddingId, {
+      kind: 'pin',
+      event: occasionId,
+    });
+    expect(result.error).toBe(
+      'Only upcoming events can be pinned to the countdown.',
+    );
+    expect(invalidateMock).not.toHaveBeenCalled();
   });
 });
