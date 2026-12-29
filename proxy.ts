@@ -7,6 +7,7 @@ const PUBLISHED_WEDDING_PATH = /^\/wedding\/[^/]+(?:\/.*)?$/;
 const PRIVATE_PREVIEW = /^\/preview\/(?:weddings|canvas)(?:\/|$)/;
 const GALLERY_PREVIEW_PATH = /^\/preview\/gallery(?:\/|$)/;
 const GALLERY_THUMB_API_PATH = /^\/api\/gallery-thumb\/[^/]+$/;
+const DESIGN_THUMB_API_PATH = /^\/api\/designs\/[^/]+\/thumb$/;
 const API_PATH = /^\/api(?:\/|$)/;
 
 function copyCookies(from: NextResponse, to: NextResponse) {
@@ -145,7 +146,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   if (PUBLISHED_WEDDING_PATH.test(pathname)) return publishedWedding(request);
   if (
     GALLERY_PREVIEW_PATH.test(pathname) ||
-    GALLERY_THUMB_API_PATH.test(pathname)
+    GALLERY_THUMB_API_PATH.test(pathname) ||
+    DESIGN_THUMB_API_PATH.test(pathname)
   ) {
     return galleryPreviewResponse(request);
   }

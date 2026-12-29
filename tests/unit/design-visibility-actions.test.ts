@@ -40,6 +40,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 import {
+  deleteDesign,
   renameDesign,
   updateDesignShowcase,
   updateDesignTier,
@@ -71,6 +72,16 @@ function mockUpdateChain(result: unknown) {
     single: vi.fn().mockResolvedValue(result),
   };
   return { chain, updatePayload };
+}
+
+function mockDeleteChain(result: unknown) {
+  const chain = {
+    delete: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    single: vi.fn().mockResolvedValue(result),
+  };
+  return chain;
 }
 
 describe('Dashboard Designs visibility Server Actions', () => {
@@ -357,5 +368,75 @@ describe('Dashboard Designs visibility Server Actions', () => {
       `design-version:${VERSION_ID}`,
     ]);
     expect(mockInvalidateSWR).toHaveBeenCalledWith('gallery');
+  });
+
+  it('prevents deleting the selected published Design Version even while the Wedding is offline', async () => {
+    mockGetWedding.mockResolvedValue({
+      wedding: {
+        id: WEDDING_ID,
+        status: 'draft',
+        published_design_version_id: VERSION_ID,
+      },
+      role: 'owner',
+    });
+    mockServerFrom.mockReturnValueOnce(
+      mockSelectChain({
+        data: { design_id: DESIGN_ID },
+        error: null,
+      }),
+    );
+
+    const error = await deleteDesign(WEDDING_ID, DESIGN_ID);
+    expect(error).toContain('selected for publishing');
+    expect(mockServerFrom).toHaveBeenCalledTimes(1);
+    expect(mockInvalidateImmediate).not.toHaveBeenCalled();
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed designId before touching the database on delete', async () => {
+    const error = await deleteDesign(WEDDING_ID, 'not-a-uuid');
+    expect(error).toBe('Design not found.');
+    expect(mockGetWedding).not.toHaveBeenCalled();
+    expect(mockServerFrom).not.toHaveBeenCalled();
+  });
+
+  it('blocks unauthorized deletion attempts when the caller is not a Wedding member', async () => {
+    mockGetWedding.mockRejectedValueOnce(new Error('NOT_FOUND'));
+
+    await expect(deleteDesign(WEDDING_ID, DESIGN_ID)).rejects.toThrow(
+      'NOT_FOUND',
+    );
+    expect(mockServerFrom).not.toHaveBeenCalled();
+  });
+
+  it('deletes an unused draft Design while another Design holds the published selection', async () => {
+    const OTHER_DESIGN_ID = '01950000-0000-7000-8000-000000000099';
+    mockGetWedding.mockResolvedValue({
+      wedding: {
+        id: WEDDING_ID,
+        status: 'draft',
+        published_design_version_id: VERSION_ID,
+      },
+      role: 'editor',
+    });
+    mockServerFrom.mockReturnValueOnce(
+      mockSelectChain({
+        data: { design_id: OTHER_DESIGN_ID },
+        error: null,
+      }),
+    );
+    const deleteChain = mockDeleteChain({
+      data: { id: DESIGN_ID, tier: 'open', showcase_in_gallery: false },
+      error: null,
+    });
+    mockServerFrom.mockReturnValueOnce(deleteChain);
+
+    expect(await deleteDesign(WEDDING_ID, DESIGN_ID)).toBeNull();
+    expect(deleteChain.delete).toHaveBeenCalled();
+    expect(mockInvalidateImmediate).toHaveBeenCalledWith(
+      `gallery:${DESIGN_ID}`,
+    );
+    expect(mockInvalidateSWR).toHaveBeenCalledWith('gallery');
+    expect(mockRefresh).toHaveBeenCalled();
   });
 });

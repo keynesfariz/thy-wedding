@@ -1,3 +1,6 @@
+'use client';
+
+import { useMemo, useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -10,8 +13,13 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/saas-page-header';
 import type { calculateWeddingCheckout } from '@/lib/billing/checkout';
+import { getBillingCopy } from '@/lib/billing/history-copy';
 import { formatIdr } from '@/lib/billing/idr';
 import { BASE_INCLUDED_CAPABILITIES } from '@/lib/billing/payment-instructions';
+import {
+  reconcileTransactionHistory,
+  type BillingTab,
+} from '@/lib/billing/transaction-history';
 import type {
   BillingOrderView,
   PaidFeatureRow,
@@ -25,11 +33,14 @@ function BaseWeddingCard({
   baseLabel,
   basePriceIdr,
   isPaid,
+  locale,
 }: {
   baseLabel: string;
   basePriceIdr: number;
   isPaid: boolean;
+  locale?: string;
 }) {
+  const copy = getBillingCopy(locale);
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 px-4 py-3.5">
@@ -38,12 +49,12 @@ function BaseWeddingCard({
             <h2 className="font-heading text-base">{baseLabel}</h2>
           </CardTitle>
           <CardDescription className="text-xs">
-            Required once per wedding before publishing live.
+            {copy.baseRequiredHint}
           </CardDescription>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant={isPaid ? 'default' : 'outline'}>
-            {isPaid ? 'Paid' : 'Unpaid'}
+            {isPaid ? copy.statusPaid : copy.statusUnpaid}
           </Badge>
           <span className="font-mono text-sm font-semibold tabular-nums">
             {formatIdr(basePriceIdr)}
@@ -68,6 +79,7 @@ export function BillingWorkspace({
   weddingStatus,
   isPaid,
   isOwner,
+  locale,
   baseLabel,
   basePriceIdr,
   paidFeatures,
@@ -75,11 +87,14 @@ export function BillingWorkspace({
   hasPendingOrder,
   orders,
   paymentHistories,
+  initialTab = 'features',
+  selectedOrderId = null,
 }: {
   weddingId: string;
   weddingStatus: string;
   isPaid: boolean;
   isOwner: boolean;
+  locale?: string;
   baseLabel: string;
   basePriceIdr: number;
   paidFeatures: PaidFeatureRow[];
@@ -87,56 +102,89 @@ export function BillingWorkspace({
   hasPendingOrder: boolean;
   orders: BillingOrderView[];
   paymentHistories: PaymentHistoryView[];
+  initialTab?: BillingTab;
+  selectedOrderId?: string | null;
 }) {
+  const copy = getBillingCopy(locale);
+  const resolvedInitialTab: BillingTab = selectedOrderId
+    ? 'history'
+    : initialTab;
+  const [activeTab, setActiveTab] = useState<BillingTab>(resolvedInitialTab);
+  const [syncedNavKey, setSyncedNavKey] = useState(
+    `${resolvedInitialTab}:${selectedOrderId ?? ''}`,
+  );
+
+  const navKey = `${resolvedInitialTab}:${selectedOrderId ?? ''}`;
+  if (navKey !== syncedNavKey) {
+    setSyncedNavKey(navKey);
+    setActiveTab(resolvedInitialTab);
+  }
+
+  const pendingOrder = useMemo(
+    () =>
+      orders.find((order) => order.status === 'pending_verification') ?? null,
+    [orders],
+  );
+
+  const historySummary = useMemo(
+    () => reconcileTransactionHistory(orders, paymentHistories),
+    [orders, paymentHistories],
+  );
+  const historyCount = historySummary.entries.length;
+
+  function handleTabChange(nextValue: string | null) {
+    if (
+      nextValue === 'features' ||
+      nextValue === 'checkout' ||
+      nextValue === 'history'
+    ) {
+      setActiveTab(nextValue);
+    }
+  }
+
   return (
     <section className="flex flex-col gap-5">
-      <PageHeader
-        title="Billing & Features"
-        description="Choose modular paid features, review itemized integer-IDR totals, and submit manual payment confirmations."
-      />
+      <PageHeader title={copy.pageTitle} />
 
       {!isOwner && (
         <Alert>
-          <AlertTitle>Owner only</AlertTitle>
-          <AlertDescription>
-            You are viewing Billing &amp; Features as an Editor. Only the
-            wedding Owner can toggle paid features, submit orders, or cancel
-            pending payments.
-          </AlertDescription>
+          <AlertTitle>{copy.ownerOnlyTitle}</AlertTitle>
+          <AlertDescription>{copy.ownerOnlyDescription}</AlertDescription>
         </Alert>
       )}
 
-      <Tabs defaultValue="features">
-        <TabsList aria-label="Billing sections">
-          <TabsTrigger value="features">Features &amp; Add-ons</TabsTrigger>
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <TabsList aria-label={copy.tabsAriaLabel}>
+          <TabsTrigger value="features">{copy.tabFeatures}</TabsTrigger>
           <TabsTrigger value="checkout">
-            Checkout
+            {copy.tabCheckout}
             {checkout.dueNowIdr > 0 && (
               <Badge variant="default" className="font-mono tabular-nums">
                 {formatIdr(checkout.dueNowIdr)}
               </Badge>
             )}
           </TabsTrigger>
-          <TabsTrigger value="orders">
-            Orders &amp; History
-            {orders.length > 0 && (
+          <TabsTrigger value="history">
+            {copy.tabHistory}
+            {historyCount > 0 && (
               <Badge variant="secondary" className="tabular-nums">
-                {orders.length}
+                {historyCount}
               </Badge>
             )}
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="features" className="gap-4">
+        <TabsContent value="features" className="flex flex-col gap-4">
           <BaseWeddingCard
             baseLabel={baseLabel}
             basePriceIdr={basePriceIdr}
             isPaid={isPaid}
+            locale={locale}
           />
 
           <div className="flex flex-col gap-3">
             <h2 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
-              Paid Features
+              {copy.paidFeaturesHeading}
             </h2>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {paidFeatures.map((feature) => (
@@ -157,16 +205,19 @@ export function BillingWorkspace({
             weddingStatus={weddingStatus}
             checkout={checkout}
             hasPendingOrder={hasPendingOrder}
+            pendingOrder={pendingOrder}
             isOwner={isOwner}
+            locale={locale}
           />
         </TabsContent>
 
-        <TabsContent value="orders">
+        <TabsContent value="history">
           <OrderHistorySection
             weddingId={weddingId}
-            orders={orders}
-            paymentHistories={paymentHistories}
+            summary={historySummary}
             isOwner={isOwner}
+            locale={locale}
+            selectedOrderId={selectedOrderId}
           />
         </TabsContent>
       </Tabs>

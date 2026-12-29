@@ -10,7 +10,7 @@ export const PAID_FEATURE_KEYS = [
 export const BASE_INCLUDED_CAPABILITIES = [
   'Opening Cover & Hero',
   'Couple Intro & Entourage',
-  'Live Countdown & Occasions',
+  'Live Countdown & Events',
   'Venue Map & FAQ',
   'Footer & Shareable Link',
 ] as const;

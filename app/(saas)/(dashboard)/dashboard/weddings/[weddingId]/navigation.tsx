@@ -20,10 +20,8 @@ import {
 } from '@/components/ui/tooltip';
 import {
   CalendarDays,
-  Check,
   ChevronDown,
   CircleHelp,
-  Copy,
   CreditCard,
   FolderOpen,
   Gift,
@@ -47,7 +45,7 @@ import {
 } from '@/lib/content/feature-meta';
 import Link from 'next/link';
 import { useSelectedLayoutSegment } from 'next/navigation';
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 
 type NavDestination = {
   path: string;
@@ -267,38 +265,6 @@ export function Breadcrumb({ base, slug }: { base: string; slug: string }) {
       parentLabel={meta.parentLabel}
       currentLabel={meta.label}
     />
-  );
-}
-
-export function CopyLink({ path }: { path: string }) {
-  const [label, setLabel] = useState('Copy link');
-  const copied = label === 'Copied';
-  return (
-    <div className="bg-muted/30 flex min-w-0 items-center gap-2 border px-2.5 py-1.5">
-      <code className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
-        {path}
-      </code>
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
-        aria-live="polite"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(location.origin + path);
-            setLabel('Copied');
-          } catch {
-            setLabel('Copy manually');
-          }
-        }}>
-        {copied ? (
-          <Check className="size-3.5" aria-hidden="true" />
-        ) : (
-          <Copy className="size-3.5" aria-hidden="true" />
-        )}
-        <span>{label}</span>
-      </Button>
-    </div>
   );
 }
 

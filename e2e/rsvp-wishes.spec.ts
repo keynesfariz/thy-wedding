@@ -167,7 +167,7 @@ async function editToSinglePaxAndVerifyInvalidNotice(page: Page, home: string) {
 
   await page.goto(`${home}/rsvp?invite=InvalidToken1`);
   await expect(page.locator('.tw-rsvp-token-notice:visible')).toContainText(
-    'Please open your personal invitation link',
+    'Open your personal invitation link',
   );
 }
 

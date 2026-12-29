@@ -51,7 +51,7 @@ async function verifyWeddingOccasions(
     .in('id', uniqueIds)
     .throwOnError();
   if (data.length !== uniqueIds.length) {
-    throw new Error('Selected Occasion does not belong to this wedding.');
+    throw new Error('Selected Event does not belong to this wedding.');
   }
 }
 

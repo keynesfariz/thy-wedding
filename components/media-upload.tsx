@@ -196,6 +196,36 @@ export function MediaUpload(props: Props) {
   );
 }
 
+const deleteMediaCopy = {
+  en: {
+    trigger: 'Delete permanently',
+    triggerAria: (label: string) => `Delete ${label} permanently`,
+    title: (label: string) => `Delete ${label} permanently?`,
+    description:
+      'This removes the file from your Wedding Media Library and reclaims its storage quota. This action cannot be undone.',
+    placements: (count: number) =>
+      `It will be removed from ${count} ${count === 1 ? 'placement' : 'placements'}:`,
+    unused: 'This file is not currently used in any section.',
+    cancel: 'Cancel',
+    deleting: 'Deleting…',
+    confirmAgent: (label: string, warning: string) =>
+      `Permanently deletes ${label}.${warning}`,
+  },
+  id: {
+    trigger: 'Hapus permanen',
+    triggerAria: (label: string) => `Hapus permanen ${label}`,
+    title: (label: string) => `Hapus ${label} secara permanen?`,
+    description:
+      'Menghapus berkas dari Pustaka Media Pernikahan dan mengembalikan kuota penyimpanan. Tindakan ini tidak dapat dibatalkan.',
+    placements: (count: number) => `Berkas akan dilepas dari ${count} bagian:`,
+    unused: 'Berkas ini belum digunakan di bagian mana pun.',
+    cancel: 'Batal',
+    deleting: 'Menghapus…',
+    confirmAgent: (label: string, warning: string) =>
+      `Menghapus ${label} secara permanen.${warning}`,
+  },
+} as const;
+
 export function DeleteMedia(
   props: MediaControl & {
     id: string;
@@ -209,9 +239,12 @@ export function DeleteMedia(
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useLayoutEffect(() => () => setOpen(false), []);
+  const copy = deleteMediaCopy[props.locale === 'id' ? 'id' : 'en'];
 
   const warning = uses.length
-    ? ' This will also remove it from ' +
+    ? (props.locale === 'id'
+        ? ' Ini juga akan melepasnya dari '
+        : ' This will also remove it from ') +
       uses.map((use) => use.label).join(', ') +
       '.'
     : '';
@@ -247,27 +280,21 @@ export function DeleteMedia(
               variant="destructive"
               size="sm"
               type="button"
-              aria-label={'Delete ' + label + ' permanently'}
+              aria-label={copy.triggerAria(label)}
               className="h-auto min-h-9 max-w-full whitespace-normal"
             />
           }>
           <Trash2Icon data-icon="inline-start" />
-          Delete permanently
+          {copy.trigger}
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {label} permanently?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This removes the file from your Wedding Media Library and reclaims
-              its storage quota. This action cannot be undone.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{copy.title(label)}</AlertDialogTitle>
+            <AlertDialogDescription>{copy.description}</AlertDialogDescription>
           </AlertDialogHeader>
           {uses.length > 0 ? (
             <div className="bg-destructive/10 text-destructive rounded-lg p-3 text-sm">
-              <p className="font-medium">
-                It will be removed from {uses.length}{' '}
-                {uses.length === 1 ? 'placement' : 'placements'}:
-              </p>
+              <p className="font-medium">{copy.placements(uses.length)}</p>
               <ul className="mt-1 list-inside list-disc">
                 {uses.map((use) => (
                   <li key={use.id}>{use.label}</li>
@@ -275,20 +302,16 @@ export function DeleteMedia(
               </ul>
             </div>
           ) : (
-            <p className="text-muted-foreground text-sm">
-              This file is not currently used in any section.
-            </p>
+            <p className="text-muted-foreground text-sm">{copy.unused}</p>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={busy}>{copy.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={busy}
-              data-agent-confirm={
-                'Permanently deletes ' + label + '.' + warning
-              }
+              data-agent-confirm={copy.confirmAgent(label, warning)}
               onClick={confirmDelete}>
-              {busy ? 'Deleting…' : 'Delete permanently'}
+              {busy ? copy.deleting : copy.trigger}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

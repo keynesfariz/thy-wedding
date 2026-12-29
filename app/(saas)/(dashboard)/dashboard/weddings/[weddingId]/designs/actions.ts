@@ -14,12 +14,15 @@ import { starterCss } from '@/lib/designs/starter';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
+const PUBLISHED_DESIGN_DELETE_ERROR =
+  'This Design is selected for publishing. Publish another Design before deleting it.';
+
 const failures = new Map([
-  ['23514', 'You can have up to 10 Designs. Delete a draft to make room.'],
   [
-    '23503',
-    'This Design is in use. Publish another Design before deleting it.',
+    '23514',
+    'You reached the 10-Design limit. Delete an unused Design to make room.',
   ],
+  ['23503', PUBLISHED_DESIGN_DELETE_ERROR],
 ]);
 function finish(error: { code: string } | null) {
   if (error)
@@ -51,31 +54,29 @@ export async function createDesign(weddingId: string) {
   return finish(error);
 }
 
-async function changeDesign(
-  weddingId: string,
+async function isSelectedPublishedDesign(
+  db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  publishedVersionId: string | null,
   designId: string,
-  name?: string,
-) {
-  const actor = await requireUser();
-  if (!name || actor.app_metadata.is_saas_admin !== true)
-    await getWedding(weddingId);
+): Promise<boolean> {
+  if (!publishedVersionId) return false;
+  const { data } = await db
+    .from('design_versions')
+    .select('design_id')
+    .eq('id', publishedVersionId)
+    .maybeSingle();
+  return data?.design_id === designId;
+}
 
-  const db = await createSupabaseServerClient();
-  const designs = db.from('designs');
-  const mutation = name ? designs.update({ name }) : designs.delete();
-  const { data, error } = await mutation
-    .eq('wedding_id', weddingId)
-    .eq('id', designId)
-    .eq('kind', 'community')
-    .select('id,showcase_in_gallery,tier')
-    .single();
-  if (data) {
-    invalidateImmediate(cacheTags.galleryDesign(designId));
-    if (data.tier === 'open' || data.showcase_in_gallery) {
-      invalidateSWR(cacheTags.gallery());
-    }
+function invalidateChangedDesign(
+  designId: string,
+  data: { tier: string; showcase_in_gallery: boolean } | null,
+) {
+  if (!data) return;
+  invalidateImmediate(cacheTags.galleryDesign(designId));
+  if (data.tier === 'open' || data.showcase_in_gallery) {
+    invalidateSWR(cacheTags.gallery());
   }
-  return finish(error);
 }
 
 export async function renameDesign(
@@ -85,11 +86,48 @@ export async function renameDesign(
 ) {
   const parsed = z.string().trim().min(1).max(100).safeParse(name);
   if (!parsed.success) return 'Enter a name between 1 and 100 characters.';
-  return changeDesign(weddingId, designId, parsed.data);
+  if (!z.uuid().safeParse(designId).success) return 'Design not found.';
+
+  const actor = await requireUser();
+  if (actor.app_metadata.is_saas_admin !== true) await getWedding(weddingId);
+
+  const db = await createSupabaseServerClient();
+  const { data, error } = await db
+    .from('designs')
+    .update({ name: parsed.data })
+    .eq('wedding_id', weddingId)
+    .eq('id', designId)
+    .eq('kind', 'community')
+    .select('id,showcase_in_gallery,tier')
+    .single();
+  invalidateChangedDesign(designId, data);
+  return finish(error);
 }
 
 export async function deleteDesign(weddingId: string, designId: string) {
-  return changeDesign(weddingId, designId);
+  if (!z.uuid().safeParse(designId).success) return 'Design not found.';
+
+  await requireUser();
+  const { wedding } = await getWedding(weddingId);
+
+  const db = await createSupabaseServerClient();
+  const isProtected = await isSelectedPublishedDesign(
+    db,
+    wedding.published_design_version_id,
+    designId,
+  );
+  if (isProtected) return PUBLISHED_DESIGN_DELETE_ERROR;
+
+  const { data, error } = await db
+    .from('designs')
+    .delete()
+    .eq('wedding_id', weddingId)
+    .eq('id', designId)
+    .eq('kind', 'community')
+    .select('id,showcase_in_gallery,tier')
+    .single();
+  invalidateChangedDesign(designId, data);
+  return finish(error);
 }
 
 const tierSchema = z.enum(['open', 'exclusive']);
@@ -121,17 +159,15 @@ async function isBlockedLiveExclusiveSwitch(
   if (
     tier !== 'exclusive' ||
     design.exclusive_billing_status === 'paid' ||
-    wedding.status !== 'published' ||
-    !wedding.published_design_version_id
+    wedding.status !== 'published'
   ) {
     return false;
   }
-  const { data } = await db
-    .from('design_versions')
-    .select('design_id')
-    .eq('id', wedding.published_design_version_id)
-    .maybeSingle();
-  return data?.design_id === design.id;
+  return isSelectedPublishedDesign(
+    db,
+    wedding.published_design_version_id,
+    design.id,
+  );
 }
 
 function planTierUpdate(tier: 'open' | 'exclusive', billingStatus: string) {

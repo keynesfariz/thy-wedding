@@ -60,7 +60,7 @@ export function BurstQuarantineBanner({
               size="sm"
               disabled={busy}
               onClick={onEnableTokenOnly}>
-              Require RSVP Token
+              Require personal link
             </Button>
           )}
         </div>

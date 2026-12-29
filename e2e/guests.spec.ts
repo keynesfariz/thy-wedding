@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
+import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { test } from './runtime';
 import {
   nextTestIp,
+  randomToken,
   seedOwnerSession,
   seedSlice5Wedding,
   stubExternalNetwork,
@@ -110,7 +112,7 @@ async function regenerateAndVerifyRevocation(
 
   await page.goto(`${home}/rsvp?invite=${oldToken}`);
   await expect(page.locator('.tw-rsvp-token-notice:visible')).toContainText(
-    'Please open your personal invitation link',
+    'Open your personal invitation link',
   );
 
   await page.goto(`${home}/rsvp?invite=${newToken}`);
@@ -184,7 +186,9 @@ test('Dashboard Guests & RSVP (Base tier): ?to= Quick Link Generator and WhatsAp
 
   try {
     await page.goto(`/dashboard/weddings/${fixture.weddingId}/guests`);
-    await expect(page.getByText('Base Tier', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('main').getByText('Base Tier', { exact: true }),
+    ).toBeVisible();
     await expect(page.getByText('Quick Link Generator')).toBeVisible();
 
     await page.getByLabel('Guest Name').fill('Citra & Partner');
@@ -238,8 +242,8 @@ test('Guest filters survive reload and clear independently in the URL', async ({
     await importCsv(page);
     const selectors = [
       ['group', 'Office', 'All groups'],
-      ['Occasion', 'Secret dinner', 'All Occasions'],
-      ['RSVP status', 'Pending', 'All statuses'],
+      ['Event', 'Secret dinner', 'All Events'],
+      ['RSVP status', 'Awaiting RSVP', 'All statuses'],
       ['invitation sent', 'Not sent', 'All sent states'],
     ] as const;
     const filter = (label: string) =>
@@ -291,6 +295,215 @@ test('Guest filters survive reload and clear independently in the URL', async ({
     await expect.poll(params).toEqual({ source: 'shared' });
     await expect(page.getByRole('row', { name: /Siti Rahma/ })).toBeVisible();
   } finally {
+    await fixture.cleanup();
+  }
+});
+
+async function seedPartialRsvpScenario(
+  weddingId: string,
+  ceremonyId: string,
+  dinnerId: string,
+) {
+  const db = createSupabaseAdminClient();
+  const now = new Date().toISOString();
+  const [dewiId, ekoId, gitaId, fajarId] = Array.from({ length: 4 }, () =>
+    crypto.randomUUID(),
+  );
+
+  await db
+    .from('guests')
+    .insert([
+      {
+        id: dewiId,
+        wedding_id: weddingId,
+        display_name: 'Dewi Partial',
+        group_label: 'Family',
+        rsvp_token: randomToken(),
+        invitation_sent_at: null,
+      },
+      {
+        id: ekoId,
+        wedding_id: weddingId,
+        display_name: 'Eko Partial Decline',
+        group_label: 'Office',
+        rsvp_token: randomToken(),
+        invitation_sent_at: now,
+      },
+      {
+        id: gitaId,
+        wedding_id: weddingId,
+        display_name: 'Gita Declined',
+        group_label: 'Friends',
+        rsvp_token: randomToken(),
+        invitation_sent_at: now,
+      },
+      {
+        id: fajarId,
+        wedding_id: weddingId,
+        display_name: 'Fajar Unassigned',
+        group_label: null,
+        rsvp_token: randomToken(),
+        invitation_sent_at: now,
+      },
+    ])
+    .throwOnError();
+
+  await db
+    .from('guest_occasion_rsvps')
+    .insert([
+      {
+        wedding_id: weddingId,
+        guest_id: dewiId,
+        occasion_id: ceremonyId,
+        max_pax: 3,
+        status: 'attending',
+        attending_pax: 2,
+        responded_at: now,
+      },
+      {
+        wedding_id: weddingId,
+        guest_id: dewiId,
+        occasion_id: dinnerId,
+        max_pax: 3,
+        status: 'pending',
+      },
+      {
+        wedding_id: weddingId,
+        guest_id: ekoId,
+        occasion_id: ceremonyId,
+        max_pax: 2,
+        status: 'declined',
+        responded_at: now,
+      },
+      {
+        wedding_id: weddingId,
+        guest_id: ekoId,
+        occasion_id: dinnerId,
+        max_pax: 2,
+        status: 'pending',
+      },
+      {
+        wedding_id: weddingId,
+        guest_id: gitaId,
+        occasion_id: ceremonyId,
+        max_pax: 2,
+        status: 'declined',
+        responded_at: now,
+      },
+    ])
+    .throwOnError();
+}
+
+async function selectGuestFilter(page: Page, label: string, option: string) {
+  await page.getByRole('combobox', { name: `Filter by ${label}` }).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+async function verifyPartialSummariesAndBreakdown(page: Page) {
+  await expect(page.getByText('4 parties', { exact: true })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Dewi Partial/ })).toContainText(
+    'Attending · 1 Event unanswered',
+  );
+  await expect(
+    page.getByRole('row', { name: /Eko Partial Decline/ }),
+  ).toContainText('Awaiting RSVP · 1 Event unanswered');
+  await expect(page.getByRole('row', { name: /Gita Declined/ })).toContainText(
+    'Declined',
+  );
+  await expect(
+    page.getByRole('row', { name: /Fajar Unassigned/ }),
+  ).toContainText('Awaiting RSVP');
+  await expect(
+    page.getByRole('row', { name: /Fajar Unassigned/ }),
+  ).toContainText('No Events');
+
+  await page.getByRole('button', { name: 'Event & Meal Breakdown' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(
+    sheet.getByRole('heading', { name: 'Event & Meal Breakdown' }),
+  ).toBeVisible();
+  await expect(sheet.getByText('Awaiting RSVP').first()).toBeVisible();
+  await expect(sheet.getByText('Pending', { exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+}
+
+test('Guests Awaiting RSVP, partial responses, Event-scoped status, and narrow reload (#131)', async ({
+  page,
+  baseURL,
+}) => {
+  const ownerUserId = await seedOwnerSession(page, baseURL!);
+  const fixture = await seedSlice5Wedding({
+    ownerUserId,
+    smartRsvpEnabled: true,
+    withGuest: false,
+  });
+
+  try {
+    await seedPartialRsvpScenario(
+      fixture.weddingId,
+      fixture.ceremonyId,
+      fixture.dinnerId,
+    );
+    await page.goto(`/dashboard/weddings/${fixture.weddingId}/guests`);
+    await expect(
+      page.getByLabel('Search guests by name or phone'),
+    ).toBeEnabled();
+
+    await verifyPartialSummariesAndBreakdown(page);
+
+    // Overall Awaiting RSVP includes partial-declined and unassigned, excludes partial-attending and all-declined.
+    await selectGuestFilter(page, 'RSVP status', 'Awaiting RSVP');
+    await expect(page.getByText('Showing 2 of 4 parties')).toBeVisible();
+    await expect(
+      page.getByRole('row', { name: /Eko Partial Decline/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('row', { name: /Fajar Unassigned/ }),
+    ).toBeVisible();
+    await expect(page.getByRole('row', { name: /Dewi Partial/ })).toHaveCount(
+      0,
+    );
+
+    // Filtering by Event uses that Event's own response and excludes unassigned parties.
+    await selectGuestFilter(page, 'Event', 'Secret dinner');
+    await expect(page.getByText('Showing 2 of 4 parties')).toBeVisible();
+    await expect(page.getByRole('row', { name: /Dewi Partial/ })).toContainText(
+      'Awaiting RSVP',
+    );
+    await expect(
+      page.getByRole('row', { name: /Dewi Partial/ }),
+    ).not.toContainText('1 Event unanswered');
+    await expect(
+      page.getByRole('row', { name: /Fajar Unassigned/ }),
+    ).toHaveCount(0);
+
+    // Narrow mobile reload retains shared URL filters and renders stacked cards without overflow.
+    await expect(page).toHaveURL(/occasionId=/);
+    await expect(page).toHaveURL(/status=pending/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await expect(page.getByText('Showing 2 of 4 parties')).toBeVisible();
+    await expect(
+      page.getByRole('combobox', { name: 'Filter by Event' }),
+    ).toHaveText('Secret dinner');
+    await expect(
+      page.getByRole('combobox', { name: 'Filter by RSVP status' }),
+    ).toHaveText('Awaiting RSVP');
+    await expect(
+      page.locator('article', { hasText: 'Dewi Partial' }),
+    ).toContainText('Awaiting RSVP');
+    await expect(
+      page.locator('article', { hasText: 'Eko Partial Decline' }),
+    ).toContainText('Awaiting RSVP');
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth + 1,
+    );
+    expect(overflow).toBe(false);
+  } finally {
+    await page.close();
     await fixture.cleanup();
   }
 });

@@ -10,13 +10,15 @@ export default async function OnboardingLayout({
 }>) {
   await requireUser();
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-4 sm:p-6">
-      {children}
-      <form action={signOut}>
-        <Button variant="link" type="submit">
-          Sign out
-        </Button>
-      </form>
+    <main className="flex min-h-svh flex-col items-center p-4 sm:p-6">
+      <div className="my-auto flex w-full flex-col items-center gap-4">
+        {children}
+        <form action={signOut}>
+          <Button variant="link" type="submit">
+            Sign out
+          </Button>
+        </form>
+      </div>
     </main>
   );
 }

@@ -54,6 +54,7 @@ export function Venue({
                   kind="address"
                   value={event.venue_address}
                   locale={wedding.locale}
+                  context={event.title}
                 />
               )}
             </div>
@@ -64,6 +65,11 @@ export function Venue({
             className="tw-btn-primary"
             rel="noreferrer"
             target="_blank"
+            aria-label={
+              id
+                ? `Google Maps untuk ${event.title}`
+                : `Google Maps for ${event.title}`
+            }
             href={maps}>
             Google Maps
           </a>

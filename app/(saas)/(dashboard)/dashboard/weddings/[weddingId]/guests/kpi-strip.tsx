@@ -12,10 +12,26 @@ interface KpiStripProps {
 
 export function KpiStrip({ kpis, onOpenBreakdown }: KpiStripProps) {
   const items = [
-    { label: 'Invited Parties', value: kpis.invitedParties },
-    { label: 'Attending Pax', value: kpis.attendingPax },
-    { label: 'Declined', value: kpis.declinedParties },
-    { label: 'Pending', value: kpis.pendingParties },
+    {
+      label: 'Invited Parties',
+      value: kpis.invitedParties,
+      unit: kpis.invitedParties === 1 ? 'party' : 'parties',
+    },
+    {
+      label: 'Attending People',
+      value: kpis.attendingPax,
+      unit: kpis.attendingPax === 1 ? 'person' : 'people',
+    },
+    {
+      label: 'Declined',
+      value: kpis.declinedParties,
+      unit: kpis.declinedParties === 1 ? 'party' : 'parties',
+    },
+    {
+      label: 'Awaiting RSVP',
+      value: kpis.pendingParties,
+      unit: kpis.pendingParties === 1 ? 'party' : 'parties',
+    },
   ];
 
   return (
@@ -30,8 +46,9 @@ export function KpiStrip({ kpis, onOpenBreakdown }: KpiStripProps) {
                 </span>
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="flex items-baseline gap-2">
               <p className="font-heading text-3xl tabular-nums">{item.value}</p>
+              <span className="text-muted-foreground text-xs">{item.unit}</span>
             </CardContent>
           </Card>
         ))}
@@ -43,7 +60,7 @@ export function KpiStrip({ kpis, onOpenBreakdown }: KpiStripProps) {
           size="sm"
           onClick={onOpenBreakdown}>
           <BarChart3Icon data-icon="inline-start" aria-hidden="true" />
-          Occasion &amp; Meal Breakdown
+          Event &amp; Meal Breakdown
         </Button>
       </div>
     </div>

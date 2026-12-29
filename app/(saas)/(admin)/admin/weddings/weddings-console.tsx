@@ -136,6 +136,7 @@ function WeddingsTableCard({
                   type="button"
                   size="sm"
                   variant="outline"
+                  aria-label={`Inspect ${wedding.slug}`}
                   onClick={() => onInspect(wedding.id)}>
                   Inspect
                 </Button>
@@ -216,6 +217,7 @@ function UsersTableCard({
                   type="button"
                   size="sm"
                   variant="outline"
+                  aria-label={`Inspect ${user.display_name || user.email || 'user'}`}
                   onClick={() => onInspect(user.id)}>
                   Inspect
                 </Button>

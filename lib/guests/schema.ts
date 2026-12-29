@@ -21,7 +21,7 @@ export const guestInputSchema = z.strictObject({
     .array(occasionAssignmentSchema)
     .refine(
       (rows) => new Set(rows.map((r) => r.occasion_id)).size === rows.length,
-      'Duplicate Occasion assignment',
+      'Duplicate Event assignment',
     ),
 });
 

@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { ChevronDown } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,66 +23,181 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import { toast } from '@/components/ui/toast';
 import {
   publishWeddingLiveAction,
   transitionWeddingStatusAction,
 } from '@/lib/billing/publish-actions';
-import type {
-  PublishBlocker,
-  PublishReadiness,
-} from '@/lib/billing/publish-readiness';
-
-function PublishBlockersAlert({
-  base,
-  blockers,
-}: {
-  base: string;
-  blockers: PublishBlocker[];
-}) {
-  if (!blockers.length) return null;
-  return (
-    <Alert>
-      <AlertTitle>Action required before publishing</AlertTitle>
-      <AlertDescription className="flex flex-col gap-2">
-        {blockers.map((blocker) => (
-          <div
-            key={blocker.code}
-            className="flex flex-wrap items-center justify-between gap-2">
-            <span>{blocker.label}</span>
-            <Link
-              href={`${base}/${blocker.target}`}
-              className="font-medium underline">
-              {blocker.actionLabel}
-            </Link>
-          </div>
-        ))}
-      </AlertDescription>
-    </Alert>
-  );
-}
+import type { PublishReadiness } from '@/lib/billing/publish-readiness';
+import {
+  buildReadinessSections,
+  type OptionalSetupStatus,
+  type ReadinessSections,
+} from '@/lib/wedding/overview';
 
 function getReadinessActionLabel(isPublished: boolean, pending: boolean) {
   if (pending) return 'Updating...';
   return isPublished ? 'Unpublish' : 'Publish Live';
 }
 
+function RequiredChecksList({
+  sections,
+}: {
+  sections: Pick<ReadinessSections, 'blockers' | 'completedRequired'>;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
+        Required to publish
+      </h3>
+      <ul className="divide-y border-y">
+        {sections.blockers.map((blocker) => (
+          <li
+            key={blocker.code}
+            className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+            <span>{blocker.label}</span>
+            <Link
+              href={blocker.href}
+              className="text-primary shrink-0 font-medium underline underline-offset-4">
+              {blocker.actionLabel}
+            </Link>
+          </li>
+        ))}
+        {sections.completedRequired.map((item) => (
+          <li
+            key={item.id}
+            className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+            <span>{item.label}</span>
+            <Badge variant="default">Ready</Badge>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function OptionalSetupList({
+  items,
+}: {
+  items: ReadinessSections['optionalSetup'];
+}) {
+  if (!items.length) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
+        Optional setup
+      </h3>
+      <ul className="divide-y border-y">
+        {items.map((item) => (
+          <li
+            key={item.id}
+            className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+            <span>{item.label}</span>
+            {item.done ? (
+              <Badge variant="secondary">Done</Badge>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Badge variant="outline">Optional</Badge>
+                <Link
+                  href={item.href}
+                  className="text-foreground hover:text-primary shrink-0 font-medium underline underline-offset-4">
+                  {item.actionLabel}
+                </Link>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PublishedCompletedChecks({
+  completedItems,
+  open,
+  onOpenChange,
+}: {
+  completedItems: Array<{ id: string; label: string }>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  if (!completedItems.length) return null;
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange}>
+      <CollapsibleTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="w-full justify-between px-2"
+          />
+        }>
+        <span>Completed checks ({completedItems.length})</span>
+        <ChevronDown
+          data-icon="inline-end"
+          aria-hidden="true"
+          className={
+            open
+              ? 'rotate-180 transition-transform motion-reduce:transition-none'
+              : 'transition-transform motion-reduce:transition-none'
+          }
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul className="mt-2 divide-y border-y">
+          {completedItems.map((item) => (
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-2 py-2.5 text-sm">
+              <span>{item.label}</span>
+              <Badge variant="secondary">Ready</Badge>
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 export function PublishReadinessCard({
   weddingId,
   weddingStatus,
   isOwner,
-  checks,
+  optionalSetup,
   readiness,
 }: {
   weddingId: string;
   weddingStatus: string;
   isOwner: boolean;
-  checks: Record<string, boolean>;
+  optionalSetup: OptionalSetupStatus;
   readiness: PublishReadiness;
 }) {
   const [pending, startTransition] = useTransition();
-  const base = `/dashboard/weddings/${weddingId}`;
+  const [completedOpen, setCompletedOpen] = useState(false);
   const isPublished = weddingStatus === 'published';
+
+  // React <Activity> hygiene: collapse completed checks on hide.
+  useLayoutEffect(() => () => setCompletedOpen(false), []);
+
+  const sections = buildReadinessSections({
+    weddingId,
+    readiness,
+    optionalSetup,
+  });
+
+  const completedItems = [
+    ...sections.completedRequired,
+    ...sections.optionalSetup
+      .filter((item) => item.done)
+      .map((item) => ({ id: item.id, label: item.label })),
+  ];
+  const pendingOptional = sections.optionalSetup.filter((item) => !item.done);
 
   async function runToggle() {
     const res = isPublished
@@ -116,18 +231,20 @@ export function PublishReadinessCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <ul className="divide-y">
-          {Object.entries(checks).map(([name, done]) => (
-            <li className="flex justify-between py-3" key={name}>
-              {name}
-              <Badge variant={done ? 'default' : 'secondary'}>
-                {done ? '✓ Ready' : 'Pending'}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-        {!isPublished && (
-          <PublishBlockersAlert base={base} blockers={readiness.blockers} />
+        {isPublished ? (
+          <>
+            <OptionalSetupList items={pendingOptional} />
+            <PublishedCompletedChecks
+              completedItems={completedItems}
+              open={completedOpen}
+              onOpenChange={setCompletedOpen}
+            />
+          </>
+        ) : (
+          <>
+            <RequiredChecksList sections={sections} />
+            <OptionalSetupList items={sections.optionalSetup} />
+          </>
         )}
       </CardContent>
       <CardFooter className="flex-wrap gap-3">

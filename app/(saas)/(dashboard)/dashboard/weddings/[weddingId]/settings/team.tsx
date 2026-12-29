@@ -52,7 +52,9 @@ export function Team({ id, owner, members, invites }: Props) {
             action={submit}
             key={m.id}>
             {m.name}
-            <Badge variant="secondary">{m.editor ? 'Editor' : 'Owner'}</Badge>
+            <Badge variant="secondary">
+              {m.editor ? 'Collaborator' : 'Owner'}
+            </Badge>
             {m.editor && (
               <>
                 <input type="hidden" name="target" value={m.id} />
@@ -60,9 +62,10 @@ export function Team({ id, owner, members, invites }: Props) {
                   type="submit"
                   variant="outline"
                   disabled={disabled}
+                  aria-label={`Remove Collaborator ${m.name}`}
                   name="action"
                   value="remove">
-                  Remove Editor
+                  Remove Collaborator
                 </Button>
               </>
             )}
@@ -71,12 +74,12 @@ export function Team({ id, owner, members, invites }: Props) {
         <form action={submit}>
           <FieldGroup className="flex-row flex-wrap items-end gap-3">
             <Field data-disabled={disabled} className="min-w-48 flex-1">
-              <FieldLabel htmlFor="editor-email">Editor email</FieldLabel>
+              <FieldLabel htmlFor="editor-email">Collaborator email</FieldLabel>
               <Input
                 id="editor-email"
                 type="email"
                 name="email"
-                placeholder="Editor email"
+                placeholder="name@example.com"
                 required
                 disabled={disabled}
               />
@@ -104,6 +107,7 @@ export function Team({ id, owner, members, invites }: Props) {
               type="submit"
               variant="outline"
               disabled={disabled}
+              aria-label={`Revoke invite for ${i.email}`}
               name="action"
               value="revoke">
               Revoke
@@ -171,7 +175,7 @@ function RoleChange({
         action: 'transfer',
         restrictedActions: null,
         title: 'Transfer Ownership',
-        description: 'You will become an Editor. Choose the new Owner.',
+        description: 'You will become a Collaborator. Choose the new Owner.',
         disabled: busy || !editors.length,
       }
     : {

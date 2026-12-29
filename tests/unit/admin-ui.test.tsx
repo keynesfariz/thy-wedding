@@ -106,7 +106,7 @@ describe('PaymentsQueue UI', () => {
     expect(screen.getByText('Smart RSVP & Guest Tracking')).toBeTruthy();
     expect(screen.getByText('BCA-REF-001')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Mark Paid' }));
+    fireEvent.click(screen.getByRole('button', { name: /Mark Paid/i }));
     fireEvent.change(screen.getByLabelText('Admin Notes (optional)'), {
       target: { value: 'Matched statement' },
     });
@@ -131,7 +131,7 @@ describe('PaymentsQueue UI', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reject / Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: /Reject \/ Cancel/i }));
     fireEvent.change(screen.getByLabelText('Audit Reason'), {
       target: { value: 'Transfer not found' },
     });
@@ -177,7 +177,9 @@ describe('PricingCatalogManager UI', () => {
 
     expect(screen.getByText('Immutable Historical Snapshots')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Edit 10 AI Credits/i }),
+    );
     fireEvent.change(screen.getByLabelText('Price (IDR)'), {
       target: { value: '59000' },
     });
@@ -221,19 +223,21 @@ describe('PricingCatalogManager UI', () => {
       </StrictMode>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Mark Paid' }));
+    fireEvent.click(screen.getByRole('button', { name: /Mark Paid/i }));
     expect(
       screen.getByRole('dialog', { name: 'Mark Order Paid' }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reject / Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: /Reject \/ Cancel/i }));
     expect(
       screen.getByRole('dialog', { name: 'Reject / Cancel Order' }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Keep Pending' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Edit 10 AI Credits/i }),
+    );
     expect(
       screen.getByRole('dialog', { name: 'Edit Catalog Item' }),
     ).toBeTruthy();

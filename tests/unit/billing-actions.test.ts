@@ -92,6 +92,18 @@ describe('wedding billing actions', () => {
         enabled: true,
       }),
     ).rejects.toThrow('NEXT_REDIRECT');
+    await expect(
+      submitWeddingOrderAction({
+        weddingId: WEDDING_ID,
+        orderKind: 'initial_publish',
+      }),
+    ).rejects.toThrow('NEXT_REDIRECT');
+    await expect(
+      cancelPendingWeddingOrderAction({
+        weddingId: WEDDING_ID,
+        orderId: ORDER_ID,
+      }),
+    ).rejects.toThrow('NEXT_REDIRECT');
   });
 
   it('rejects Editor and cross-account callers on toggle, submit, and cancel', async () => {
@@ -123,6 +135,18 @@ describe('wedding billing actions', () => {
         weddingId: WEDDING_ID,
         featureKey: 'wishes',
         enabled: false,
+      }),
+    ).toEqual({ error: 'Owner only' });
+    expect(
+      await submitWeddingOrderAction({
+        weddingId: WEDDING_ID,
+        orderKind: 'initial_publish',
+      }),
+    ).toEqual({ error: 'Owner only' });
+    expect(
+      await cancelPendingWeddingOrderAction({
+        weddingId: WEDDING_ID,
+        orderId: ORDER_ID,
       }),
     ).toEqual({ error: 'Owner only' });
     expect(serverClientMock.from).not.toHaveBeenCalled();
@@ -242,6 +266,29 @@ describe('wedding billing actions', () => {
         p_reason: 'Need to add photo gallery first',
       },
     );
+  });
+
+  it('rejects duplicate pending wedding orders with a clear error and does not revalidate', async () => {
+    setOwner();
+    serverClientMock.rpc.mockReturnValueOnce({
+      single: vi.fn().mockResolvedValue({
+        data: null,
+        error: {
+          code: '23505',
+          message: 'An order is already pending verification for this wedding',
+        },
+      }),
+    });
+
+    const duplicate = await submitWeddingOrderAction({
+      weddingId: WEDDING_ID,
+      orderKind: 'delta_upgrade',
+    });
+
+    expect(duplicate).toEqual({
+      error: 'An order is already pending verification for this wedding.',
+    });
+    expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 });
 

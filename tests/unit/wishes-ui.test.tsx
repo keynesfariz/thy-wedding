@@ -6,7 +6,13 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
+  within,
 } from '@testing-library/react';
+import {
+  withNuqsTestingAdapter,
+  type UrlUpdateEvent,
+} from 'nuqs/adapters/testing';
 import { expectNamedControls } from './agent-controls';
 import { createAgent } from '@ui-sdk/react/agent';
 
@@ -84,6 +90,36 @@ function sampleWishes(): DashboardWish[] {
   ];
 }
 
+function renderWorkspace(
+  options: {
+    searchParams?: string;
+    onUrlUpdate?: (event: UrlUpdateEvent) => void;
+    smartRsvpEnabled?: boolean;
+    wishesRequireApproval?: boolean;
+    wishesTokenOnly?: boolean;
+    wishes?: DashboardWish[];
+  } = {},
+) {
+  const Wrapper = withNuqsTestingAdapter({
+    searchParams: options.searchParams ?? '',
+    onUrlUpdate: options.onUrlUpdate,
+  });
+
+  return render(
+    <WishesWorkspace
+      weddingId={WEDDING_ID}
+      timezone="Asia/Jakarta"
+      smartRsvpEnabled={options.smartRsvpEnabled ?? true}
+      initialSettings={{
+        wishes_require_approval: options.wishesRequireApproval ?? false,
+        wishes_token_only: options.wishesTokenOnly ?? false,
+      }}
+      initialWishes={options.wishes ?? sampleWishes()}
+    />,
+    { wrapper: Wrapper },
+  );
+}
+
 describe('WishesWorkspace UI', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -99,19 +135,49 @@ describe('WishesWorkspace UI', () => {
 
   afterEach(cleanup);
 
+  it('renders only Published, Pending Approval, and Hidden as counted tabs and syncs deep-linked queues', async () => {
+    const onUrlUpdate = vi.fn();
+    renderWorkspace({
+      searchParams: '?queue=pending&from=overview',
+      onUrlUpdate,
+    });
+
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(3);
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
+      'Published1',
+      'Pending Approval1',
+      'Hidden1',
+    ]);
+
+    expect(
+      screen
+        .getByRole('tab', { name: /pending approval/i })
+        .getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(screen.getByText('Budi Santoso')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: /hidden/i }));
+    expect(screen.getByText('Hidden Guest')).toBeTruthy();
+    await waitFor(() => {
+      const event = onUrlUpdate.mock.calls.at(-1)?.[0] as
+        UrlUpdateEvent | undefined;
+      expect(event?.searchParams.get('queue')).toBe('hidden');
+      expect(event?.searchParams.get('from')).toBe('overview');
+    });
+
+    cleanup();
+    renderWorkspace({ searchParams: '?queue=settings' });
+    expect(
+      screen
+        .getByRole('tab', { name: /published/i })
+        .getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(screen.getByText('Ayu Pratama')).toBeTruthy();
+  });
+
   it('shows the burst-quarantine alert banner when pre-moderation is off and pending wishes exist, and hides it after approving', async () => {
-    render(
-      <WishesWorkspace
-        weddingId={WEDDING_ID}
-        timezone="Asia/Jakarta"
-        smartRsvpEnabled={true}
-        initialSettings={{
-          wishes_require_approval: false,
-          wishes_token_only: false,
-        }}
-        initialWishes={sampleWishes()}
-      />,
-    );
+    renderWorkspace();
 
     expect(
       screen.getByText(/held in the pending queue for review/i),
@@ -133,43 +199,165 @@ describe('WishesWorkspace UI', () => {
     ).toBeNull();
   });
 
-  it('disables wishes_token_only toggle with explanation when Smart RSVP is disabled', () => {
-    render(
-      <WishesWorkspace
-        weddingId={WEDDING_ID}
-        timezone="Asia/Jakarta"
-        smartRsvpEnabled={false}
-        initialSettings={{
-          wishes_require_approval: false,
-          wishes_token_only: false,
-        }}
-        initialWishes={sampleWishes()}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('tab', { name: /moderation settings/i }));
-    const tokenOnlySwitch = screen.getByRole('switch', {
-      name: /rsvp token/i,
+  it('opens Moderation Settings in a right-side sheet, enforces Smart RSVP dependency, and preserves queue, scroll position, and trigger focus', async () => {
+    const scrollToSpy = vi
+      .spyOn(window, 'scrollTo')
+      .mockImplementation(() => {});
+    Object.defineProperty(window, 'scrollY', {
+      configurable: true,
+      writable: true,
+      value: 340,
     });
-    expect(tokenOnlySwitch.getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByText(/enable smart rsvp/i)).toBeTruthy();
+
+    renderWorkspace({
+      searchParams: '?queue=pending',
+      smartRsvpEnabled: false,
+      wishesRequireApproval: false,
+      wishesTokenOnly: false,
+    });
+
+    const settingsButton = screen.getByRole('button', { name: /^settings$/i });
+    fireEvent.click(settingsButton);
+
+    const dialog = screen.getByRole('dialog', { name: /moderation settings/i });
+    expect(dialog.getAttribute('data-side')).toBe('right');
+    expect(dialog.className).toContain('data-[side=right]:w-full');
+    expect(dialog.className).toContain('motion-reduce:transition-none');
+
+    const approvalSwitch = within(dialog).getByRole('switch', {
+      name: /require approval before publishing/i,
+    });
+    const personalLinkSwitch = within(dialog).getByRole('switch', {
+      name: /personal invitation link/i,
+    });
+    expect(approvalSwitch.getAttribute('aria-disabled')).not.toBe('true');
+    expect(personalLinkSwitch.getAttribute('aria-disabled')).toBe('true');
+    expect(within(dialog).getByText(/enable smart rsvp/i)).toBeTruthy();
+
+    window.scrollY = 0;
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: /cancel/i }));
+    });
+
+    expect(
+      screen.queryByRole('dialog', { name: /moderation settings/i }),
+    ).toBeNull();
+    expect(
+      screen
+        .getByRole('tab', { name: /pending approval/i })
+        .getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(screen.getByText('Budi Santoso')).toBeTruthy();
+    expect(document.activeElement).toBe(settingsButton);
+    expect(scrollToSpy).toHaveBeenCalledWith(0, 340);
+
+    scrollToSpy.mockRestore();
+  });
+
+  it('allows disabling personal-link restriction when Smart RSVP is off', async () => {
+    renderWorkspace({
+      smartRsvpEnabled: false,
+      wishesRequireApproval: false,
+      wishesTokenOnly: true,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
+    const dialog = screen.getByRole('dialog', { name: /moderation settings/i });
+    const personalLinkSwitch = within(dialog).getByRole('switch', {
+      name: /personal invitation link/i,
+    });
+
+    expect(personalLinkSwitch.getAttribute('aria-disabled')).not.toBe('true');
+    expect(personalLinkSwitch.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(personalLinkSwitch);
+    await act(async () => {
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: /save settings/i }),
+      );
+    });
+
+    expect(actionMocks.updateWishSettings).toHaveBeenCalledWith(WEDDING_ID, {
+      wishes_token_only: false,
+    });
+  });
+
+  it('retains changed moderation toggles on failed save and allows retry until success', async () => {
+    actionMocks.updateWishSettings
+      .mockResolvedValueOnce({
+        ok: false,
+        error: 'Could not save settings. Try again.',
+      })
+      .mockResolvedValueOnce({ ok: true });
+
+    renderWorkspace({
+      searchParams: '?queue=pending',
+      smartRsvpEnabled: true,
+      wishesRequireApproval: false,
+      wishesTokenOnly: false,
+    });
+
+    const settingsButton = screen.getByRole('button', { name: /^settings$/i });
+    fireEvent.click(settingsButton);
+
+    const dialog = screen.getByRole('dialog', { name: /moderation settings/i });
+    const approvalSwitch = within(dialog).getByRole('switch', {
+      name: /require approval before publishing/i,
+    });
+    const personalLinkSwitch = within(dialog).getByRole('switch', {
+      name: /personal invitation link/i,
+    });
+
+    fireEvent.click(approvalSwitch);
+    fireEvent.click(personalLinkSwitch);
+
+    expect(approvalSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(personalLinkSwitch.getAttribute('aria-checked')).toBe('true');
+
+    await act(async () => {
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: /save settings/i }),
+      );
+    });
+
+    // Sheet stays open, changed inputs are retained, and error is shown
+    expect(
+      screen.getByRole('dialog', { name: /moderation settings/i }),
+    ).toBeTruthy();
+    expect(approvalSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(personalLinkSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(
+      within(dialog).getByText('Could not save settings. Try again.'),
+    ).toBeTruthy();
+
+    // Retry succeeds and closes sheet, returning focus to trigger and keeping queue
+    await act(async () => {
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: /retry save/i }),
+      );
+    });
+
+    expect(actionMocks.updateWishSettings).toHaveBeenLastCalledWith(
+      WEDDING_ID,
+      {
+        wishes_require_approval: true,
+        wishes_token_only: true,
+      },
+    );
+    expect(
+      screen.queryByRole('dialog', { name: /moderation settings/i }),
+    ).toBeNull();
+    expect(
+      screen
+        .getByRole('tab', { name: /pending approval/i })
+        .getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(document.activeElement).toBe(settingsButton);
   });
 
   it('supports inline couple reply composer and delete confirmation dialog', async () => {
-    render(
-      <WishesWorkspace
-        weddingId={WEDDING_ID}
-        timezone="Asia/Jakarta"
-        smartRsvpEnabled={true}
-        initialSettings={{
-          wishes_require_approval: true,
-          wishes_token_only: false,
-        }}
-        initialWishes={sampleWishes()}
-      />,
-    );
+    renderWorkspace({ wishesRequireApproval: true });
 
-    // Reply to published wish
     fireEvent.click(screen.getByRole('button', { name: /reply/i }));
     const textarea = screen.getByLabelText(/couple reply/i);
     fireEvent.change(textarea, { target: { value: 'Thank you so much!' } });
@@ -184,7 +372,6 @@ describe('WishesWorkspace UI', () => {
     });
     expect(screen.getByText('Thank you so much!')).toBeTruthy();
 
-    // Delete with confirmation dialog
     fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
     expect(screen.getByRole('alertdialog')).toBeTruthy();
 
@@ -198,19 +385,8 @@ describe('WishesWorkspace UI', () => {
     expect(screen.queryByText('Ayu Pratama')).toBeNull();
   });
 
-  it('hides a published wish, enables approval queue from banner, and rolls back failed setting updates', async () => {
-    render(
-      <WishesWorkspace
-        weddingId={WEDDING_ID}
-        timezone="Asia/Jakarta"
-        smartRsvpEnabled={true}
-        initialSettings={{
-          wishes_require_approval: false,
-          wishes_token_only: false,
-        }}
-        initialWishes={sampleWishes()}
-      />,
-    );
+  it('hides a published wish and enables approval queue from burst banner', async () => {
+    renderWorkspace();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /^hide$/i }));
@@ -231,34 +407,15 @@ describe('WishesWorkspace UI', () => {
     expect(
       screen.queryByText(/held in the pending queue for review/i),
     ).toBeNull();
-
-    actionMocks.updateWishSettings.mockResolvedValueOnce({
-      ok: false,
-      error: 'Could not update.',
-    });
-    fireEvent.click(screen.getByRole('tab', { name: /moderation settings/i }));
-    const tokenSwitch = screen.getByRole('switch', { name: /rsvp token/i });
-    await act(async () => {
-      fireEvent.click(tokenSwitch);
-    });
-    expect(tokenSwitch.getAttribute('aria-checked')).toBe('false');
   });
 
-  it('exposes accessible names for all interactive controls via ui-sdk agent', () => {
-    render(
-      <WishesWorkspace
-        weddingId={WEDDING_ID}
-        timezone="Asia/Jakarta"
-        smartRsvpEnabled={true}
-        initialSettings={{
-          wishes_require_approval: false,
-          wishes_token_only: false,
-        }}
-        initialWishes={sampleWishes()}
-      />,
-    );
+  it('exposes accessible names for all interactive controls in workspace and settings sheet via ui-sdk agent', () => {
+    renderWorkspace();
 
     const agent = createAgent();
+    expectNamedControls(agent);
+
+    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
     expectNamedControls(agent);
   });
 });

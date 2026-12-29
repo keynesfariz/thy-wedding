@@ -1,8 +1,10 @@
 import { stripVTControlCharacters } from 'node:util';
 import type { Reporter } from '@playwright/test/reporter';
 
-const weddingRoute =
-  'Error: Route "/dashboard/weddings/[weddingId]": Could not validate `instant` because the target segment was prevented from rendering';
+const weddingRoutes = [
+  'Error: Route "/dashboard/weddings/[weddingId]": Could not validate `instant` because the target segment was prevented from rendering',
+  'Error: Route "/dashboard/weddings/[weddingId]/billing": Could not validate `instant` because the target segment was prevented from rendering',
+];
 const validationError =
   'Error: An error occurred while attempting to validate instant UI.';
 const fallback = '[cause]: Error: NEXT_HTTP_ERROR_FALLBACK;404';
@@ -29,7 +31,7 @@ function hasUnexpectedDiagnostic(output: string) {
   for (let index = 0; index < errors.length; index++) {
     const line = errors[index];
     if (
-      line.startsWith(weddingRoute) &&
+      weddingRoutes.some((route) => line.startsWith(route)) &&
       errors[index + 1]?.startsWith(validationError) &&
       errors[index + 2] === fallback
     ) {

@@ -155,7 +155,7 @@ test('Tabs & return paths walkthrough (#143)', async ({ page, baseURL }) => {
     name: 'Search guests by name or phone',
   });
   await guestSearch.fill('Alice');
-  await rsvpPage.getByRole('combobox', { name: 'Filter by Occasion' }).click();
+  await rsvpPage.getByRole('combobox', { name: 'Filter by Event' }).click();
   await rsvpPage.getByRole('option', { name: 'After party' }).click();
   await expect(rsvpPage).toHaveURL(new RegExp(`occasionId=${afterParty.id}`));
   await expect(rsvpPage).toHaveURL(/query=Alice/);
@@ -163,12 +163,12 @@ test('Tabs & return paths walkthrough (#143)', async ({ page, baseURL }) => {
   await rsvpPage.reload();
   await expect(guestSearch).toHaveValue('Alice');
   await expect(
-    rsvpPage.getByRole('combobox', { name: 'Filter by Occasion' }),
+    rsvpPage.getByRole('combobox', { name: 'Filter by Event' }),
   ).toContainText('After party');
 
-  // Clear Occasion filter while retaining search
-  await rsvpPage.getByRole('combobox', { name: 'Filter by Occasion' }).click();
-  await rsvpPage.getByRole('option', { name: 'All Occasions' }).click();
+  // Clear Event filter while retaining search
+  await rsvpPage.getByRole('combobox', { name: 'Filter by Event' }).click();
+  await rsvpPage.getByRole('option', { name: 'All Events' }).click();
   await expect(rsvpPage).not.toHaveURL(/occasionId=/);
   await expect(rsvpPage).toHaveURL(/query=Alice/);
   await expect(

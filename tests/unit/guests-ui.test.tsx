@@ -160,8 +160,8 @@ describe('Guests & RSVP Dashboard UI', () => {
     await verifyAgentControls(agent, [
       ['Search guests by name or phone', 'Budi'],
       ['Filter by group', 'Office'],
-      ['Filter by Occasion', 'Reception'],
-      ['Filter by RSVP status', 'Pending'],
+      ['Filter by Event', 'Reception'],
+      ['Filter by RSVP status', 'Awaiting RSVP'],
       ['Filter by invitation sent', 'Sent'],
     ]);
     expect(screen.queryAllByText('Ayu Family')).toHaveLength(0);
@@ -175,8 +175,8 @@ describe('Guests & RSVP Dashboard UI', () => {
     expect(screen.getByDisplayValue('Budi Colleague')).toBeTruthy();
     for (const [label, value] of [
       ['group', 'Office'],
-      ['Occasion', 'Reception'],
-      ['RSVP status', 'Pending'],
+      ['Event', 'Reception'],
+      ['RSVP status', 'Awaiting RSVP'],
       ['invitation sent', 'Sent'],
     ]) {
       expect(
@@ -196,12 +196,7 @@ describe('Guests & RSVP Dashboard UI', () => {
     );
     expect(
       screen.getAllByRole('combobox').map((filter) => filter.textContent),
-    ).toEqual([
-      'All groups',
-      'All Occasions',
-      'All statuses',
-      'All sent states',
-    ]);
+    ).toEqual(['All groups', 'All Events', 'All statuses', 'All sent states']);
     expect(screen.getAllByText('Ayu Family').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Budi Colleague').length).toBeGreaterThan(0);
   });
@@ -212,7 +207,7 @@ describe('Guests & RSVP Dashboard UI', () => {
       updates.push(event);
     });
 
-    await verifyAgentControls(agent, [['Filter by Occasion', 'Reception']]);
+    await verifyAgentControls(agent, [['Filter by Event', 'Reception']]);
     const afterSelect = updates.at(-1);
     expect(afterSelect?.searchParams.get('occasionId')).toBe('occ-2');
     expect(afterSelect?.searchParams.get('query')).toBe('Budi');
@@ -224,12 +219,12 @@ describe('Guests & RSVP Dashboard UI', () => {
       updates.push(event);
     });
     expect(
-      screen.getByRole('combobox', { name: 'Filter by Occasion' }).textContent,
+      screen.getByRole('combobox', { name: 'Filter by Event' }).textContent,
     ).toBe('Reception');
     expect(screen.getByDisplayValue('Budi')).toBeTruthy();
 
-    // Clearing Occasion removes only occasionId while retaining search and unrelated params.
-    await verifyAgentControls(agent, [['Filter by Occasion', 'All Occasions']]);
+    // Clearing Event removes only occasionId while retaining search and unrelated params.
+    await verifyAgentControls(agent, [['Filter by Event', 'All Events']]);
     const afterClear = updates.at(-1);
     expect(afterClear?.searchParams.has('occasionId')).toBe(false);
     expect(afterClear?.searchParams.get('query')).toBe('Budi');
@@ -240,12 +235,14 @@ describe('Guests & RSVP Dashboard UI', () => {
     renderWorkspace();
 
     expect(screen.getByText('Invited Parties')).toBeTruthy();
-    expect(screen.getByText('Attending Pax')).toBeTruthy();
+    expect(screen.getByText('Attending People')).toBeTruthy();
+    expect(screen.getAllByText('Awaiting RSVP').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Ayu Family').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Budi Colleague').length).toBeGreaterThan(0);
 
     const searchInput = screen.getByLabelText('Search guests by name or phone');
     fireEvent.change(searchInput, { target: { value: '0812999' } });
+    expect(screen.getByText('Showing 1 of 2 parties')).toBeTruthy();
     expect(screen.queryAllByText('Ayu Family')).toHaveLength(0);
     expect(screen.getAllByText('Budi Colleague').length).toBeGreaterThan(0);
 
@@ -264,7 +261,7 @@ describe('Guests & RSVP Dashboard UI', () => {
     expectNamedControls(agent);
   });
 
-  it('displays per-guest occasion summaries in chronological occasion order regardless of rsvp array order', () => {
+  it('displays per-guest event summaries in chronological order with Awaiting RSVP and partial response badges', () => {
     renderWorkspace('', [
       {
         ...guests[0]!,
@@ -294,8 +291,122 @@ describe('Guests & RSVP Dashboard UI', () => {
     ]);
 
     expect(
-      screen.getAllByText('Holy Matrimony: pending · Reception: 2/3').length,
+      screen.getAllByText('Attending · 1 Event unanswered').length,
     ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText('Holy Matrimony: Awaiting RSVP · Reception: 2/3')
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('shows per-Event status when filtered by Event, handles partial decline and unassigned parties, and uses Awaiting RSVP in breakdown sheet', async () => {
+    const scenarioGuests: GuestRecord[] = [
+      {
+        ...guests[0]!,
+        id: 'g-partial-attending',
+        display_name: 'Dewi Partial',
+        invitation_sent_at: null,
+        rsvps: [
+          {
+            id: 'r-pa-1',
+            occasion_id: 'occ-1',
+            max_pax: 3,
+            status: 'attending',
+            attending_pax: 2,
+            dietary_notes: null,
+            responded_at: '2026-04-02T00:00:00Z',
+            meals: [],
+          },
+          {
+            id: 'r-pa-2',
+            occasion_id: 'occ-2',
+            max_pax: 3,
+            status: 'pending',
+            attending_pax: null,
+            dietary_notes: null,
+            responded_at: null,
+            meals: [],
+          },
+        ],
+      },
+      {
+        ...guests[1]!,
+        id: 'g-partial-declined',
+        display_name: 'Eko Decline Partial',
+        invitation_sent_at: '2026-04-03T00:00:00Z',
+        rsvps: [
+          {
+            id: 'r-pd-1',
+            occasion_id: 'occ-1',
+            max_pax: 2,
+            status: 'declined',
+            attending_pax: null,
+            dietary_notes: null,
+            responded_at: '2026-04-04T00:00:00Z',
+            meals: [],
+          },
+          {
+            id: 'r-pd-2',
+            occasion_id: 'occ-2',
+            max_pax: 2,
+            status: 'pending',
+            attending_pax: null,
+            dietary_notes: null,
+            responded_at: null,
+            meals: [],
+          },
+        ],
+      },
+      {
+        ...guests[1]!,
+        id: 'g-unassigned',
+        display_name: 'Fajar Unassigned',
+        invitation_sent_at: '2026-04-03T00:00:00Z',
+        rsvps: [],
+      },
+    ];
+
+    renderWorkspace('', scenarioGuests);
+
+    expect(
+      screen.getAllByText('Attending · 1 Event unanswered').length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText('Awaiting RSVP · 1 Event unanswered').length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText('No Events').length).toBeGreaterThan(0);
+
+    // Open Event & Meal Breakdown sheet and verify Awaiting RSVP label
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Event & Meal Breakdown' }),
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Event & Meal Breakdown' }),
+    ).toBeTruthy();
+    expect(screen.queryByText('Pending')).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    // Filter by Reception (occ-2): both partial guests are Awaiting RSVP for Reception, unassigned excluded
+    await verifyAgentControls(agent, [['Filter by Event', 'Reception']]);
+    expect(screen.getByText('Showing 2 of 3 parties')).toBeTruthy();
+    expect(screen.queryAllByText('Fajar Unassigned')).toHaveLength(0);
+    expect(
+      screen.queryAllByText('Attending · 1 Event unanswered'),
+    ).toHaveLength(0);
+    expect(
+      screen.queryAllByText('Awaiting RSVP · 1 Event unanswered'),
+    ).toHaveLength(0);
+
+    // Filter by Holy Matrimony (occ-1) + Declined: Eko Decline Partial shows Declined
+    await verifyAgentControls(agent, [
+      ['Filter by Event', 'Holy Matrimony'],
+      ['Filter by RSVP status', 'Declined'],
+    ]);
+    expect(screen.getByText('Showing 1 of 3 parties')).toBeTruthy();
+    expect(screen.getAllByText('Eko Decline Partial').length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.queryAllByText('Dewi Partial')).toHaveLength(0);
   });
 
   it('renders Base-tier ?to= Quick Link Generator with sanitization and Billing link', () => {

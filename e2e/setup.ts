@@ -25,10 +25,7 @@ export async function createWedding(
       .fill(name);
   }
   if (i !== 0) {
-    await page
-      .getByText('Customize names and URL')
-      .filter({ visible: true })
-      .click();
+    await page.getByRole('button', { name: 'Customize' }).click();
     await page
       .getByRole('textbox', { name: 'Wedding URL' })
       .fill('couple-' + crypto.randomUUID());

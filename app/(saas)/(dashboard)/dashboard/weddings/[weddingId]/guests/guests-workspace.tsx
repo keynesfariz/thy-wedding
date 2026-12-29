@@ -180,10 +180,10 @@ function GuestFiltersToolbar({
         onChange={(group) => onChange({ group })}
       />
       <GuestFilterSelect
-        label="Filter by Occasion"
+        label="Filter by Event"
         value={filters.occasionId}
         options={[
-          { value: 'all', label: 'All Occasions' },
+          { value: 'all', label: 'All Events' },
           ...occasions.map((o) => ({ value: o.id, label: o.title })),
         ]}
         onChange={(occasionId) => onChange({ occasionId })}
@@ -408,6 +408,27 @@ function createModalHandlers(
   };
 }
 
+function hasActiveFilters(filters: GuestFilters): boolean {
+  return (
+    filters.search.trim().length > 0 ||
+    filters.group.length > 0 ||
+    filters.occasionId !== 'all' ||
+    filters.status !== 'all' ||
+    filters.sent !== 'all'
+  );
+}
+
+function formatPartyCount(
+  filtered: number,
+  total: number,
+  isFiltered: boolean,
+) {
+  const unit = total === 1 ? 'party' : 'parties';
+  return isFiltered
+    ? `Showing ${filtered} of ${total} ${unit}`
+    : `${total} ${unit}`;
+}
+
 export function GuestsWorkspace({
   wedding,
   occasions,
@@ -495,9 +516,20 @@ export function GuestsWorkspace({
             disabled={!origin}
           />
 
+          <p
+            aria-live="polite"
+            className="text-muted-foreground text-xs tabular-nums">
+            {formatPartyCount(
+              filteredGuests.length,
+              guests.length,
+              hasActiveFilters(filters),
+            )}
+          </p>
+
           <GuestTable
             guests={filteredGuests}
             occasions={occasions}
+            selectedOccasionId={filters.occasionId}
             origin={origin}
             slug={wedding.slug}
             locale={wedding.locale}

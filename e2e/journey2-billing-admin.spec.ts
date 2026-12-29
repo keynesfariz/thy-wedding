@@ -37,7 +37,7 @@ async function verifyEditorReadOnlyGating(editorPage: Page, weddingId: string) {
   ).toBeDisabled();
   await editorPage.getByRole('tab', { name: /^Checkout/ }).click();
   await expect(
-    editorPage.getByRole('button', { name: /Submit Payment Confirmation/ }),
+    editorPage.getByRole('button', { name: /Confirm payment/ }),
   ).toBeDisabled();
 
   await editorPage.goto(`/dashboard/weddings/${weddingId}`);
@@ -81,25 +81,34 @@ async function verifyInitialCheckoutAndPublish(params: {
   await ownerPage.getByRole('switch', { name: /Toggle Smart RSVP/ }).click();
   await expect(toastTitle(ownerPage, /Smart RSVP.*enabled\./)).toBeVisible();
   await ownerPage.getByRole('tab', { name: /^Checkout/ }).click();
-  await expect(
-    ownerPage.getByRole('button', {
-      name: /Submit Payment Confirmation \(Rp\s+178\.000\)/,
-    }),
-  ).toBeVisible();
-  await expect(
-    ownerPage.getByText('Manual Payment Instructions'),
-  ).toBeVisible();
+  await expect(ownerPage.getByText('Amount due')).toBeVisible();
+  await expect(ownerPage.getByText(/Rp\s+178\.000/).first()).toBeVisible();
+  await expect(ownerPage.getByText('Payment instructions')).toBeVisible();
+  await expect(ownerPage.getByText('8420-5193-02')).toBeVisible();
+  await expect(ownerPage.getByText(/NMID ID1026000048291/)).toHaveCount(0);
+  await ownerPage.getByRole('radio', { name: 'QRIS' }).click();
+  await expect(ownerPage.getByText('8420-5193-02')).toHaveCount(0);
+  await expect(ownerPage.getByText(/NMID ID1026000048291/)).toBeVisible();
+  await ownerPage.getByRole('radio', { name: 'Bank transfer' }).click();
+  await expect(ownerPage.getByText('8420-5193-02')).toBeVisible();
 
-  await ownerPage.getByLabel('Transfer Reference').fill(initialRef);
+  await ownerPage.getByLabel('Reference (optional)').fill(initialRef);
   await ownerPage
-    .getByLabel('Note for Admin (optional)')
+    .getByLabel('Note (optional)')
     .fill('Initial publish transfer');
-  await ownerPage
-    .getByRole('button', { name: /Submit Payment Confirmation/ })
-    .click();
+  await ownerPage.getByRole('button', { name: /Confirm payment/ }).click();
   await expect(
-    toastTitle(ownerPage, /Order submitted for verification/),
+    toastTitle(ownerPage, /Payment claim submitted for verification/),
   ).toBeVisible();
+  await expect(
+    ownerPage.getByRole('heading', { name: 'Awaiting verification' }),
+  ).toBeVisible();
+  await expect(
+    ownerPage.getByRole('link', { name: /View order in History/ }),
+  ).toBeVisible();
+  await expect(
+    ownerPage.getByRole('button', { name: /Confirm payment/ }),
+  ).toHaveCount(0);
 
   await adminPage.goto('/admin');
   await expect(
@@ -188,17 +197,18 @@ async function verifyNonRefundableDisableAndDeltaCheckout(params: {
   expect(await stillLiveRes.text()).not.toContain('id="tw-wishes"');
 
   await ownerPage.getByRole('tab', { name: /^Checkout/ }).click();
+  await expect(ownerPage.getByText('Amount due')).toBeVisible();
+  await expect(ownerPage.getByText(/Rp\s+29\.000/).first()).toBeVisible();
   await expect(
-    ownerPage.getByText('Post-Payment Delta Checkout'),
+    ownerPage.getByRole('button', { name: /Paid items/ }),
   ).toBeVisible();
-  await ownerPage.getByLabel('Transfer Reference').fill(deltaRef);
-  await ownerPage
-    .getByRole('button', {
-      name: /Submit Payment Confirmation \(Rp\s+29\.000\)/,
-    })
-    .click();
+  await ownerPage.getByLabel('Reference (optional)').fill(deltaRef);
+  await ownerPage.getByRole('button', { name: /Confirm payment/ }).click();
   await expect(
-    toastTitle(ownerPage, /Order submitted for verification/),
+    toastTitle(ownerPage, /Payment claim submitted for verification/),
+  ).toBeVisible();
+  await expect(
+    ownerPage.getByRole('link', { name: /View order in History/ }),
   ).toBeVisible();
 
   await approvePendingOrder(adminPage, deltaRef);
@@ -235,10 +245,9 @@ async function verifyPricingImmutability(params: {
   await ownerPage.getByRole('switch', { name: /Toggle Video/ }).click();
   await expect(toastTitle(ownerPage, /Video.*enabled\./)).toBeVisible();
   await ownerPage.getByRole('tab', { name: /^Checkout/ }).click();
+  await expect(ownerPage.getByText(/Rp\s+35\.000/).first()).toBeVisible();
   await expect(
-    ownerPage.getByRole('button', {
-      name: /Submit Payment Confirmation \(Rp\s+35\.000\)/,
-    }),
+    ownerPage.getByRole('button', { name: /Confirm payment/ }),
   ).toBeVisible();
 }
 
@@ -465,12 +474,12 @@ test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
       await expect(
         user.page.getByRole('heading', { name: '0 wallet credits' }),
       ).toBeVisible();
-      await user.page.getByLabel('Transfer Reference').fill(topupRef);
+      await user.page.getByLabel('Reference (optional)').fill(topupRef);
       await user.page
-        .getByRole('button', { name: /Submit Top-Up Order \(Rp\s+49\.000\)/ })
+        .getByRole('button', { name: /Confirm payment \(Rp\s+49\.000\)/ })
         .click();
       await expect(
-        toastTitle(user.page, /Top-up order submitted/),
+        toastTitle(user.page, /Payment claim submitted for verification/),
       ).toBeVisible();
       await expect(user.page.getByText(topupRef)).toBeVisible();
 
@@ -584,6 +593,345 @@ test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
       }
     } finally {
       await admin.cleanup();
+    }
+  });
+});
+
+test.describe('Transaction History reconciliation', () => {
+  test('reconciles orders and receipts in Transaction History with direct order links, owner-only receipts, cross-wedding isolation, and Indonesian copy', async ({
+    browser,
+    baseURL,
+  }) => {
+    const owner = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-hist-owner',
+      displayName: 'History Owner',
+    });
+    const editor = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-hist-editor',
+      displayName: 'History Editor',
+    });
+    const outsider = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-hist-outsider',
+      displayName: 'History Outsider',
+    });
+    const wedding = await seedJourney2Wedding(owner.userId, {
+      prefix: 'j2hist',
+      published: true,
+      editorId: editor.userId,
+    });
+    const otherWedding = await seedJourney2Wedding(outsider.userId, {
+      prefix: 'j2other',
+      published: true,
+    });
+
+    const missingReceiptRef = `NO-RCPT-${wedding.weddingId.slice(0, 6).toUpperCase()}`;
+    const multiReceiptRef = `MULTI-${wedding.weddingId.slice(0, 6).toUpperCase()}`;
+    const secretReceiptRef = `OWNER-SECRET-${wedding.weddingId.slice(0, 6).toUpperCase()}`;
+    const refundReceiptRef = `REFUND-SECRET-${wedding.weddingId.slice(0, 6).toUpperCase()}`;
+    const standaloneNote = `Standalone goodwill ${wedding.weddingId.slice(0, 6)}`;
+    const topupRef = `ACCT-TOPUP-${owner.userId.slice(0, 6).toUpperCase()}`;
+
+    const { data: missingReceiptOrder } = await db
+      .from('billing_orders')
+      .insert({
+        wedding_id: wedding.weddingId,
+        buyer_user_id: owner.userId,
+        order_kind: 'initial_publish',
+        status: 'paid',
+        total_idr: 99000,
+        transfer_reference: missingReceiptRef,
+        submitted_at: '2026-12-18T10:00:00Z',
+        paid_at: '2026-12-18T11:00:00Z',
+      })
+      .select('id')
+      .single()
+      .throwOnError();
+
+    await db
+      .from('billing_order_items')
+      .insert({
+        billing_order_id: missingReceiptOrder.id,
+        item_type: 'base_wedding',
+        catalog_code: 'base_wedding',
+        label_snapshot: 'Base Wedding Invitation',
+        unit_price_idr: 99000,
+        credits_granted: 0,
+      })
+      .throwOnError();
+
+    const { data: multiOrder } = await db
+      .from('billing_orders')
+      .insert({
+        wedding_id: wedding.weddingId,
+        buyer_user_id: owner.userId,
+        order_kind: 'delta_upgrade',
+        status: 'refunded',
+        total_idr: 108000,
+        transfer_reference: multiReceiptRef,
+        couple_note: 'Couple note preserved verbatim',
+        submitted_at: '2026-12-20T10:00:00Z',
+        paid_at: '2026-12-20T11:00:00Z',
+      })
+      .select('id')
+      .single()
+      .throwOnError();
+
+    await db
+      .from('billing_order_items')
+      .insert([
+        {
+          billing_order_id: multiOrder.id,
+          item_type: 'feature',
+          catalog_code: 'feature_smart_rsvp',
+          feature_key: 'smart_rsvp',
+          label_snapshot: 'Smart RSVP',
+          unit_price_idr: 79000,
+          credits_granted: 0,
+        },
+        {
+          billing_order_id: multiOrder.id,
+          item_type: 'feature',
+          catalog_code: 'feature_wishes',
+          feature_key: 'wishes',
+          label_snapshot: 'Wedding Wishes',
+          unit_price_idr: 29000,
+          credits_granted: 0,
+        },
+      ])
+      .throwOnError();
+
+    // Account-level AI credit top-up must remain separate from Wedding Transaction History
+    await db
+      .from('billing_orders')
+      .insert({
+        wedding_id: null,
+        buyer_user_id: owner.userId,
+        order_kind: 'credit_topup',
+        status: 'paid',
+        total_idr: 49000,
+        transfer_reference: topupRef,
+        submitted_at: '2026-12-23T10:00:00Z',
+        paid_at: '2026-12-23T11:00:00Z',
+      })
+      .throwOnError();
+
+    await db
+      .from('payment_histories')
+      .insert([
+        {
+          billing_order_id: multiOrder.id,
+          wedding_id: wedding.weddingId,
+          entry_type: 'payment',
+          amount_idr: 108000,
+          payment_method: 'qris',
+          reference_code: secretReceiptRef,
+          admin_notes: 'Verified QRIS payment',
+          recorded_by: owner.userId,
+          recorded_at: '2026-12-20T11:00:00Z',
+        },
+        {
+          billing_order_id: multiOrder.id,
+          wedding_id: wedding.weddingId,
+          entry_type: 'refund',
+          amount_idr: -29000,
+          payment_method: 'bank_transfer',
+          reference_code: refundReceiptRef,
+          admin_notes: 'Partial Wishes refund',
+          recorded_by: owner.userId,
+          recorded_at: '2026-12-21T09:00:00Z',
+        },
+        {
+          billing_order_id: null,
+          wedding_id: wedding.weddingId,
+          entry_type: 'adjustment',
+          amount_idr: -10000,
+          payment_method: 'bank_transfer',
+          reference_code: 'ADJ-STANDALONE',
+          admin_notes: standaloneNote,
+          recorded_by: owner.userId,
+          recorded_at: '2026-12-22T08:00:00Z',
+        },
+      ])
+      .throwOnError();
+
+    try {
+      // 1. Direct order link opens History tab and expands target order with reconciled receipts
+      await owner.page.goto(
+        `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+      );
+      await expect(
+        owner.page.getByRole('heading', { name: 'Transaction History' }),
+      ).toBeVisible();
+      await expect(owner.page.getByText(/Rp\s+168\.000/)).toBeVisible();
+      await expect(owner.page.getByText(multiReceiptRef)).toBeVisible();
+      await expect(owner.page.getByText(secretReceiptRef)).toBeVisible();
+      await expect(owner.page.getByText(refundReceiptRef)).toBeVisible();
+      await expect(owner.page.getByText(/-Rp\s+29\.000/)).toBeVisible();
+      await expect(owner.page.getByText(topupRef)).toHaveCount(0);
+
+      // 2. Keyboard expansion for standalone adjustment and missing-receipt order
+      const standaloneTrigger = owner.page.getByRole('button', {
+        name: new RegExp(standaloneNote),
+      });
+      await standaloneTrigger.focus();
+      await owner.page.keyboard.press('Enter');
+      await expect(owner.page.getByText('ADJ-STANDALONE')).toBeVisible();
+
+      const missingReceiptTrigger = owner.page.getByRole('button', {
+        name: /Initial publish/,
+      });
+      await missingReceiptTrigger.click();
+      await expect(
+        owner.page.getByText('No payment receipt recorded.'),
+      ).toBeVisible();
+
+      // 3. Non-owner (Editor) never receives owner-only receipt data from the server
+      const editorHtml = await (
+        await editor.page.request.get(
+          `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+        )
+      ).text();
+      expect(editorHtml).not.toContain(secretReceiptRef);
+      expect(editorHtml).not.toContain(refundReceiptRef);
+      expect(editorHtml).not.toContain(standaloneNote);
+
+      await editor.page.goto(
+        `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+      );
+      await expect(
+        editor.page.getByText(
+          'Owner only — payment receipts are visible only to the Wedding owner.',
+        ),
+      ).toBeVisible();
+
+      // 4. Cross-Wedding isolation: foreign order ID on outsider's Wedding and direct wedding route
+      const outsiderBillingResponse = await outsider.page.request.get(
+        `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+      );
+      const outsiderBillingHtml = await outsiderBillingResponse.text();
+      expect(
+        outsiderBillingResponse.status() === 404 ||
+          outsiderBillingHtml.includes('NEXT_HTTP_ERROR_FALLBACK;404'),
+      ).toBe(true);
+      expect(outsiderBillingHtml).not.toContain(multiReceiptRef);
+      await outsider.page.goto(
+        `/dashboard/weddings/${otherWedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+      );
+      await expect(outsider.page.getByText('Order not found')).toBeVisible();
+      await expect(outsider.page.getByText(multiReceiptRef)).toHaveCount(0);
+
+      // 5. Indonesian localization preserves authored/snapshot content
+      await db
+        .from('weddings')
+        .update({ locale: 'id' })
+        .eq('id', wedding.weddingId)
+        .throwOnError();
+      await owner.page.goto(
+        `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+      );
+      await expect(
+        owner.page.getByRole('tab', { name: /^Fitur$/ }),
+      ).toBeVisible();
+      await expect(
+        owner.page.getByRole('tab', { name: /^Pembayaran/ }),
+      ).toBeVisible();
+      await expect(
+        owner.page.getByRole('tab', { name: /^Riwayat/ }),
+      ).toBeVisible();
+      await expect(
+        owner.page.getByRole('heading', { name: 'Riwayat Transaksi' }),
+      ).toBeVisible();
+      await expect(
+        owner.page.getByText('Couple note preserved verbatim'),
+      ).toBeVisible();
+    } finally {
+      await db
+        .from('billing_orders')
+        .delete()
+        .eq('buyer_user_id', owner.userId)
+        .is('wedding_id', null);
+      await Promise.all([wedding.cleanup(), otherWedding.cleanup()]);
+      await Promise.all([
+        owner.cleanup(),
+        editor.cleanup(),
+        outsider.cleanup(),
+      ]);
+    }
+  });
+});
+
+test.describe('Checkout guidance and awaiting verification', () => {
+  test('omits instructions when nothing is due, links pending order to History, and restores Checkout after owner cancellation', async ({
+    browser,
+    baseURL,
+  }) => {
+    const owner = await seedUserSession(browser, baseURL!, {
+      prefix: 'j2-chk-owner',
+      displayName: 'Checkout Owner',
+    });
+    const wedding = await seedJourney2Wedding(owner.userId, {
+      prefix: 'j2chk',
+      published: true,
+    });
+
+    try {
+      // 1. No balance due omits transfer instructions and payment form
+      await owner.page.goto(
+        `/dashboard/weddings/${wedding.weddingId}/billing?tab=checkout`,
+      );
+      await expect(owner.page.getByText('No balance due')).toBeVisible();
+      await expect(owner.page.getByText('Payment instructions')).toHaveCount(0);
+      await expect(
+        owner.page.getByRole('button', { name: /Confirm payment/ }),
+      ).toHaveCount(0);
+
+      // 2. Enable a paid feature -> submit optional-ref order -> replaced by awaiting verification
+      await owner.page.getByRole('tab', { name: /^Features$/ }).click();
+      await owner.page
+        .getByRole('switch', { name: /Toggle Wedding Wishes/ })
+        .click();
+      await expect(
+        toastTitle(owner.page, /Wedding Wishes.*enabled\./),
+      ).toBeVisible();
+
+      await owner.page.getByRole('tab', { name: /^Checkout/ }).click();
+      await expect(owner.page.getByText('Amount due')).toBeVisible();
+      await expect(
+        owner.page.getByRole('button', { name: /Paid items/ }),
+      ).toBeVisible();
+      await owner.page.getByRole('radio', { name: 'QRIS' }).click();
+      await expect(owner.page.getByText(/NMID ID1026000048291/)).toBeVisible();
+      await expect(owner.page.getByText('8420-5193-02')).toHaveCount(0);
+
+      await owner.page.getByRole('button', { name: /Confirm payment/ }).click();
+      await expect(
+        toastTitle(owner.page, /Payment claim submitted for verification/),
+      ).toBeVisible();
+
+      // 3. Direct link opens the pending order in History where owner can cancel it
+      const historyLink = owner.page.getByRole('link', {
+        name: /View order in History/,
+      });
+      await expect(historyLink).toBeVisible();
+      await historyLink.click();
+      await expect(
+        owner.page.getByRole('heading', { name: 'Transaction History' }),
+      ).toBeVisible();
+      await owner.page
+        .getByRole('button', { name: /Cancel pending order/ })
+        .click();
+      await expect(
+        toastTitle(owner.page, 'Pending order cancelled.'),
+      ).toBeVisible();
+
+      // 4. Checkout form returns after cancellation
+      await owner.page.getByRole('tab', { name: /^Checkout/ }).click();
+      await expect(
+        owner.page.getByRole('button', { name: /Confirm payment/ }),
+      ).toBeVisible();
+    } finally {
+      await wedding.cleanup();
+      await owner.cleanup();
     }
   });
 });

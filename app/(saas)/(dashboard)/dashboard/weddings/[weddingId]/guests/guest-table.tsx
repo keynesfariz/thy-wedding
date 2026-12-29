@@ -31,12 +31,18 @@ import {
   buildWhatsappUrl,
   interpolateWhatsappTemplate,
 } from '@/lib/guests/links';
-import { guestOverallStatus } from '@/lib/guests/summary';
+import {
+  formatGuestStatusLabel,
+  formatRsvpStatusLabel,
+  resolveGuestStatus,
+  type GuestRsvpStatus,
+} from '@/lib/guests/summary';
 import type { GuestRecord, OccasionSummary } from '@/lib/guests/types';
 
 interface GuestTableProps {
   guests: GuestRecord[];
   occasions: OccasionSummary[];
+  selectedOccasionId: string;
   origin: string;
   slug: string;
   locale: string;
@@ -51,7 +57,7 @@ interface GuestTableProps {
 }
 
 function statusVariant(
-  status: 'attending' | 'declined' | 'pending',
+  status: GuestRsvpStatus,
 ): 'default' | 'secondary' | 'outline' {
   if (status === 'attending') return 'default';
   if (status === 'declined') return 'secondary';
@@ -76,7 +82,7 @@ function formatGuestRsvps(
       const detail =
         rsvp.status === 'attending'
           ? `${rsvp.attending_pax ?? 0}/${rsvp.max_pax}`
-          : rsvp.status;
+          : formatRsvpStatusLabel(rsvp.status);
       return `${title}: ${detail}`;
     })
     .join(' · ');
@@ -167,6 +173,7 @@ function GuestRowActions({
 export function GuestTable({
   guests,
   occasions,
+  selectedOccasionId,
   origin,
   slug,
   locale,
@@ -202,9 +209,11 @@ export function GuestTable({
       { guestName: guest.display_name, coupleName, link: inviteUrl },
       locale,
     );
+    const statusSummary = resolveGuestStatus(guest, selectedOccasionId);
     return {
       guest,
-      status: guestOverallStatus(guest),
+      status: statusSummary.status,
+      statusLabel: formatGuestStatusLabel(statusSummary),
       inviteUrl,
       whatsappHref: buildWhatsappUrl(guest.phone, message),
       rsvpSummary: formatGuestRsvps(guest, occasions),
@@ -215,50 +224,63 @@ export function GuestTable({
     <div className="@container">
       {/* Stacked accessible labeled cards below 600px container width */}
       <div className="flex flex-col gap-3 @[600px]:hidden">
-        {rows.map(({ guest, status, inviteUrl, whatsappHref, rsvpSummary }) => (
-          <article
-            key={guest.id}
-            className="flex flex-col gap-3 border p-4 text-sm">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="flex flex-col gap-0.5">
-                <h3 className="font-medium">{guest.display_name}</h3>
-                {guest.phone && (
-                  <span className="text-muted-foreground text-xs">
-                    {guest.phone}
-                  </span>
-                )}
+        {rows.map(
+          ({
+            guest,
+            status,
+            statusLabel,
+            inviteUrl,
+            whatsappHref,
+            rsvpSummary,
+          }) => (
+            <article
+              key={guest.id}
+              className="flex flex-col gap-3 border p-4 text-sm">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex flex-col gap-0.5">
+                  <h3 className="font-medium">{guest.display_name}</h3>
+                  {guest.phone && (
+                    <span className="text-muted-foreground text-xs">
+                      {guest.phone}
+                    </span>
+                  )}
+                </div>
+                <Badge
+                  variant={statusVariant(status)}
+                  className="h-auto max-w-full text-left whitespace-normal">
+                  {statusLabel}
+                </Badge>
               </div>
-              <Badge variant={statusVariant(status)}>{status}</Badge>
-            </div>
-            <dl className="grid grid-cols-2 gap-2 text-xs">
-              <div>
-                <dt className="text-muted-foreground">Group</dt>
-                <dd>{guest.group_label || '—'}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Token</dt>
-                <dd>
-                  <code>{guest.rsvp_token}</code>
-                </dd>
-              </div>
-              <div className="col-span-2">
-                <dt className="text-muted-foreground">Occasions</dt>
-                <dd>{rsvpSummary}</dd>
-              </div>
-            </dl>
-            <GuestRowActions
-              guest={guest}
-              inviteUrl={inviteUrl}
-              whatsappHref={whatsappHref}
-              busy={busyGuestId === guest.id}
-              onCopyLink={onCopyLink}
-              onToggleSent={onToggleSent}
-              onEdit={onEdit}
-              onRegenerate={onRegenerate}
-              onDelete={onDelete}
-            />
-          </article>
-        ))}
+              <dl className="grid grid-cols-2 gap-2 text-xs">
+                <div>
+                  <dt className="text-muted-foreground">Group</dt>
+                  <dd>{guest.group_label || '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Token</dt>
+                  <dd>
+                    <code>{guest.rsvp_token}</code>
+                  </dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-muted-foreground">Events</dt>
+                  <dd>{rsvpSummary}</dd>
+                </div>
+              </dl>
+              <GuestRowActions
+                guest={guest}
+                inviteUrl={inviteUrl}
+                whatsappHref={whatsappHref}
+                busy={busyGuestId === guest.id}
+                onCopyLink={onCopyLink}
+                onToggleSent={onToggleSent}
+                onEdit={onEdit}
+                onRegenerate={onRegenerate}
+                onDelete={onDelete}
+              />
+            </article>
+          ),
+        )}
       </div>
 
       {/* Full data table at >= 600px container width */}
@@ -269,14 +291,21 @@ export function GuestTable({
               <TableHead>Guest</TableHead>
               <TableHead>Group</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Occasions</TableHead>
+              <TableHead>Events</TableHead>
               <TableHead>Token</TableHead>
               <TableHead>Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map(
-              ({ guest, status, inviteUrl, whatsappHref, rsvpSummary }) => (
+              ({
+                guest,
+                status,
+                statusLabel,
+                inviteUrl,
+                whatsappHref,
+                rsvpSummary,
+              }) => (
                 <TableRow key={guest.id}>
                   <TableCell>
                     <div className="flex flex-col">
@@ -290,7 +319,11 @@ export function GuestTable({
                   </TableCell>
                   <TableCell>{guest.group_label || '—'}</TableCell>
                   <TableCell>
-                    <Badge variant={statusVariant(status)}>{status}</Badge>
+                    <Badge
+                      variant={statusVariant(status)}
+                      className="h-auto max-w-full text-left whitespace-normal">
+                      {statusLabel}
+                    </Badge>
                   </TableCell>
                   <TableCell className="max-w-xs text-xs whitespace-normal">
                     {rsvpSummary}

@@ -137,11 +137,13 @@ test('Journey 5.2: Shared Gallery (/gallery) filters, pagination, lazy sandbox i
     await owner.page.goto(
       `/dashboard/weddings/${fixture.openDesign.weddingId}/designs`,
     );
-    await owner.page.getByRole('button', { name: 'Rename' }).click();
+    await owner.page
+      .getByRole('button', { name: /More actions/ })
+      .first()
+      .click();
+    await owner.page.getByRole('menuitem', { name: 'Rename' }).click();
     await owner.page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(
-      owner.page.getByRole('button', { name: 'Rename' }),
-    ).toBeVisible();
+    await expect(owner.page.getByRole('dialog')).toHaveCount(0);
 
     const pagination = page.getByRole('navigation', {
       name: 'Gallery pagination',
@@ -276,15 +278,22 @@ test('Journey 5.3: Exclusive visibility, direct anonymized preview, Showcase tog
     const editorCard = editor.page.locator('[data-slot="card"]', {
       hasText: fixture.exclusiveDesign.designName,
     });
-    await expect(editorCard.getByText('Owner only')).toBeVisible();
+    await editorCard.getByRole('button', { name: /More actions/ }).click();
+    await editor.page
+      .getByRole('menuitem', { name: 'Gallery settings' })
+      .click();
+    const editorSheet = editor.page.getByRole('dialog', {
+      name: 'Gallery settings',
+    });
+    await expect(editorSheet.getByText('Owner only')).toBeVisible();
     await expect(
-      editorCard.getByRole('button', { name: 'Open', exact: true }),
+      editorSheet.getByRole('button', { name: 'Open', exact: true }),
     ).toBeDisabled();
     await expect(
-      editorCard.getByRole('button', { name: 'Exclusive', exact: true }),
+      editorSheet.getByRole('button', { name: 'Exclusive', exact: true }),
     ).toBeDisabled();
     await expect(
-      editorCard.getByRole('switch', { name: /Showcase your design/ }),
+      editorSheet.getByRole('switch', { name: /Showcase in Shared Gallery/ }),
     ).toBeDisabled();
 
     await owner.page.goto(
@@ -293,8 +302,15 @@ test('Journey 5.3: Exclusive visibility, direct anonymized preview, Showcase tog
     const ownerCard = owner.page.locator('[data-slot="card"]', {
       hasText: fixture.exclusiveDesign.designName,
     });
-    const showcaseSwitch = ownerCard.getByRole('switch', {
-      name: /Showcase your design/,
+    await ownerCard.getByRole('button', { name: /More actions/ }).click();
+    await owner.page
+      .getByRole('menuitem', { name: 'Gallery settings' })
+      .click();
+    const ownerSheet = owner.page.getByRole('dialog', {
+      name: 'Gallery settings',
+    });
+    const showcaseSwitch = ownerSheet.getByRole('switch', {
+      name: /Showcase in Shared Gallery/,
     });
     await expect(showcaseSwitch).toBeEnabled();
     await showcaseSwitch.click();
@@ -379,7 +395,7 @@ test('Journey 5.4: Auth-preserving Remix into AI Design Canvas & one-time non-se
     const dialog = page.getByRole('dialog', { name: 'Choose Target Wedding' });
     await expect(dialog).toBeVisible();
     await expect(
-      dialog.getByRole('link', { name: /\+ New Wedding with this Design/ }),
+      dialog.getByRole('link', { name: /New Wedding with this Design/ }),
     ).toHaveAttribute(
       'href',
       `/dashboard/new?remix=${fixture.openDesign.designId}`,
@@ -649,7 +665,9 @@ test('Journey 5.5: Studio Update Gallery isolation and existing Remix snapshot s
       .getByRole('button', { name: 'Update Gallery to v2' })
       .click();
     await expect(
-      admin.page.getByText('Updated Shared Gallery to v2'),
+      admin.page
+        .getByRole('region', { name: 'Notifications' })
+        .getByText('Updated Shared Gallery to v2'),
     ).toBeVisible();
 
     await expect(async () => {

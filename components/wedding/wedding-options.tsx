@@ -1,32 +1,38 @@
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Field, FieldLabel, FieldDescription } from '@/components/ui/field';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Checkbox } from '@/components/ui/checkbox';
 import { PaidFeatureIcon } from '@/components/content/paid-feature-icon';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { formatIdr } from '@/lib/billing/idr';
+import type { StartingDesignOption } from './starting-design-grid';
+
+type CatalogItem = { code: string; label: string; price_idr: number };
 
 export type WeddingOptions = {
-  catalog: { code: string; label: string; price_idr: number }[];
-  designs: { id: string; label: string }[];
+  catalog: CatalogItem[];
+  designs: StartingDesignOption[];
 };
 
 export function OnboardingFeatures({
   catalog,
-}: Pick<WeddingOptions, 'catalog'>) {
+  selected: controlledSelected,
+  onSelectedChange,
+}: {
+  catalog: CatalogItem[];
+  selected?: string[];
+  onSelectedChange?: (next: string[]) => void;
+}) {
   const query = useSearchParams();
-  const [selected, setSelected] = useState(
-    () => query.get('features')?.split(',') ?? [],
+  const [uncontrolledSelected, setUncontrolledSelected] = useState(
+    () => query.get('features')?.split(',').filter(Boolean) ?? [],
   );
-  const base = catalog.find((item) => item.code === 'base_wedding');
+  const selected = controlledSelected ?? uncontrolledSelected;
+  const updateSelected = onSelectedChange ?? setUncontrolledSelected;
   const options = catalog
     .filter((item) => item.code.startsWith('feature_'))
     .map((item) => ({ ...item, key: item.code.slice(8) }));
-  const extra = options.reduce(
-    (sum, item) => sum + (selected.includes(item.key) ? item.price_idr : 0),
-    0,
-  );
+
   return (
     <>
       <FieldDescription>
@@ -41,7 +47,7 @@ export function OnboardingFeatures({
               value={item.key}
               checked={selected.includes(item.key)}
               onCheckedChange={(checked) =>
-                setSelected(
+                updateSelected(
                   checked
                     ? [...selected, item.key]
                     : selected.filter((k) => k !== item.key),
@@ -60,43 +66,46 @@ export function OnboardingFeatures({
           </Field>
         </FieldLabel>
       ))}
-      <Alert role="note" className="sticky bottom-0">
-        <AlertTitle>
-          <strong aria-live="polite">
-            {base
-              ? 'Estimated total ' + formatIdr(base.price_idr + extra)
-              : 'Estimate unavailable'}
-          </strong>
-        </AlertTitle>
-        <AlertDescription>
-          Draft &amp; design for free — pay only when publishing.
-        </AlertDescription>
-      </Alert>
     </>
   );
 }
 
-export function Designs({ designs }: Pick<WeddingOptions, 'designs'>) {
-  const remix = useSearchParams().get('remix')?.toLowerCase();
-  const choice = designs.some((d) => d.id === remix) ? remix : 'blank';
-  const options = [
-    { id: 'blank', label: 'Blank starter' },
-    ...designs,
-    { id: 'ai', label: 'Start with AI Design Canvas' },
-  ];
+export function PricingEstimate({
+  catalog,
+  selectedFeatures,
+  selectedStudioDesign,
+}: {
+  catalog: CatalogItem[];
+  selectedFeatures: string[];
+  selectedStudioDesign: StartingDesignOption | null;
+}) {
+  const base = catalog.find((item) => item.code === 'base_wedding');
+  const featuresTotal = catalog.reduce(
+    (sum, item) =>
+      sum +
+      (item.code.startsWith('feature_') &&
+      selectedFeatures.includes(item.code.slice(8))
+        ? item.price_idr
+        : 0),
+    0,
+  );
+  const studioPrice = selectedStudioDesign?.studioPriceIdr ?? 0;
+
   return (
-    <RadioGroup
-      name="design"
-      aria-label="Starting design"
-      defaultValue={choice}>
-      {options.map((d) => (
-        <FieldLabel className="wrap-anywhere" key={d.id}>
-          <Field orientation="horizontal">
-            <RadioGroupItem value={d.id} />
-            {d.label}
-          </Field>
-        </FieldLabel>
-      ))}
-    </RadioGroup>
+    <Alert role="note">
+      <AlertTitle>
+        <strong aria-live="polite">
+          {base
+            ? 'Estimated total ' +
+              formatIdr(base.price_idr + featuresTotal + studioPrice)
+            : 'Estimate unavailable'}
+        </strong>
+      </AlertTitle>
+      <AlertDescription>
+        {selectedStudioDesign
+          ? `Includes ${selectedStudioDesign.name} (${formatIdr(studioPrice)}). Draft & design for free — pay only when publishing.`
+          : 'Draft & design for free — pay only when publishing.'}
+      </AlertDescription>
+    </Alert>
   );
 }

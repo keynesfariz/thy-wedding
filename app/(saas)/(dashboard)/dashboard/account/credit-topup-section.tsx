@@ -38,6 +38,7 @@ import {
   submitCreditTopupAction,
 } from '@/lib/billing/account-actions';
 import { formatUtcTimestamp } from '@/lib/billing/format';
+import { formatOrderStatusLabel } from '@/lib/billing/history-copy';
 import { formatIdr } from '@/lib/billing/idr';
 
 export type CreditPackOption = {
@@ -149,7 +150,7 @@ function TopupCheckoutCard({
     setTransferReference('');
     setCoupleNote('');
     toast.success(
-      `Top-up order submitted (${formatIdr(res.totalIdr ?? packToSubmit.priceIdr)}).`,
+      `Payment claim submitted for verification (${formatIdr(res.totalIdr ?? packToSubmit.priceIdr)}).`,
     );
   }
 
@@ -165,8 +166,7 @@ function TopupCheckoutCard({
           <h2 className="font-heading text-2xl">AI Credit Top-Up Packs</h2>
         </CardTitle>
         <CardDescription>
-          Buy standalone personal AI Credits usable across any wedding you
-          collaborate on.
+          Personal AI Credits work across any Wedding you collaborate on.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -174,8 +174,8 @@ function TopupCheckoutCard({
           <Alert>
             <AlertTitle>Top-up awaiting verification</AlertTitle>
             <AlertDescription>
-              You already have a pending AI Credit top-up order. Cancel it below
-              if you want to choose a different pack.
+              You have a pending top-up order. Cancel it below to pick a
+              different pack.
             </AlertDescription>
           </Alert>
         )}
@@ -193,7 +193,7 @@ function TopupCheckoutCard({
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="topup-transfer-ref">
-                Transfer Reference
+                Reference (optional)
               </FieldLabel>
               <Input
                 id="topup-transfer-ref"
@@ -205,13 +205,11 @@ function TopupCheckoutCard({
                 maxLength={120}
               />
               <FieldDescription>
-                Optional transfer or QRIS reference code.
+                Transfer or QRIS reference code, if available.
               </FieldDescription>
             </Field>
             <Field>
-              <FieldLabel htmlFor="topup-note">
-                Note for Admin (optional)
-              </FieldLabel>
+              <FieldLabel htmlFor="topup-note">Note (optional)</FieldLabel>
               <Textarea
                 id="topup-note"
                 name="coupleNote"
@@ -225,16 +223,20 @@ function TopupCheckoutCard({
           </FieldGroup>
         </form>
       </CardContent>
-      <CardFooter>
+      <CardFooter className="flex flex-col items-start gap-2">
         <Button
           type="submit"
           form="credit-topup-form"
           className="h-auto max-w-full py-2.5 text-center whitespace-normal"
           disabled={disabled}>
           {pending
-            ? 'Submitting...'
-            : `Submit Top-Up Order (${formatIdr(packToSubmit.priceIdr)})`}
+            ? 'Submitting…'
+            : `Confirm payment (${formatIdr(packToSubmit.priceIdr)})`}
         </Button>
+        <p className="text-muted-foreground text-xs">
+          Confirming submits a payment claim for manual review. Only
+          verification marks your order Paid and adds AI Credits.
+        </p>
       </CardFooter>
     </Card>
   );
@@ -260,9 +262,6 @@ function TopupOrderHistoryCard({ orders }: { orders: CreditTopupOrderView[] }) {
         <CardTitle>
           <h2 className="font-heading text-xl">Top-Up Order History</h2>
         </CardTitle>
-        <CardDescription>
-          Personal AI Credit top-up orders submitted from your account.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         {!orders.length ? (
@@ -298,7 +297,7 @@ function TopupOrderHistoryCard({ orders }: { orders: CreditTopupOrderView[] }) {
                         variant={
                           order.status === 'paid' ? 'default' : 'secondary'
                         }>
-                        {order.status.replaceAll('_', ' ')}
+                        {formatOrderStatusLabel(order.status)}
                       </Badge>
                     </TableCell>
                     <TableCell>{order.transferReference ?? '—'}</TableCell>
@@ -311,6 +310,7 @@ function TopupOrderHistoryCard({ orders }: { orders: CreditTopupOrderView[] }) {
                           variant="outline"
                           size="sm"
                           disabled={pending}
+                          aria-label={`Cancel ${order.packLabel} order`}
                           onClick={() => handleCancel(order.id)}>
                           Cancel
                         </Button>

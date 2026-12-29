@@ -3,7 +3,7 @@ import type { DesignTier, ExclusiveBillingStatus } from './types';
 type PublishBlockerCode =
   'base_unpaid' | 'missing_design' | 'exclusive_unpaid' | 'studio_unpaid';
 
-export type PublishBlocker = {
+type PublishBlocker = {
   code: PublishBlockerCode;
   label: string;
   target: 'billing' | 'designs';

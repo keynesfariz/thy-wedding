@@ -44,7 +44,7 @@ export interface GuestRecord {
 export const rsvpStatusOptions = [
   { value: 'all', label: 'All statuses' },
   { value: 'attending', label: 'Attending' },
-  { value: 'pending', label: 'Pending' },
+  { value: 'pending', label: 'Awaiting RSVP' },
   { value: 'declined', label: 'Declined' },
 ] as const;
 
