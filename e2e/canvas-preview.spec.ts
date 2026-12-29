@@ -19,7 +19,7 @@ test('authenticated Canvas and standalone Demo isolate styles, names and Guest a
   const dashboard = page.url();
   const weddingId = dashboard.split('/').pop();
   await page.goto(dashboard + '/designs');
-  await page.getByRole('link', { name: 'Open AI Design Canvas' }).click();
+  await page.getByRole('link', { name: /Open Canvas/ }).click();
   const frame = page.frameLocator('iframe[title="Invitation preview"]');
   await expect(frame.locator('#tw-hero')).toContainText('Sam');
   await expect(

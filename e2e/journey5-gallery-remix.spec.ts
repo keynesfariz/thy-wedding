@@ -276,15 +276,22 @@ test('Journey 5.3: Exclusive visibility, direct anonymized preview, Showcase tog
     const editorCard = editor.page.locator('[data-slot="card"]', {
       hasText: fixture.exclusiveDesign.designName,
     });
-    await expect(editorCard.getByText('Owner only')).toBeVisible();
+    await editorCard.getByRole('button', { name: /More actions/ }).click();
+    await editor.page
+      .getByRole('menuitem', { name: 'Gallery settings' })
+      .click();
+    const editorSheet = editor.page.getByRole('dialog', {
+      name: 'Gallery settings',
+    });
+    await expect(editorSheet.getByText('Owner only')).toBeVisible();
     await expect(
-      editorCard.getByRole('button', { name: 'Open', exact: true }),
+      editorSheet.getByRole('button', { name: 'Open', exact: true }),
     ).toBeDisabled();
     await expect(
-      editorCard.getByRole('button', { name: 'Exclusive', exact: true }),
+      editorSheet.getByRole('button', { name: 'Exclusive', exact: true }),
     ).toBeDisabled();
     await expect(
-      editorCard.getByRole('switch', { name: /Showcase your design/ }),
+      editorSheet.getByRole('switch', { name: /Showcase in Shared Gallery/ }),
     ).toBeDisabled();
 
     await owner.page.goto(
@@ -293,8 +300,15 @@ test('Journey 5.3: Exclusive visibility, direct anonymized preview, Showcase tog
     const ownerCard = owner.page.locator('[data-slot="card"]', {
       hasText: fixture.exclusiveDesign.designName,
     });
-    const showcaseSwitch = ownerCard.getByRole('switch', {
-      name: /Showcase your design/,
+    await ownerCard.getByRole('button', { name: /More actions/ }).click();
+    await owner.page
+      .getByRole('menuitem', { name: 'Gallery settings' })
+      .click();
+    const ownerSheet = owner.page.getByRole('dialog', {
+      name: 'Gallery settings',
+    });
+    const showcaseSwitch = ownerSheet.getByRole('switch', {
+      name: /Showcase in Shared Gallery/,
     });
     await expect(showcaseSwitch).toBeEnabled();
     await showcaseSwitch.click();

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { PageHeader } from '@/components/saas-page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,17 +9,9 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty';
 import { getWedding } from '@/lib/auth/session';
+import { toDesignCardProps } from '@/lib/designs/card';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import Link from 'next/link';
 import { DesignCard, NewDesign } from './design-card';
-
-function formatWorkingLabel(
-  versions: { id: string; version_number: number }[],
-  currentVersionId: string | null,
-) {
-  const version = versions.find((v) => v.id === currentVersionId);
-  return version ? `Working v${version.version_number}` : 'No working version';
-}
 
 export default async function Page({
   params,
@@ -30,12 +23,15 @@ export default async function Page({
   const { data: designs } = await db
     .from('designs')
     .select(
-      'id,name,tier,exclusive_billing_status,showcase_in_gallery,remix_count,current_version_id,weddings!designs_wedding_id_fkey(status,published_design_version_id),versions:design_versions!design_versions_design_id_fkey(id,version_number)',
+      'id,name,tier,exclusive_billing_status,showcase_in_gallery,remix_count,current_version_id,versions:design_versions!design_versions_design_id_fkey(id,version_number)',
     )
     .eq('wedding_id', weddingId)
     .eq('kind', 'community')
     .order('created_at', { ascending: false })
     .throwOnError();
+
+  const isFull = designs.length >= 10;
+
   return (
     <section className="flex flex-col gap-5">
       <PageHeader
@@ -46,17 +42,20 @@ export default async function Page({
           </Badge>
         }
         description={
-          designs.length >= 10
-            ? 'Delete a draft to make room for another Design.'
-            : 'Start with a free Design and customize it in the AI Design Canvas.'
+          isFull
+            ? 'You reached the 10-Design limit. Delete an unused Design to make room.'
+            : undefined
         }
         actions={
-          <>
-            <NewDesign weddingId={weddingId} full={designs.length >= 10} />
-            <Button variant="outline" render={<Link href="/gallery" />}>
-              Browse Shared Gallery
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <NewDesign weddingId={weddingId} full={isFull} />
+            <Button
+              variant="outline"
+              className="w-full sm:w-auto"
+              render={<Link href="/gallery" />}>
+              Shared Gallery
             </Button>
-          </>
+          </div>
         }
       />
       {!designs.length && (
@@ -64,39 +63,19 @@ export default async function Page({
           <EmptyHeader>
             <EmptyTitle>No Designs yet</EmptyTitle>
             <EmptyDescription>
-              Creating a Design adds a starter version for 0 AI Credits. Only
-              the version you publish is visible to Guests.
+              Create a Design to get a starter version for 0 AI Credits. Only
+              the published version is visible to Guests.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
       )}
-      <div className="grid gap-3 xl:grid-cols-2">
-        {designs.map((design) => {
-          const publishedVersion = design.versions.find(
-            (v) => v.id === wedding.published_design_version_id,
-          )?.version_number;
-          return (
-            <DesignCard
-              key={design.id}
-              weddingId={weddingId}
-              id={design.id}
-              name={design.name}
-              working={formatWorkingLabel(
-                design.versions,
-                design.current_version_id,
-              )}
-              published={publishedVersion}
-              isLivePublished={
-                wedding.status === 'published' && Boolean(publishedVersion)
-              }
-              isOwner={isOwner}
-              tier={design.tier === 'exclusive' ? 'exclusive' : 'open'}
-              exclusiveBillingStatus={design.exclusive_billing_status}
-              showcaseInGallery={design.showcase_in_gallery}
-              remixCount={design.remix_count}
-            />
-          );
-        })}
+      <div className="grid gap-4 xl:grid-cols-2">
+        {designs.map((design) => (
+          <DesignCard
+            key={design.id}
+            {...toDesignCardProps(design, wedding, isOwner)}
+          />
+        ))}
       </div>
     </section>
   );
