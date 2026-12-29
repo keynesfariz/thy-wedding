@@ -31,9 +31,15 @@ export interface OccasionBreakdown {
   meals: MealBreakdownItem[];
 }
 
-export function guestOverallStatus(
-  guest: GuestRecord,
-): 'attending' | 'declined' | 'pending' {
+export type GuestRsvpStatus = 'attending' | 'declined' | 'pending';
+
+interface GuestStatusSummary {
+  status: GuestRsvpStatus;
+  unansweredCount: number;
+  isPartial: boolean;
+}
+
+function guestOverallStatus(guest: GuestRecord): GuestRsvpStatus {
   if (guest.rsvps.some((r) => r.status === 'attending')) return 'attending';
   if (
     guest.rsvps.length > 0 &&
@@ -42,6 +48,42 @@ export function guestOverallStatus(
     return 'declined';
   }
   return 'pending';
+}
+
+export function resolveGuestStatus(
+  guest: GuestRecord,
+  occasionId = 'all',
+): GuestStatusSummary {
+  if (occasionId !== 'all') {
+    const rsvp = guest.rsvps.find((r) => r.occasion_id === occasionId);
+    return {
+      status: rsvp?.status ?? 'pending',
+      unansweredCount: 0,
+      isPartial: false,
+    };
+  }
+  const unansweredCount = guest.rsvps.filter(
+    (r) => r.status === 'pending',
+  ).length;
+  const answeredCount = guest.rsvps.length - unansweredCount;
+  return {
+    status: guestOverallStatus(guest),
+    unansweredCount,
+    isPartial: answeredCount > 0 && unansweredCount > 0,
+  };
+}
+
+export function formatRsvpStatusLabel(status: GuestRsvpStatus): string {
+  if (status === 'attending') return 'Attending';
+  if (status === 'declined') return 'Declined';
+  return 'Awaiting RSVP';
+}
+
+export function formatGuestStatusLabel(summary: GuestStatusSummary): string {
+  const base = formatRsvpStatusLabel(summary.status);
+  if (!summary.isPartial) return base;
+  const noun = summary.unansweredCount === 1 ? 'Event' : 'Events';
+  return `${base} · ${summary.unansweredCount} ${noun} unanswered`;
 }
 
 export function computeGuestKpis(guests: GuestRecord[]): GuestKpis {

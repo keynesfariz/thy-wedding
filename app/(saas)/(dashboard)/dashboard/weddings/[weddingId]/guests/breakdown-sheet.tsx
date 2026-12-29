@@ -26,16 +26,15 @@ export function BreakdownSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
-          <SheetTitle>Occasion &amp; Meal Breakdown</SheetTitle>
+          <SheetTitle>Event &amp; Meal Breakdown</SheetTitle>
           <SheetDescription>
-            Confirmed attendance, allocated capacity, and meal counts per
-            Occasion.
+            Confirmed attendance, allocated capacity, and meal counts per Event.
           </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-6 px-8 pb-8">
           {breakdown.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              No Occasions configured yet. Add Occasions in Events first.
+              No Events configured yet. Add Events first.
             </p>
           ) : (
             breakdown.map((item) => (
@@ -47,7 +46,7 @@ export function BreakdownSheet({
                     {item.title}
                   </h3>
                   <Badge variant="secondary" className="tabular-nums">
-                    {item.attendingPax} / {item.maxPaxTotal} pax
+                    {item.attendingPax} / {item.maxPaxTotal} people
                   </Badge>
                 </div>
                 <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
@@ -70,7 +69,9 @@ export function BreakdownSheet({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted-foreground text-xs">Pending</dt>
+                    <dt className="text-muted-foreground text-xs">
+                      Awaiting RSVP
+                    </dt>
                     <dd className="font-medium tabular-nums">
                       {item.pendingParties}
                     </dd>

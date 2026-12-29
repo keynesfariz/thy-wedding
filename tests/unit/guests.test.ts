@@ -20,16 +20,20 @@ import {
   computeGuestKpis,
   computeOccasionBreakdown,
   filterGuests,
+  formatGuestStatusLabel,
+  formatRsvpStatusLabel,
+  resolveGuestStatus,
 } from '@/lib/guests/summary';
 import {
   guestInputSchema,
   importBatchSchema,
   whatsappTemplateSchema,
 } from '@/lib/guests/schema';
-import type {
-  GuestRecord,
-  MealOptionSummary,
-  OccasionSummary,
+import {
+  rsvpStatusOptions,
+  type GuestRecord,
+  type MealOptionSummary,
+  type OccasionSummary,
 } from '@/lib/guests/types';
 
 describe('RSVP Token generation', () => {
@@ -470,5 +474,227 @@ describe('Guest KPIs, breakdown, filtering, and validation schemas', () => {
     expect(whatsappTemplateSchema.parse('Hi {guest_name}')).toBe(
       'Hi {guest_name}',
     );
+  });
+});
+
+describe('Awaiting RSVP and partial response resolution (#131)', () => {
+  it('uses Awaiting RSVP labels and resolves partial, all-declined, unassigned, and Event-filtered statuses', () => {
+    expect(rsvpStatusOptions.find((o) => o.value === 'pending')?.label).toBe(
+      'Awaiting RSVP',
+    );
+    expect(formatRsvpStatusLabel('attending')).toBe('Attending');
+    expect(formatRsvpStatusLabel('declined')).toBe('Declined');
+    expect(formatRsvpStatusLabel('pending')).toBe('Awaiting RSVP');
+
+    const partialAttending: GuestRecord = {
+      id: 'g-partial-attending',
+      display_name: 'Dewi Partial',
+      phone: null,
+      group_label: 'Family',
+      rsvp_token: 'Aa11Bb22Cc33',
+      invitation_sent_at: null,
+      created_at: '2026-04-04T10:00:00Z',
+      rsvps: [
+        {
+          id: 'rp-1',
+          occasion_id: 'occ-1',
+          max_pax: 3,
+          status: 'attending',
+          attending_pax: 2,
+          dietary_notes: null,
+          responded_at: '2026-05-02T10:00:00Z',
+          meals: [],
+        },
+        {
+          id: 'rp-2',
+          occasion_id: 'occ-2',
+          max_pax: 3,
+          status: 'pending',
+          attending_pax: null,
+          dietary_notes: null,
+          responded_at: null,
+          meals: [],
+        },
+      ],
+    };
+
+    const partialDeclined: GuestRecord = {
+      id: 'g-partial-declined',
+      display_name: 'Eko Partial Decline',
+      phone: null,
+      group_label: 'Office',
+      rsvp_token: 'Dd44Ee55Ff66',
+      invitation_sent_at: '2026-05-01T10:00:00Z',
+      created_at: '2026-04-05T10:00:00Z',
+      rsvps: [
+        {
+          id: 'rp-3',
+          occasion_id: 'occ-1',
+          max_pax: 2,
+          status: 'declined',
+          attending_pax: null,
+          dietary_notes: null,
+          responded_at: '2026-05-02T10:00:00Z',
+          meals: [],
+        },
+        {
+          id: 'rp-4',
+          occasion_id: 'occ-2',
+          max_pax: 2,
+          status: 'pending',
+          attending_pax: null,
+          dietary_notes: null,
+          responded_at: null,
+          meals: [],
+        },
+      ],
+    };
+
+    const unassigned: GuestRecord = {
+      id: 'g-unassigned',
+      display_name: 'Fajar Unassigned',
+      phone: null,
+      group_label: null,
+      rsvp_token: 'Gg77Hh88Ii99',
+      invitation_sent_at: '2026-05-01T10:00:00Z',
+      created_at: '2026-04-06T10:00:00Z',
+      rsvps: [],
+    };
+
+    const allDeclined: GuestRecord = {
+      id: 'g-all-declined',
+      display_name: 'Gita Declined',
+      phone: null,
+      group_label: 'Friends',
+      rsvp_token: 'Jj00Kk11Ll22',
+      invitation_sent_at: '2026-05-01T10:00:00Z',
+      created_at: '2026-04-07T10:00:00Z',
+      rsvps: [
+        {
+          id: 'rp-5',
+          occasion_id: 'occ-1',
+          max_pax: 2,
+          status: 'declined',
+          attending_pax: null,
+          dietary_notes: null,
+          responded_at: '2026-05-02T10:00:00Z',
+          meals: [],
+        },
+      ],
+    };
+
+    // Overall statuses and unanswered counts
+    expect(resolveGuestStatus(partialAttending)).toEqual({
+      status: 'attending',
+      unansweredCount: 1,
+      isPartial: true,
+    });
+    expect(formatGuestStatusLabel(resolveGuestStatus(partialAttending))).toBe(
+      'Attending · 1 Event unanswered',
+    );
+
+    expect(resolveGuestStatus(partialDeclined)).toEqual({
+      status: 'pending',
+      unansweredCount: 1,
+      isPartial: true,
+    });
+    expect(formatGuestStatusLabel(resolveGuestStatus(partialDeclined))).toBe(
+      'Awaiting RSVP · 1 Event unanswered',
+    );
+
+    expect(resolveGuestStatus(unassigned)).toEqual({
+      status: 'pending',
+      unansweredCount: 0,
+      isPartial: false,
+    });
+    expect(formatGuestStatusLabel(resolveGuestStatus(unassigned))).toBe(
+      'Awaiting RSVP',
+    );
+
+    expect(resolveGuestStatus(allDeclined)).toEqual({
+      status: 'declined',
+      unansweredCount: 0,
+      isPartial: false,
+    });
+    expect(formatGuestStatusLabel(resolveGuestStatus(allDeclined))).toBe(
+      'Declined',
+    );
+
+    // Plural unanswered events
+    const twoUnanswered: GuestRecord = {
+      ...partialAttending,
+      rsvps: [
+        ...partialAttending.rsvps,
+        {
+          id: 'rp-6',
+          occasion_id: 'occ-3',
+          max_pax: 2,
+          status: 'pending',
+          attending_pax: null,
+          dietary_notes: null,
+          responded_at: null,
+          meals: [],
+        },
+      ],
+    };
+    expect(formatGuestStatusLabel(resolveGuestStatus(twoUnanswered))).toBe(
+      'Attending · 2 Events unanswered',
+    );
+
+    // Filtered status uses that Event's own response
+    expect(resolveGuestStatus(partialAttending, 'occ-1')).toEqual({
+      status: 'attending',
+      unansweredCount: 0,
+      isPartial: false,
+    });
+    expect(
+      formatGuestStatusLabel(resolveGuestStatus(partialAttending, 'occ-2')),
+    ).toBe('Awaiting RSVP');
+    expect(
+      formatGuestStatusLabel(resolveGuestStatus(partialDeclined, 'occ-1')),
+    ).toBe('Declined');
+    expect(
+      formatGuestStatusLabel(resolveGuestStatus(partialDeclined, 'occ-2')),
+    ).toBe('Awaiting RSVP');
+
+    // KPI consistency: parties separated from attending headcount, delivery independent
+    const batch = [partialAttending, partialDeclined, unassigned, allDeclined];
+    expect(computeGuestKpis(batch)).toEqual({
+      invitedParties: 4,
+      attendingPax: 2,
+      declinedParties: 1,
+      pendingParties: 2,
+    });
+
+    // Filtering consistency across overall and per-Event views
+    expect(
+      filterGuests(batch, {
+        search: '',
+        group: '',
+        occasionId: 'all',
+        status: 'pending',
+        sent: 'all',
+      }).map((g) => g.id),
+    ).toEqual(['g-partial-declined', 'g-unassigned']);
+
+    expect(
+      filterGuests(batch, {
+        search: '',
+        group: '',
+        occasionId: 'occ-1',
+        status: 'declined',
+        sent: 'all',
+      }).map((g) => g.id),
+    ).toEqual(['g-partial-declined', 'g-all-declined']);
+
+    expect(
+      filterGuests(batch, {
+        search: '',
+        group: '',
+        occasionId: 'occ-2',
+        status: 'pending',
+        sent: 'all',
+      }).map((g) => g.id),
+    ).toEqual(['g-partial-attending', 'g-partial-declined']);
   });
 });
