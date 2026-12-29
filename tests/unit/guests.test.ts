@@ -368,6 +368,44 @@ describe('Guest KPIs, breakdown, filtering, and validation schemas', () => {
     });
   });
 
+  it('orders breakdown summaries, CSV template, and export columns chronologically by start_at while preserving ID-keyed values', () => {
+    const datedOccasions: OccasionSummary[] = [
+      {
+        id: 'occ-2',
+        title: 'Reception',
+        visibility: 'public',
+        start_at: '2030-05-01T12:00:00Z',
+        sort_order: 0,
+      },
+      {
+        id: 'occ-1',
+        title: 'Holy Matrimony',
+        visibility: 'invite_only',
+        start_at: '2030-05-01T08:00:00Z',
+        sort_order: 1,
+      },
+    ];
+
+    const breakdown = computeOccasionBreakdown(guests, datedOccasions, meals);
+    expect(breakdown.map((item) => item.occasionId)).toEqual([
+      'occ-1',
+      'occ-2',
+    ]);
+    expect(breakdown[0]?.attendingPax).toBe(2);
+    expect(breakdown[1]?.attendingPax).toBe(3);
+
+    const template = buildCsvTemplate(datedOccasions, 2);
+    expect(template.split('\n')[0]).toBe(
+      'display_name,phone,group_label,Holy Matrimony,Reception',
+    );
+
+    const exported = buildGuestsExportCsv(guests, datedOccasions, meals);
+    const header = exported.replace(/^\uFEFF/, '').split('\n')[0]!;
+    expect(header.indexOf('Holy Matrimony - Status')).toBeLessThan(
+      header.indexOf('Reception - Status'),
+    );
+  });
+
   it('filters guests by search (name/phone), group, occasion, status, and sent state', () => {
     expect(
       filterGuests(guests, {

@@ -66,8 +66,9 @@ async function loadSmartRsvpData(db: DB, weddingId: string) {
     await Promise.all([
       db
         .from('occasions')
-        .select('id,title,visibility,sort_order')
+        .select('id,title,visibility,start_at,sort_order')
         .eq('wedding_id', weddingId)
+        .order('start_at')
         .order('sort_order')
         .order('id')
         .throwOnError(),

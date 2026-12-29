@@ -34,6 +34,7 @@ const en = {
   networkError:
     'Could not connect to save your RSVP. Please check your connection and try again.',
   mealsLabel: 'Meals',
+  savedUnavailableMealsLabel: 'Previously selected (no longer available)',
   notesLabel: 'Dietary notes',
 };
 
@@ -69,6 +70,7 @@ const id: typeof en = {
   networkError:
     'Gagal terhubung untuk menyimpan RSVP. Periksa koneksi Anda lalu coba lagi.',
   mealsLabel: 'Pilihan menu',
+  savedUnavailableMealsLabel: 'Pilihan tersimpan (tidak lagi tersedia)',
   notesLabel: 'Catatan diet',
 };
 

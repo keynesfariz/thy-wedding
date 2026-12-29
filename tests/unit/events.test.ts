@@ -3,9 +3,13 @@ import {
   coordinates,
   core,
   dress,
+  informationItem,
   sections,
+  travelBlock,
   labels,
 } from '@/lib/events/schema';
+import { formatLucideIconName, isLucideIconName } from '@/lib/events/icons';
+import { DEFAULT_EVENT_LABELS, resolveEventLabels } from '@/lib/events/labels';
 
 it('accepts coordinate pairs on the boundary and clears both together', () => {
   expect(coordinates.parse(' -90, +180 ')).toEqual({
@@ -97,4 +101,97 @@ it('drops blank overrides so the corresponding locale label applies', () => {
   expect(labels.parse({ venue: '  ', dress_code: ' Attire ' })).toEqual({
     dress_code: 'Attire',
   });
+});
+
+it('resolves canonical en and id event label fallbacks when overrides are cleared', () => {
+  expect(DEFAULT_EVENT_LABELS.id.venue).toBe('Lokasi');
+  expect(DEFAULT_EVENT_LABELS.id.dress_code).toBe('Busana');
+  expect(
+    resolveEventLabels('id', { venue: '  ', dress_code: 'Pakaian' }),
+  ).toMatchObject({
+    venue: 'Lokasi',
+    dress_code: 'Pakaian',
+    rundown: 'Susunan Acara',
+  });
+  expect(resolveEventLabels('en', {})).toMatchObject({
+    venue: 'Venue',
+    dress_code: 'Dress Code',
+    how_to_travel: 'How to Travel',
+  });
+});
+
+it('validates optional Lucide icon names on Guest Information and Travel items', () => {
+  const id = crypto.randomUUID();
+  expect(isLucideIconName('Car')).toBe(true);
+  expect(isLucideIconName('NotAnIcon')).toBe(false);
+  expect(isLucideIconName('constructor')).toBe(false);
+  expect(isLucideIconName('__proto__')).toBe(false);
+  expect(formatLucideIconName('MapPin')).toBe('Map Pin');
+
+  expect(
+    informationItem.parse({
+      id,
+      title: '  Venue Access  ',
+      body: '  Use the north lift.  ',
+      icon: 'Info',
+    }),
+  ).toEqual({
+    id,
+    title: 'Venue Access',
+    body: 'Use the north lift.',
+    icon: 'Info',
+  });
+
+  expect(
+    informationItem.parse({
+      id,
+      title: 'Venue Access',
+      body: 'Use the north lift.',
+      icon: '',
+    }),
+  ).toEqual({
+    id,
+    title: 'Venue Access',
+    body: 'Use the north lift.',
+  });
+
+  expect(
+    travelBlock.parse({
+      id,
+      category: '  Parking  ',
+      title: '  Valet  ',
+      description: '  Free valet at entrance.  ',
+      link_url: 'https://example.org/parking',
+      link_label: '  Map  ',
+      icon: 'Car',
+    }),
+  ).toEqual({
+    id,
+    category: 'Parking',
+    title: 'Valet',
+    description: 'Free valet at entrance.',
+    link_url: 'https://example.org/parking',
+    link_label: 'Map',
+    icon: 'Car',
+  });
+
+  for (const badIcon of ['NotAnIcon', 'car', 'constructor', '__proto__', ' ']) {
+    expect(
+      informationItem.safeParse({
+        id,
+        title: 'Access',
+        body: 'Lift',
+        icon: badIcon,
+      }).success,
+    ).toBe(false);
+    expect(
+      travelBlock.safeParse({
+        id,
+        category: 'Parking',
+        title: 'Valet',
+        description: 'At gate',
+        icon: badIcon,
+      }).success,
+    ).toBe(false);
+  }
 });

@@ -1,3 +1,4 @@
+import { sortOccasions } from '@/lib/events/order';
 import type {
   GuestFilters,
   GuestRecord,
@@ -129,7 +130,7 @@ export function computeOccasionBreakdown(
   occasions: OccasionSummary[],
   mealOptions: MealOptionSummary[],
 ): OccasionBreakdown[] {
-  return occasions.map((occasion) => {
+  return sortOccasions(occasions).map((occasion) => {
     const options = mealOptions.filter((m) => m.occasion_id === occasion.id);
     return tallyOccasion(guests, occasion, options);
   });

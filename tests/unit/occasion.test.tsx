@@ -24,6 +24,18 @@ it('falls back to the last start when all visible events have passed', () => {
     featured([publicEvent, privateEvent], Date.parse('2027-01-03')).event,
   ).toEqual(publicEvent);
 });
+it('breaks simultaneous start ties in featured by sort_order then id', () => {
+  const sameTime = '2027-01-01T01:00Z';
+  const laterOrder = { id: 'a', start_at: sameTime, sort_order: 2 };
+  const earlierOrderB = { id: 'b', start_at: sameTime, sort_order: 1 };
+  const earlierOrderA = { id: 'a', start_at: sameTime, sort_order: 1 };
+  expect(
+    featured(
+      [laterOrder, earlierOrderB, earlierOrderA],
+      Date.parse('2026-12-31'),
+    ).event,
+  ).toEqual(earlierOrderA);
+});
 const event = {
   ...publicEvent,
   title: 'Ceremony',
@@ -142,4 +154,75 @@ it('rejects a direct Events request when occasions are disabled before rendering
     }),
   ).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
   expect(render).not.toHaveBeenCalled();
+});
+
+it('renders validated Lucide icons beside Guest Information and Travel titles and isolates occasions', () => {
+  const infoId = '019c0000-0000-7000-8000-000000000201';
+  const travelId = '019c0000-0000-7000-8000-000000000202';
+  const html = renderToStaticMarkup(
+    <Events
+      wedding={
+        {
+          ...wedding,
+          occasions: [
+            {
+              ...event,
+              id: 'ceremony',
+              title: 'Ceremony',
+              information_items: [
+                {
+                  id: infoId,
+                  title: 'Step-free access',
+                  body: 'North lift',
+                  icon: 'Info',
+                },
+              ],
+              travel_blocks: [
+                {
+                  id: travelId,
+                  category: 'Parking',
+                  title: 'Valet',
+                  description: 'At main gate',
+                  icon: 'Car',
+                },
+              ],
+            },
+            {
+              ...event,
+              id: 'reception',
+              title: 'Reception',
+              information_items: [],
+              travel_blocks: [],
+            },
+          ],
+        } as unknown as Wedding
+      }
+    />,
+  );
+  expect(html).toContain('data-lucide-icon="Info"');
+  expect(html).toContain('data-lucide-icon="Car"');
+  expect(html).toContain('Step-free access');
+  expect(html).toContain('Valet');
+
+  const receptionOnlyHtml = renderToStaticMarkup(
+    <Events
+      wedding={
+        {
+          ...wedding,
+          occasions: [
+            {
+              ...event,
+              id: 'reception',
+              title: 'Reception',
+              information_items: [],
+              travel_blocks: [],
+            },
+          ],
+        } as unknown as Wedding
+      }
+    />,
+  );
+  expect(receptionOnlyHtml).not.toContain('Step-free access');
+  expect(receptionOnlyHtml).not.toContain('Valet');
+  expect(receptionOnlyHtml).not.toContain('data-lucide-icon=');
 });

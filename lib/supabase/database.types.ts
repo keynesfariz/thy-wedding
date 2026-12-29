@@ -1621,6 +1621,16 @@ export type Database = {
           used_bytes: number;
         }[];
       };
+      delete_occasion_section_item: {
+        Args: {
+          p_expected?: Json;
+          p_item_id: string;
+          p_occasion_id: string;
+          p_section: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
+      };
       expire_stale_pending_media: {
         Args: { p_wedding_id?: string };
         Returns: undefined;
@@ -1696,6 +1706,10 @@ export type Database = {
           storage_path: string;
         }[];
       };
+      pin_countdown_occasion: {
+        Args: { p_occasion_id?: string | null; p_wedding_id: string };
+        Returns: undefined;
+      };
       prune_expired_media: {
         Args: { p_removed_paths: string[] };
         Returns: undefined;
@@ -1730,9 +1744,35 @@ export type Database = {
         };
         Returns: Json;
       };
+      delete_occasion_rundown_item: {
+        Args: {
+          p_expected?: Json;
+          p_item_id: string;
+          p_occasion_id: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
+      };
       reorder_events: {
         Args: { p_ids: string[]; p_occasion_id?: string; p_wedding_id: string };
         Returns: undefined;
+      };
+      reorder_occasion_rundown_items: {
+        Args: {
+          p_ids: string[];
+          p_occasion_id: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
+      };
+      save_occasion_rundown_item: {
+        Args: {
+          p_expected?: Json;
+          p_item: Json;
+          p_occasion_id: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
       };
       reorder_home: {
         Args: { p_keys: string[]; p_wedding_id: string };
@@ -1823,6 +1863,16 @@ export type Database = {
           replaced: string;
           saved: string;
         }[];
+      };
+      save_occasion_section_item: {
+        Args: {
+          p_expected?: Json;
+          p_item: Json;
+          p_occasion_id: string;
+          p_section: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
       };
       studio_design_locked: { Args: { p_design_id: string }; Returns: boolean };
       submit_billing_order: {

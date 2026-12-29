@@ -60,12 +60,19 @@ function statusVariant(
 
 function formatGuestRsvps(
   guest: GuestRecord,
-  occasionTitleById: Map<string, string>,
+  occasions: OccasionSummary[],
 ): string {
-  if (guest.rsvps.length === 0) return 'No Occasions';
-  return guest.rsvps
+  if (guest.rsvps.length === 0) return 'No Events';
+  const orderById = new Map(occasions.map((o, idx) => [o.id, idx]));
+  const titleById = new Map(occasions.map((o) => [o.id, o.title]));
+  const ordered = guest.rsvps.toSorted(
+    (a, b) =>
+      (orderById.get(a.occasion_id) ?? Number.MAX_SAFE_INTEGER) -
+      (orderById.get(b.occasion_id) ?? Number.MAX_SAFE_INTEGER),
+  );
+  return ordered
     .map((rsvp) => {
-      const title = occasionTitleById.get(rsvp.occasion_id) ?? 'Occasion';
+      const title = titleById.get(rsvp.occasion_id) ?? 'Event';
       const detail =
         rsvp.status === 'attending'
           ? `${rsvp.attending_pax ?? 0}/${rsvp.max_pax}`
@@ -188,7 +195,6 @@ export function GuestTable({
     );
   }
 
-  const occasionTitleById = new Map(occasions.map((o) => [o.id, o.title]));
   const rows = guests.map((guest) => {
     const inviteUrl = buildInviteUrl(origin, slug, guest.rsvp_token);
     const message = interpolateWhatsappTemplate(
@@ -201,7 +207,7 @@ export function GuestTable({
       status: guestOverallStatus(guest),
       inviteUrl,
       whatsappHref: buildWhatsappUrl(guest.phone, message),
-      rsvpSummary: formatGuestRsvps(guest, occasionTitleById),
+      rsvpSummary: formatGuestRsvps(guest, occasions),
     };
   });
 

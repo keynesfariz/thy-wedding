@@ -1,17 +1,24 @@
 import { useId } from 'react';
-import { Field, FieldLabel } from '@/components/ui/field';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { RequiredLabel } from './event-fields';
 
 export function Text({
   label,
   defaultValue,
+  required,
   ...props
 }: React.ComponentProps<typeof Input> & { label: string }) {
   const id = useId();
   return (
     <Field data-disabled={props.disabled || undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input id={id} defaultValue={defaultValue ?? undefined} {...props} />
+      <RequiredLabel htmlFor={id} label={label} required={required} />
+      <Input
+        id={id}
+        required={required}
+        defaultValue={defaultValue ?? undefined}
+        {...props}
+      />
     </Field>
   );
 }

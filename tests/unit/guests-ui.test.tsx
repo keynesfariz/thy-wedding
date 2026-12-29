@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { withNuqsTestingAdapter } from 'nuqs/adapters/testing';
+import {
+  withNuqsTestingAdapter,
+  type UrlUpdateEvent,
+} from 'nuqs/adapters/testing';
 import { expectNamedControls, verifyAgentControls } from './agent-controls';
 import { createAgent } from '@ui-sdk/react/agent';
 import { BaseQuickLinkWorkspace } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/guests/base-quick-link';
@@ -113,7 +116,11 @@ const guests: GuestRecord[] = [
   },
 ];
 
-function renderWorkspace(searchParams = '', rows = guests) {
+function renderWorkspace(
+  searchParams = '',
+  rows = guests,
+  onUrlUpdate?: (event: UrlUpdateEvent) => void,
+) {
   render(
     <GuestsWorkspace
       wedding={{
@@ -128,7 +135,13 @@ function renderWorkspace(searchParams = '', rows = guests) {
       mealOptions={mealOptions}
       guests={rows}
     />,
-    { wrapper: withNuqsTestingAdapter({ searchParams, hasMemory: true }) },
+    {
+      wrapper: withNuqsTestingAdapter({
+        searchParams,
+        hasMemory: true,
+        onUrlUpdate,
+      }),
+    },
   );
 }
 
@@ -193,6 +206,36 @@ describe('Guests & RSVP Dashboard UI', () => {
     expect(screen.getAllByText('Budi Colleague').length).toBeGreaterThan(0);
   });
 
+  it('persists occasionId in URL and clears only occasionId while preserving search and unrelated params', async () => {
+    const updates: UrlUpdateEvent[] = [];
+    renderWorkspace('?query=Budi&utm_source=invite', guests, (event) => {
+      updates.push(event);
+    });
+
+    await verifyAgentControls(agent, [['Filter by Occasion', 'Reception']]);
+    const afterSelect = updates.at(-1);
+    expect(afterSelect?.searchParams.get('occasionId')).toBe('occ-2');
+    expect(afterSelect?.searchParams.get('query')).toBe('Budi');
+    expect(afterSelect?.searchParams.get('utm_source')).toBe('invite');
+
+    // Simulate reload with the persisted URL query string.
+    cleanup();
+    renderWorkspace(afterSelect!.queryString, guests, (event) => {
+      updates.push(event);
+    });
+    expect(
+      screen.getByRole('combobox', { name: 'Filter by Occasion' }).textContent,
+    ).toBe('Reception');
+    expect(screen.getByDisplayValue('Budi')).toBeTruthy();
+
+    // Clearing Occasion removes only occasionId while retaining search and unrelated params.
+    await verifyAgentControls(agent, [['Filter by Occasion', 'All Occasions']]);
+    const afterClear = updates.at(-1);
+    expect(afterClear?.searchParams.has('occasionId')).toBe(false);
+    expect(afterClear?.searchParams.get('query')).toBe('Budi');
+    expect(afterClear?.searchParams.get('utm_source')).toBe('invite');
+  });
+
   it('renders Smart RSVP workspace with KPIs, filters, wa.me links, and accessible controls', () => {
     renderWorkspace();
 
@@ -219,6 +262,40 @@ describe('Guests & RSVP Dashboard UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expectNamedControls(agent);
+  });
+
+  it('displays per-guest occasion summaries in chronological occasion order regardless of rsvp array order', () => {
+    renderWorkspace('', [
+      {
+        ...guests[0]!,
+        rsvps: [
+          {
+            id: 'rsvp-late',
+            occasion_id: 'occ-2',
+            max_pax: 3,
+            status: 'attending',
+            attending_pax: 2,
+            dietary_notes: null,
+            responded_at: '2026-04-02T00:00:00Z',
+            meals: [],
+          },
+          {
+            id: 'rsvp-early',
+            occasion_id: 'occ-1',
+            max_pax: 2,
+            status: 'pending',
+            attending_pax: null,
+            dietary_notes: null,
+            responded_at: null,
+            meals: [],
+          },
+        ],
+      },
+    ]);
+
+    expect(
+      screen.getAllByText('Holy Matrimony: pending · Reception: 2/3').length,
+    ).toBeGreaterThan(0);
   });
 
   it('renders Base-tier ?to= Quick Link Generator with sanitization and Billing link', () => {

@@ -3,7 +3,12 @@
 import { ChevronDown, EyeOff, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
-import { useLayoutEffect, useState, type ReactNode } from 'react';
+import {
+  useLayoutEffect,
+  useState,
+  type MouseEventHandler,
+  type ReactNode,
+} from 'react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import {
@@ -412,39 +417,55 @@ export function SidebarNav({
   );
 }
 
-export function ShellBreadcrumb({
-  rootHref,
-  rootLabel,
-  parentLabel,
-  currentLabel,
-}: {
-  rootHref: string;
-  rootLabel: string;
-  parentLabel?: string;
-  currentLabel: string;
-}) {
+export type BreadcrumbLink = {
+  label: string;
+  href: string;
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
+};
+
+type BreadcrumbProps = { currentLabel: string } & (
+  | { rootHref: string; rootLabel: string; parentLabel?: string }
+  | { parents: BreadcrumbLink[] }
+);
+
+export function ShellBreadcrumb(props: BreadcrumbProps) {
+  const parents: BreadcrumbLink[] =
+    'parents' in props
+      ? props.parents
+      : [{ label: props.rootLabel, href: props.rootHref }];
+  const staticParent = 'parentLabel' in props ? props.parentLabel : undefined;
+
   return (
     <nav
       aria-label="Breadcrumb"
-      className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
-      <Link
-        className="text-muted-foreground hover:text-foreground truncate transition-colors"
-        href={rootHref}>
-        {rootLabel}
-      </Link>
-      {parentLabel && (
-        <>
+      className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-sm">
+      {parents.map(({ label, href, onClick }) => (
+        <span
+          key={`${href}:${label}`}
+          className="flex max-w-full min-w-0 items-center gap-1.5">
+          <Link
+            className="text-muted-foreground hover:text-foreground truncate transition-colors"
+            href={href}
+            onClick={onClick}>
+            {label}
+          </Link>
           <span className="text-muted-foreground/60" aria-hidden="true">
             /
           </span>
-          <span className="text-muted-foreground truncate">{parentLabel}</span>
-        </>
+        </span>
+      ))}
+      {staticParent && (
+        <span className="flex max-w-full min-w-0 items-center gap-1.5">
+          <span className="text-muted-foreground truncate">{staticParent}</span>
+          <span className="text-muted-foreground/60" aria-hidden="true">
+            /
+          </span>
+        </span>
       )}
-      <span className="text-muted-foreground/60" aria-hidden="true">
-        /
-      </span>
-      <span className="text-foreground shrink-0 font-medium">
-        {currentLabel}
+      <span
+        aria-current="page"
+        className="text-foreground truncate font-medium">
+        {props.currentLabel}
       </span>
     </nav>
   );

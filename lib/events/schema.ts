@@ -1,6 +1,7 @@
 import { https } from '@/lib/https';
 import { Temporal } from '@js-temporal/polyfill';
 import { z } from 'zod';
+import { optionalLucideIcon } from './icons';
 const decimal = z
   .string()
   .trim()
@@ -25,7 +26,7 @@ export const coordinates = z
 
 const required = z.string().trim().min(1);
 const title = required.max(120);
-const maps = https.refine((value) => {
+export const googleMapsUrl = https.refine((value) => {
   const { hostname, pathname } = new URL(value);
   if (hostname === 'maps.google.com') return true;
   if (hostname === 'maps.app.goo.gl') return pathname.length > 1;
@@ -51,7 +52,7 @@ export function core(defaultZone: string) {
       venue_name: z.string(),
       venue_address: z.string(),
       coordinates,
-      google_maps_url: z.union([z.literal(''), maps]),
+      google_maps_url: z.union([z.literal(''), googleMapsUrl]),
     })
     .transform(
       (
@@ -110,25 +111,48 @@ export const dress = z
   }, 'Choose distinct inspiration photos');
 const item = { id: z.uuid(), title: required };
 const time = z.iso.time({ precision: -1 });
+export const rundownItem = z.strictObject({
+  ...item,
+  start_time: time,
+  end_time: z.union([time, z.literal('')]).optional(),
+  description: z.string().trim().optional(),
+});
+export type RundownItem = z.infer<typeof rundownItem>;
+
+export const informationItem = z
+  .strictObject({
+    ...item,
+    body: required,
+    icon: optionalLucideIcon,
+  })
+  .transform(({ icon, ...rest }) => ({
+    ...rest,
+    ...(icon ? { icon } : {}),
+  }));
+
+export const travelBlock = z
+  .strictObject({
+    ...item,
+    category: required,
+    description: required,
+    link_url: z.union([z.literal(''), https]).optional(),
+    link_label: z.string().trim().optional(),
+    icon: optionalLucideIcon,
+  })
+  .transform(({ link_url, link_label, icon, ...rest }) => ({
+    ...rest,
+    ...(link_url ? { link_url } : {}),
+    ...(link_label ? { link_label } : {}),
+    ...(icon ? { icon } : {}),
+  }));
+
+export type InformationItem = z.infer<typeof informationItem>;
+export type TravelBlock = z.infer<typeof travelBlock>;
+
 export const sections = {
-  rundown_items: z.array(
-    z.strictObject({
-      ...item,
-      start_time: time,
-      end_time: z.union([time, z.literal('')]).optional(),
-      description: z.string().optional(),
-    }),
-  ),
-  information_items: z.array(z.strictObject({ ...item, body: required })),
-  travel_blocks: z.array(
-    z.strictObject({
-      ...item,
-      category: required,
-      description: required,
-      link_url: z.union([z.literal(''), https]).optional(),
-      link_label: z.string().optional(),
-    }),
-  ),
+  rundown_items: z.array(rundownItem),
+  information_items: z.array(informationItem),
+  travel_blocks: z.array(travelBlock),
 };
 export const labels = z
   .partialRecord(

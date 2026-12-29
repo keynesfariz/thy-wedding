@@ -96,6 +96,7 @@ document.head.append(
 import { SaasShell } from '@/components/saas-shell';
 import { SIDEBAR_COLLAPSED_COOKIE } from '@/components/saas-shell-constants';
 import { SaasTopbarShell } from '@/components/saas-topbar-shell';
+import { ShellBreadcrumb } from '@/components/saas-shell-nav';
 import { Navigation } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/navigation';
 import { SidebarResources } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/sidebar-resources';
 import WeddingLayout from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/layout';
@@ -456,5 +457,33 @@ describe('WeddingLayout, Overview deduplication, and lightweight topbar shell (#
     expect(
       within(header).getByRole('button', { name: 'Sign out' }),
     ).toBeTruthy();
+  });
+
+  it('renders wrapping clickable parent links and aria-current="page" on ShellBreadcrumb (#123)', () => {
+    const onEvents = vi.fn((e: React.MouseEvent<HTMLAnchorElement>) =>
+      e.preventDefault(),
+    );
+    const onTitle = vi.fn((e: React.MouseEvent<HTMLAnchorElement>) =>
+      e.preventDefault(),
+    );
+    render(
+      <ShellBreadcrumb
+        parents={[
+          { label: 'Events', href: '#events', onClick: onEvents },
+          { label: 'Holy Matrimony', href: '#matrimony', onClick: onTitle },
+        ]}
+        currentLabel="Guest list"
+      />,
+    );
+
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(nav.className).toContain('flex-wrap');
+    fireEvent.click(within(nav).getByRole('link', { name: 'Events' }));
+    fireEvent.click(within(nav).getByRole('link', { name: 'Holy Matrimony' }));
+    expect(onEvents).toHaveBeenCalledTimes(1);
+    expect(onTitle).toHaveBeenCalledTimes(1);
+
+    const current = within(nav).getByText('Guest list');
+    expect(current.getAttribute('aria-current')).toBe('page');
   });
 });

@@ -55,9 +55,36 @@ const editorAgent = createAgent();
 function change(ref: string, value?: string) {
   return verifyAgentControls(editorAgent, [[ref, value]]);
 }
+import { useState } from 'react';
+import type { Dress } from '@/lib/events/schema';
+
+function ControlledAttire({
+  initial,
+  id,
+  save,
+  urls,
+}: {
+  initial: Dress;
+  id: string;
+  save: (payload: { value: Dress | null }) => void;
+  urls: Record<string, string>;
+}) {
+  const [draft, setDraft] = useState<Dress | null>(initial);
+  return (
+    <Attire
+      draft={draft}
+      onChange={setDraft}
+      dirty={JSON.stringify(draft) !== JSON.stringify(initial)}
+      onSave={() => save({ value: draft })}
+      id={id}
+      urls={urls}
+    />
+  );
+}
+
 it('keeps the surviving picker when an agent removes the earlier identical color', async () => {
   render(
-    <Attire
+    <ControlledAttire
       initial={{ color_palette: ['#123456', '#123456'] }}
       id={media.weddingId}
       save={vi.fn()}
@@ -210,7 +237,7 @@ it('follows saved preview replacements without discarding an explicit image draf
   expect(result.current.changes).toEqual({ og_image_media_id: null });
 });
 
-it('keeps newer summary and library choices when a dress photo finishes uploading', async () => {
+it('keeps newer summary and library choices when a dress photo is uploaded via the shared picker', async () => {
   const save = vi.fn();
   const image = {
     id: crypto.randomUUID(),
@@ -221,14 +248,14 @@ it('keeps newer summary and library choices when a dress photo finishes uploadin
     uses: [],
   };
   const uploaded = crypto.randomUUID();
-  const pending =
-    Promise.withResolvers<Awaited<ReturnType<typeof client.uploadMedia>>>();
-  using upload = vi
-    .spyOn(client, 'uploadMedia')
-    .mockReturnValueOnce(pending.promise);
-  const { container } = render(
+  using upload = vi.spyOn(client, 'uploadMedia').mockResolvedValueOnce({
+    id: uploaded,
+    url: '/uploaded.png',
+    remaining_bytes: 100,
+  });
+  render(
     <StorageProvider full={false} images={[image]}>
-      <Attire
+      <ControlledAttire
         initial={{ color_palette: [] }}
         id={media.weddingId}
         save={save}
@@ -236,21 +263,26 @@ it('keeps newer summary and library choices when a dress photo finishes uploadin
       />
     </StorageProvider>,
   );
-  fireEvent.change(container.querySelector('input[type=file]')!, {
+  fireEvent.change(screen.getByLabelText('Summary'), {
+    target: { value: 'New summary' },
+  });
+  await change('Add photos · For Women');
+  fireEvent.click(screen.getByRole('tab', { name: 'Upload' }));
+  const fileInput = document.querySelector('input[type="file"]')!;
+  fireEvent.change(fileInput, {
     target: { files: [new File(['x'], 'x.png', { type: 'image/png' })] },
   });
   expect(upload).toHaveBeenCalledOnce();
-  await change('Summary', 'New summary');
-  await change('Choose Photo For Men from library');
+  await screen.findByRole('button', { name: /x\.png/i });
+  await change('Use image');
+  expect(save).not.toHaveBeenCalled();
+
+  await change('Add photos · For Men');
   await change('gallery 2 Unused');
   await change('Use image');
-  await act(async () =>
-    pending.resolve({
-      id: uploaded,
-      url: '/uploaded.png',
-      remaining_bytes: 100,
-    }),
-  );
+  expect(save).not.toHaveBeenCalled();
+
+  await change('Save dress code');
   expect(save).toHaveBeenLastCalledWith(
     expect.objectContaining({
       value: expect.objectContaining({

@@ -1,12 +1,10 @@
-import { labels } from '@/lib/events/schema';
+import { compareOccasions } from '@/lib/events/order';
+import { resolveEventLabels } from '@/lib/events/labels';
 import type { WeddingInvitationViewModel as Wedding } from '@/lib/invitation/model';
-export function featured<T extends { start_at: string }>(
-  visible: T[],
-  now: number,
-) {
-  const ordered = visible.toSorted(
-    (a, b) => Date.parse(a.start_at) - Date.parse(b.start_at),
-  );
+export function featured<
+  T extends { start_at: string; sort_order?: number; id?: string },
+>(visible: T[], now: number) {
+  const ordered = visible.toSorted(compareOccasions);
   return {
     count: ordered.length,
     event:
@@ -18,29 +16,8 @@ export type EventProps = {
   wedding: Wedding;
   event: Wedding['occasions'][number];
 };
-const en = {
-  venue: 'Venue',
-  rundown: 'Rundown',
-  information: 'Information',
-  dress_code: 'Dress Code',
-  for_women: 'For Women',
-  for_men: 'For Men',
-  how_to_travel: 'How to Travel',
-};
-const id: typeof en = {
-  venue: 'Lokasi',
-  rundown: 'Susunan Acara',
-  information: 'Informasi',
-  dress_code: 'Busana',
-  for_women: 'Untuk Wanita',
-  for_men: 'Untuk Pria',
-  how_to_travel: 'Cara Menuju Lokasi',
-};
 export function eventLabels(wedding: Wedding) {
-  return {
-    ...{ en, id }[wedding.locale],
-    ...labels.safeParse(wedding.occasion_labels).data,
-  };
+  return resolveEventLabels(wedding.locale, wedding.occasion_labels);
 }
 export function schedule({ event, wedding }: EventProps) {
   const timeZone = event.timezone ?? wedding.default_timezone;

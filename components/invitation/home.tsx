@@ -9,6 +9,7 @@ import { orderedSections } from './sections';
 import { guestName, photo, couple, Logo, weddingDate } from './chrome';
 import { MotionReveal } from './motion';
 import { GalleryPhoto } from './overlays';
+import { resolveCountdownStarts } from '@/lib/events/countdown';
 import { Countdown } from './countdown';
 import { WishesSection } from './wishes';
 
@@ -241,11 +242,10 @@ function gallery(wedding: Wedding) {
 }
 
 function Timer({ wedding }: { wedding: Wedding }) {
-  const pin = wedding.primary_countdown_occasion_id;
-  const starts = wedding.occasions
-    .filter((item) => !pin || item.id === pin)
-    .map((item) => Math.floor(Date.parse(item.start_at) / 1000))
-    .sort((a, b) => a - b);
+  const starts = resolveCountdownStarts(
+    wedding.occasions,
+    wedding.primary_countdown_occasion_id,
+  );
   return (
     <Countdown locale={wedding.locale} starts={starts}>
       <Heading wedding={wedding} name="countdown" />
