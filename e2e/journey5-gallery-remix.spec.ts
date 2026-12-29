@@ -665,7 +665,9 @@ test('Journey 5.5: Studio Update Gallery isolation and existing Remix snapshot s
       .getByRole('button', { name: 'Update Gallery to v2' })
       .click();
     await expect(
-      admin.page.getByText('Updated Shared Gallery to v2'),
+      admin.page
+        .getByRole('region', { name: 'Notifications' })
+        .getByText('Updated Shared Gallery to v2'),
     ).toBeVisible();
 
     await expect(async () => {
