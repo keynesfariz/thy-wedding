@@ -393,15 +393,6 @@
     }
   }
 
-  @keyframes tw-vt-slide-y {
-    from {
-      translate: 0 10px;
-    }
-    to {
-      translate: 0 0;
-    }
-  }
-
   ::view-transition {
     pointer-events: none;
   }
@@ -450,18 +441,6 @@
     animation:
       210ms ease-out 120ms both tw-vt-fade,
       360ms ease-in-out both tw-vt-slide-x;
-  }
-
-  ::view-transition-old(.tw-personalize-exit) {
-    animation:
-      140ms ease-out both tw-vt-fade reverse,
-      140ms ease-out both tw-vt-slide-y reverse;
-  }
-
-  ::view-transition-new(.tw-personalize-enter) {
-    animation:
-      200ms ease-in 100ms both tw-vt-fade,
-      320ms ease-out both tw-vt-slide-y;
   }
 
   :root:has([data-tw-motion='none']) {

@@ -530,3 +530,153 @@ test('Dark-palette token-only Design Version renders all five pages cleanly acro
     expectedBg: 'rgb(18, 21, 31)',
   });
 });
+
+async function trackNavigationAnimations(page: Page, targetPath: string) {
+  await page.evaluate(() => {
+    const win = window as unknown as {
+      __twAnimCleanup?: () => void;
+      __twAnimCounts: {
+        hero: number;
+        reveal: number;
+        vt: number;
+        anims: string[];
+      };
+    };
+    win.__twAnimCleanup?.();
+    win.__twAnimCounts = { hero: 0, reveal: 0, vt: 0, anims: [] };
+    const origVt =
+      typeof document.startViewTransition === 'function'
+        ? document.startViewTransition.bind(document)
+        : null;
+    if (origVt) {
+      document.startViewTransition = (...args) => {
+        win.__twAnimCounts.vt += 1;
+        return origVt(...args);
+      };
+    }
+    const onAnim = (event: AnimationEvent) => {
+      const el = event.target as HTMLElement | null;
+      win.__twAnimCounts.anims.push(
+        `${event.animationName}:${el?.className ?? ''}`,
+      );
+      if (
+        event.animationName === 'tw-hero-enter' &&
+        el?.classList.contains('tw-page-hero-copy')
+      ) {
+        win.__twAnimCounts.hero += 1;
+      }
+    };
+    document.addEventListener('animationstart', onAnim, true);
+    const mo = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          const matches = node.matches('[data-tw-reveal="true"]')
+            ? [node]
+            : Array.from(node.querySelectorAll('[data-tw-reveal="true"]'));
+          win.__twAnimCounts.reveal += matches.length;
+        }
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    win.__twAnimCleanup = () => {
+      document.removeEventListener('animationstart', onAnim, true);
+      mo.disconnect();
+      if (origVt) document.startViewTransition = origVt;
+    };
+  });
+
+  await page.locator(`#tw-nav a[href$="${targetPath}"]`).first().click();
+  await page.waitForURL(`**${targetPath}**`);
+  await page.waitForTimeout(800);
+
+  return page.evaluate(() => {
+    const win = window as unknown as {
+      __twAnimCleanup?: () => void;
+      __twAnimCounts: {
+        hero: number;
+        reveal: number;
+        vt: number;
+        anims: string[];
+      };
+    };
+    win.__twAnimCleanup?.();
+    return win.__twAnimCounts;
+  });
+}
+
+test('Motion-enabled public navigation runs page reveal animations once without PPR remounts', async ({
+  page,
+  invitation: { home },
+}) => {
+  const db = createSupabaseAdminClient();
+  const weddingId = home.replace('/wedding/', '');
+  const designId = crypto.randomUUID();
+  const versionId = crypto.randomUUID();
+
+  await db
+    .from('designs')
+    .insert({
+      id: designId,
+      wedding_id: weddingId,
+      kind: 'community',
+      name: 'Motion single reveal',
+    })
+    .throwOnError();
+  await db
+    .from('design_versions')
+    .insert({
+      id: versionId,
+      design_id: designId,
+      version_number: 1,
+      source: 'manual',
+      summary: 'Editorial motion',
+      tokens_json: {},
+      google_fonts_json: [],
+      theme_config_json: { motion: 'editorial' },
+      sanitized_css: '',
+      sanitizer_version: '1',
+    })
+    .throwOnError();
+
+  try {
+    await db
+      .from('weddings')
+      .update({
+        published_design_version_id: versionId,
+        opening_cover_enabled: false,
+      })
+      .eq('id', weddingId)
+      .throwOnError();
+
+    await page.goto(home, { waitUntil: 'networkidle' });
+    const rsvpCounts = await trackNavigationAnimations(page, `${home}/rsvp`);
+    expect(rsvpCounts.hero, JSON.stringify(rsvpCounts)).toBe(1);
+    expect(
+      rsvpCounts.anims.filter((a) => a.startsWith('tw-hero-enter:')),
+      JSON.stringify(rsvpCounts),
+    ).toHaveLength(1);
+
+    const eventsCounts = await trackNavigationAnimations(
+      page,
+      `${home}/events`,
+    );
+    expect(eventsCounts.hero, JSON.stringify(eventsCounts)).toBe(1);
+    expect(eventsCounts.reveal, JSON.stringify(eventsCounts)).toBe(1);
+    expect(
+      eventsCounts.anims.filter((a) => a.startsWith('tw-hero-enter:')),
+      JSON.stringify(eventsCounts),
+    ).toHaveLength(1);
+    expect(
+      eventsCounts.anims.filter((a) => a.startsWith('tw-hero-media-enter:')),
+      JSON.stringify(eventsCounts),
+    ).toHaveLength(1);
+  } finally {
+    if (!page.isClosed()) await page.close();
+    await db
+      .from('weddings')
+      .update({ published_design_version_id: null })
+      .eq('id', weddingId);
+    await db.from('designs').delete().eq('id', designId);
+  }
+});

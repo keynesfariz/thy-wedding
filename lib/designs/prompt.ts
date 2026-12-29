@@ -63,7 +63,7 @@ export function buildExternalPrompt(context: Structure, current?: Current) {
     googleFonts: fontTokens.map((key) => tokens[key]),
     cssOverrides: sanitizedCss,
   };
-  return `Create editorial wedding invitation overrides. Return one JSON object, without markdown, HTML or scripts.
+  return `Create editorial wedding invitation overrides. Return one JSON object, without markdown, HTML or scripts. Escape double quotes inside cssOverrides or use single quotes for CSS attribute values (e.g. [aria-current='page']).
 Use this structure and current style as a starting point. Replace the CSS hints with complete CSS.
 ${JSON.stringify(example)}
 Allowed themeConfig choices

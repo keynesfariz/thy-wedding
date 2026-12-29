@@ -6,7 +6,7 @@ export default function PublicWeddingGiftsPage(
 ) {
   return (
     <Invitation {...props} page="gifts">
-      {(view) => <Gifts {...view} />}
+      {({ wedding }) => <Gifts wedding={wedding} />}
     </Invitation>
   );
 }

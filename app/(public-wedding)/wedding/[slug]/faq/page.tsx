@@ -6,7 +6,7 @@ export default function PublicWeddingQuestionsPage(
 ) {
   return (
     <Invitation {...props} page="faq">
-      {(view) => <Questions {...view} />}
+      {({ wedding }) => <Questions wedding={wedding} />}
     </Invitation>
   );
 }

@@ -1,17 +1,5 @@
 'use client';
 
-import Link from 'next/link';
-import { useActionState, useState, useTransition } from 'react';
-import {
-  Copy,
-  ExternalLink,
-  GitFork,
-  MoreHorizontal,
-  Palette,
-  Pencil,
-  SlidersHorizontal,
-  Trash2,
-} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -24,8 +12,29 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { toast } from '@/components/ui/toast';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import type { DesignCardProps } from '@/lib/designs/card';
 import { formatRemixCount } from '@/lib/gallery/format';
+import {
+  CloudCheck,
+  Copy,
+  ExternalLink,
+  GitFork,
+  Globe,
+  HourglassCog,
+  Lock,
+  MoreHorizontal,
+  Palette,
+  Pencil,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
+import Link from 'next/link';
+import { useActionState, useState, useTransition } from 'react';
 import {
   createDesign,
   deleteDesign,
@@ -97,20 +106,54 @@ function DesignVersionBadges({
     workingVersion !== null
       ? `Working v${workingVersion}`
       : 'No working version';
+  const tierLabel = tier === 'exclusive' ? 'Exclusive' : 'Open';
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-nowrap items-center gap-1.5">
       {published !== undefined ? (
-        <Badge>Published v{published}</Badge>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Badge aria-label={`Published V${published}`}>
+                <CloudCheck aria-hidden="true" />
+                <span className="sr-only">Published </span>V{published}
+              </Badge>
+            }
+          />
+          <TooltipContent>Published V{published}</TooltipContent>
+        </Tooltip>
       ) : (
         <Badge variant="outline">Draft</Badge>
       )}
       {showWorkingSeparately && (
-        <Badge variant="secondary">{workingLabel}</Badge>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Badge variant="secondary" aria-label={workingLabel}>
+                <HourglassCog aria-hidden="true" />
+                <span className="sr-only">{workingLabel}</span>
+              </Badge>
+            }
+          />
+          <TooltipContent>{workingLabel}</TooltipContent>
+        </Tooltip>
       )}
-      <Badge variant="outline">
-        {tier === 'exclusive' ? 'Exclusive' : 'Open'}
-      </Badge>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Badge variant="outline" aria-label={tierLabel}>
+              {tier === 'exclusive' ? (
+                <Lock aria-hidden="true" />
+              ) : (
+                <Globe aria-hidden="true" />
+              )}
+              <span className="sr-only">{tierLabel}</span>
+            </Badge>
+          }
+        />
+        <TooltipContent>{tierLabel}</TooltipContent>
+      </Tooltip>
+
       {remixCount > 0 && (
         <Badge variant="secondary" className="gap-1 tabular-nums">
           <GitFork aria-hidden="true" />
@@ -159,9 +202,9 @@ export function DesignCard({
     <>
       <Card size="sm" className="gap-0 overflow-hidden pt-0">
         <DesignThumbnail versionId={thumbVersionId} name={name} />
-        <CardHeader className="gap-2 pt-4 pb-3">
+        <CardHeader className="flex items-center justify-between gap-2 pt-4 pb-3">
           <CardTitle className="min-w-0">
-            <h2 className="wrap-anywhere">{name}</h2>
+            <h2 className="line-clamp-1">{name}</h2>
           </CardTitle>
           <DesignVersionBadges
             workingVersion={workingVersion}
@@ -201,8 +244,7 @@ export function DesignCard({
                   disabled={pending}
                 />
               }>
-              <MoreHorizontal data-icon="inline-start" aria-hidden="true" />
-              More
+              <MoreHorizontal aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuGroup>

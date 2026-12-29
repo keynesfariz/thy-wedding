@@ -99,8 +99,8 @@ describe('DesignCard UI, Gallery settings sheet, thumbnails, and safe deletion',
 
     expectNamedControls(createAgent());
 
-    // Compact version display: working === published shows Published v2 only
-    expect(screen.getByText('Published v2')).toBeTruthy();
+    // Compact version display: working === published shows Published V2 only
+    expect(screen.getByText('Published V2')).toBeTruthy();
     expect(screen.queryByText('Working v2')).toBeNull();
 
     // Open Canvas prioritized with Design context in accessible name
@@ -188,8 +188,8 @@ describe('DesignCard UI, Gallery settings sheet, thumbnails, and safe deletion',
       />,
     );
 
-    expect(screen.getByText('Published v1')).toBeTruthy();
-    expect(screen.getByText('Working v3')).toBeTruthy();
+    expect(screen.getByText('Published V1')).toBeTruthy();
+    expect(screen.getAllByText('Working v3').length).toBeGreaterThan(0);
     expect(screen.queryByRole('link', { name: /Preview/i })).toBeNull();
 
     // Open More menu: Copy preview link is absent, Delete is disabled
@@ -278,7 +278,7 @@ describe('DesignCard UI, Gallery settings sheet, thumbnails, and safe deletion',
       />,
     );
 
-    expect(screen.getByText('No working version')).toBeTruthy();
+    expect(screen.getAllByText('No working version').length).toBeGreaterThan(0);
     expect(screen.getByText('Preview unavailable')).toBeTruthy();
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });

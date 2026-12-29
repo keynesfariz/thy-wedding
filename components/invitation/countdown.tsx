@@ -1,14 +1,11 @@
 'use client';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import {
+  getCountdownNow,
   pickCountdownTarget,
   subscribeCountdownTick,
 } from '@/lib/events/countdown';
 import { copy } from './copy';
-
-function currentNow() {
-  return Date.now();
-}
 
 function server() {
   return 0;
@@ -23,7 +20,11 @@ export function Countdown({
   starts: number[];
   children: ReactNode;
 }) {
-  const now = useSyncExternalStore(subscribeCountdownTick, currentNow, server);
+  const now = useSyncExternalStore(
+    subscribeCountdownTick,
+    getCountdownNow,
+    server,
+  );
   const target = pickCountdownTarget(starts, now);
   if (target === null) return null;
   const left = now > 0 ? Math.ceil((target - now) / 1000) : 0;

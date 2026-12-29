@@ -45,13 +45,42 @@ export function pickCountdownTarget(
   return null;
 }
 
+let cachedNow: number | null = null;
+const countdownListeners = new Set<() => void>();
+let countdownTeardown: (() => void) | null = null;
+
+function refreshCountdownNow() {
+  cachedNow = Date.now();
+  for (const listener of countdownListeners) {
+    listener();
+  }
+}
+
+export function getCountdownNow(): number {
+  if (cachedNow === null) {
+    cachedNow = Date.now();
+  }
+  return cachedNow;
+}
+
 export function subscribeCountdownTick(refresh: () => void) {
-  const timer = window.setInterval(refresh, 1000);
-  window.addEventListener('focus', refresh);
-  document.addEventListener('visibilitychange', refresh);
+  countdownListeners.add(refresh);
+  if (!countdownTeardown) {
+    const timer = window.setInterval(refreshCountdownNow, 1000);
+    window.addEventListener('focus', refreshCountdownNow);
+    document.addEventListener('visibilitychange', refreshCountdownNow);
+    countdownTeardown = () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshCountdownNow);
+      document.removeEventListener('visibilitychange', refreshCountdownNow);
+    };
+  }
   return () => {
-    window.clearInterval(timer);
-    window.removeEventListener('focus', refresh);
-    document.removeEventListener('visibilitychange', refresh);
+    countdownListeners.delete(refresh);
+    if (countdownListeners.size === 0) {
+      countdownTeardown?.();
+      countdownTeardown = null;
+      cachedNow = null;
+    }
   };
 }

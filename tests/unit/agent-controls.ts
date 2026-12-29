@@ -20,6 +20,18 @@ export function expectNamedControls(agent: Agent) {
       entry.component + ' ' + entry.ref + ' has no name',
     ).toBeTruthy();
   }
+  for (const trigger of document.querySelectorAll(
+    '[data-slot="tooltip-trigger"]',
+  )) {
+    const label =
+      trigger.getAttribute('aria-label')?.trim() ||
+      trigger.getAttribute('aria-labelledby')?.trim() ||
+      trigger.textContent?.trim();
+    expect(
+      label,
+      'tooltip trigger has no accessible name (add text or aria-label)',
+    ).toBeTruthy();
+  }
   return controls.map((entry) => entry.label);
 }
 

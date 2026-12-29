@@ -6,7 +6,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { subscribeCountdownTick } from '@/lib/events/countdown';
+import {
+  getCountdownNow,
+  subscribeCountdownTick,
+} from '@/lib/events/countdown';
 import { formatCountdownRemaining } from '@/lib/wedding/overview';
 
 export type PinnedEventCountdown = {
@@ -16,13 +19,12 @@ export type PinnedEventCountdown = {
 
 type CopyState = 'idle' | 'copied' | 'manual';
 
-const currentNow = () => Date.now();
 const serverNow = () => 0;
 
 function PinnedCountdown({ event }: { event: PinnedEventCountdown }) {
   const now = useSyncExternalStore(
     subscribeCountdownTick,
-    currentNow,
+    getCountdownNow,
     serverNow,
   );
   if (now === 0) return null;

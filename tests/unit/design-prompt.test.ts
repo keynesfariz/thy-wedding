@@ -6,6 +6,9 @@ import {
 } from '@/lib/designs/prompt';
 import { starterCss } from '@/lib/designs/starter';
 import { sanitizeDesign } from '@/lib/designs/sanitize';
+import { validateExternalOutput } from '@/lib/designs/manual';
+import { defaultTokens } from '@/lib/designs/tokens';
+import { resolveThemeConfig } from '@/lib/designs/theme-config';
 it('starts with complete, scoped styles and no repairs or remote assets', () => {
   const result = sanitizeDesign({ cssOverrides: starterCss });
   expect(result).toMatchObject({ ok: true, warnings: [] });
@@ -125,4 +128,42 @@ it('keeps safe spacing under its original responsive conditions', () => {
   );
   expect(prompt).toContain('.tw-story-card{padding:9px}');
   expect(prompt).not.toMatch(/Darren|33px|628125553333/);
+});
+
+it('instructs external AI to keep attribute selector quotes valid in JSON', () => {
+  const prompt = buildExternalPrompt({
+    locale: 'en',
+    sections: ['tw-hero'],
+    occasionCount: 1,
+    hasHeroPhoto: false,
+    hasVideoCover: false,
+    galleryPhotoCount: 0,
+  });
+  expect(prompt).toMatch(/single quotes|escape double quotes/i);
+});
+
+it('recovers unescaped CSS attribute selector quotes in pasted external AI JSON', () => {
+  const current = {
+    tokens: defaultTokens,
+    themeConfig: resolveThemeConfig(undefined),
+  };
+  const cssWithAttr =
+    starterCss +
+    '.tw-invitation-root .tw-nav-link[aria-current="page"]{color:#111}' +
+    '.tw-invitation-root .tw-toggle-btn[data-active="true"]{color:#222}';
+  const raw =
+    '{"themeConfig":{"hero":"editorial-arch"},"tokens":{"--tw-accent":"#4d5a42"},"googleFonts":["Cormorant Garamond","Plus Jakarta Sans","Pinyon Script"],"cssOverrides":"' +
+    cssWithAttr.replace(/\n/g, ' ') +
+    '"}';
+
+  const result = validateExternalOutput(raw, current);
+  expect(result.ok).toBe(true);
+  if (!result.ok) throw Error(result.message);
+  expect(result.sanitizedCss).toContain('[aria-current="page"]');
+  expect(result.sanitizedCss).toContain('[data-active="true"]');
+
+  expect(validateExternalOutput('{', current)).toMatchObject({
+    ok: false,
+    code: 'json',
+  });
 });

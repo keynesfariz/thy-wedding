@@ -37,7 +37,7 @@ for (const [width, height] of [
 
       await newDesignBtn.click();
       await expect(main.getByText('1 / 10 Designs')).toBeVisible();
-      await expect(main.getByText('Working v1')).toBeVisible();
+      await expect(main.getByText('Working v1').first()).toBeVisible();
       await expect(
         main.getByRole('link', { name: /Open Canvas/ }),
       ).toHaveAttribute('href', new RegExp(path + '/[a-f0-9-]{36}$'));
@@ -175,9 +175,9 @@ test('A full Wedding keeps an earlier published version protected while offline 
 
     const live = main
       .locator('[data-slot="card"]')
-      .filter({ hasText: 'Published v1' });
+      .filter({ hasText: /Published v1/i });
     await live.scrollIntoViewIfNeeded();
-    await expect(live.getByText('Working v2')).toBeVisible();
+    await expect(live.getByText('Working v2').first()).toBeVisible();
     await expect(live.getByText('Preview unavailable')).toBeVisible();
     await expect(live.getByRole('link', { name: /Preview/ })).toHaveCount(0);
 

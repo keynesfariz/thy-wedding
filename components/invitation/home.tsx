@@ -83,8 +83,12 @@ function Video({
 function Hero({
   wedding,
   guest,
+  guestNameNode,
   staticVideoPreview = false,
-}: Context & { staticVideoPreview?: boolean }) {
+}: Context & {
+  guestNameNode?: ReactNode;
+  staticVideoPreview?: boolean;
+}) {
   const src = photo(wedding, wedding.hero_media_id);
   const text = copy[wedding.locale];
   const hero = wedding.features.hero;
@@ -133,7 +137,7 @@ function Hero({
             <div className="tw-guest-name-plate">
               <span className="tw-guest-name-label">{text.dear}</span>
               <strong className="tw-guest-name-value">
-                {guestName(wedding, guest)}
+                {guestNameNode ?? guestName(wedding, guest)}
               </strong>
             </div>
             <p className="tw-guest-copy">{text.welcome}</p>
@@ -259,11 +263,15 @@ export function Home({
   wishes,
   wishesNextCursor = null,
   featuredOccasion,
+  guestNameNode,
+  wishesSection,
   staticVideoPreview = false,
 }: Context & {
   wishes: Wish[];
   wishesNextCursor?: string | null;
   featuredOccasion?: ReactNode;
+  guestNameNode?: ReactNode;
+  wishesSection?: ReactNode;
   staticVideoPreview?: boolean;
 }) {
   const classes = {
@@ -317,14 +325,16 @@ export function Home({
       section(
         'wishes',
         'wishes',
-        <WishesSection
-          slug={wedding.slug}
-          locale={wedding.locale}
-          wishesTokenOnly={Boolean(wedding.wishes_token_only)}
-          guest={guest}
-          initialWishes={wishes}
-          initialNextCursor={wishesNextCursor}
-        />,
+        wishesSection ?? (
+          <WishesSection
+            slug={wedding.slug}
+            locale={wedding.locale}
+            wishesTokenOnly={Boolean(wedding.wishes_token_only)}
+            guest={guest}
+            initialWishes={wishes}
+            initialNextCursor={wishesNextCursor}
+          />
+        ),
       ),
   };
   return (
@@ -332,6 +342,7 @@ export function Home({
       <Hero
         wedding={wedding}
         guest={guest}
+        guestNameNode={guestNameNode}
         staticVideoPreview={staticVideoPreview}
       />
       {wedding.quote && (

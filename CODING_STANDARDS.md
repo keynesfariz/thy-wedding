@@ -9,6 +9,10 @@ Review-time standards for judgement calls not enforced by ESLint, Prettier, or F
 - **Shared primitives first:** Install and compose shadcn primitives (`bunx shadcn@latest add <name>`) for stateful overlays and menus (`DropdownMenu`, `Tooltip`, `Tabs`, `Dialog`, `Sheet`) instead of hand-rolling keyboard/dismissal behavior on `Collapsible`.
 - **Container-aware layouts:** Before placing an existing workspace component inside a narrower column or rail, inspect its internal grid/breakpoint classes to prevent squeezed multi-column layouts.
 
+## Public Invitation & PPR
+
+- **Keep animated shells outside `<Suspense>`:** On `/wedding/[slug]` routes under Cache Components PPR, never wrap `InvitationPageBody`, `PageHero`, or `<MotionReveal>` wrappers inside `<Suspense>`. Memoize request-time personalization with `React.cache` and suspend only the personalized leaf slots so prefetched static shells do not unmount and replay entrance animations when dynamic data streams in.
+
 ## URL-backed filters
 
 - Derive parser choices, menu options and filter types from one definition. Validate dynamic choices against the current Wedding.

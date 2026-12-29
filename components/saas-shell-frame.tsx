@@ -1,13 +1,5 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import {
-  LogOutIcon,
-  MenuIcon,
-  PanelLeftClose,
-  PanelLeftOpen,
-} from 'lucide-react';
-import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import {
@@ -23,6 +15,14 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { cn } from 'cn';
+import {
+  LogOutIcon,
+  MenuIcon,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
 import {
   SaasShellExpandedScope,
   SaasShellProvider,
@@ -143,7 +143,7 @@ function DesktopSidebar({
       data-sidebar-state={collapsed ? 'collapsed' : 'expanded'}
       className={cn(
         'bg-background hidden flex-col border-r transition-all duration-200 ease-out motion-reduce:transition-none md:sticky md:top-0 md:flex md:h-svh md:shrink-0',
-        collapsed ? 'md:w-14 md:px-2 md:py-3' : 'md:w-64 md:px-3 md:py-4',
+        collapsed ? 'md:w-14 md:px-2 md:py-4' : 'md:w-64 md:p-4',
       )}>
       <div
         className={cn(

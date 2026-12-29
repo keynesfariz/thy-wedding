@@ -43,20 +43,37 @@ type CurrentStyle = {
   themeConfig: ThemeConfig;
 };
 
+const UNESCAPED_CSS_ATTR_QUOTES =
+  /\[([a-zA-Z][\w-]*)\s*=\s*"([^"\\\r\n]*)"(\s+[iIsS])?\]/g;
+
+function parseExternalJson(
+  raw: string,
+): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(raw) };
+  } catch {
+    const repaired = raw.replace(UNESCAPED_CSS_ATTR_QUOTES, '[$1=\\"$2\\"$3]');
+    if (repaired === raw) return { ok: false };
+    try {
+      return { ok: true, value: JSON.parse(repaired) };
+    } catch {
+      return { ok: false };
+    }
+  }
+}
+
 function readOutput(raw: string, current: CurrentStyle) {
   if (!raw.trimStart().startsWith('{'))
     return { ...current, cssOverrides: raw, googleFonts: [] };
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
+  const decoded = parseExternalJson(raw);
+  if (!decoded.ok) {
     return {
       field: '',
       code: 'json',
       message: 'Paste valid JSON without Markdown or paste plain CSS.',
     };
   }
-  const parsed = structuredStyle.safeParse(json);
+  const parsed = structuredStyle.safeParse(decoded.value);
   if (!parsed.success) {
     const field = parsed.error.issues[0].path.join('.');
     return {

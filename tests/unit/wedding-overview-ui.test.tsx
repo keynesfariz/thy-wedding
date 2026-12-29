@@ -91,6 +91,37 @@ describe('OverviewHero', () => {
     expect(screen.queryByText('Past Ceremony')).toBeNull();
   });
 
+  it('caches countdown snapshot across back-to-back getSnapshot calls without warning', () => {
+    const baseNow = Date.parse('2026-12-29T10:00:00.000Z');
+    const futureStart = '2027-01-03T12:15:00.000Z';
+    let tick = 0;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => {
+      tick += 1;
+      return baseNow + tick;
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      render(
+        <OverviewHero
+          coupleName="Ada & Grace"
+          slug="ada-grace"
+          isPublished={false}
+          pinnedEvent={{ title: 'Akad Nikah', startAt: futureStart }}
+        />,
+      );
+
+      expect(screen.getByText('Akad Nikah')).toBeTruthy();
+      const snapshotWarnings = errorSpy.mock.calls.filter((args) =>
+        String(args[0]).includes('getSnapshot should be cached'),
+      );
+      expect(snapshotWarnings).toHaveLength(0);
+    } finally {
+      nowSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
+  });
+
   it('renders published link opening in a new tab with separate Copy link and manual clipboard fallback', async () => {
     writeTextMock.mockResolvedValueOnce(undefined);
 

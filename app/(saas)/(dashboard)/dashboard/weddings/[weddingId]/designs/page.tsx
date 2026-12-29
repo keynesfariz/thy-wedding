@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { PageHeader } from '@/components/saas-page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,6 +10,7 @@ import {
 import { getWedding } from '@/lib/auth/session';
 import { toDesignCardProps } from '@/lib/designs/card';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import Link from 'next/link';
 import { DesignCard, NewDesign } from './design-card';
 
 export default async function Page({
@@ -69,7 +69,7 @@ export default async function Page({
           </EmptyHeader>
         </Empty>
       )}
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {designs.map((design) => (
           <DesignCard
             key={design.id}

@@ -18,7 +18,11 @@ import {
 import './base.css';
 import './variants.css';
 
-function Opening({ wedding, guest }: Context) {
+function Opening({
+  wedding,
+  guest,
+  guestNameNode,
+}: Context & { guestNameNode?: ReactNode }) {
   if (!wedding.opening_cover_enabled) return null;
   const text = copy[wedding.locale];
   const src = photo(wedding, wedding.hero_media_id);
@@ -44,7 +48,7 @@ function Opening({ wedding, guest }: Context) {
         <div className="tw-cover-guest">
           <span className="tw-cover-guest-label">{text.dear}</span>
           <strong className="tw-cover-guest-name">
-            {guestName(wedding, guest)}
+            {guestNameNode ?? guestName(wedding, guest)}
           </strong>
         </div>
         <OpenInvitation locale={wedding.locale} />
@@ -234,13 +238,21 @@ const PAGE_TRANSITION = {
   default: 'none',
 } as const;
 
+export function InvalidInviteNotice({ locale }: { locale: Wedding['locale'] }) {
+  return <p className="tw-invite-notice">{copy[locale].invalid}</p>;
+}
+
 export function InvitationPageBody({
   wedding,
   guest,
   page,
+  notice,
+  guestNameNode,
   children,
 }: Context & {
   page: Page;
+  notice?: ReactNode;
+  guestNameNode?: ReactNode;
   children: ReactNode;
 }) {
   const text = copy[wedding.locale];
@@ -251,16 +263,23 @@ export function InvitationPageBody({
   const bannerStyle = banner.length
     ? (Object.fromEntries(banner) as CSSProperties)
     : undefined;
+  const noticeNode =
+    notice !== undefined
+      ? notice
+      : page !== 'rsvp' &&
+        guest?.invalid && <p className="tw-invite-notice">{text.invalid}</p>;
   const content = (
     <div style={bannerStyle}>
       {page === 'home' && (
         <div className="tw-portal-root">
-          <Opening wedding={wedding} guest={guest} />
+          <Opening
+            wedding={wedding}
+            guest={guest}
+            guestNameNode={guestNameNode}
+          />
         </div>
       )}
-      {page !== 'rsvp' && guest?.invalid && (
-        <p className="tw-invite-notice">{text.invalid}</p>
-      )}
+      {noticeNode}
       <Body wedding={wedding} page={page}>
         {children}
       </Body>
