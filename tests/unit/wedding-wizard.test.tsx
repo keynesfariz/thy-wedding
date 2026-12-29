@@ -41,6 +41,14 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 };
+document.head.append(
+  Object.assign(document.createElement('style'), {
+    textContent: '[popover]:not([hidden]) { display: block !important }',
+  }),
+);
+
+const STUDIO_ID = '11111111-1111-4111-8111-111111111111';
+const COMMUNITY_ID = '22222222-2222-4222-8222-222222222222';
 
 const catalog = [
   { code: 'base_wedding', label: 'Base Wedding', price_idr: 99_000 },
@@ -48,9 +56,40 @@ const catalog = [
   { code: 'feature_photo_gallery', label: 'Photo Gallery', price_idr: 39_000 },
 ];
 const designs = [
-  { id: '11111111-1111-4111-8111-111111111111', label: 'studio · Garden' },
+  {
+    id: STUDIO_ID,
+    name: 'Garden',
+    kind: 'studio' as const,
+    creatorDisplayName: null,
+    studioPriceIdr: 149_000,
+  },
+  {
+    id: COMMUNITY_ID,
+    name: 'Kembang',
+    kind: 'community' as const,
+    creatorDisplayName: 'Nadia',
+    studioPriceIdr: 0,
+  },
 ];
 const timeZones = ['UTC', 'Asia/Jakarta'];
+
+function advanceToStartingDesignStep() {
+  fireEvent.change(screen.getByLabelText('Bride full name'), {
+    target: { value: 'Ayu Lestari' },
+  });
+  fireEvent.change(screen.getByLabelText('Groom full name'), {
+    target: { value: 'Budi Santoso' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  fireEvent.change(screen.getByLabelText('Date and time'), {
+    target: { value: '2031-05-01T10:00' },
+  });
+  fireEvent.change(screen.getByLabelText('Venue name'), {
+    target: { value: 'Pendopo' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+}
 
 afterEach(() => {
   cleanup();
@@ -273,5 +312,178 @@ describe('Wedding setup Wizard', () => {
     expect(names).toContain('Bride full name');
     expect(names).toContain('Customize');
     await verifyAgentControls(agent, [['Bride full name', 'Ayu Lestari']]);
+
+    advanceToStartingDesignStep();
+    const stepThreeNames = expectNamedControls(agent);
+    expect(stepThreeNames).toContain('Starting design');
+    expect(stepThreeNames).toContain('Preview Garden');
+    expect(stepThreeNames).toContain('Preview Kembang');
+  });
+
+  it('renders a keyboard-operated starting design grid with distinct Blank and AI illustrations, sandboxed thumbnails, and independent enlarged preview', () => {
+    render(
+      <Wizard
+        askName={false}
+        catalog={catalog}
+        designs={designs}
+        timeZones={timeZones}
+      />,
+    );
+
+    // Thumbnails stay unmounted until Step 3 is active.
+    expect(document.querySelectorAll('iframe')).toHaveLength(0);
+
+    advanceToStartingDesignStep();
+
+    // Distinct Blank and Start with AI illustrations.
+    expect(document.querySelector('[data-illustration="blank"]')).toBeTruthy();
+    expect(document.querySelector('[data-illustration="ai"]')).toBeTruthy();
+
+    // Blank starter is selected by default with checkmark and border marker.
+    const blankRadio = screen.getByRole('radio', { name: /Blank starter/i });
+    expect(blankRadio.getAttribute('aria-checked')).toBe('true');
+    expect(
+      blankRadio
+        .closest('[data-slot="starting-design-card"]')
+        ?.getAttribute('data-selected'),
+    ).toBe('true');
+
+    // Eligible Studio and Open Community Designs show sandboxed lazy thumbnails, creator, name, and price/Free.
+    const gardenThumb = document.querySelector(
+      'iframe[title="Garden thumbnail"]',
+    );
+    expect(gardenThumb).toBeTruthy();
+    expect(gardenThumb?.getAttribute('sandbox')).toBe('');
+    expect(gardenThumb?.getAttribute('loading')).toBe('lazy');
+    expect(gardenThumb?.getAttribute('src')).toBe(
+      `/preview/gallery/${STUDIO_ID}?page=home&thumb=1`,
+    );
+    expect(screen.getByText('ThyWedding Studio')).toBeTruthy();
+    expect(screen.getByText('Nadia')).toBeTruthy();
+    expect(screen.getByText(/Rp\s*149\.000/)).toBeTruthy();
+
+    // Separate enlarged Preview opens a dialog without changing the selected design.
+    fireEvent.click(screen.getByRole('button', { name: 'Preview Garden' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    const previewFrame = document.querySelector(
+      'iframe[title="Garden enlarged preview"]',
+    );
+    expect(previewFrame?.getAttribute('sandbox')).toBe('');
+    expect(previewFrame?.getAttribute('src')).toBe(
+      `/preview/gallery/${STUDIO_ID}?page=home`,
+    );
+    expect(blankRadio.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(
+      document.querySelector('iframe[title="Garden enlarged preview"]'),
+    ).toBeNull();
+    expect(blankRadio.getAttribute('aria-checked')).toBe('true');
+
+    // Failed thumbnail falls back cleanly without changing selection.
+    fireEvent.error(gardenThumb!);
+    expect(screen.getByText(/Preview unavailable/i)).toBeTruthy();
+    expect(blankRadio.getAttribute('aria-checked')).toBe('true');
+
+    // Keyboard navigation moves selection within the radio group.
+    blankRadio.focus();
+    fireEvent.keyDown(blankRadio, { key: 'ArrowRight' });
+    const aiRadio = screen.getByRole('radio', { name: /Start with AI/i });
+    expect(aiRadio.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('updates the estimate when a paid Studio Design is selected or deselected and explains payment timing', () => {
+    render(
+      <Wizard
+        askName={false}
+        catalog={catalog}
+        designs={designs}
+        timeZones={timeZones}
+      />,
+    );
+
+    advanceToStartingDesignStep();
+
+    // Base wedding only (Rp 99.000) when Blank is selected.
+    expect(screen.getByText(/Estimated total Rp\s*99\.000/)).toBeTruthy();
+    expect(screen.getByText(/pay only when publishing/i)).toBeTruthy();
+
+    // Selecting paid Studio Design adds Rp 149.000 -> Rp 248.000.
+    fireEvent.click(screen.getByRole('radio', { name: /Garden/i }));
+    expect(screen.getByText(/Estimated total Rp\s*248\.000/)).toBeTruthy();
+    expect(screen.getByText(/Includes Garden/i)).toBeTruthy();
+    expect(screen.getByText(/pay only when publishing/i)).toBeTruthy();
+
+    // Switching to Free Community Design removes the Studio Design charge.
+    fireEvent.click(screen.getByRole('radio', { name: /Kembang/i }));
+    expect(screen.getByText(/Estimated total Rp\s*99\.000/)).toBeTruthy();
+    expect(screen.queryByText(/Includes Garden/i)).toBeNull();
+  });
+
+  it('retains Blank and Start with AI when the gallery is empty and explains an unavailable incoming remix', () => {
+    mockSearchParams.value = new URLSearchParams(
+      'remix=33333333-3333-4333-8333-333333333333',
+    );
+    render(
+      <Wizard
+        askName={false}
+        catalog={catalog}
+        designs={[]}
+        timeZones={timeZones}
+      />,
+    );
+
+    advanceToStartingDesignStep();
+
+    expect(
+      screen
+        .getByRole('radio', { name: /Blank starter/i })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(screen.getByRole('radio', { name: /Start with AI/i })).toBeTruthy();
+    expect(screen.getByText(/no longer available/i)).toBeTruthy();
+    expect(screen.getByText(/No Shared Gallery designs/i)).toBeTruthy();
+  });
+
+  it('explains availability loss on submit, removes the unavailable design, and allows reselection', async () => {
+    mockSearchParams.value = new URLSearchParams(`remix=${STUDIO_ID}`);
+    mockCreateWedding.mockResolvedValueOnce({
+      field: 'design',
+      unavailableDesignId: STUDIO_ID,
+      message:
+        'This starting design is no longer available in the Shared Gallery. Choose another starting design to continue.',
+    });
+
+    render(
+      <Wizard
+        askName={false}
+        catalog={catalog}
+        designs={designs}
+        timeZones={timeZones}
+      />,
+    );
+
+    advanceToStartingDesignStep();
+    expect(
+      screen
+        .getByRole('radio', { name: /Garden/i })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create wedding' }));
+
+    expect(
+      await screen.findByText(
+        /This starting design is no longer available in the Shared Gallery/i,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: /Garden/i })).toBeNull();
+    expect(
+      screen
+        .getByRole('radio', { name: /Blank starter/i })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+    // Paid Studio Design charge is removed from the estimate after fallback to Blank.
+    expect(screen.getByText(/Estimated total Rp\s*99\.000/)).toBeTruthy();
   });
 });

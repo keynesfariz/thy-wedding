@@ -1,5 +1,6 @@
 'use server';
 import { redirect } from 'next/navigation';
+import { z } from 'zod';
 import { getProfile, requireUser } from '@/lib/auth/session';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -9,9 +10,15 @@ import { buildAutomaticSlug } from './suggest-slug';
 const INVALID_SLUG_MESSAGE =
   'Use 3–80 lowercase letters or numbers separated by single hyphens.';
 
+const UNAVAILABLE_DESIGN_MESSAGE =
+  'This starting design is no longer available in the Shared Gallery. Choose another starting design to continue.';
+
+const designIdSchema = z.guid();
+
 type CreateWeddingError = {
   message: string;
-  field?: 'slug';
+  field?: 'slug' | 'design';
+  unavailableDesignId?: string;
 };
 
 export async function checkSlug(slug: string) {
@@ -107,6 +114,40 @@ async function provisionWedding({
   return initial;
 }
 
+async function verifyStartingDesign(
+  design: string,
+): Promise<CreateWeddingError | null> {
+  if (!design || design === 'blank' || design === 'ai') return null;
+  if (!designIdSchema.safeParse(design).success) {
+    return {
+      field: 'design',
+      unavailableDesignId: design,
+      message: UNAVAILABLE_DESIGN_MESSAGE,
+    };
+  }
+  const { data, error } = await createSupabaseAdminClient()
+    .from('public_gallery_designs')
+    .select('design_id')
+    .eq('design_id', design)
+    .or('kind.eq.studio,tier.eq.open')
+    .maybeSingle();
+  if (error) {
+    return {
+      field: 'design',
+      message:
+        'Unable to verify this starting design right now. Please try again.',
+    };
+  }
+  if (!data) {
+    return {
+      field: 'design',
+      unavailableDesignId: design,
+      message: UNAVAILABLE_DESIGN_MESSAGE,
+    };
+  }
+  return null;
+}
+
 export async function createWedding(
   form: FormData,
 ): Promise<CreateWeddingError> {
@@ -115,6 +156,8 @@ export async function createWedding(
   if (details.customMode && !validSlug(details.custom)) {
     return { field: 'slug', message: INVALID_SLUG_MESSAGE };
   }
+  const designError = await verifyStartingDesign(details.design);
+  if (designError) return designError;
   const { data, error } = await provisionWedding(details);
   if (error) return creationError(error.code, details.customMode);
   const path = '/dashboard/weddings/' + data.wedding_id;
