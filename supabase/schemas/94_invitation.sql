@@ -48,10 +48,13 @@ returns jsonb language sql stable security invoker set search_path='' as $$
           select jsonb_agg(
             jsonb_build_object(
               'meal_option_id', s.meal_option_id,
-              'quantity', s.quantity
+              'quantity', s.quantity,
+              'label', m.label
             )
+            order by m.sort_order, m.id
           )
           from public.rsvp_meal_selections s
+          join public.occasion_meal_options m on m.id = s.meal_option_id
           where s.guest_occasion_rsvp_id = r.id
         ),
         '[]'::jsonb
