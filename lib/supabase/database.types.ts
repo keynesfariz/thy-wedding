@@ -1740,9 +1740,35 @@ export type Database = {
         };
         Returns: Json;
       };
+      delete_occasion_rundown_item: {
+        Args: {
+          p_expected?: Json;
+          p_item_id: string;
+          p_occasion_id: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
+      };
       reorder_events: {
         Args: { p_ids: string[]; p_occasion_id?: string; p_wedding_id: string };
         Returns: undefined;
+      };
+      reorder_occasion_rundown_items: {
+        Args: {
+          p_ids: string[];
+          p_occasion_id: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
+      };
+      save_occasion_rundown_item: {
+        Args: {
+          p_expected?: Json;
+          p_item: Json;
+          p_occasion_id: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
       };
       reorder_home: {
         Args: { p_keys: string[]; p_wedding_id: string };

@@ -90,6 +90,35 @@ function parseExpected<T>(
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false };
 }
 
+async function handleMutationError<T extends { id: string }>(
+  db: DB,
+  spec: SectionSpec<T>,
+  weddingId: string,
+  occasionId: string,
+  itemId: string,
+  errorMessage: string | undefined,
+  messages: { conflict: string; fallback: string },
+): Promise<OccasionSectionResult<T>> {
+  if (!isConflictMessage(errorMessage)) {
+    return { ok: false, code: 'error', message: messages.fallback };
+  }
+  const latestState = await fetchLatest(
+    db,
+    weddingId,
+    occasionId,
+    spec.section,
+    spec.schema,
+    itemId,
+  );
+  return {
+    ok: false,
+    code: 'conflict',
+    message: messages.conflict,
+    items: latestState.items,
+    latest: latestState.latest,
+  };
+}
+
 async function saveSectionItem<T extends { id: string }>(
   spec: SectionSpec<T>,
   weddingId: string,
@@ -120,7 +149,7 @@ async function saveSectionItem<T extends { id: string }>(
   }
 
   const db = await createSupabaseServerClient();
-  const { data, error } = await db.rpc('save_occasion_section_item', {
+  const rpcResult = await db.rpc('save_occasion_section_item', {
     p_wedding_id: weddingId,
     p_occasion_id: parsedOccasionId.data,
     p_section: spec.section,
@@ -128,29 +157,20 @@ async function saveSectionItem<T extends { id: string }>(
     p_expected: parsedExpected.value as unknown as Json | undefined,
   });
 
-  if (error) {
-    if (isConflictMessage(error.message)) {
-      const { items, latest } = await fetchLatest(
-        db,
-        weddingId,
-        parsedOccasionId.data,
-        spec.section,
-        spec.schema,
-        parsedItem.data.id,
-      );
-      return {
-        ok: false,
-        code: 'conflict',
-        message: 'This entry was updated elsewhere. Your draft is still here.',
-        items,
-        latest,
-      };
-    }
-    return {
-      ok: false,
-      code: 'error',
-      message: 'Unable to save right now. Check your connection and try again.',
-    };
+  if (rpcResult.error) {
+    return handleMutationError(
+      db,
+      spec,
+      weddingId,
+      parsedOccasionId.data,
+      parsedItem.data.id,
+      rpcResult.error.message,
+      {
+        conflict: 'This entry was updated elsewhere. Your draft is still here.',
+        fallback:
+          'Unable to save right now. Check your connection and try again.',
+      },
+    );
   }
 
   invalidateImmediate([
@@ -158,7 +178,7 @@ async function saveSectionItem<T extends { id: string }>(
     cacheTags.weddingSlug(wedding.slug),
   ]);
   refresh();
-  return { ok: true, items: parseList(spec.schema, data) };
+  return { ok: true, items: parseList(spec.schema, rpcResult.data) };
 }
 
 async function deleteSectionItem<T extends { id: string }>(
@@ -177,7 +197,7 @@ async function deleteSectionItem<T extends { id: string }>(
   }
 
   const db = await createSupabaseServerClient();
-  const { data, error } = await db.rpc('delete_occasion_section_item', {
+  const rpcResult = await db.rpc('delete_occasion_section_item', {
     p_wedding_id: weddingId,
     p_occasion_id: parsedOccasionId.data,
     p_section: spec.section,
@@ -185,30 +205,20 @@ async function deleteSectionItem<T extends { id: string }>(
     p_expected: parsedExpected.value as unknown as Json | undefined,
   });
 
-  if (error) {
-    if (isConflictMessage(error.message)) {
-      const { items, latest } = await fetchLatest(
-        db,
-        weddingId,
-        parsedOccasionId.data,
-        spec.section,
-        spec.schema,
-        parsedId.data,
-      );
-      return {
-        ok: false,
-        code: 'conflict',
-        message:
+  if (rpcResult.error) {
+    return handleMutationError(
+      db,
+      spec,
+      weddingId,
+      parsedOccasionId.data,
+      parsedId.data,
+      rpcResult.error.message,
+      {
+        conflict:
           'This entry was updated elsewhere. Refresh to review before removing.',
-        items,
-        latest,
-      };
-    }
-    return {
-      ok: false,
-      code: 'error',
-      message: 'Unable to remove this entry right now. Try again.',
-    };
+        fallback: 'Unable to remove this entry right now. Try again.',
+      },
+    );
   }
 
   invalidateImmediate([
@@ -216,7 +226,7 @@ async function deleteSectionItem<T extends { id: string }>(
     cacheTags.weddingSlug(wedding.slug),
   ]);
   refresh();
-  return { ok: true, items: parseList(spec.schema, data) };
+  return { ok: true, items: parseList(spec.schema, rpcResult.data) };
 }
 
 export async function saveOccasionInformationItem(

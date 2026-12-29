@@ -331,7 +331,7 @@ describe('Guest Information & Travel sections (#126)', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Ceremony' }));
-    fireEvent.change(screen.getByLabelText(/^Title/), {
+    fireEvent.change(screen.getByLabelText(/^Event title/), {
       target: { value: 'Ceremony Unsaved Draft' },
     });
 
@@ -354,9 +354,9 @@ describe('Guest Information & Travel sections (#126)', () => {
     expect(mockSaveEvents).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('tab', { name: /Details & Venue/ }));
-    expect((screen.getByLabelText(/^Title/) as HTMLInputElement).value).toBe(
-      'Ceremony Unsaved Draft',
-    );
+    expect(
+      (screen.getByLabelText(/^Event title/) as HTMLInputElement).value,
+    ).toBe('Ceremony Unsaved Draft');
   });
 
   it('supports ui-sdk agent controls for adding a Guest Information entry with an icon', async () => {

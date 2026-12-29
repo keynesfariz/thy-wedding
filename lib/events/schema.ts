@@ -26,7 +26,7 @@ export const coordinates = z
 
 const required = z.string().trim().min(1);
 const title = required.max(120);
-const maps = https.refine((value) => {
+export const googleMapsUrl = https.refine((value) => {
   const { hostname, pathname } = new URL(value);
   if (hostname === 'maps.google.com') return true;
   if (hostname === 'maps.app.goo.gl') return pathname.length > 1;
@@ -52,7 +52,7 @@ export function core(defaultZone: string) {
       venue_name: z.string(),
       venue_address: z.string(),
       coordinates,
-      google_maps_url: z.union([z.literal(''), maps]),
+      google_maps_url: z.union([z.literal(''), googleMapsUrl]),
     })
     .transform(
       (
@@ -111,6 +111,13 @@ export const dress = z
   }, 'Choose distinct inspiration photos');
 const item = { id: z.uuid(), title: required };
 const time = z.iso.time({ precision: -1 });
+export const rundownItem = z.strictObject({
+  ...item,
+  start_time: time,
+  end_time: z.union([time, z.literal('')]).optional(),
+  description: z.string().trim().optional(),
+});
+export type RundownItem = z.infer<typeof rundownItem>;
 
 export const informationItem = z
   .strictObject({
@@ -143,14 +150,7 @@ export type InformationItem = z.infer<typeof informationItem>;
 export type TravelBlock = z.infer<typeof travelBlock>;
 
 export const sections = {
-  rundown_items: z.array(
-    z.strictObject({
-      ...item,
-      start_time: time,
-      end_time: z.union([time, z.literal('')]).optional(),
-      description: z.string().optional(),
-    }),
-  ),
+  rundown_items: z.array(rundownItem),
   information_items: z.array(informationItem),
   travel_blocks: z.array(travelBlock),
 };
