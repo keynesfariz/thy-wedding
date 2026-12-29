@@ -120,6 +120,12 @@ export function BillingWorkspace({
     setActiveTab(resolvedInitialTab);
   }
 
+  const pendingOrder = useMemo(
+    () =>
+      orders.find((order) => order.status === 'pending_verification') ?? null,
+    [orders],
+  );
+
   const historyCount = useMemo(
     () => reconcileTransactionHistory(orders, paymentHistories).entries.length,
     [orders, paymentHistories],
@@ -198,7 +204,9 @@ export function BillingWorkspace({
             weddingStatus={weddingStatus}
             checkout={checkout}
             hasPendingOrder={hasPendingOrder}
+            pendingOrder={pendingOrder}
             isOwner={isOwner}
+            locale={locale}
           />
         </TabsContent>
 
