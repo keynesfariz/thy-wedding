@@ -1308,7 +1308,9 @@
   gap: 1rem;
 }
 .tw-invitation-root .tw-info-title {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   font-size: 0.9rem;
   font-weight: 600;
   margin-bottom: 0.2rem;
@@ -1426,6 +1428,9 @@
   color: var(--tw-accent);
 }
 .tw-invitation-root .tw-travel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   margin: 0;
   font-size: 0.95rem;
   font-weight: 600;

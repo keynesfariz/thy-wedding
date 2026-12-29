@@ -126,18 +126,33 @@ test('edit occasion sections and general settings with independent drafts', asyn
   await expect(page.getByText(/Rundown saved/)).toBeVisible();
 
   await tab('Guest Information');
-  await click('Add note');
+  await expect(
+    page.getByText(/Information shown on the invitation for /i),
+  ).toBeVisible();
+  await click('Add guest information');
   await fill(/^Title/, 'Access');
-  await fill('Body', 'Lift');
-  await click('Save information');
-  await expect(page.getByText(/Guest Information saved/)).toBeVisible();
+  await fill(/^Body/, 'Lift');
+  await fill('Lucide icon', 'info');
+  await page.getByRole('button', { name: 'Info', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Clear Info', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Clear Info', exact: true }).click();
+  await page.getByRole('button', { name: 'Info', exact: true }).click();
+  await click('Save changes');
+  await expect(page.getByText(/guest information saved\./i)).toBeVisible();
+  await expect(page.locator('[data-lucide-icon="Info"]')).toBeVisible();
 
   await tab('Travel');
-  await click('Add travel block');
+  await click('Add travel tip');
+  await fill(/^Category/, 'Parking');
   await fill(/^Title/, 'Valet');
-  await fill('Description', 'At the entrance');
-  await click('Save travel');
-  await expect(page.getByText(/Travel saved/)).toBeVisible();
+  await fill(/^Description/, 'At the entrance');
+  await fill('Lucide icon', 'car');
+  await page.getByRole('button', { name: 'Car', exact: true }).click();
+  await click('Save changes');
+  await expect(page.getByText(/travel tip saved\./i)).toBeVisible();
+  await expect(page.locator('[data-lucide-icon="Car"]')).toBeVisible();
 
   await tab('Meal Options');
   await fill(/^Label/, 'Vegan');
@@ -163,10 +178,16 @@ test('edit occasion sections and general settings with independent drafts', asyn
     .getByRole('button', { name: /^Edit / })
     .first()
     .click({ timeout: 8000 });
+  await tab('Guest Information');
+  await expect(page.getByText('Access', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-lucide-icon="Info"]')).toBeVisible();
+
+  await tab('Travel');
+  await expect(page.getByText('Valet', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-lucide-icon="Car"]')).toBeVisible();
+
   for (const [name, value] of [
-    ['Guest Information', 'Access'],
     ['Rundown', 'Toast'],
-    ['Travel', 'Valet'],
     ['Meal Options', 'Vegan'],
   ]) {
     await tab(name);

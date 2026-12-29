@@ -20,6 +20,7 @@ import type { EventLabelsDraft } from '@/lib/events/labels';
 import type { Tables } from '@/lib/supabase/database.types';
 import type { Change, Occasion } from './types';
 import { Blocks, Meals } from './sections';
+import { GuestInformationSection, TravelSection } from './info-travel-sections';
 import { Attire, Labels } from './dress';
 import { Core } from './core';
 import { saveEvents } from './actions';
@@ -408,14 +409,12 @@ function EventEditorView({
     {
       id: 'information',
       name: 'Guest Information',
-      body: (
-        <Blocks kind="information_items" event={event} save={saveSection} />
-      ),
+      body: <GuestInformationSection weddingId={id} event={event} />,
     },
     {
       id: 'travel',
       name: 'Travel',
-      body: <Blocks kind="travel_blocks" event={event} save={saveSection} />,
+      body: <TravelSection weddingId={id} event={event} />,
     },
     {
       id: 'meals',

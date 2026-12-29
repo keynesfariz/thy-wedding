@@ -1621,6 +1621,16 @@ export type Database = {
           used_bytes: number;
         }[];
       };
+      delete_occasion_section_item: {
+        Args: {
+          p_expected?: Json;
+          p_item_id: string;
+          p_occasion_id: string;
+          p_section: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
+      };
       expire_stale_pending_media: {
         Args: { p_wedding_id?: string };
         Returns: undefined;
@@ -1823,6 +1833,16 @@ export type Database = {
           replaced: string;
           saved: string;
         }[];
+      };
+      save_occasion_section_item: {
+        Args: {
+          p_expected?: Json;
+          p_item: Json;
+          p_occasion_id: string;
+          p_section: string;
+          p_wedding_id: string;
+        };
+        Returns: Json;
       };
       studio_design_locked: { Args: { p_design_id: string }; Returns: boolean };
       submit_billing_order: {
