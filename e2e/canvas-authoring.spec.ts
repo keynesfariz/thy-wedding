@@ -93,7 +93,7 @@ async function refund(page: Page, owner: string) {
   expect(failed.last).toMatchObject({
     phase: 'failed',
     refunded: true,
-    errorCode: 'invalid_output',
+    errorCode: 'unsafe_css',
   });
   const feedback =
     'Generation failed. Select Generate to retry. 1 AI Credit refunded.';

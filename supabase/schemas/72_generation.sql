@@ -12,7 +12,11 @@ REVOKE ALL ON FUNCTION private.protect_running_generation() FROM PUBLIC, anon, a
 CREATE TRIGGER protect_running_generation BEFORE DELETE ON public.generation_runs
 FOR EACH ROW EXECUTE FUNCTION private.protect_running_generation();
 
-CREATE FUNCTION public.refund_generation_credit(p_run_id uuid, p_error_code text)
+CREATE FUNCTION public.refund_generation_credit(
+  p_run_id uuid,
+  p_error_code text,
+  p_error_detail jsonb DEFAULT NULL
+)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   r public.generation_runs;
@@ -39,13 +43,15 @@ BEGIN
       r.credit_refunded_at := now();
     END IF;
   END IF;
-  UPDATE public.generation_runs SET status='failed', phase='failed', error_code=coalesce(error_code,p_error_code),
+  UPDATE public.generation_runs
+  SET status='failed', phase='failed', error_code=coalesce(error_code,p_error_code),
+    error_detail=coalesce(error_detail,p_error_detail),
     completed_at=coalesce(completed_at,now()), credit_refunded_at=r.credit_refunded_at
-    WHERE id=r.id;
+  WHERE id=r.id;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.refund_generation_credit(uuid,text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.refund_generation_credit(uuid,text) TO service_role;
+REVOKE ALL ON FUNCTION public.refund_generation_credit(uuid,text,jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.refund_generation_credit(uuid,text,jsonb) TO service_role;
 
 CREATE FUNCTION public.reclaim_stale_generation_runs(p_design_id uuid DEFAULT NULL)
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
