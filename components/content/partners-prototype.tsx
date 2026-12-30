@@ -7,24 +7,9 @@
  * Mutations are stubbed in memory (no persistence).
  */
 
-import { useId, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import {
-  ArrowLeftRight,
-  Check,
-  RotateCcw,
-  Save,
-  UserRound,
-} from 'lucide-react';
-import type { z } from 'zod';
-import { partners as partnersSchema } from '@/lib/content/schema';
-import {
-  derivePartnerLabels,
-  ROLE_SUGGESTIONS,
-  type PartnerLabels,
-} from '@/lib/content/partner-labels';
-import { prunePortraits, useMediaDraft } from '@/components/media-upload';
+import { MediaPickerDialog } from '@/components/media-picker';
 import { useStorage } from '@/components/media-storage';
+import { prunePortraits, useMediaDraft } from '@/components/media-upload';
 import {
   PrototypeSwitcher,
   type PrototypeVariant,
@@ -34,8 +19,27 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Photo, TextField, type Media } from './fields';
+import {
+  derivePartnerLabels,
+  ROLE_SUGGESTIONS,
+  type PartnerLabels,
+} from '@/lib/content/partner-labels';
+import { partners as partnersSchema } from '@/lib/content/schema';
 import type { Tables } from '@/lib/supabase/database.types';
+import {
+  ArrowLeftRight,
+  Camera,
+  Check,
+  ImagePlus,
+  RotateCcw,
+  Save,
+  UserRound,
+  X,
+} from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { useId, useState } from 'react';
+import type { z } from 'zod';
+import { Photo, TextField, type Media } from './fields';
 
 type Partner = z.infer<typeof partnersSchema>[number];
 
@@ -71,18 +75,26 @@ interface VariantProps {
   onCancel: () => void;
 }
 
+function resolvePortraitUrl(
+  id: string | null | undefined,
+  media: Media,
+  images: readonly { id: string; url: string }[],
+) {
+  if (!id) return undefined;
+  return media.urls[id] ?? images.find((m) => m.id === id)?.url;
+}
+
 function PartnerAvatarPreview({
   partner,
+  media,
   fallbackLabel,
 }: {
   partner: Partner;
+  media: Media;
   fallbackLabel: string;
 }) {
   const storage = useStorage();
-  const item = partner.photo_media_id
-    ? storage.images.find((m) => m.id === partner.photo_media_id)
-    : null;
-  const url = item?.url ?? null;
+  const url = resolvePortraitUrl(partner.photo_media_id, media, storage.images);
 
   return (
     <div className="bg-muted text-muted-foreground flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border">
@@ -100,14 +112,89 @@ function PartnerAvatarPreview({
   );
 }
 
+function IntegratedPortraitAvatar({
+  partner,
+  media,
+  label,
+  fallbackLabel,
+  onChange,
+}: {
+  partner: Partner;
+  media: Media;
+  label: string;
+  fallbackLabel: string;
+  onChange: (id: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const storage = useStorage();
+  const id = partner.photo_media_id;
+  const url = resolvePortraitUrl(id, media, storage.images);
+  const actionLabel = id ? `Replace ${label}` : `Choose or upload ${label}`;
+  const altText = partner.nickname || partner.full_name || fallbackLabel;
+
+  return (
+    <>
+      <div className="relative shrink-0">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label={actionLabel}
+          title={actionLabel}
+          className="group bg-muted text-muted-foreground hover:border-primary/60 focus-visible:ring-ring relative flex size-24 items-center justify-center overflow-hidden rounded-full border-2 border-dashed transition-colors focus-visible:ring-2 focus-visible:outline-none data-[has-photo=true]:border-solid"
+          data-has-photo={Boolean(id)}>
+          {url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={url} alt={altText} className="size-full object-cover" />
+          ) : (
+            <div className="flex flex-col items-center justify-center gap-1 px-2 text-center">
+              <ImagePlus className="size-5" />
+              <span className="text-[10px] leading-tight font-medium">
+                Add photo
+              </span>
+            </div>
+          )}
+          <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100">
+            <Camera className="size-5" />
+          </span>
+        </button>
+
+        {id && (
+          <button
+            type="button"
+            onClick={() => onChange(null)}
+            aria-label={`Remove ${label}`}
+            title={`Remove ${label}`}
+            className="bg-background text-muted-foreground hover:text-destructive absolute -top-0.5 -right-0.5 flex size-6 items-center justify-center rounded-full border shadow-xs transition-colors">
+            <X className="size-3.5" />
+          </button>
+        )}
+      </div>
+
+      <MediaPickerDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Select ${label}`}
+        weddingId={media.weddingId}
+        category="partner"
+        exclude={id ? [id] : []}
+        onConfirm={(selected) => {
+          if (selected[0]) onChange(selected[0].id);
+        }}
+      />
+    </>
+  );
+}
+
 function PrototypeActionBar({
   dirty,
   savedMessage,
+  onSwap,
   onSave,
   onCancel,
 }: {
   dirty: boolean;
   savedMessage: string;
+  onSwap?: () => void;
   onSave: () => void;
   onCancel: () => void;
 }) {
@@ -130,7 +217,13 @@ function PrototypeActionBar({
           </span>
         )}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {onSwap && (
+          <Button type="button" variant="outline" onClick={onSwap}>
+            <ArrowLeftRight className="size-4" />
+            Swap order
+          </Button>
+        )}
         <Button
           type="button"
           variant="outline"
@@ -161,6 +254,7 @@ function VariantA({
   dirty,
   savedMessage,
   onUpdate,
+  onSwap,
   onSave,
   onCancel,
 }: VariantProps) {
@@ -169,23 +263,34 @@ function VariantA({
       <div className="grid gap-6 lg:grid-cols-2">
         {rows.map((item, index) => (
           <Card key={index} className="min-w-0">
-            <CardContent className="flex flex-col gap-5 pt-6">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <PartnerAvatarPreview
+            <CardContent className="flex flex-col gap-5">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-4">
+                  <IntegratedPortraitAvatar
                     partner={item}
+                    media={media}
+                    label={labels[index].portrait}
                     fallbackLabel={`Partner ${index + 1}`}
+                    onChange={(photo_media_id) =>
+                      onUpdate(index, { photo_media_id })
+                    }
                   />
                   <div className="min-w-0">
-                    <h2 className="truncate text-base font-semibold">
-                      {item.nickname || item.full_name || `Partner ${index + 1}`}
-                    </h2>
-                    <p className="text-muted-foreground truncate text-xs">
-                      {item.role_label || `Partner ${index + 1}`}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="truncate text-lg font-semibold">
+                        {item.nickname ||
+                          item.full_name ||
+                          `Partner ${index + 1}`}
+                      </h2>
+                      <Badge>{item.role_label || `Partner ${index + 1}`}</Badge>
+                    </div>
+                    {!item.photo_media_id && (
+                      <p className="text-muted-foreground mt-1 text-xs">
+                        Choose or upload {labels[index].portrait}
+                      </p>
+                    )}
                   </div>
                 </div>
-                <Badge variant="secondary">Partner {index + 1}</Badge>
               </div>
 
               <Separator />
@@ -229,18 +334,6 @@ function VariantA({
                   }
                 />
               </div>
-
-              <Separator />
-
-              <Photo
-                media={media}
-                category="partner"
-                label={labels[index].portrait}
-                id={item.photo_media_id}
-                onChange={(photo_media_id) =>
-                  onUpdate(index, { photo_media_id })
-                }
-              />
             </CardContent>
           </Card>
         ))}
@@ -249,6 +342,7 @@ function VariantA({
       <PrototypeActionBar
         dirty={dirty}
         savedMessage={savedMessage}
+        onSwap={onSwap}
         onSave={onSave}
         onCancel={onCancel}
       />
@@ -287,11 +381,12 @@ function VariantB({
               onClick={() => setActiveTab(String(index))}
               className={`flex items-center gap-3 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
                 activeTab === String(index)
-                  ? 'bg-background shadow-xs ring-border ring-1'
+                  ? 'bg-background ring-border shadow-xs ring-1'
                   : 'hover:bg-background/60'
               }`}>
               <PartnerAvatarPreview
                 partner={item}
+                media={media}
                 fallbackLabel={`Partner ${index + 1}`}
               />
               <div>
@@ -331,7 +426,7 @@ function VariantB({
         {rows.map((item, index) => (
           <TabsContent key={index} value={String(index)} className="pt-5">
             <Card>
-              <CardContent className="grid gap-8 pt-6 md:grid-cols-[240px_1fr]">
+              <CardContent className="grid gap-8 md:grid-cols-[240px_1fr]">
                 {/* Portrait Column */}
                 <div className="flex flex-col gap-3">
                   <div>
@@ -383,7 +478,9 @@ function VariantB({
                   <Separator />
 
                   <div className="space-y-4">
-                    <h3 className="text-sm font-medium">Details &amp; Family</h3>
+                    <h3 className="text-sm font-medium">
+                      Details &amp; Family
+                    </h3>
                     <TextField
                       label="Parent attribution"
                       value={item.parent_attribution}
@@ -409,6 +506,7 @@ function VariantB({
       <PrototypeActionBar
         dirty={dirty}
         savedMessage={savedMessage}
+        onSwap={onSwap}
         onSave={onSave}
         onCancel={onCancel}
       />
@@ -518,6 +616,7 @@ function VariantC({
       <PrototypeActionBar
         dirty={dirty}
         savedMessage={savedMessage}
+        onSwap={onSwap}
         onSave={onSave}
         onCancel={onCancel}
       />
