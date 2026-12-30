@@ -10,7 +10,11 @@ import { parseColor, formatColor } from '@ui-sdk/core/color';
 import type { ThemeConfig } from './theme-config';
 import { aiVariables, resolvedValue } from './css-values';
 import { parseCssColor, contrastRatio, compositeOver } from './eval-checks';
-import { hookSelectors, slots } from './hooks';
+import {
+  directSelectors,
+  KEYFRAMES_SELECTOR,
+  UNSUPPORTED_SELECTOR,
+} from './hooks';
 
 type Palette = Record<string, string>;
 type Context = {
@@ -20,10 +24,6 @@ type Context = {
   large: Set<string>;
   fullBleed: boolean;
 };
-const direct = new Set([
-  ...hookSelectors,
-  ...slots.map((slot) => '[data-slot="' + slot + '"]'),
-]);
 const headings = new Set([
   '.tw-section-title',
   '.tw-story-heading',
@@ -112,7 +112,7 @@ const protectedPaint =
 const heroOverlay =
   /^\.tw-(?:hero-(?:content|grid|scrim|quote)|couple-names|ampersand|partner-name|wedding-date|wedding-meta)$/;
 const paintable = new Set(
-  [...direct].filter((target) => !protectedPaint.test(target)),
+  [...directSelectors].filter((target) => !protectedPaint.test(target)),
 );
 function paint(target: string, item: Declaration, context: Context) {
   const { property } = item;
@@ -161,7 +161,8 @@ function structuralOverride(
   target: string,
   value: string,
 ): boolean | null {
-  if (property === 'font-size') return direct.has(target) && fontSize(value);
+  if (property === 'font-size')
+    return directSelectors.has(target) && fontSize(value);
   if (property === 'line-height') return Number(value) >= 1;
   if (property === 'z-index') return safeZIndex(value);
   return null;
@@ -226,13 +227,11 @@ function ruleViolations(
   context: Context,
 ): ContrastViolation[] {
   if (atruleName === 'keyframes') {
-    return [{ selector: '@keyframes', reason: 'motion' }];
+    return [{ selector: KEYFRAMES_SELECTOR, reason: 'motion' }];
   }
   const targets = targetsOf(rule);
   if (!targets.length) {
-    return [
-      { selector: 'unsupported selector', reason: 'unsupported_selector' },
-    ];
+    return [{ selector: UNSUPPORTED_SELECTOR, reason: 'unsupported_selector' }];
   }
   const conditional = Boolean(atruleName);
   return rule.block.children

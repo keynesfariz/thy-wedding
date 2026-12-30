@@ -1,4 +1,4 @@
-import { hookSelectors, slots } from './hooks';
+import { knownViolationSelectors } from './hooks';
 import { withoutContacts } from './privacy';
 import type { sanitizeGeneratedDesign } from './quality';
 
@@ -33,12 +33,16 @@ type ContrastViolation = Extract<
   { code: 'invalid_contrast' }
 >['violations'][number];
 
-const knownSelectors = new Set([
-  ...hookSelectors,
-  ...slots.map((slot) => `[data-slot="${slot}"]`),
-  '@keyframes',
-  'unsupported selector',
-]);
+export type GenerationErrorCode =
+  | QualityFailure['code']
+  | 'schema_validation'
+  | 'timeout'
+  | 'generation_failed';
+
+export type GenerationFailureOutcome = {
+  code: GenerationErrorCode;
+  detail: GenerationErrorDetail;
+};
 
 function safeViolationValue(value: string | undefined) {
   if (!value || value.length > 64) return undefined;
@@ -50,7 +54,7 @@ function sanitizeViolation(
   violation: ContrastViolation,
 ): SafeContrastViolation {
   const result: SafeContrastViolation = {
-    selector: knownSelectors.has(violation.selector)
+    selector: knownViolationSelectors.has(violation.selector)
       ? violation.selector
       : 'custom_selector',
   };
@@ -89,8 +93,8 @@ export function failureOutcome(
   stage: GenerationStage,
   error: unknown,
   aborted: boolean,
-  repair: { code: string; detail: GenerationErrorDetail } | null,
-): { code: string; detail: GenerationErrorDetail } {
+  repair: GenerationFailureOutcome | null,
+): GenerationFailureOutcome {
   if (aborted) return { code: 'timeout', detail: { stage, reason: 'timeout' } };
   if (repair) return repair;
   if (error instanceof ContentFilterError) {

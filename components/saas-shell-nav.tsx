@@ -60,56 +60,43 @@ function isSubgroup(entry: SidebarNavEntry): entry is SidebarNavSubgroup {
   return 'items' in entry;
 }
 
+const UNPAID_CUE_LAYOUT = {
+  inline: 'size-1.5 shrink-0',
+  rail: 'absolute top-1.5 right-1.5 size-2',
+} as const;
+
+const DISABLED_CUE_LAYOUT = {
+  inline: { wrapper: 'opacity-75', icon: 'size-3.5' },
+  rail: {
+    wrapper: 'absolute right-0.5 bottom-0.5 size-3.5 rounded-full',
+    icon: 'size-2.5',
+  },
+} as const;
+
 function FeatureStatusCue({
   status,
   active,
+  placement = 'inline',
 }: {
   status?: SidebarNavLink['featureStatus'];
   active: boolean;
+  placement?: 'inline' | 'rail';
 }) {
   if (status === 'disabled') {
-    return (
-      <EyeOff
-        data-feature-cue="disabled"
-        className="size-3.5 shrink-0 opacity-75"
-        aria-hidden="true"
-      />
-    );
-  }
-  if (status === 'unpaid') {
-    return (
-      <span
-        data-feature-cue="unpaid"
-        className={cn(
-          'size-1.5 shrink-0 rounded-full',
-          active ? 'bg-primary-foreground' : 'bg-destructive',
-        )}
-        aria-hidden="true"
-      />
-    );
-  }
-  return null;
-}
-
-function RailFeatureStatusCue({
-  status,
-  active,
-}: {
-  status?: SidebarNavLink['featureStatus'];
-  active: boolean;
-}) {
-  if (status === 'disabled') {
+    const { wrapper, icon } = DISABLED_CUE_LAYOUT[placement];
+    const railTone = active
+      ? 'bg-primary text-primary-foreground'
+      : 'bg-background text-muted-foreground';
     return (
       <span
         data-feature-cue="disabled"
         aria-hidden="true"
         className={cn(
-          'absolute right-0.5 bottom-0.5 flex size-3.5 items-center justify-center rounded-full',
-          active
-            ? 'bg-primary text-primary-foreground'
-            : 'bg-background text-muted-foreground',
+          'inline-flex shrink-0 items-center justify-center',
+          wrapper,
+          placement === 'rail' && railTone,
         )}>
-        <EyeOff className="size-2.5" aria-hidden="true" />
+        <EyeOff className={icon} aria-hidden="true" />
       </span>
     );
   }
@@ -119,7 +106,8 @@ function RailFeatureStatusCue({
         data-feature-cue="unpaid"
         aria-hidden="true"
         className={cn(
-          'absolute top-1.5 right-1.5 size-2 rounded-full',
+          'rounded-full',
+          UNPAID_CUE_LAYOUT[placement],
           active ? 'bg-primary-foreground' : 'bg-destructive',
         )}
       />
@@ -230,7 +218,11 @@ function RailNavItemButton({
           />
         }>
         <Icon className="size-4 shrink-0" aria-hidden="true" />
-        <RailFeatureStatusCue status={featureStatus} active={active} />
+        <FeatureStatusCue
+          status={featureStatus}
+          active={active}
+          placement="rail"
+        />
       </TooltipTrigger>
       <TooltipContent side="right">
         <span>{label}</span>

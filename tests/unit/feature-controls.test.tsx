@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cleanup,
@@ -31,6 +32,7 @@ import { FeatureHeader } from '@/components/content/feature-header';
 HTMLElement.prototype.showPopover = function () {};
 HTMLElement.prototype.hidePopover = function () {};
 Element.prototype.getAnimations = () => [];
+Element.prototype.scrollIntoView = function () {};
 document.head.append(
   Object.assign(document.createElement('style'), {
     textContent:
@@ -278,7 +280,7 @@ describe('FeatureHeader & FeatureVisibilitySwitch (#114)', () => {
   });
 });
 
-describe('FeatureHeader canonical action order & DisplaySettingsDrawer (#178)', () => {
+describe('FeatureHeader canonical action order (#178)', () => {
   it('enforces canonical top-right action order with MoreHorizontal dropdown for 2+ secondary actions and unlabeled visibility switch with tooltip', async () => {
     const onImport = vi.fn();
     const onExport = vi.fn();
@@ -422,6 +424,45 @@ describe('FeatureHeader canonical action order & DisplaySettingsDrawer (#178)', 
     expectNamedControls(agent);
   });
 
+  it('closes the More actions dropdown when hidden and restored under React <Activity>', () => {
+    const view = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <FeatureHeader
+          weddingId={WEDDING_ID}
+          title="Guests & RSVP"
+          feature={makeFeature({
+            feature_key: 'smart_rsvp',
+            enabled: true,
+            billing_status: 'paid',
+          })}
+          media={{ weddingId: WEDDING_ID, urls: {} }}
+          owner
+          secondaryActions={[
+            { label: 'Import CSV', icon: Upload, onSelect: vi.fn() },
+            { label: 'Export CSV', icon: Download, onSelect: vi.fn() },
+          ]}
+        />
+      </Activity>
+    );
+
+    const page = render(view('visible'));
+    const more = screen.getByRole('button', { name: 'More actions' });
+    fireEvent.click(more);
+    expect(screen.getByRole('menuitem', { name: 'Import CSV' })).toBeTruthy();
+
+    page.rerender(view('hidden'));
+    page.rerender(view('visible'));
+
+    expect(screen.queryByRole('menuitem', { name: 'Import CSV' })).toBeNull();
+    expect(
+      screen
+        .getByRole('button', { name: 'More actions' })
+        .getAttribute('aria-expanded'),
+    ).toBe('false');
+  });
+});
+
+describe('DisplaySettingsDrawer (#178)', () => {
   it('opens Display & page settings right-side Sheet with standardized horizontal footer and saves display fields', async () => {
     saveContentMock.mockResolvedValue(null);
     const feature = makeFeature({
@@ -642,5 +683,125 @@ describe('FeatureHeader canonical action order & DisplaySettingsDrawer (#178)', 
     expect(headerSwitch.getAttribute('aria-checked')).toBe('false');
     expect(drawerSwitch.getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('Feature disabled')).toBeTruthy();
+  });
+
+  it('discards unsaved draft edits, clears stale saved status on close/cancel, and resyncs with updated item on reopen', async () => {
+    saveContentMock.mockResolvedValue(null);
+    const initialFeature = makeFeature({
+      feature_key: 'occasions',
+      is_paid_feature: false,
+      billing_status: 'free',
+      enabled: true,
+      display_title: 'Events',
+      subtitle: 'Schedule',
+      nav_label: 'Events',
+      show_banner: false,
+      banner_media_id: null,
+    });
+
+    const { rerender } = render(
+      <FeatureHeader
+        weddingId={WEDDING_ID}
+        title="Events"
+        feature={initialFeature}
+        media={{ weddingId: WEDDING_ID, urls: {} }}
+        owner
+      />,
+    );
+
+    const openDrawer = () =>
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Display & page settings' }),
+      );
+
+    // 1. Save once so status text appears, then close and reopen — stale status must clear
+    openDrawer();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Events' }));
+    await waitFor(() => {
+      expect(screen.getByText('Events saved')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    openDrawer();
+    expect(screen.queryByText('Events saved')).toBeNull();
+
+    // 2. Edit fields then Cancel — reopening restores original values
+    fireEvent.change(screen.getByLabelText('Events display title'), {
+      target: { value: 'Unsaved Draft Title' },
+    });
+    fireEvent.change(screen.getByLabelText('Events subtitle'), {
+      target: { value: 'Unsaved Subtitle' },
+    });
+    fireEvent.change(screen.getByLabelText('Events navigation label'), {
+      target: { value: 'Unsaved Nav' },
+    });
+    fireEvent.click(screen.getByRole('switch', { name: 'Show Events banner' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    openDrawer();
+    expect(
+      (screen.getByLabelText('Events display title') as HTMLInputElement).value,
+    ).toBe('Events');
+    expect(
+      (screen.getByLabelText('Events subtitle') as HTMLInputElement).value,
+    ).toBe('Schedule');
+    expect(
+      (screen.getByLabelText('Events navigation label') as HTMLInputElement)
+        .value,
+    ).toBe('Events');
+    expect(
+      screen
+        .getByRole('switch', { name: 'Show Events banner' })
+        .getAttribute('aria-checked'),
+    ).toBe('false');
+
+    // 3. Edit then dismiss via sheet Close button (non-Cancel close path) — reopening restores original values
+    fireEvent.change(screen.getByLabelText('Events display title'), {
+      target: { value: 'Dismissed Draft Title' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    // 4. Update item while closed — reopening initializes from latest item
+    rerender(
+      <FeatureHeader
+        weddingId={WEDDING_ID}
+        title="Events"
+        feature={{
+          ...initialFeature,
+          display_title: 'Updated Schedule',
+          subtitle: 'Updated details',
+          nav_label: 'Timetable',
+          show_banner: true,
+        }}
+        media={{ weddingId: WEDDING_ID, urls: {} }}
+        owner
+      />,
+    );
+
+    openDrawer();
+    expect(
+      (screen.getByLabelText('Events display title') as HTMLInputElement).value,
+    ).toBe('Updated Schedule');
+    expect(
+      (screen.getByLabelText('Events subtitle') as HTMLInputElement).value,
+    ).toBe('Updated details');
+    expect(
+      (screen.getByLabelText('Events navigation label') as HTMLInputElement)
+        .value,
+    ).toBe('Timetable');
+    expect(
+      screen
+        .getByRole('switch', { name: 'Show Events banner' })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
   });
 });
