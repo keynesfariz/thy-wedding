@@ -71,6 +71,7 @@ function hardenedReply(payload: string, flash: boolean) {
       ? artDirection
       : {
           ...artDirection,
+          changes: ['--tw-radius'],
           tokens: { ...artDirection.tokens, '--tw-radius': '9999px' },
         };
   }
