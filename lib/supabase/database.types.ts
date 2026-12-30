@@ -487,6 +487,7 @@ export type Database = {
           credit_source: string;
           design_id: string;
           error_code: string | null;
+          error_detail: Json | null;
           estimated_cost_usd: number | null;
           fallback_triggered: boolean;
           id: string;
@@ -511,6 +512,7 @@ export type Database = {
           credit_source: string;
           design_id: string;
           error_code?: string | null;
+          error_detail?: Json | null;
           estimated_cost_usd?: number | null;
           fallback_triggered?: boolean;
           id?: string;
@@ -534,6 +536,7 @@ export type Database = {
           credit_source?: string;
           design_id?: string;
           error_code?: string | null;
+          error_detail?: Json | null;
           estimated_cost_usd?: number | null;
           fallback_triggered?: boolean;
           id?: string;
@@ -1733,7 +1736,7 @@ export type Database = {
         Returns: number;
       };
       refund_generation_credit: {
-        Args: { p_error_code: string; p_run_id: string };
+        Args: { p_error_code: string; p_error_detail?: Json; p_run_id: string };
         Returns: undefined;
       };
       reorder_collection_items: {

@@ -106,6 +106,7 @@ export function sanitizeGeneratedDesign(
         'Unsupported CSS. ' +
         [...new Set(losses.map((warning) => warning.message))].join(' ') +
         ' Use flat, scoped rules without external resources or nesting.',
+      warningCodes: [...new Set(losses.map((warning) => warning.code))],
       warnings: result.warnings,
     };
   const fontOverride = find(

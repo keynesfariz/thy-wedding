@@ -145,11 +145,12 @@ it('repairs schema failures just once, requesting one refund on the reserved run
   );
   expect(run.complete).not.toHaveBeenCalled();
   expect(run.refund).toHaveBeenCalledExactlyOnceWith(
-    'invalid_output',
+    'schema_validation',
     expect.objectContaining({
       input_tokens: 200,
       repair_retry_triggered: true,
     }),
+    { stage: 'director', fields: ['googleFonts'] },
   );
 });
 
@@ -208,10 +209,11 @@ it('still caps Stage 2 at one repair retry after Stage 1 recovers on retry', asy
   expect(stylist.doGenerateCalls).toHaveLength(2);
   expect(run.complete).not.toHaveBeenCalled();
   expect(run.refund).toHaveBeenCalledExactlyOnceWith(
-    'invalid_output',
+    'insufficient_rules',
     expect.objectContaining({
       repair_retry_triggered: true,
     }),
+    { stage: 'stylist', reason: 'insufficient_rules' },
   );
 });
 
@@ -228,7 +230,11 @@ it('refunds on a safety refusal without trying to bypass it on another model', a
   await generateDesign(brief, { director: primary, stylist: fallback }, run);
   expect(primary.doGenerateCalls).toHaveLength(1);
   expect(fallback.doGenerateCalls).toHaveLength(0);
-  expect(run.refund).toHaveBeenCalledOnce();
+  expect(run.refund).toHaveBeenCalledExactlyOnceWith(
+    'generation_failed',
+    expect.objectContaining({ input_tokens: 100 }),
+    { stage: 'director', reason: 'content_filter' },
+  );
   expect(run.complete).not.toHaveBeenCalled();
 });
 
@@ -243,6 +249,7 @@ it('requests settlement of the same reservation when writing the version fails',
     expect.objectContaining({
       estimated_cost_usd: expect.closeTo(0.006405, 6),
     }),
+    { stage: 'settlement', reason: 'completion_failed' },
   );
 });
 
@@ -294,7 +301,14 @@ it('requests the missing pages when a hero and ten rules survive but the subpage
   expect(JSON.stringify(primary.doGenerateCalls[1].prompt)).toContain(
     'Missing styles for Events, RSVP, Gifts, FAQ',
   );
-  expect(run.refund).toHaveBeenCalledOnce();
+  expect(run.refund).toHaveBeenCalledExactlyOnceWith(
+    'missing_styles',
+    expect.objectContaining({ repair_retry_triggered: true }),
+    {
+      stage: 'stylist',
+      missingGroups: ['Events', 'RSVP', 'Gifts', 'FAQ', 'States'],
+    },
+  );
 });
 
 it('sends both stages complete scoped typography, ornaments, responsive CSS and only style-safe context', async () => {
@@ -570,6 +584,128 @@ it.each([
     );
     expect(saved.indexOf('padding-left:11px')).toBeGreaterThan(
       saved.lastIndexOf('letter-spacing:3px'),
+    );
+  },
+);
+
+it.each([
+  {
+    name: 'director invalid_palette',
+    director: reply({
+      ...artDirection,
+      tokens: { ...artDirection.tokens, '--tw-radius': '9999px' },
+    }),
+    stylist: reply(valid),
+    code: 'invalid_palette',
+    detail: { stage: 'director', reason: 'invalid_palette' },
+  },
+  {
+    name: 'stylist schema_validation',
+    director: reply(artDirection),
+    stylist: reply({ summary: '', cssOverrides: generatedCss }),
+    code: 'schema_validation',
+    detail: { stage: 'stylist', fields: ['summary'] },
+  },
+  {
+    name: 'stylist css_parse_error without quoting raw identifiers',
+    director: reply(artDirection),
+    stylist: reply({ ...valid, cssOverrides: '\n#tw-hero{color Alice;}' }),
+    code: 'css_parse_error',
+    detail: {
+      stage: 'stylist',
+      location: 'Colon is expected at line 2, column 16',
+    },
+  },
+  {
+    name: 'stylist budget_exceeded',
+    director: reply(artDirection),
+    stylist: reply({
+      ...valid,
+      cssOverrides: generatedCss + ' '.repeat(132 * 1024),
+    }),
+    code: 'budget_exceeded',
+    detail: { stage: 'stylist', reason: 'budget_exceeded' },
+  },
+  {
+    name: 'stylist missing_hero_rule',
+    director: reply(artDirection),
+    stylist: reply({
+      ...valid,
+      cssOverrides: Array.from(
+        { length: 10 },
+        (_, i) => `.tw-story-card{padding:${i + 1}px}`,
+      ).join(''),
+    }),
+    code: 'missing_hero_rule',
+    detail: { stage: 'stylist', reason: 'missing_hero_rule' },
+  },
+  {
+    name: 'stylist unsafe_css without leaking hostile URLs',
+    director: reply(artDirection),
+    stylist: reply({
+      ...valid,
+      cssOverrides:
+        generatedCss +
+        '.tw-input{position:fixed;background:url(https://evil.example/secret)}',
+    }),
+    code: 'unsafe_css',
+    detail: { stage: 'stylist', warningCodes: ['removed_declaration'] },
+  },
+  {
+    name: 'stylist invalid_font',
+    director: reply(artDirection),
+    stylist: reply({
+      ...valid,
+      cssOverrides: generatedCss + '.tw-couple-names{font-family:Arial}',
+    }),
+    code: 'invalid_font',
+    detail: { stage: 'stylist', reason: 'invalid_font' },
+  },
+  {
+    name: 'stylist invalid_contrast with sanitized structured violations',
+    director: reply(artDirection),
+    stylist: reply({
+      ...valid,
+      cssOverrides:
+        generatedCss +
+        '.tw-input{border:#000}.tw-Alice{content:"alice@example.org"}',
+    }),
+    code: 'invalid_contrast',
+    detail: {
+      stage: 'stylist',
+      violations: [
+        { selector: '.tw-input', property: 'border', value: '#000' },
+        { selector: 'custom_selector', property: 'content' },
+      ],
+    },
+  },
+])(
+  'persists granular sub-code and PII-free detail for $name',
+  async ({ director, stylist, code, detail }) => {
+    const run = lifecycle();
+    await generateDesign(
+      brief,
+      {
+        director: new MockLanguageModelV4({
+          modelId: 'gemini-2.5-flash',
+          doGenerate: director,
+        }),
+        stylist: new MockLanguageModelV4({
+          modelId: 'gemini-2.5-pro',
+          doGenerate: stylist,
+        }),
+      },
+      run,
+    );
+    expect(run.complete).not.toHaveBeenCalled();
+    expect(run.refund).toHaveBeenCalledExactlyOnceWith(
+      code,
+      expect.objectContaining({ repair_retry_triggered: true }),
+      detail,
+    );
+    const serialized = JSON.stringify(run.refund.mock.calls[0][2]);
+    expect(serialized).not.toMatch(
+      /Alice|alice@example\.org|evil\.example|secret/,
     );
   },
 );

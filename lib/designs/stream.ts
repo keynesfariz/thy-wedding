@@ -34,13 +34,27 @@ function settlement(
         .throwOnError();
       send({ phase: 'completed', runId, versionId: data.saved });
     },
-    async refund(code, stats) {
+    async refund(code, stats, detail) {
       const settled = await statusOf(admin, designId, runId).catch(() => null);
       if (terminal(settled)) return send(settled);
+      console.error(
+        JSON.stringify({
+          event: 'generation_failed',
+          runId,
+          designId,
+          errorCode: code,
+          errorDetail: detail ?? null,
+          model: stats.model_used,
+          repairRetry: stats.repair_retry_triggered,
+          sanitizerWarnings: stats.sanitizer_warnings_count,
+          latencyMs: stats.latency_ms,
+        }),
+      );
       await update(stats).catch(() => undefined);
       await admin.rpc('refund_generation_credit', {
         p_run_id: runId,
         p_error_code: code,
+        p_error_detail: detail,
       });
       // A lost completion response can still mean success. Trust committed state.
       const event = await statusOf(admin, designId, runId);
