@@ -24,7 +24,7 @@ export default async function PartnersPage({
     <section className="flex min-w-0 flex-col gap-5">
       <FeatureHeader
         weddingId={weddingId}
-        title="Partners"
+        title="Couple"
         description="Edit partner details, roles, parent attribution, and portraits."
         feature={feature}
         owner={owner}

@@ -31,8 +31,8 @@ test('Journey 6: Owner invites an Editor and transfers ownership', async ({
   await page.getByRole('button', { name: 'Reset to suggested URL' }).click();
   await createWedding(page, 0);
   const wedding = page.url();
-  await page.getByRole('link', { name: 'Settings & Team' }).click();
-  await page.getByRole('tab', { name: 'Team' }).click();
+  await page.getByRole('link', { name: 'Settings & Collaborators' }).click();
+  await page.getByRole('tab', { name: 'Collaborators' }).click();
   await expect(page.getByLabel('Collaborator email')).toBeVisible();
   const email = crypto.randomUUID() + '@example.com';
   async function invite() {
@@ -66,7 +66,7 @@ test('Journey 6: Owner invites an Editor and transfers ownership', async ({
   for (const suffix of ['', '/billing', '/settings']) {
     await editor.goto(wedding + suffix);
     if (suffix === '/settings') {
-      await editor.getByRole('tab', { name: 'Team' }).click();
+      await editor.getByRole('tab', { name: 'Collaborators' }).click();
     }
     await expect(editor.getByText('Owner only').first()).toBeVisible();
   }
@@ -79,12 +79,12 @@ test('Journey 6: Owner invites an Editor and transfers ownership', async ({
     await expect(editor.getByRole('button', { name })).toBeDisabled();
   }
   await page.reload();
-  await page.getByRole('tab', { name: 'Team' }).click();
+  await page.getByRole('tab', { name: 'Collaborators' }).click();
   await page.getByRole('button', { name: 'Transfer Ownership' }).click();
   await page.getByRole('button', { name: 'Confirm transfer' }).click();
   await expect(page.getByText('Owner only').first()).toBeVisible();
   await editor.reload();
-  await editor.getByRole('tab', { name: 'Team' }).click();
+  await editor.getByRole('tab', { name: 'Collaborators' }).click();
   await expect(
     editor.getByRole('button', { name: 'Invite Collaborator' }),
   ).toBeEnabled();
@@ -92,7 +92,7 @@ test('Journey 6: Owner invites an Editor and transfers ownership', async ({
   await page.getByRole('button', { name: 'Confirm leave' }).click();
   await expect(page).toHaveURL(/dashboard\/new$/);
   await editor.reload();
-  await editor.getByRole('tab', { name: 'Team' }).click();
+  await editor.getByRole('tab', { name: 'Collaborators' }).click();
   await expect(
     editor.getByRole('button', { name: 'Remove Collaborator' }),
   ).toHaveCount(0);

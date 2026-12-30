@@ -56,7 +56,7 @@ test('Wedding Overview: offline blockers, published link & clipboard fallback, d
     // No duplicate sidebar resources or header Preview inside main
     await expect(main.getByText('AI Credits')).toHaveCount(0);
     await expect(main.getByText('Storage')).toHaveCount(0);
-    await expect(main.getByRole('link', { name: 'Preview' })).toHaveCount(0);
+    await expect(main.getByRole('link', { name: /Preview/i })).toHaveCount(0);
 
     // Each publish blocker is listed once with a fix link, distinct from Optional setup
     await expect(main.getByText('Required to publish')).toBeVisible();

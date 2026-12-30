@@ -38,8 +38,8 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('Wedding dashboard navigation (#112)', () => {
-  it('renders Wedding, Invitation, Guests, and Manage groups with all flat destinations', () => {
+describe('Wedding dashboard navigation (#112, #176)', () => {
+  it('renders Wedding, Invitation, Guests, and Manage groups with canonical GLOSSARY labels', () => {
     mockSegment.mockReturnValue('hero');
     render(<Navigation base={BASE} />);
 
@@ -48,6 +48,8 @@ describe('Wedding dashboard navigation (#112)', () => {
     }
 
     expect(screen.queryByRole('link', { name: 'Content & Layout' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Settings & Team' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Gifts & FAQs' })).toBeNull();
 
     const topLevelLinks: [string, string][] = [
       ['Overview', BASE],
@@ -58,7 +60,7 @@ describe('Wedding dashboard navigation (#112)', () => {
       ['Guests & RSVP', `${BASE}/guests`],
       ['Wishes', `${BASE}/wishes`],
       ['Billing & Features', `${BASE}/billing`],
-      ['Settings & Team', `${BASE}/settings`],
+      ['Settings & Collaborators', `${BASE}/settings`],
     ];
 
     for (const [name, href] of topLevelLinks) {
@@ -77,7 +79,7 @@ describe('Wedding dashboard navigation (#112)', () => {
       [
         'Couple & People',
         [
-          ['Partners', `${BASE}/partners`],
+          ['Couple', `${BASE}/partners`],
           ['Entourage', `${BASE}/entourage`],
           ['Love Story', `${BASE}/love-story`],
         ],
@@ -91,10 +93,10 @@ describe('Wedding dashboard navigation (#112)', () => {
         ],
       ],
       [
-        'Gifts & FAQs',
+        'Cash Fund & FAQ',
         [
           ['Cash Fund & Registry', `${BASE}/gifts`],
-          ['FAQs', `${BASE}/faqs`],
+          ['FAQ', `${BASE}/faqs`],
         ],
       ],
     ];
@@ -110,6 +112,10 @@ describe('Wedding dashboard navigation (#112)', () => {
         expect(link.getAttribute('href')).toBe(href);
       }
     }
+
+    expect(screen.queryByRole('link', { name: 'Partners' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'FAQs' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Gifts' })).toBeNull();
 
     const agent = createAgent();
     expectNamedControls(agent);
@@ -131,7 +137,7 @@ describe('Wedding dashboard navigation (#112)', () => {
     ).toBe('false');
     expect(
       screen
-        .getByRole('button', { name: 'Gifts & FAQs' })
+        .getByRole('button', { name: 'Cash Fund & FAQ' })
         .getAttribute('aria-expanded'),
     ).toBe('false');
 
@@ -142,7 +148,7 @@ describe('Wedding dashboard navigation (#112)', () => {
     ).toBe('page');
   });
 
-  it('renders breadcrumbs for top-level and nested destinations', () => {
+  it('renders breadcrumbs with canonical terminology for top-level and nested destinations', () => {
     mockSegment.mockReturnValue('hero');
     const { rerender } = render(<Breadcrumb base={BASE} slug="ada-grace" />);
     expect(screen.getByText('Hero & Branding')).toBeTruthy();
@@ -150,7 +156,7 @@ describe('Wedding dashboard navigation (#112)', () => {
     mockSegment.mockReturnValue('partners');
     rerender(<Breadcrumb base={BASE} slug="ada-grace" />);
     expect(screen.getByText('Couple & People')).toBeTruthy();
-    expect(screen.getByText('Partners')).toBeTruthy();
+    expect(screen.getByText('Couple')).toBeTruthy();
 
     mockSegment.mockReturnValue('media');
     rerender(<Breadcrumb base={BASE} slug="ada-grace" />);
@@ -159,13 +165,17 @@ describe('Wedding dashboard navigation (#112)', () => {
 
     mockSegment.mockReturnValue('gifts');
     rerender(<Breadcrumb base={BASE} slug="ada-grace" />);
-    expect(screen.getByText('Gifts & FAQs')).toBeTruthy();
+    expect(screen.getByText('Cash Fund & FAQ')).toBeTruthy();
     expect(screen.getByText('Cash Fund & Registry')).toBeTruthy();
 
     mockSegment.mockReturnValue('faqs');
     rerender(<Breadcrumb base={BASE} slug="ada-grace" />);
-    expect(screen.getByText('Gifts & FAQs')).toBeTruthy();
-    expect(screen.getByText('FAQs')).toBeTruthy();
+    expect(screen.getByText('Cash Fund & FAQ')).toBeTruthy();
+    expect(screen.getByText('FAQ')).toBeTruthy();
+
+    mockSegment.mockReturnValue('settings');
+    rerender(<Breadcrumb base={BASE} slug="ada-grace" />);
+    expect(screen.getByText('Settings & Collaborators')).toBeTruthy();
   });
 
   it('redirects /content to /hero on the server after verifying Wedding membership', async () => {

@@ -33,7 +33,7 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
     'Wishes',
     'Designs',
     'Billing & Features',
-    'Settings & Team',
+    'Settings & Collaborators',
     'Overview',
   ]) {
     const link = page
@@ -48,10 +48,9 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
     await expect(
       page.getByRole('heading', { name: heading, exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Preview' })).toHaveAttribute(
-      'href',
-      '/preview/canvas?weddingId=' + id + '&mode=full',
-    );
+    await expect(
+      page.getByRole('link', { name: 'Preview Draft' }),
+    ).toHaveAttribute('href', '/preview/canvas?weddingId=' + id + '&mode=full');
   }
   await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
   await expect(

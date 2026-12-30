@@ -69,17 +69,59 @@ function FeatureStatusCue({
 }) {
   if (status === 'disabled') {
     return (
-      <EyeOff className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+      <EyeOff
+        data-feature-cue="disabled"
+        className="size-3.5 shrink-0 opacity-75"
+        aria-hidden="true"
+      />
     );
   }
   if (status === 'unpaid') {
     return (
       <span
+        data-feature-cue="unpaid"
         className={cn(
           'size-1.5 shrink-0 rounded-full',
-          active ? 'bg-primary-foreground' : 'bg-primary/80',
+          active ? 'bg-primary-foreground' : 'bg-destructive',
         )}
         aria-hidden="true"
+      />
+    );
+  }
+  return null;
+}
+
+function RailFeatureStatusCue({
+  status,
+  active,
+}: {
+  status?: SidebarNavLink['featureStatus'];
+  active: boolean;
+}) {
+  if (status === 'disabled') {
+    return (
+      <span
+        data-feature-cue="disabled"
+        aria-hidden="true"
+        className={cn(
+          'absolute right-0.5 bottom-0.5 flex size-3.5 items-center justify-center rounded-full',
+          active
+            ? 'bg-primary text-primary-foreground'
+            : 'bg-background text-muted-foreground',
+        )}>
+        <EyeOff className="size-2.5" aria-hidden="true" />
+      </span>
+    );
+  }
+  if (status === 'unpaid') {
+    return (
+      <span
+        data-feature-cue="unpaid"
+        aria-hidden="true"
+        className={cn(
+          'absolute top-1.5 right-1.5 size-2 rounded-full',
+          active ? 'bg-primary-foreground' : 'bg-destructive',
+        )}
       />
     );
   }
@@ -128,7 +170,10 @@ function SidebarNavItemButton({
     </Button>
   );
 
-  if (featureStatus !== 'unpaid' || !item.featureTooltip) return button;
+  const hasStatusTooltip =
+    (featureStatus === 'disabled' || featureStatus === 'unpaid') &&
+    Boolean(item.featureTooltip);
+  if (!hasStatusTooltip) return button;
   return (
     <Tooltip>
       <TooltipTrigger render={button} />
@@ -164,7 +209,7 @@ function RailNavItemButton({
             size="icon-sm"
             variant={active ? 'default' : 'ghost'}
             className={cn(
-              'size-9',
+              'relative size-9',
               active
                 ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -185,6 +230,7 @@ function RailNavItemButton({
           />
         }>
         <Icon className="size-4 shrink-0" aria-hidden="true" />
+        <RailFeatureStatusCue status={featureStatus} active={active} />
       </TooltipTrigger>
       <TooltipContent side="right">
         <span>{label}</span>
