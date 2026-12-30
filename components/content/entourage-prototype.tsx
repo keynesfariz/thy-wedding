@@ -25,6 +25,7 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  EyeOff,
   GripVertical,
   ImagePlus,
   MoreHorizontal,
@@ -1158,6 +1159,22 @@ export function EntouragePrototype({
           </Tooltip>
         </div>
       </div>
+
+      {!featureEnabled && (
+        <div className="border-border bg-muted/40 text-muted-foreground flex items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3 text-sm">
+          <div className="flex items-center gap-2.5">
+            <EyeOff className="size-4 shrink-0" />
+            <span>Entourage is hidden from your live wedding invitation.</span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setFeatureEnabled(true)}>
+            Enable
+          </Button>
+        </div>
+      )}
 
       <ActiveVariant {...sharedProps} />
 
