@@ -1,4 +1,3 @@
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { FeatureHeader } from '@/components/content/feature-header';
 import { LoveStorySection } from '@/components/content/love-story';
 import { loadFeatureContext } from '../content-loader';
@@ -31,6 +30,7 @@ export default async function LoveStoryPage({
         title="Love Story"
         description="Share milestones from your story with dates and photos."
         feature={feature}
+        media={media}
         owner={owner}
       />
       <LoveStorySection
@@ -38,7 +38,6 @@ export default async function LoveStoryPage({
         media={media}
         title={storyTitle}
       />
-      <FeatureDisplaySettings item={feature} media={media} />
     </section>
   );
 }

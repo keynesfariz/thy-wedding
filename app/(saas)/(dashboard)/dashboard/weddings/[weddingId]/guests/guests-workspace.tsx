@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FeatureHeader } from '@/components/content/feature-header';
+import type { Media } from '@/components/content/fields';
 import { toast } from '@/components/ui/toast';
 import type { Tables } from '@/lib/supabase/database.types';
 import { buildGuestsExportCsv } from '@/lib/guests/csv';
@@ -64,6 +65,7 @@ interface GuestsWorkspaceProps {
   mealOptions: MealOptionSummary[];
   guests: GuestRecord[];
   feature?: Tables<'wedding_features'> | null;
+  media?: Media;
   owner?: boolean;
 }
 
@@ -435,6 +437,7 @@ export function GuestsWorkspace({
   mealOptions,
   guests,
   feature = null,
+  media,
   owner = false,
 }: GuestsWorkspaceProps) {
   const { groups, filters, setFilters } = useGuestFilters(guests, occasions);
@@ -469,34 +472,28 @@ export function GuestsWorkspace({
         title="Guests & RSVP"
         description="Manage invited Guests, unique RSVP Tokens, attendance, and WhatsApp distribution."
         feature={feature}
+        media={media}
         owner={owner}
-        actions={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={modals.openImport}>
-              <UploadIcon data-icon="inline-start" aria-hidden="true" />
-              Import CSV
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={guests.length === 0}
-              onClick={() =>
-                downloadExportCsv(wedding.slug, guests, occasions, mealOptions)
-              }>
-              <DownloadIcon data-icon="inline-start" aria-hidden="true" />
-              Export CSV
-            </Button>
-            <Button type="button" size="sm" onClick={modals.openAdd}>
-              <PlusIcon data-icon="inline-start" aria-hidden="true" />
-              Add Guest
-            </Button>
-          </>
+        primaryAction={
+          <Button type="button" size="sm" onClick={modals.openAdd}>
+            <PlusIcon data-icon="inline-start" aria-hidden="true" />
+            Add Guest
+          </Button>
         }
+        secondaryActions={[
+          {
+            label: 'Import CSV',
+            icon: UploadIcon,
+            onSelect: modals.openImport,
+          },
+          {
+            label: 'Export CSV',
+            icon: DownloadIcon,
+            disabled: guests.length === 0,
+            onSelect: () =>
+              downloadExportCsv(wedding.slug, guests, occasions, mealOptions),
+          },
+        ]}
       />
 
       <KpiStrip kpis={kpis} onOpenBreakdown={modals.openBreakdown} />

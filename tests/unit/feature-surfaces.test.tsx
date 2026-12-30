@@ -457,12 +457,34 @@ describe('Billing FeatureToggleCard & Onboarding feature rows (#114)', () => {
       />,
     );
 
-    expect(screen.getByRole('switch', { name: 'Show Events' })).toBeTruthy();
+    const addButton = screen.getByRole('button', { name: 'Add event' });
+    const generalSettingsButton = screen.getByRole('button', {
+      name: 'General Settings',
+    });
+    const displaySettingsButton = screen.getByRole('button', {
+      name: 'Display & page settings',
+    });
+    const showEventsSwitch = screen.getByRole('switch', {
+      name: 'Show Events',
+    });
+
+    expect(generalSettingsButton.id).toBe('general-settings-btn');
+    expect(displaySettingsButton.closest('header')).toBeTruthy();
+    expect(displaySettingsButton.closest('[data-slot="card"]')).toBeNull();
     expect(
-      screen.getByRole('button', { name: /Display & page settings/i }),
+      addButton.compareDocumentPosition(generalSettingsButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      generalSettingsButton.compareDocumentPosition(displaySettingsButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      displaySettingsButton.compareDocumentPosition(showEventsSwitch) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'General Settings' }));
+    fireEvent.click(generalSettingsButton);
     fireEvent.click(screen.getByRole('tab', { name: 'Countdown' }));
     const countdownSwitch = screen.getByRole('switch', {
       name: 'Show Countdown',

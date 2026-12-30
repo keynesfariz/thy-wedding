@@ -7,6 +7,7 @@ import {
 } from 'nuqs/adapters/testing';
 import { expectNamedControls, verifyAgentControls } from './agent-controls';
 import { createAgent } from '@ui-sdk/react/agent';
+import type { Tables } from '@/lib/supabase/database.types';
 import { BaseQuickLinkWorkspace } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/guests/base-quick-link';
 import { GuestsWorkspace } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/guests/guests-workspace';
 import type {
@@ -14,6 +15,10 @@ import type {
   MealOptionSummary,
   OccasionSummary,
 } from '@/lib/guests/types';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 
 vi.mock(
   '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/guests/actions',
@@ -116,6 +121,22 @@ const guests: GuestRecord[] = [
   },
 ];
 
+const smartRsvpFeature: Tables<'wedding_features'> = {
+  id: 'feat-smart-rsvp',
+  wedding_id: 'wed-1',
+  feature_key: 'smart_rsvp',
+  is_paid_feature: true,
+  enabled: true,
+  billing_status: 'paid',
+  sort_order: 11,
+  display_title: 'RSVP',
+  subtitle: '',
+  nav_label: 'RSVP',
+  banner_media_id: null,
+  show_banner: false,
+  updated_at: '2026-04-01T00:00:00Z',
+};
+
 function renderWorkspace(
   searchParams = '',
   rows = guests,
@@ -134,6 +155,9 @@ function renderWorkspace(
       occasions={occasions}
       mealOptions={mealOptions}
       guests={rows}
+      feature={smartRsvpFeature}
+      media={{ weddingId: 'wed-1', urls: {} }}
+      owner
     />,
     {
       wrapper: withNuqsTestingAdapter({
@@ -414,7 +438,39 @@ describe('Guests & RSVP Dashboard UI', () => {
     expect(screen.queryAllByText('Dewi Partial')).toHaveLength(0);
   });
 
-  it('renders Base-tier ?to= Quick Link Generator with sanitization and Billing link', () => {
+  it('renders Guests header with canonical order (Add Guest -> More actions CSV menu -> Display & page settings -> Switch)', () => {
+    renderWorkspace();
+
+    const addButton = screen.getByRole('button', { name: 'Add Guest' });
+    const moreButton = screen.getByRole('button', { name: 'More actions' });
+    const settingsButton = screen.getByRole('button', {
+      name: 'Display & page settings',
+    });
+    const toggle = screen.getByRole('switch', { name: 'Show Smart RSVP' });
+
+    expect(
+      addButton.compareDocumentPosition(moreButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      moreButton.compareDocumentPosition(settingsButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      settingsButton.compareDocumentPosition(toggle) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(moreButton);
+    expect(screen.getByRole('menuitem', { name: 'Import CSV' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Export CSV' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Import CSV' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    expectNamedControls(agent);
+  });
+
+  it('renders Base-tier ?to= Quick Link Generator with sanitization, header display settings trigger, and Billing link', () => {
     render(
       <BaseQuickLinkWorkspace
         weddingId="wed-1"
@@ -422,8 +478,16 @@ describe('Guests & RSVP Dashboard UI', () => {
         locale="en"
         coupleName="Ayu & Budi"
         initialTemplate="Hi {guest_name}, {link}"
+        feature={{ ...smartRsvpFeature, enabled: false }}
+        media={{ weddingId: 'wed-1', urls: {} }}
+        owner
       />,
     );
+
+    const settingsButton = screen.getByRole('button', {
+      name: 'Display & page settings',
+    });
+    expect(settingsButton.closest('header')).toBeTruthy();
 
     const nameInput = screen.getByLabelText('Guest Name');
     fireEvent.change(nameInput, {

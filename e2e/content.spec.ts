@@ -37,9 +37,22 @@ test('reorders Home and edits feature metadata', async ({ page, baseURL }) => {
   );
   await page.goto(wedding + '/faqs');
   await button('Display & page settings').click();
-  await page.getByLabel('FAQ navigation label').fill('Questions');
-  await button('Save FAQ').click();
-  await expect(page.getByText('FAQ saved')).toBeVisible();
+  const drawer = page.getByRole('dialog', { name: 'Display & page settings' });
+  await expect(drawer).toBeVisible();
+  await expect(drawer).toHaveAttribute('data-side', 'right');
+  await drawer.getByLabel('FAQ navigation label').fill('Questions');
+  await drawer.getByRole('button', { name: 'Save FAQ', exact: true }).click();
+  await expect(drawer.getByText('FAQ saved')).toBeVisible();
+  // Toggling visibility inside the drawer syncs header switch & shows muted dashed banner
+  await drawer.getByRole('switch', { name: 'Show on invitation' }).click();
+  await expect(
+    page.getByRole('switch', { name: 'Show FAQ' }),
+  ).not.toBeChecked();
+  await expect(page.locator('[data-feature-banner="disabled"]')).toBeVisible();
+  await drawer.getByRole('switch', { name: 'Show on invitation' }).click();
+  await expect(page.getByRole('switch', { name: 'Show FAQ' })).toBeChecked();
+  await drawer.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(drawer).toBeHidden();
   await page.reload();
   await button('Display & page settings').click();
   await expect(page.getByLabel('FAQ navigation label')).toHaveValue(

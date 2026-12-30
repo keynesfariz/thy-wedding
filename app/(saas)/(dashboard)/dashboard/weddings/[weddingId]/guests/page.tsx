@@ -6,7 +6,6 @@ import type {
   GuestRecord,
   GuestRsvpRecord,
 } from '@/lib/guests/types';
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { storage } from '../storage';
 import { BaseQuickLinkWorkspace } from './base-quick-link';
@@ -154,9 +153,9 @@ export default async function Page({
           coupleName={coupleName}
           initialTemplate={detailsResult.data.whatsapp_template}
           feature={feature}
+          media={media}
           owner={owner}
         />
-        <FeatureDisplaySettings item={feature} media={media} />
       </div>
     );
   }
@@ -179,9 +178,9 @@ export default async function Page({
           mealOptions={data.mealOptions}
           guests={data.guests}
           feature={feature}
+          media={media}
           owner={owner}
         />
-        <FeatureDisplaySettings item={feature} media={media} />
       </div>
     </NuqsAdapter>
   );
