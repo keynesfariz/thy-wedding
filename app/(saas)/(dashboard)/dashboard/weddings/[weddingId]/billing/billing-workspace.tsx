@@ -25,7 +25,7 @@ import type {
   PaidFeatureRow,
   PaymentHistoryView,
 } from '@/lib/billing/wedding-data';
-import { CheckoutPanel } from './checkout-panel';
+import { CheckoutPrototype } from '@/components/billing/checkout-prototype';
 import { FeatureToggleCard } from './feature-toggle-card';
 import { OrderHistorySection } from './order-history-section';
 
@@ -154,7 +154,7 @@ export function BillingWorkspace({
       )}
 
       <Tabs value={activeTab} onValueChange={handleTabChange}>
-        <TabsList aria-label={copy.tabsAriaLabel}>
+        <TabsList variant="line" aria-label={copy.tabsAriaLabel}>
           <TabsTrigger value="features">{copy.tabFeatures}</TabsTrigger>
           <TabsTrigger value="checkout">
             {copy.tabCheckout}
@@ -199,8 +199,8 @@ export function BillingWorkspace({
           </div>
         </TabsContent>
 
-        <TabsContent value="checkout">
-          <CheckoutPanel
+        <TabsContent value="checkout" className="pt-4">
+          <CheckoutPrototype
             weddingId={weddingId}
             weddingStatus={weddingStatus}
             checkout={checkout}
