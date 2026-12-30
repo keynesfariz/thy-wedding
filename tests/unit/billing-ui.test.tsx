@@ -219,6 +219,9 @@ describe('BillingWorkspace UI', () => {
     );
 
     expect(screen.getAllByText(/Owner only/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole('tablist').getAttribute('data-variant')).toBe(
+      'line',
+    );
     for (const sw of screen.getAllByRole('switch')) {
       expect(
         sw.getAttribute('aria-disabled') === 'true' ||

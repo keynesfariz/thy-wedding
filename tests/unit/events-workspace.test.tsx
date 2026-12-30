@@ -189,6 +189,8 @@ describe('Events full-width tabbed editor & General Settings (#123)', () => {
     ).toBeTruthy();
 
     const tablist = screen.getByRole('tablist');
+    expect(tablist.getAttribute('data-variant')).toBe('line');
+    expect(tablist.className).toContain('border-b');
     expect(tablist.className).toContain('overflow-x-auto');
     expect(tablist.className).toContain('overflow-y-hidden');
     expect(tablist.className).toContain('flex-nowrap');
