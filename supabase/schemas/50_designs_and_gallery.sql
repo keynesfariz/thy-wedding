@@ -109,6 +109,10 @@ CREATE TABLE public.generation_runs (
   estimated_cost_usd numeric(10, 6),
   sanitizer_warnings_count integer NOT NULL DEFAULT 0,
   error_code text,
+  error_detail jsonb
+    CONSTRAINT generation_runs_error_detail_object_check CHECK (
+      error_detail IS NULL OR jsonb_typeof(error_detail) = 'object'
+    ),
   started_at timestamptz NOT NULL DEFAULT now(),
   completed_at timestamptz
 );
