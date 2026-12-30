@@ -463,7 +463,7 @@ export function GuestsWorkspace({
   );
 
   return (
-    <section className="flex flex-col gap-5">
+    <section className="flex min-w-0 flex-col gap-5">
       <FeatureHeader
         weddingId={wedding.id}
         title="Guests & RSVP"
@@ -502,7 +502,7 @@ export function GuestsWorkspace({
       <KpiStrip kpis={kpis} onOpenBreakdown={modals.openBreakdown} />
 
       <Tabs defaultValue="guests">
-        <TabsList aria-label="Guest workspace sections">
+        <TabsList variant="line" aria-label="Guest workspace sections">
           <TabsTrigger value="guests">Guest List</TabsTrigger>
           <TabsTrigger value="whatsapp">WhatsApp Template</TabsTrigger>
         </TabsList>

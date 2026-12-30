@@ -30,7 +30,7 @@ export default async function Media({
       />
 
       <Tabs defaultValue="library">
-        <TabsList aria-label="Media library sections">
+        <TabsList variant="line" aria-label="Media library sections">
           <TabsTrigger value="library">
             Saved Images
             <Badge className="tabular-nums">{assets.length}</Badge>

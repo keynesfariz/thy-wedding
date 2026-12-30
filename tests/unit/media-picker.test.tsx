@@ -103,6 +103,11 @@ it('groups compatible saved images by upload origin and enforces logo format rul
     </StorageProvider>,
   );
 
+  expect(
+    screen
+      .getByRole('tablist', { name: 'Image source' })
+      .getAttribute('data-variant'),
+  ).toBe('default');
   expect(screen.getByRole('heading', { name: 'Gallery Images' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Wedding Logo' })).toBeTruthy();
   expect(

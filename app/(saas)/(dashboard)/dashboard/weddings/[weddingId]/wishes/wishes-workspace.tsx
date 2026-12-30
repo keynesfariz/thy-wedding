@@ -222,7 +222,7 @@ export function WishesWorkspace({
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-5">
       {showBurstBanner && (
         <BurstQuarantineBanner
           pendingCount={grouped.pending.length}
@@ -248,8 +248,11 @@ export function WishesWorkspace({
             void setActiveQueue(value);
           }
         }}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList aria-label="Wish moderation queues">
+        <div className="flex items-center justify-between gap-3">
+          <TabsList
+            variant="line"
+            aria-label="Wish moderation queues"
+            className="w-auto min-w-0 flex-1">
             <TabsTrigger value="approved">
               Published
               <Badge variant="secondary" className="tabular-nums">
@@ -279,6 +282,7 @@ export function WishesWorkspace({
             type="button"
             variant="outline"
             size="sm"
+            className="shrink-0"
             onClick={openSettings}>
             <SettingsIcon data-icon="inline-start" aria-hidden="true" />
             Settings

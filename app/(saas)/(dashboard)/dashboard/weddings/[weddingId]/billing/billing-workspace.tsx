@@ -143,7 +143,7 @@ export function BillingWorkspace({
   }
 
   return (
-    <section className="flex flex-col gap-5">
+    <section className="flex min-w-0 flex-col gap-5">
       <PageHeader title={copy.pageTitle} />
 
       {!isOwner && (
@@ -154,7 +154,7 @@ export function BillingWorkspace({
       )}
 
       <Tabs value={activeTab} onValueChange={handleTabChange}>
-        <TabsList aria-label={copy.tabsAriaLabel}>
+        <TabsList variant="line" aria-label={copy.tabsAriaLabel}>
           <TabsTrigger value="features">{copy.tabFeatures}</TabsTrigger>
           <TabsTrigger value="checkout">
             {copy.tabCheckout}

@@ -151,6 +151,11 @@ describe('Guests & RSVP Dashboard UI', () => {
       { ...guests[0]!, group_label: 'all' },
       guests[1]!,
     ]);
+    expect(
+      screen
+        .getByRole('tablist', { name: 'Guest workspace sections' })
+        .getAttribute('data-variant'),
+    ).toBe('line');
     expect(screen.getAllByText('Ayu Family').length).toBeGreaterThan(0);
     expect(screen.queryAllByText('Budi Colleague')).toHaveLength(0);
   });
