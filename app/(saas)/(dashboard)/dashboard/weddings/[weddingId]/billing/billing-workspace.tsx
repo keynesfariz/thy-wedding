@@ -25,9 +25,9 @@ import type {
   PaidFeatureRow,
   PaymentHistoryView,
 } from '@/lib/billing/wedding-data';
+import { HistoryPrototype } from '@/components/billing/history-prototype';
 import { CheckoutPanel } from './checkout-panel';
 import { FeatureToggleCard } from './feature-toggle-card';
-import { OrderHistorySection } from './order-history-section';
 
 function BaseWeddingCard({
   baseLabel,
@@ -154,7 +154,7 @@ export function BillingWorkspace({
       )}
 
       <Tabs value={activeTab} onValueChange={handleTabChange}>
-        <TabsList aria-label={copy.tabsAriaLabel}>
+        <TabsList variant="line" aria-label={copy.tabsAriaLabel}>
           <TabsTrigger value="features">{copy.tabFeatures}</TabsTrigger>
           <TabsTrigger value="checkout">
             {copy.tabCheckout}
@@ -212,7 +212,7 @@ export function BillingWorkspace({
         </TabsContent>
 
         <TabsContent value="history">
-          <OrderHistorySection
+          <HistoryPrototype
             weddingId={weddingId}
             summary={historySummary}
             isOwner={isOwner}
