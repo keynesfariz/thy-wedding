@@ -1,6 +1,8 @@
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
-import { FeatureHeader } from '@/components/content/feature-header';
-import { LoveStorySection } from '@/components/content/love-story';
+import {
+  LoveStoryPrototype,
+  type PrototypeLoveStoryItem,
+} from '@/components/content/love-story-prototype';
+import { loveStory } from '@/lib/content/schema';
 import { loadFeatureContext } from '../content-loader';
 
 export default async function LoveStoryPage({
@@ -9,36 +11,27 @@ export default async function LoveStoryPage({
   params: Promise<{ weddingId: string }>;
 }) {
   const { weddingId } = await params;
-  const { db, owner, media, feature } = await loadFeatureContext(
-    weddingId,
-    'love_story',
-  );
+  const { db, media } = await loadFeatureContext(weddingId, 'love_story');
   const { data } = await db
     .from('weddings')
     .select('love_story_items')
     .eq('id', weddingId)
     .single()
     .throwOnError();
-  const storyTitle =
-    feature?.enabled && feature.billing_status === 'unpaid'
-      ? 'Love Story · Unpaid draft'
-      : 'Love Story';
 
-  return (
-    <section className="flex min-w-0 flex-col gap-5">
-      <FeatureHeader
-        weddingId={weddingId}
-        title="Love Story"
-        description="Share milestones from your story with dates and photos."
-        feature={feature}
-        owner={owner}
-      />
-      <LoveStorySection
-        items={data.love_story_items}
-        media={media}
-        title={storyTitle}
-      />
-      <FeatureDisplaySettings item={feature} media={media} />
-    </section>
-  );
+  const parsed = loveStory.safeParse(data.love_story_items);
+  const initialItems: PrototypeLoveStoryItem[] = parsed.success
+    ? parsed.data.map((item) => ({
+        id: item.id,
+        dateLabel: item.date_label,
+        title: item.title,
+        story: item.story,
+        photoMediaId: item.photo_media_id ?? null,
+        photoUrl: item.photo_media_id
+          ? (media.urls[item.photo_media_id] ?? null)
+          : null,
+      }))
+    : [];
+
+  return <LoveStoryPrototype initialItems={initialItems} media={media} />;
 }
