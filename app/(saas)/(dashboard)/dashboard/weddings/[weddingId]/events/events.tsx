@@ -15,7 +15,6 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageHeader } from '@/components/saas-page-header';
 import { ShellBreadcrumb } from '@/components/saas-shell-nav';
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import {
   FeatureHeader,
   FeatureVisibilitySwitch,
@@ -337,23 +336,22 @@ function ScheduleView({
             : 'Countdown hidden. Turn it on in General Settings.'
         }
         feature={props.occasionsFeature ?? null}
+        media={{ weddingId: id, urls: props.urls }}
         owner={owner}
-        actions={
-          <>
-            <Button
-              id="general-settings-btn"
-              size="sm"
-              variant="outline"
-              onClick={() => onOpen('settings')}>
-              <Settings2 data-icon="inline-start" />
-              General Settings
-            </Button>
-            <Button id="add-event-btn" size="sm" onClick={() => onOpen('new')}>
-              <Plus data-icon="inline-start" />
-              Add event
-            </Button>
-          </>
+        primaryAction={
+          <Button id="add-event-btn" size="sm" onClick={() => onOpen('new')}>
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            Add event
+          </Button>
         }
+        secondaryActions={[
+          {
+            id: 'general-settings-btn',
+            label: 'General Settings',
+            icon: Settings2,
+            onSelect: () => onOpen('settings'),
+          },
+        ]}
       />
       <EventScheduleList
         events={orderedEvents}
@@ -364,10 +362,6 @@ function ScheduleView({
         startedCutoff={startedCutoff}
         onSelect={onOpen}
         onCommit={onCommit}
-      />
-      <FeatureDisplaySettings
-        item={props.occasionsFeature ?? null}
-        media={{ weddingId: id, urls: props.urls }}
       />
     </div>
   );

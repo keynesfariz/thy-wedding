@@ -1,4 +1,3 @@
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { FeatureHeader } from '@/components/content/feature-header';
 import { PartnersSection } from '@/components/content/partners';
 import { loadFeatureContext } from '../content-loader';
@@ -27,10 +26,10 @@ export default async function PartnersPage({
         title="Couple"
         description="Edit partner details, roles, parent attribution, and portraits."
         feature={feature}
+        media={media}
         owner={owner}
       />
       <PartnersSection partners={data.partners} media={media} />
-      <FeatureDisplaySettings item={feature} media={media} />
     </section>
   );
 }

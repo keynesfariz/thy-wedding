@@ -193,7 +193,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Dedicated Wedding content destinations (#112)', () => {
-  it('renders Hero & Branding with cover, quote, opening cover, countdown, and footer controls', async () => {
+  it('renders Hero & Branding with inline presentation exception and no display settings drawer trigger', async () => {
     render(await HeroPage(pageArgs()));
     expect(
       screen.getByRole('heading', { name: 'Hero & Branding', level: 1 }),
@@ -206,6 +206,16 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     ).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Show Countdown' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Show Footer' })).toBeTruthy();
+    // Explicit Hero exception: inline presentation editors remain inline, no top-right drawer button
+    expect(
+      screen.getByRole('button', { name: 'Edit Opening cover' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Edit Hero' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Edit Countdown' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Edit Footer' })).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Display & page settings' }),
+    ).toBeNull();
   });
 
   it('renders Home Order & Features on /layout', async () => {
@@ -301,6 +311,27 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     ).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Collaborators' })).toBeTruthy();
     expect(screen.queryByRole('tab', { name: 'Team' })).toBeNull();
+  });
+
+  it('wires Display & page settings into the header without bottom inline cards on standard Feature pages', async () => {
+    for (const Page of [
+      PartnersPage,
+      EntouragePage,
+      LoveStoryPage,
+      GalleryPage,
+      VideoPage,
+      GiftsPage,
+      FaqsPage,
+    ]) {
+      render(await Page(pageArgs()));
+      const settingsButtons = screen.getAllByRole('button', {
+        name: 'Display & page settings',
+      });
+      expect(settingsButtons).toHaveLength(1);
+      expect(settingsButtons[0]!.closest('header')).toBeTruthy();
+      expect(settingsButtons[0]!.closest('[data-slot="card"]')).toBeNull();
+      cleanup();
+    }
   });
 
   it('blocks unauthorized users before reading Wedding data on every destination', async () => {

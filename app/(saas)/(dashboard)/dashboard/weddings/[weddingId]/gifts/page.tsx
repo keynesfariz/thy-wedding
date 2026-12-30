@@ -1,4 +1,3 @@
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { FeatureHeader } from '@/components/content/feature-header';
 import { GiftsSection } from '@/components/content/sections';
 import { loadFeatureContext } from '../content-loader';
@@ -27,10 +26,10 @@ export default async function GiftsPage({
         title="Cash Fund & Registry"
         description="Manage bank or e-wallet accounts, QRIS, shipping address, and gift registry items."
         feature={feature}
+        media={media}
         owner={owner}
       />
       <GiftsSection giftsConfig={data.gifts_config} media={media} />
-      <FeatureDisplaySettings item={feature} media={media} />
     </section>
   );
 }

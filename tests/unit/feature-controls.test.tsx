@@ -24,8 +24,19 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: refreshMock }),
 }));
 
+import { Download, Plus, Settings2, Upload } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { FeatureHeader } from '@/components/content/feature-header';
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
+
+HTMLElement.prototype.showPopover = function () {};
+HTMLElement.prototype.hidePopover = function () {};
+Element.prototype.getAnimations = () => [];
+document.head.append(
+  Object.assign(document.createElement('style'), {
+    textContent:
+      '[popover]:not([hidden]) { display: block !important } [hidden] { display: none !important }',
+  }),
+);
 
 const WEDDING_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -204,10 +215,214 @@ describe('FeatureHeader & FeatureVisibilitySwitch (#114)', () => {
     });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
   });
+
+  it('renders amber warning surface + semantic icon for unpaid and pending_verification banners, and muted dashed surface + EyeOff for disabled banner', () => {
+    const { rerender } = render(
+      <FeatureHeader
+        weddingId={WEDDING_ID}
+        title="Love Story"
+        feature={makeFeature({ enabled: false, billing_status: 'unpaid' })}
+        owner
+      />,
+    );
+
+    const disabledBanner = screen.getByRole('status');
+    expect(disabledBanner.getAttribute('data-feature-banner')).toBe('disabled');
+    expect(disabledBanner.getAttribute('data-banner-tone')).toBe('muted');
+    expect(disabledBanner.className).toContain('border-dashed');
+    expect(disabledBanner.className).toContain('bg-muted/40');
+    expect(
+      disabledBanner.querySelector('[data-banner-icon="disabled"]'),
+    ).toBeTruthy();
+
+    rerender(
+      <FeatureHeader
+        weddingId={WEDDING_ID}
+        title="Love Story"
+        feature={makeFeature({ enabled: true, billing_status: 'unpaid' })}
+        owner
+      />,
+    );
+
+    const unpaidBanner = screen.getByRole('status');
+    expect(unpaidBanner.getAttribute('data-feature-banner')).toBe('unpaid');
+    expect(unpaidBanner.getAttribute('data-banner-tone')).toBe('warning');
+    expect(unpaidBanner.className).toContain('border-warning/40');
+    expect(unpaidBanner.className).toContain('bg-warning/10');
+    expect(
+      unpaidBanner.querySelector('[data-banner-icon="unpaid"]'),
+    ).toBeTruthy();
+
+    rerender(
+      <FeatureHeader
+        weddingId={WEDDING_ID}
+        title="Love Story"
+        feature={makeFeature({
+          enabled: true,
+          billing_status: 'pending_verification',
+        })}
+        owner
+      />,
+    );
+
+    const pendingBanner = screen.getByRole('status');
+    expect(pendingBanner.getAttribute('data-feature-banner')).toBe(
+      'pending_verification',
+    );
+    expect(pendingBanner.getAttribute('data-banner-tone')).toBe('warning');
+    expect(pendingBanner.className).toContain('border-warning/40');
+    expect(pendingBanner.className).toContain('bg-warning/10');
+    expect(
+      pendingBanner.querySelector('[data-banner-icon="pending_verification"]'),
+    ).toBeTruthy();
+  });
 });
 
-describe('FeatureDisplaySettings (#114)', () => {
-  it('saves collapsible display title, subtitle, nav label, and banner controls', async () => {
+describe('FeatureHeader canonical action order & DisplaySettingsDrawer (#178)', () => {
+  it('enforces canonical top-right action order with MoreHorizontal dropdown for 2+ secondary actions and unlabeled visibility switch with tooltip', async () => {
+    const onImport = vi.fn();
+    const onExport = vi.fn();
+    render(
+      <FeatureHeader
+        weddingId={WEDDING_ID}
+        title="Guests & RSVP"
+        feature={makeFeature({
+          feature_key: 'smart_rsvp',
+          enabled: true,
+          billing_status: 'paid',
+        })}
+        media={{ weddingId: WEDDING_ID, urls: {} }}
+        owner
+        primaryAction={
+          <Button type="button" size="sm">
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            Add Guest
+          </Button>
+        }
+        secondaryActions={[
+          { label: 'Import CSV', icon: Upload, onSelect: onImport },
+          {
+            label: 'Export CSV',
+            icon: Download,
+            onSelect: onExport,
+            disabled: true,
+          },
+        ]}
+      />,
+    );
+
+    const primary = screen.getByRole('button', { name: 'Add Guest' });
+    const more = screen.getByRole('button', { name: 'More actions' });
+    const settings = screen.getByRole('button', {
+      name: 'Display & page settings',
+    });
+    const toggle = screen.getByRole('switch', { name: 'Show Smart RSVP' });
+
+    // Canonical left-to-right DOM order: primary -> MoreHorizontal -> SlidersHorizontal -> Switch
+    expect(
+      primary.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      more.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      settings.compareDocumentPosition(toggle) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Header switch is visually unlabeled (no visible <label> text) and explains state in a Tooltip
+    expect(screen.queryByText('Show Smart RSVP')).toBeNull();
+    const settingsTooltip = document.getElementById(
+      settings.getAttribute('aria-describedby')!,
+    );
+    expect(settingsTooltip?.textContent).toBe('Display & page settings');
+
+    const switchTrigger = toggle.closest('[data-slot="tooltip-trigger"]');
+    expect(switchTrigger).toBeTruthy();
+    const switchTooltip = document.getElementById(
+      switchTrigger!.getAttribute('aria-describedby')!,
+    );
+    expect(switchTooltip?.textContent).toContain('Shown on invitation');
+
+    // Open More actions dropdown and trigger Import CSV; Export CSV stays disabled
+    fireEvent.click(more);
+    const importItem = screen.getByRole('menuitem', { name: 'Import CSV' });
+    const exportItem = screen.getByRole('menuitem', { name: 'Export CSV' });
+    expect(exportItem.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(importItem);
+    expect(onImport).toHaveBeenCalledTimes(1);
+
+    const agent = createAgent();
+    expectNamedControls(agent);
+  });
+
+  it('renders a single secondary action as a direct icon-only button with tooltip instead of a dropdown', () => {
+    const onSettings = vi.fn();
+    render(
+      <FeatureHeader
+        weddingId={WEDDING_ID}
+        title="Events"
+        feature={makeFeature({
+          feature_key: 'occasions',
+          is_paid_feature: false,
+          billing_status: 'free',
+          enabled: true,
+        })}
+        media={{ weddingId: WEDDING_ID, urls: {} }}
+        owner
+        primaryAction={
+          <Button id="add-event-btn" type="button" size="sm">
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            Add event
+          </Button>
+        }
+        secondaryActions={[
+          {
+            id: 'general-settings-btn',
+            label: 'General Settings',
+            icon: Settings2,
+            onSelect: onSettings,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+    const primary = screen.getByRole('button', { name: 'Add event' });
+    const secondary = screen.getByRole('button', { name: 'General Settings' });
+    const displaySettings = screen.getByRole('button', {
+      name: 'Display & page settings',
+    });
+    const toggle = screen.getByRole('switch', { name: 'Show Events' });
+
+    expect(secondary.id).toBe('general-settings-btn');
+    expect(secondary.textContent?.trim()).toBe('');
+    const tooltip = document.getElementById(
+      secondary.getAttribute('aria-describedby')!,
+    );
+    expect(tooltip?.textContent).toBe('General Settings');
+
+    expect(
+      primary.compareDocumentPosition(secondary) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      secondary.compareDocumentPosition(displaySettings) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      displaySettings.compareDocumentPosition(toggle) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(secondary);
+    expect(onSettings).toHaveBeenCalledTimes(1);
+
+    const agent = createAgent();
+    expectNamedControls(agent);
+  });
+
+  it('opens Display & page settings right-side Sheet with standardized horizontal footer and saves display fields', async () => {
     saveContentMock.mockResolvedValue(null);
     const feature = makeFeature({
       feature_key: 'occasions',
@@ -222,16 +437,30 @@ describe('FeatureDisplaySettings (#114)', () => {
     });
 
     render(
-      <FeatureDisplaySettings
-        item={feature}
+      <FeatureHeader
+        weddingId={WEDDING_ID}
+        title="Events"
+        feature={feature}
         media={{ weddingId: WEDDING_ID, urls: {} }}
+        owner
       />,
     );
 
-    const trigger = screen.getByRole('button', {
-      name: /Display & page settings/i,
-    });
-    fireEvent.click(trigger);
+    // Drawer is closed initially
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Display & page settings' }),
+    );
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.getAttribute('data-side')).toBe('right');
+    const footer = dialog.querySelector('[data-slot="sheet-footer"]');
+    expect(footer).toBeTruthy();
+    expect(footer!.className).toContain('flex-row');
+    expect(footer!.className).toContain('justify-end');
+    expect(footer!.className).toContain('gap-2');
+    expect(footer!.className).toContain('border-t');
 
     fireEvent.change(screen.getByLabelText('Events display title'), {
       target: { value: 'Our Wedding Schedule' },
@@ -242,14 +471,176 @@ describe('FeatureDisplaySettings (#114)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save Events' }));
 
     await waitFor(() => {
-      expect(saveContentMock).toHaveBeenCalledWith(WEDDING_ID, {
-        feature: 'occasions',
-        display_title: 'Our Wedding Schedule',
-        subtitle: 'Schedule',
-        nav_label: 'Schedule',
-        show_banner: false,
-        banner_media_id: null,
-      });
+      expect(screen.getByText('Events saved')).toBeTruthy();
+      expect(
+        (screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false);
     });
+    expect(saveContentMock).toHaveBeenCalledWith(WEDDING_ID, {
+      feature: 'occasions',
+      display_title: 'Our Wedding Schedule',
+      subtitle: 'Schedule',
+      nav_label: 'Schedule',
+      show_banner: false,
+      banner_media_id: null,
+    });
+
+    const agent = createAgent();
+    expectNamedControls(agent);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('syncs visibility between header switch, drawer explained toggle, FeatureStatusBanner, paid confirmation, and locks', async () => {
+    saveContentMock.mockResolvedValue(null);
+    const { rerender } = render(
+      <FeatureHeader
+        weddingId={WEDDING_ID}
+        title="Love Story"
+        feature={makeFeature({ enabled: true, billing_status: 'paid' })}
+        media={{ weddingId: WEDDING_ID, urls: {} }}
+        owner
+      />,
+    );
+
+    const headerSwitch = screen.getByRole('switch', {
+      name: 'Show Love Story',
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Display & page settings' }),
+    );
+
+    const drawerSwitch = screen.getByRole('switch', {
+      name: 'Show on invitation',
+    });
+    expect(headerSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(drawerSwitch.getAttribute('aria-checked')).toBe('true');
+
+    // Disabling paid feature from inside the drawer requires AlertDialog confirmation
+    fireEvent.click(drawerSwitch);
+    expect(saveContentMock).not.toHaveBeenCalled();
+    expect(screen.getByText('Disable Love Story?')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Disable Feature (No Refund)',
+        hidden: true,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(saveContentMock).toHaveBeenCalledWith(WEDDING_ID, {
+        feature: 'love_story',
+        enabled: false,
+      });
+      expect((headerSwitch as HTMLButtonElement).disabled).toBe(false);
+    });
+    expect(headerSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(drawerSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('Feature disabled')).toBeTruthy();
+
+    // Re-enabling from the header switch syncs drawer toggle and hides banner
+    fireEvent.click(headerSwitch);
+    await waitFor(() => {
+      expect(saveContentMock).toHaveBeenCalledWith(WEDDING_ID, {
+        feature: 'love_story',
+        enabled: true,
+      });
+      expect((headerSwitch as HTMLButtonElement).disabled).toBe(false);
+    });
+    expect(headerSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(drawerSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByText('Feature disabled')).toBeNull();
+
+    // Pending verification lock disables both header & drawer switches
+    rerender(
+      <FeatureHeader
+        weddingId={WEDDING_ID}
+        title="Love Story"
+        feature={makeFeature({
+          enabled: true,
+          billing_status: 'pending_verification',
+        })}
+        media={{ weddingId: WEDDING_ID, urls: {} }}
+        owner
+      />,
+    );
+    expect(
+      (
+        screen.getByRole('switch', {
+          name: 'Show Love Story',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(
+      (
+        screen.getByRole('switch', {
+          name: 'Show on invitation',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    // Collaborator lock disables both header & drawer switches
+    rerender(
+      <FeatureHeader
+        weddingId={WEDDING_ID}
+        title="Love Story"
+        feature={makeFeature({ enabled: false, billing_status: 'unpaid' })}
+        media={{ weddingId: WEDDING_ID, urls: {} }}
+        owner={false}
+      />,
+    );
+    expect(
+      (
+        screen.getByRole('switch', {
+          name: 'Show Love Story',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    expect(
+      (
+        screen.getByRole('switch', {
+          name: 'Show on invitation',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
+  it('rolls back both header and drawer switches when toggling from inside the drawer fails', async () => {
+    saveContentMock.mockResolvedValue('Visibility save failed.');
+    render(
+      <FeatureHeader
+        weddingId={WEDDING_ID}
+        title="Love Story"
+        feature={makeFeature({ enabled: false, billing_status: 'unpaid' })}
+        media={{ weddingId: WEDDING_ID, urls: {} }}
+        owner
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Display & page settings' }),
+    );
+    const headerSwitch = screen.getByRole('switch', {
+      name: 'Show Love Story',
+    });
+    const drawerSwitch = screen.getByRole('switch', {
+      name: 'Show on invitation',
+    });
+
+    fireEvent.click(drawerSwitch);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain(
+        'Visibility save failed.',
+      );
+    });
+    expect(headerSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(drawerSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText('Feature disabled')).toBeTruthy();
   });
 });

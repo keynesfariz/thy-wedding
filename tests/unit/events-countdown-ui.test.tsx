@@ -53,10 +53,9 @@ vi.mock('@/components/ui/toast', () => ({
   }),
 }));
 
-vi.mock('@/components/content/feature-display-settings', () => ({
-  FeatureDisplaySettings: () => <div data-testid="feature-display-settings" />,
-}));
-
+HTMLElement.prototype.showPopover = function () {};
+HTMLElement.prototype.hidePopover = function () {};
+Element.prototype.getAnimations = () => [];
 HTMLElement.prototype.scrollIntoView = vi.fn();
 window.scrollTo = vi.fn();
 

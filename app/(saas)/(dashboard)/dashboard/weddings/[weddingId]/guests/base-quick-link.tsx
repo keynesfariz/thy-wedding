@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { CopyIcon, MessageCircleIcon, SparklesIcon } from 'lucide-react';
 import { FeatureHeader } from '@/components/content/feature-header';
+import type { Media } from '@/components/content/fields';
 import { Badge } from '@/components/ui/badge';
 import type { Tables } from '@/lib/supabase/database.types';
 import { Button } from '@/components/ui/button';
@@ -40,6 +41,7 @@ interface BaseQuickLinkWorkspaceProps {
   coupleName: string;
   initialTemplate: string;
   feature?: Tables<'wedding_features'> | null;
+  media?: Media;
   owner?: boolean;
 }
 
@@ -50,6 +52,7 @@ export function BaseQuickLinkWorkspace({
   coupleName,
   initialTemplate,
   feature = null,
+  media,
   owner = false,
 }: BaseQuickLinkWorkspaceProps) {
   const [guestName, setGuestName] = useState('');
@@ -91,6 +94,7 @@ export function BaseQuickLinkWorkspace({
         badge={<Badge variant="secondary">Base Tier</Badge>}
         description="Create personalized ?to= invitation links on the Base tier without storing a guest list."
         feature={feature}
+        media={media}
         owner={owner}
       />
 

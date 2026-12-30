@@ -1,5 +1,4 @@
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { FeatureHeader } from '@/components/content/feature-header';
 import { getWedding } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -69,6 +68,7 @@ export default async function WishesPage({
           title="Wishes"
           description="Review Wishes, reply to Guests, and manage moderation."
           feature={wishesFeature}
+          media={{ weddingId, urls }}
           owner={role === 'owner'}
         />
         <WishesWorkspace
@@ -77,10 +77,6 @@ export default async function WishesPage({
           smartRsvpEnabled={smartRsvpFeature?.enabled === true}
           initialSettings={settingsResult.data}
           initialWishes={initialWishes}
-        />
-        <FeatureDisplaySettings
-          item={wishesFeature}
-          media={{ weddingId, urls }}
         />
       </section>
     </NuqsAdapter>

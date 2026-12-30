@@ -1,4 +1,3 @@
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { FeatureHeader } from '@/components/content/feature-header';
 import { VideoEmbedSection } from '@/components/content/sections';
 import { loadFeatureContext } from '../content-loader';
@@ -27,10 +26,10 @@ export default async function VideoEmbedPage({
         title="Video Embed"
         description="Add a YouTube or Vimeo link and choose where it appears."
         feature={feature}
+        media={media}
         owner={owner}
       />
       <VideoEmbedSection videoEmbed={data.video_embed} weddingId={weddingId} />
-      <FeatureDisplaySettings item={feature} media={media} />
     </section>
   );
 }

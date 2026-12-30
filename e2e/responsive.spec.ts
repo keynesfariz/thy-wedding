@@ -220,6 +220,16 @@ test('content controls fit and reorder by keyboard', async ({
   }
   await page.goto(wedding + '/faqs');
   await page
+    .getByRole('button', { name: 'Display & page settings', exact: true })
+    .press('Enter');
+  const displayDrawer = page.getByRole('dialog', {
+    name: 'Display & page settings',
+  });
+  await expect(displayDrawer).toBeVisible();
+  await checkLayout(page);
+  await page.keyboard.press('Escape');
+  await expect(displayDrawer).toBeHidden();
+  await page
     .getByRole('button', { name: 'Add question', exact: true })
     .press('Enter');
   await expect(page.getByLabel('Audience', { exact: true })).toBeVisible();
