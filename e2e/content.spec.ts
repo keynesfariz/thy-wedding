@@ -46,11 +46,13 @@ test('reorders Home and edits feature metadata', async ({ page, baseURL }) => {
   // Toggling visibility inside the drawer syncs header switch & shows muted dashed banner
   await drawer.getByRole('switch', { name: 'Show on invitation' }).click();
   await expect(
-    page.getByRole('switch', { name: 'Show FAQ' }),
+    page.getByRole('switch', { name: 'Show FAQ', exact: true }),
   ).not.toBeChecked();
   await expect(page.locator('[data-feature-banner="disabled"]')).toBeVisible();
   await drawer.getByRole('switch', { name: 'Show on invitation' }).click();
-  await expect(page.getByRole('switch', { name: 'Show FAQ' })).toBeChecked();
+  await expect(
+    page.getByRole('switch', { name: 'Show FAQ', exact: true }),
+  ).toBeChecked();
   await drawer.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(drawer).toBeHidden();
   await page.reload();
