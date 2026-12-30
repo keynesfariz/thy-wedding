@@ -50,3 +50,14 @@ export const slots = [
   'radio',
   'radio-indicator',
 ];
+export const KEYFRAMES_SELECTOR = '@keyframes';
+export const UNSUPPORTED_SELECTOR = 'unsupported selector';
+export const directSelectors: ReadonlySet<string> = new Set([
+  ...hookSelectors,
+  ...slots.map((slot) => `[data-slot="${slot}"]`),
+]);
+export const knownViolationSelectors: ReadonlySet<string> = new Set([
+  ...directSelectors,
+  KEYFRAMES_SELECTOR,
+  UNSUPPORTED_SELECTOR,
+]);

@@ -29,7 +29,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -54,6 +53,7 @@ import {
 import type { Tables } from '@/lib/supabase/database.types';
 import {
   DisplaySettingsDrawer,
+  FeatureLockBadges,
   type DrawerVisibilityControl,
 } from './feature-display-settings';
 import type { Media } from './fields';
@@ -207,28 +207,6 @@ export function ConfirmDisablePaidDialog({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  );
-}
-
-function FeatureLockBadges({
-  billingStatus,
-  showStatusBadge,
-  lockedByOwner,
-  lockedByPending,
-}: {
-  billingStatus: string;
-  showStatusBadge: boolean;
-  lockedByOwner: boolean;
-  lockedByPending: boolean;
-}) {
-  return (
-    <>
-      {showStatusBadge && <Badge variant="secondary">{billingStatus}</Badge>}
-      {lockedByOwner && <Badge variant="outline">Owner only</Badge>}
-      {lockedByPending && (
-        <Badge variant="secondary">Pending verification</Badge>
-      )}
-    </>
   );
 }
 
@@ -386,6 +364,8 @@ function SecondaryActionsControl({
   actions?: readonly FeatureSecondaryAction[];
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useLayoutEffect(() => () => setMenuOpen(false), []);
 
   if (!actions || actions.length === 0) return null;
 

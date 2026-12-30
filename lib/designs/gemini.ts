@@ -22,7 +22,9 @@ import {
   ContentFilterError,
   detailFromQuality,
   failureOutcome,
+  type GenerationErrorCode,
   type GenerationErrorDetail,
+  type GenerationFailureOutcome,
   type GenerationStage,
 } from './error-detail';
 import {
@@ -160,11 +162,15 @@ function record(stats: Stats, usage: LanguageModelUsage) {
   stats.estimated_cost_usd +=
     (input * promptRate + output * answerRate) / 1_000_000;
 }
-class Repair extends Error {
-  readonly code: string;
+class Repair extends Error implements GenerationFailureOutcome {
+  readonly code: GenerationErrorCode;
   readonly detail: GenerationErrorDetail;
 
-  constructor(message: string, code: string, detail: GenerationErrorDetail) {
+  constructor(
+    message: string,
+    code: GenerationErrorCode,
+    detail: GenerationErrorDetail,
+  ) {
     super(message);
     this.code = code;
     this.detail = detail;
@@ -255,7 +261,7 @@ type Lifecycle = {
   phase: (phase: 'generating' | 'sanitizing') => Promise<void>;
   complete: (result: ReturnType<typeof version>, stats: Stats) => Promise<void>;
   refund: (
-    code: string,
+    code: GenerationErrorCode,
     stats: Stats,
     detail?: GenerationErrorDetail,
   ) => Promise<void>;

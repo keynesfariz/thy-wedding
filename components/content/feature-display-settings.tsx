@@ -159,6 +159,30 @@ function FeatureDisplayFields({
   );
 }
 
+export function FeatureLockBadges({
+  billingStatus,
+  showStatusBadge = false,
+  lockedByOwner,
+  lockedByPending,
+}: {
+  billingStatus?: string;
+  showStatusBadge?: boolean;
+  lockedByOwner: boolean;
+  lockedByPending: boolean;
+}) {
+  return (
+    <>
+      {showStatusBadge && billingStatus && (
+        <Badge variant="secondary">{billingStatus}</Badge>
+      )}
+      {lockedByOwner && <Badge variant="outline">Owner only</Badge>}
+      {lockedByPending && (
+        <Badge variant="secondary">Pending verification</Badge>
+      )}
+    </>
+  );
+}
+
 function DrawerVisibilitySection({
   visibility,
   hasSubpage,
@@ -195,12 +219,10 @@ function DrawerVisibilitySection({
       </div>
       {showLockBadges && (
         <div className="flex flex-wrap items-center gap-2">
-          {visibility.lockedByOwner && (
-            <Badge variant="outline">Owner only</Badge>
-          )}
-          {visibility.lockedByPending && (
-            <Badge variant="secondary">Pending verification</Badge>
-          )}
+          <FeatureLockBadges
+            lockedByOwner={visibility.lockedByOwner}
+            lockedByPending={visibility.lockedByPending}
+          />
         </div>
       )}
       {visibility.error && (
@@ -229,24 +251,20 @@ export function FeatureDisplayForm({
   );
 }
 
-export function DisplaySettingsDrawer({
-  open,
-  onOpenChange,
+function DisplaySettingsDrawerForm({
   item,
   media,
   visibility,
+  onClose,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
   item: Feature;
   media: Media;
   visibility: DrawerVisibilityControl;
+  onClose: () => void;
 }) {
   const draft = useFeatureDisplayDraft(item, media);
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState('');
-
-  useLayoutEffect(() => () => onOpenChange(false), [onOpenChange]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -261,6 +279,64 @@ export function DisplaySettingsDrawer({
   }
 
   return (
+    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
+        <DrawerVisibilitySection
+          visibility={visibility}
+          hasSubpage={draft.subpage}
+        />
+        <FeatureDisplayFields draft={draft} media={media} />
+      </div>
+      {message && (
+        <p
+          role="status"
+          className="text-muted-foreground border-t px-6 py-2 text-xs">
+          {message}
+        </p>
+      )}
+      <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-4">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? 'Saving…' : `Save ${draft.name}`}
+        </Button>
+      </SheetFooter>
+    </form>
+  );
+}
+
+export function DisplaySettingsDrawer({
+  open,
+  onOpenChange,
+  item,
+  media,
+  visibility,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  item: Feature;
+  media: Media;
+  visibility: DrawerVisibilityControl;
+}) {
+  const [wasOpen, setWasOpen] = useState(open);
+  const [session, setSession] = useState(0);
+
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setSession((count) => count + 1);
+  }
+
+  useLayoutEffect(() => () => onOpenChange(false), [onOpenChange]);
+
+  const page = FEATURE_PAGE_NAMES[item.feature_key];
+  const subpage = hasSubpageBanner(item.feature_key);
+
+  return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
@@ -268,37 +344,16 @@ export function DisplaySettingsDrawer({
         <SheetHeader className="border-b px-6 py-4 pr-14">
           <SheetTitle>Display &amp; page settings</SheetTitle>
           <SheetDescription>
-            {getDisplayDescription(draft.page, draft.subpage)}
+            {getDisplayDescription(page, subpage)}
           </SheetDescription>
         </SheetHeader>
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
-            <DrawerVisibilitySection
-              visibility={visibility}
-              hasSubpage={draft.subpage}
-            />
-            <FeatureDisplayFields draft={draft} media={media} />
-          </div>
-          {message && (
-            <p
-              role="status"
-              className="text-muted-foreground border-t px-6 py-2 text-xs">
-              {message}
-            </p>
-          )}
-          <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-4">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={pending}
-              onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? 'Saving…' : `Save ${draft.name}`}
-            </Button>
-          </SheetFooter>
-        </form>
+        <DisplaySettingsDrawerForm
+          key={session}
+          item={item}
+          media={media}
+          visibility={visibility}
+          onClose={() => onOpenChange(false)}
+        />
       </SheetContent>
     </Sheet>
   );
