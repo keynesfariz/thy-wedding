@@ -640,31 +640,23 @@ function VariantC({
                             total={order.length}
                           />
                         </div>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            render={
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                aria-label={`More actions for ${member.name}`}
-                              />
-                            }>
-                            <MoreHorizontal className="size-4" />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => onEdit(member)}>
-                              <Pencil className="size-4" />
-                              Edit member
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onClick={() => onDeleteRequest(member)}>
-                              <Trash2 className="size-4" />
-                              Remove member
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Edit ${member.name}`}
+                          onClick={() => onEdit(member)}>
+                          <Pencil className="size-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="text-muted-foreground hover:text-destructive"
+                          aria-label={`Remove ${member.name}`}
+                          onClick={() => onDeleteRequest(member)}>
+                          <Trash2 className="size-3.5" />
+                        </Button>
                       </div>
                     </motion.div>
                   </CompactReorderItem>
