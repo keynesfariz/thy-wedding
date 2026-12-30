@@ -1,6 +1,4 @@
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
-import { FeatureHeader } from '@/components/content/feature-header';
-import { FaqSection } from '@/components/content/sections';
+import { FaqPrototype } from '@/components/content/faq-prototype';
 import { loadFeatureContext } from '../content-loader';
 
 export default async function FaqsPage({
@@ -9,10 +7,7 @@ export default async function FaqsPage({
   params: Promise<{ weddingId: string }>;
 }) {
   const { weddingId } = await params;
-  const { db, owner, media, feature } = await loadFeatureContext(
-    weddingId,
-    'faq',
-  );
+  const { db } = await loadFeatureContext(weddingId, 'faq');
   const [{ data: questions }, { data: occasions }] = await Promise.all([
     db
       .from('faqs')
@@ -32,20 +27,6 @@ export default async function FaqsPage({
   ]);
 
   return (
-    <section className="flex min-w-0 flex-col gap-5">
-      <FeatureHeader
-        weddingId={weddingId}
-        title="FAQs"
-        description="Answer common guest questions for everyone or for specific events."
-        feature={feature}
-        owner={owner}
-      />
-      <FaqSection
-        weddingId={weddingId}
-        questions={questions}
-        occasions={occasions}
-      />
-      <FeatureDisplaySettings item={feature} media={media} />
-    </section>
+    <FaqPrototype initialQuestions={questions} initialOccasions={occasions} />
   );
 }
