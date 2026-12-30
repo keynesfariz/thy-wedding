@@ -153,6 +153,68 @@ it('repairs schema failures just once, requesting one refund on the reserved run
   );
 });
 
+it('gives Stage 1 and Stage 2 independent 1-retry repair budgets so a Director retry does not starve the Stylist', async () => {
+  const director = new MockLanguageModelV4({
+    modelId: 'gemini-2.5-flash',
+    doGenerate: [
+      reply({ ...artDirection, googleFonts: 32 }),
+      reply(artDirection),
+    ],
+  });
+  const stylist = new MockLanguageModelV4({
+    modelId: 'gemini-2.5-pro',
+    doGenerate: [reply({ ...valid, cssOverrides: 'body{}' }), reply(valid)],
+  });
+  const run = lifecycle();
+  await generateDesign(brief, { director, stylist }, run);
+  expect(director.doGenerateCalls).toHaveLength(2);
+  expect(stylist.doGenerateCalls).toHaveLength(2);
+  expect(JSON.stringify(director.doGenerateCalls[1].prompt)).toContain(
+    'googleFonts',
+  );
+  expect(JSON.stringify(stylist.doGenerateCalls[1].prompt)).toContain(
+    'Include at least ten valid style rules.',
+  );
+  expect(run.phase.mock.calls).toEqual([['generating'], ['sanitizing']]);
+  expect(run.complete).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ summary: 'Editorial' }),
+    expect.objectContaining({
+      input_tokens: 400,
+      output_tokens: 2000,
+      model_used: 'gemini-2.5-pro',
+      repair_retry_triggered: true,
+      fallback_triggered: false,
+    }),
+  );
+  expect(run.refund).not.toHaveBeenCalled();
+});
+
+it('still caps Stage 2 at one repair retry after Stage 1 recovers on retry', async () => {
+  const director = new MockLanguageModelV4({
+    modelId: 'gemini-2.5-flash',
+    doGenerate: [
+      reply({ ...artDirection, googleFonts: 32 }),
+      reply(artDirection),
+    ],
+  });
+  const bad = reply({ ...valid, cssOverrides: 'body{}' });
+  const stylist = new MockLanguageModelV4({
+    modelId: 'gemini-2.5-pro',
+    doGenerate: [bad, bad],
+  });
+  const run = lifecycle();
+  await generateDesign(brief, { director, stylist }, run);
+  expect(director.doGenerateCalls).toHaveLength(2);
+  expect(stylist.doGenerateCalls).toHaveLength(2);
+  expect(run.complete).not.toHaveBeenCalled();
+  expect(run.refund).toHaveBeenCalledExactlyOnceWith(
+    'invalid_output',
+    expect.objectContaining({
+      repair_retry_triggered: true,
+    }),
+  );
+});
+
 it('refunds on a safety refusal without trying to bypass it on another model', async () => {
   const primary = new MockLanguageModelV4({
     doGenerate: {
@@ -333,6 +395,69 @@ it.each([
     }
   },
 );
+
+it('sends all failing selectors and offending properties/values in a single Stage 2 repair prompt', async () => {
+  const stylist = new MockLanguageModelV4({
+    modelId: 'gemini-2.5-pro',
+    doGenerate: [
+      reply({
+        ...valid,
+        cssOverrides:
+          generatedCss +
+          '.tw-textarea{background:#111}' +
+          '.tw-input{border:#000}' +
+          '.tw-couple-names{font-size:4cqi}',
+      }),
+      reply(valid),
+    ],
+  });
+  const run = lifecycle();
+  await generateDesign(brief, { director: flash(), stylist }, run);
+  expect(stylist.doGenerateCalls).toHaveLength(2);
+  const retryPrompt = JSON.stringify(stylist.doGenerateCalls[1].prompt);
+  for (const part of [
+    '.tw-textarea',
+    'background: #111',
+    '.tw-input',
+    'border: #000',
+    '.tw-couple-names',
+    'font-size: 4cqi',
+  ]) {
+    expect(retryPrompt).toContain(part);
+  }
+  expect(run.complete).toHaveBeenCalledOnce();
+  expect(run.refund).not.toHaveBeenCalled();
+});
+
+it('completes without retry when benign sanitizer adjustments and drops leave valid contrast and hook coverage', async () => {
+  const stylist = new MockLanguageModelV4({
+    modelId: 'gemini-2.5-pro',
+    doGenerate: reply({
+      ...valid,
+      cssOverrides:
+        generatedCss +
+        '.tw-story-card{z-index:99;made-up-property:value;padding:1rem}',
+    }),
+  });
+  const run = lifecycle();
+  await generateDesign(brief, { director: flash(), stylist }, run);
+  expect(stylist.doGenerateCalls).toHaveLength(1);
+  expect(run.refund).not.toHaveBeenCalled();
+  expect(run.complete).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      sanitized_css: expect.stringContaining(
+        '.tw-story-card{z-index:40;padding:1rem}',
+      ),
+    }),
+    expect.objectContaining({
+      repair_retry_triggered: false,
+      sanitizer_warnings_count: 2,
+    }),
+  );
+  expect(run.complete.mock.calls[0][0].sanitized_css).not.toContain(
+    'made-up-property',
+  );
+});
 
 it('keeps deliberate CSS except for explicitly requested properties, including responsive detail', async () => {
   const director = new MockLanguageModelV4({

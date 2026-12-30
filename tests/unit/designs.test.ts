@@ -99,6 +99,31 @@ it.each([
   expect(result.sanitizedCss).toMatch(/ a\{padding:1px\}$/);
   expect(result.warnings).toHaveLength(1);
 });
+it('distinguishes benign unsupported declarations from hostile removed declarations', () => {
+  for (const benign of [
+    'madeup:unsupported',
+    '-webkit-font-smoothing:antialiased',
+  ]) {
+    const result = accepted('a{' + benign + ';padding:1px}');
+    expect(result.sanitizedCss).toMatch(/ a\{padding:1px\}$/);
+    expect(result.warnings).toMatchObject([
+      { code: 'unsupported_declaration' },
+    ]);
+  }
+  for (const hostile of [
+    'background:url(x)',
+    'position:FIXED',
+    'z-index:calc(5 + 99)',
+    '--tw-hero-photo:none',
+    'behavior:none',
+    '-moz-binding:none',
+    'content:"<script>"',
+  ]) {
+    const result = accepted('a{' + hostile + ';padding:1px}');
+    expect(result.sanitizedCss).toMatch(/ a\{padding:1px\}$/);
+    expect(result.warnings).toMatchObject([{ code: 'removed_declaration' }]);
+  }
+});
 it('clamps stacking, retaining safe media, tokens and safe positioning', () => {
   const result = accepted(
     'a{z-index:80!important;position:absolute;background-image:var(--tw-hero-photo);color:var(--tw-ink)}',

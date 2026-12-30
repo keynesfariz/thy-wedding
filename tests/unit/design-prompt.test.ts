@@ -102,9 +102,23 @@ it('shares a complete invitation hook vocabulary with the generation prompt', ()
     '#tw-nav',
     '@container tw-page',
     'cqi',
+    'clamp(minRem, ...cqi, maxRem)',
     'var(--tw-logo-url)',
   ])
     expect(semanticHookManifest).toContain(hook);
+});
+
+it('aligns responsive cqi typography prompt guidance with clamp() validator rules', () => {
+  const prompt = buildExternalPrompt({
+    locale: 'en',
+    sections: ['tw-hero'],
+    occasionCount: 1,
+    hasHeroPhoto: false,
+    hasVideoCover: false,
+    galleryPhotoCount: 0,
+  });
+  expect(semanticHookManifest).toContain('clamp(minRem, ...cqi, maxRem)');
+  expect(prompt).toContain('clamp(minRem, ...cqi, maxRem)');
 });
 
 it('keeps safe spacing under its original responsive conditions', () => {

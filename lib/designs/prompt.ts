@@ -12,7 +12,7 @@ ${Object.entries(hooks)
 Shared ${sharedHooks}
 Approved exact slots ${slots.map((slot) => '[data-slot="' + slot + '"]').join(' ')}
 Allow typed --tw-ai-* scalar declarations and var(--tw-ink,#222) fallbacks.
-Use @container tw-page and cqi units for responsive spacing and typography.
+Use @container tw-page and cqi units for responsive spacing, and clamp(minRem, ...cqi, maxRem) (or fixed rem/px) for responsive typography.
 Read trusted photos with var(--tw-hero-photo) and var(--tw-logo-url).
 Read these variables using var(), never redefine them: ${Object.keys(defaultTokens).join(' ')}.`;
 

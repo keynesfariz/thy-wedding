@@ -1,5 +1,11 @@
 import type { ThemeConfig } from './theme-config';
-import { contrastContext, unreadableTarget, effectiveRules } from './contrast';
+import {
+  contrastContext,
+  contrastViolations,
+  effectiveRules,
+  formatContrastViolations,
+  type ContrastViolation,
+} from './contrast';
 import { repairPalette } from './palette';
 import {
   find,
@@ -64,6 +70,13 @@ function missingStyles(
     .map(([group]) => group);
 }
 
+const benignWarnings = new Set([
+  'font_fallback',
+  'font_limit',
+  'z_index_clamped',
+  'unsupported_declaration',
+]);
+
 export function sanitizeGeneratedDesign(
   input: Parameters<typeof sanitizeDesign>[0] & {
     themeConfig?: Partial<ThemeConfig>;
@@ -73,7 +86,7 @@ export function sanitizeGeneratedDesign(
   if (!tokens)
     return {
       ok: false as const,
-      code: 'invalid_palette',
+      code: 'invalid_palette' as const,
       message: 'Use opaque RGB hex palette colors for WCAG AA contrast.',
       warnings: [],
     };
@@ -83,12 +96,12 @@ export function sanitizeGeneratedDesign(
   if (ast.type !== 'StyleSheet') throw Error();
   ast.children.shift(); // The compiled tokens do not count as shell coverage.
   const losses = result.warnings.filter(
-    (warning) => warning.code !== 'font_fallback',
+    (warning) => !benignWarnings.has(warning.code),
   );
   if (losses.length)
     return {
       ok: false as const,
-      code: 'unsafe_css',
+      code: 'unsafe_css' as const,
       message:
         'Unsupported CSS. ' +
         [...new Set(losses.map((warning) => warning.message))].join(' ') +
@@ -105,7 +118,7 @@ export function sanitizeGeneratedDesign(
   if (fontOverride)
     return {
       ok: false as const,
-      code: 'invalid_font',
+      code: 'invalid_font' as const,
       message:
         'Use only the verified display, body and script font variables for font-family.',
       warnings: result.warnings,
@@ -115,22 +128,24 @@ export function sanitizeGeneratedDesign(
   if (missing.length)
     return {
       ok: false as const,
-      code: 'missing_styles',
+      code: 'missing_styles' as const,
       message:
         'Missing styles for ' +
         missing.join(', ') +
         '. Use direct hooks from the manifest.',
+      missingGroups: missing,
       warnings: result.warnings,
     };
-  const invalid = unreadableTarget(ast, context);
-  if (invalid)
+  const violations: ContrastViolation[] = contrastViolations(ast, context);
+  if (violations.length)
     return {
       ok: false as const,
-      code: 'invalid_contrast',
+      code: 'invalid_contrast' as const,
       message:
         'Check contrast and controls on ' +
-        invalid +
+        formatContrastViolations(violations) +
         '. Use palette text on bg/surface, accent-ink on accent, visible borders and focus. Avoid unsupported layout or motion.',
+      violations,
       warnings: result.warnings,
     };
   return result;

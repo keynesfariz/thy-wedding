@@ -57,7 +57,7 @@ function style(node: Rule, state: State, animation: boolean) {
   if (!selectors.length) return '';
   const body = node.block.children
     .toArray()
-    .map((child) => state.validate(child) || drop(state, 'declaration'))
+    .map((child) => state.validate(child))
     .filter(Boolean);
   if (!body.length) return '';
   state.total++;

@@ -65,9 +65,45 @@ export async function login(member: boolean, isAdmin = false) {
   if (signed.error) throw signed.error;
   return id;
 }
+function hardenedReply(payload: string, flash: boolean) {
+  if (flash) {
+    return payload.includes('valid corner radius in px')
+      ? artDirection
+      : {
+          ...artDirection,
+          tokens: { ...artDirection.tokens, '--tw-radius': '9999px' },
+        };
+  }
+  const hasFullFeedback = [
+    '.tw-textarea',
+    'background: #111',
+    '.tw-input',
+    'border: #000',
+    '.tw-couple-names',
+    'font-size: 4cqi',
+  ].every((part) => payload.includes(part));
+  if (hasFullFeedback) {
+    return {
+      cssOverrides:
+        generatedCss +
+        '.tw-couple-names{font-size:clamp(1.25rem, 4cqi, 3rem)}' +
+        '.tw-story-card{z-index:80;made-up-property:value;padding:1rem}',
+    };
+  }
+  return {
+    cssOverrides:
+      generatedCss +
+      '.tw-textarea{background:#111}' +
+      '.tw-input{border:#000}' +
+      '.tw-couple-names{font-size:4cqi}',
+  };
+}
+
 export const calls: string[] = [];
 const mock = mockGemini((payload, flash) => {
   calls.push(payload);
+  if (payload.includes('hardened pipeline recovery'))
+    return hardenedReply(payload, flash);
   if (flash)
     return payload.includes('change motif to batik')
       ? { ...artDirection, changes: ['motif'] }
