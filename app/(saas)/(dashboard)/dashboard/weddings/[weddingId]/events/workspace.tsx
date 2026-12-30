@@ -98,12 +98,12 @@ export function TabbedWorkspace({
           ref={tablistRef}
           aria-label={tabListLabel}
           variant="line"
-          className="bg-background sticky top-0 z-10 w-full justify-start gap-6 overflow-x-auto overflow-y-hidden border-b p-0 group-data-horizontal/tabs:h-11 group-data-horizontal/tabs:flex-nowrap">
+          className="bg-background sticky top-0 z-10">
           {sections.map((section) => (
             <TabsTrigger
               key={section.id}
               value={section.id}
-              className="aria-selected:text-foreground after:bg-primary h-full flex-none gap-1.5 rounded-none border-0 px-0 group-data-horizontal/tabs:after:bottom-0 last:mr-3 focus-visible:ring-inset">
+              className="gap-1.5 last:mr-3">
               <span>{section.name}</span>
               <span
                 className={
