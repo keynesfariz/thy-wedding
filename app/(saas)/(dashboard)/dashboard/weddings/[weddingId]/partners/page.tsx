@@ -1,6 +1,6 @@
 import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { FeatureHeader } from '@/components/content/feature-header';
-import { PartnersSection } from '@/components/content/partners';
+import { PartnersPrototype } from '@/components/content/partners-prototype';
 import { loadFeatureContext } from '../content-loader';
 
 export default async function PartnersPage({
@@ -24,12 +24,12 @@ export default async function PartnersPage({
     <section className="flex min-w-0 flex-col gap-5">
       <FeatureHeader
         weddingId={weddingId}
-        title="Partners"
+        title="Couple"
         description="Edit partner details, roles, parent attribution, and portraits."
         feature={feature}
         owner={owner}
       />
-      <PartnersSection partners={data.partners} media={media} />
+      <PartnersPrototype partners={data.partners} media={media} />
       <FeatureDisplaySettings item={feature} media={media} />
     </section>
   );
