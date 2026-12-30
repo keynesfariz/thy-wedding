@@ -24,7 +24,7 @@ export const FEATURE_PAGE_NAMES: Record<string, string> = {
   hero: 'Home',
   occasions: 'Events',
   smart_rsvp: 'RSVP',
-  cash_fund_registry: 'Gifts',
+  cash_fund_registry: 'Cash Fund & Registry',
   faq: 'FAQ',
 };
 
@@ -44,11 +44,15 @@ export const FEATURE_NAMES: Record<string, string> = {
   wishes: 'Wishes',
 };
 
-export const NAV_PATH_TO_FEATURE_KEY: Record<string, PaidFeatureKey> = {
+export const NAV_PATH_TO_FEATURE_KEY: Record<string, string> = {
+  partners: 'couple_intro',
+  entourage: 'entourage',
   'love-story': 'love_story',
+  events: 'occasions',
   gallery: 'photo_gallery',
   video: 'video_embed',
   gifts: 'cash_fund_registry',
+  faqs: 'faq',
   guests: 'smart_rsvp',
   wishes: 'wishes',
 };

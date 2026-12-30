@@ -30,6 +30,56 @@ import { storage } from './storage';
 // Resolve tenant access before showing the shell. Each page streams its own data.
 export const instant = false;
 
+function HeaderInvitationAction({
+  weddingId,
+  slug,
+  published,
+}: {
+  weddingId: string;
+  slug: string;
+  published: boolean;
+}) {
+  if (published) {
+    const livePath = '/wedding/' + slug;
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-8 max-w-40 gap-1.5 px-3 text-xs sm:max-w-64"
+        render={
+          <a target="_blank" rel="noopener" href={livePath} title={livePath} />
+        }>
+        <span className="min-w-0 truncate">{livePath}</span>
+        <ExternalLink
+          className="size-3.5 shrink-0"
+          data-icon="inline-end"
+          aria-hidden="true"
+        />
+      </Button>
+    );
+  }
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-8 gap-1.5 px-3 text-xs"
+      render={
+        <a
+          target="_blank"
+          rel="noopener"
+          href={'/preview/canvas?weddingId=' + weddingId + '&mode=full'}
+        />
+      }>
+      <span>Preview Draft</span>
+      <ExternalLink
+        className="size-3.5 shrink-0"
+        data-icon="inline-end"
+        aria-hidden="true"
+      />
+    </Button>
+  );
+}
+
 export default async function WeddingLayout({
   children,
   params,
@@ -53,7 +103,6 @@ export default async function WeddingLayout({
       .from('wedding_features')
       .select('feature_key,enabled,billing_status,is_paid_feature')
       .eq('wedding_id', weddingId)
-      .eq('is_paid_feature', true)
       .throwOnError(),
   ]);
   return (
@@ -127,20 +176,11 @@ export default async function WeddingLayout({
             banner={banner}
             billingHref={base + '/billing'}
           />
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 gap-1.5 px-3 text-xs"
-            render={
-              <a
-                target="_blank"
-                rel="noopener"
-                href={'/preview/canvas?weddingId=' + weddingId + '&mode=full'}
-              />
-            }>
-            <span>Preview</span>
-            <ExternalLink className="size-3.5" aria-hidden="true" />
-          </Button>
+          <HeaderInvitationAction
+            weddingId={weddingId}
+            slug={wedding.slug}
+            published={wedding.status === 'published'}
+          />
         </>
       }>
       <StorageProvider images={usage.images} full={usage.mb >= 50}>

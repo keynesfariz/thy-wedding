@@ -80,7 +80,7 @@ const navGroups: { label: string; items: NavEntry[] }[] = [
         name: 'Couple & People',
         icon: HeartHandshake,
         items: [
-          { path: 'partners', name: 'Partners', icon: UserRound },
+          { path: 'partners', name: 'Couple', icon: UserRound },
           { path: 'entourage', name: 'Entourage', icon: UsersRound },
           {
             path: 'love-story',
@@ -110,7 +110,7 @@ const navGroups: { label: string; items: NavEntry[] }[] = [
       },
       {
         id: 'gifts-faqs',
-        name: 'Gifts & FAQs',
+        name: 'Cash Fund & FAQ',
         icon: Gift,
         items: [
           {
@@ -118,7 +118,7 @@ const navGroups: { label: string; items: NavEntry[] }[] = [
             name: 'Cash Fund & Registry',
             icon: PAID_FEATURE_ICONS.cash_fund_registry,
           },
-          { path: 'faqs', name: 'FAQs', icon: CircleHelp },
+          { path: 'faqs', name: 'FAQ', icon: CircleHelp },
         ],
       },
     ],
@@ -138,7 +138,7 @@ const navGroups: { label: string; items: NavEntry[] }[] = [
     label: 'Manage',
     items: [
       { path: 'billing', name: 'Billing & Features', icon: CreditCard },
-      { path: 'settings', name: 'Settings & Team', icon: Settings },
+      { path: 'settings', name: 'Settings & Collaborators', icon: Settings },
     ],
   },
 ];

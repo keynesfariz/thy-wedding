@@ -11,6 +11,7 @@ const { mockGetWedding, mockStorage, mockFrom } = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth/session', () => ({
   getWedding: (id: string) => mockGetWedding(id),
+  requireUser: async () => ({ id: 'user-1' }),
 }));
 
 vi.mock(
@@ -32,6 +33,10 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 
+vi.mock('@/components/billing/publish-controls', () => ({
+  WeddingDangerZone: () => <div data-testid="danger-zone" />,
+}));
+
 import HeroPage from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/hero/page';
 import LayoutPage from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/layout/page';
 import PartnersPage from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/partners/page';
@@ -41,6 +46,7 @@ import GalleryPage from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]
 import VideoPage from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/video/page';
 import GiftsPage from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/gifts/page';
 import FaqsPage from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/faqs/page';
+import SettingsPage from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/settings/page';
 
 const WEDDING_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -105,6 +111,9 @@ const WEDDING_ROW = {
   gallery_items: [],
   video_embed: null,
   gifts_config: {},
+  default_max_pax: 2,
+  rsvp_deadline: null,
+  opening_cover_enabled: true,
 };
 
 function createQueryChain(table: string) {
@@ -125,6 +134,8 @@ function createQueryChain(table: string) {
       }
       return chain;
     },
+    is: () => chain,
+    gt: () => chain,
     order: () => chain,
     single: () => chain,
     maybeSingle: () => chain,
@@ -165,7 +176,14 @@ beforeEach(() => {
   mockStorage.mockReset();
   mockFrom.mockReset();
   mockGetWedding.mockResolvedValue({
-    wedding: { id: WEDDING_ID, slug: 'ada-grace' },
+    wedding: {
+      id: WEDDING_ID,
+      slug: 'ada-grace',
+      status: 'draft',
+      locale: 'en',
+      default_timezone: 'Asia/Jakarta',
+      published_at: null,
+    },
     role: 'owner',
   });
   mockStorage.mockResolvedValue({ urls: {} });
@@ -202,10 +220,10 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     expect(screen.getByRole('button', { name: 'Reorder Events' })).toBeTruthy();
   });
 
-  it('renders Partners on /partners', async () => {
+  it('renders Couple on /partners', async () => {
     render(await PartnersPage(pageArgs()));
     expect(
-      screen.getByRole('heading', { name: 'Partners', level: 1 }),
+      screen.getByRole('heading', { name: 'Couple', level: 1 }),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save Partners' })).toBeTruthy();
   });
@@ -266,13 +284,23 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     ).toBeTruthy();
   });
 
-  it('renders FAQs on /faqs', async () => {
+  it('renders FAQ on /faqs', async () => {
     render(await FaqsPage(pageArgs()));
-    expect(
-      screen.getByRole('heading', { name: 'FAQs', level: 1 }),
-    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'FAQ', level: 1 })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add question' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save FAQ' })).toBeNull();
+  });
+
+  it('renders Settings & Collaborators heading and Collaborators tab on /settings', async () => {
+    render(await SettingsPage(pageArgs()));
+    expect(
+      screen.getByRole('heading', {
+        name: 'Settings & Collaborators',
+        level: 1,
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Collaborators' })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Team' })).toBeNull();
   });
 
   it('blocks unauthorized users before reading Wedding data on every destination', async () => {
