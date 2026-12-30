@@ -8,13 +8,15 @@ import {
   Video,
 } from 'lucide-react';
 import {
+  FEATURE_PAGE_NAMES,
+  NAV_PATH_TO_FEATURE_KEY,
   PAID_FEATURE_ICONS,
   getFeatureBannerState,
   getFeatureNavPresentation,
   hasSubpageBanner,
 } from '@/lib/content/feature-meta';
 
-describe('feature metadata & canonical icons (#114)', () => {
+describe('feature metadata & canonical icons (#114, #176)', () => {
   it('maps all six optional paid features to their canonical Lucide icons', () => {
     expect(PAID_FEATURE_ICONS).toEqual({
       smart_rsvp: Users,
@@ -26,12 +28,62 @@ describe('feature metadata & canonical icons (#114)', () => {
     });
   });
 
-  it('derives navigation presentation for disabled, unpaid, paid, and pending items', () => {
+  it('maps all toggleable free and paid sidebar routes to feature keys and uses canonical page names', () => {
+    expect(NAV_PATH_TO_FEATURE_KEY).toEqual({
+      partners: 'couple_intro',
+      entourage: 'entourage',
+      'love-story': 'love_story',
+      events: 'occasions',
+      gallery: 'photo_gallery',
+      video: 'video_embed',
+      gifts: 'cash_fund_registry',
+      faqs: 'faq',
+      guests: 'smart_rsvp',
+      wishes: 'wishes',
+    });
+    expect(FEATURE_PAGE_NAMES.cash_fund_registry).toBe('Cash Fund & Registry');
+    expect(FEATURE_PAGE_NAMES.faq).toBe('FAQ');
+  });
+
+  it('derives navigation presentation for free, disabled, unpaid, paid, and pending items with disabled precedence', () => {
+    expect(
+      getFeatureNavPresentation({
+        feature_key: 'couple_intro',
+        enabled: false,
+        billing_status: 'free',
+        is_paid_feature: false,
+      }),
+    ).toEqual({
+      status: 'disabled',
+      tooltip: 'Disabled — open to turn on or review draft',
+    });
+
+    expect(
+      getFeatureNavPresentation({
+        feature_key: 'couple_intro',
+        enabled: true,
+        billing_status: 'free',
+        is_paid_feature: false,
+      }),
+    ).toEqual({ status: 'normal' });
+
     expect(
       getFeatureNavPresentation({
         feature_key: 'love_story',
         enabled: false,
         billing_status: 'unpaid',
+        is_paid_feature: true,
+      }),
+    ).toEqual({
+      status: 'disabled',
+      tooltip: 'Disabled — open to turn on or review draft',
+    });
+
+    expect(
+      getFeatureNavPresentation({
+        feature_key: 'love_story',
+        enabled: false,
+        billing_status: 'paid',
         is_paid_feature: true,
       }),
     ).toEqual({

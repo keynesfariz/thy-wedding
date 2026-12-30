@@ -102,7 +102,9 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
       ).toBeVisible();
       await switcher.press('Space');
       await expect(switcher).toHaveAttribute('aria-expanded', 'false');
-      await sheet.getByRole('link', { name: 'Settings & Team' }).press('Enter');
+      await sheet
+        .getByRole('link', { name: 'Settings & Collaborators' })
+        .press('Enter');
       await expect(sheet).toBeHidden();
     } else {
       const switcher = page.getByRole('button', { name: 'Wedding Switcher' });
@@ -114,7 +116,9 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
       await checkLayout(page);
       await switcher.press('Space');
       await expect(switcher).toHaveAttribute('aria-expanded', 'false');
-      await page.getByRole('link', { name: 'Settings & Team' }).press('Enter');
+      await page
+        .getByRole('link', { name: 'Settings & Collaborators' })
+        .press('Enter');
     }
     await expect(
       page.getByRole('textbox', { name: 'Wedding URL' }),
@@ -122,7 +126,7 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
     await page.getByLabel('Maximum guests per invitation').fill('8');
     await page.getByRole('button', { name: 'Save settings' }).press('Enter');
     await expect(page.getByText('settings saved')).toBeVisible();
-    await page.getByRole('tab', { name: 'Team' }).press('Enter');
+    await page.getByRole('tab', { name: 'Collaborators' }).press('Enter');
     const transfer = page.getByRole('button', { name: 'Transfer Ownership' });
     await expect(transfer).toBeEnabled();
     await checkLayout(page);

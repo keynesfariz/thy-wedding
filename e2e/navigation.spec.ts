@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { test } from './runtime';
 import { seedSession, createWedding } from './setup';
 
@@ -39,7 +40,9 @@ test('browser history keeps the selected wedding and editor in sync', async ({
   await expect(
     page.getByRole('button', { name: 'Save Cover & quote' }),
   ).toBeEnabled();
-  await page.getByRole('link', { name: 'Settings & Team' }).press('Enter');
+  await page
+    .getByRole('link', { name: 'Settings & Collaborators' })
+    .press('Enter');
   await expect(
     page.getByRole('textbox', { name: 'Wedding URL' }),
   ).toBeEditable();
@@ -51,7 +54,7 @@ test('browser history keeps the selected wedding and editor in sync', async ({
   ).toBeEnabled();
   await page.goForward();
   await expect(page).toHaveURL(wedding + '/settings');
-  await expect(current).toHaveText('Settings & Team');
+  await expect(current).toHaveText('Settings & Collaborators');
   await expect(
     page.getByRole('textbox', { name: 'Wedding URL' }),
   ).toBeEditable();
@@ -75,20 +78,19 @@ test('redirects legacy /content to /hero, supports nested navigation, and preser
 
   const coupleGroup = page.getByRole('button', { name: 'Couple & People' });
   await coupleGroup.click();
-  await page.getByRole('link', { name: 'Partners' }).click();
+  await page.getByRole('link', { name: 'Couple', exact: true }).click();
   await expect(page).toHaveURL(wedding + '/partners');
   await expect(
     page.getByRole('navigation', { name: 'Breadcrumb' }),
   ).toContainText('Couple & People');
   await expect(
     page.getByRole('navigation', { name: 'Breadcrumb' }),
-  ).toContainText('Partners');
+  ).toContainText('Couple');
   await page.reload();
   await expect(coupleGroup).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('link', { name: 'Partners' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
+  await expect(
+    page.getByRole('link', { name: 'Couple', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
 });
 
 test('persists collapsed desktop rail, supports Ctrl+B, rail flyouts, resource links, and lightweight Account/New headers', async ({
@@ -114,10 +116,12 @@ test('persists collapsed desktop rail, supports Ctrl+B, rail flyouts, resource l
     new RegExp('/media$'),
   );
 
-  // Sole WeddingStatusBadge lives in the sticky header beside Preview, not in the sidebar.
+  // Sole WeddingStatusBadge lives in the sticky header beside Preview Draft, not in the sidebar.
   await expect(aside.getByText(/^draft$/i)).toBeHidden();
   const header = page.getByRole('banner');
-  await expect(header.getByRole('link', { name: 'Preview' })).toBeVisible();
+  await expect(
+    header.getByRole('link', { name: 'Preview Draft' }),
+  ).toBeVisible();
 
   // Collapse via toggle button and verify persistence across reload.
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
@@ -129,7 +133,7 @@ test('persists collapsed desktop rail, supports Ctrl+B, rail flyouts, resource l
   await aside.getByRole('button', { name: 'Couple & People' }).click();
   const flyout = page.getByRole('dialog', { name: 'Couple & People' });
   await expect(flyout).toBeVisible();
-  await flyout.getByRole('link', { name: 'Partners' }).click();
+  await flyout.getByRole('link', { name: 'Couple', exact: true }).click();
   await expect(page).toHaveURL(wedding + '/partners');
   await expect(flyout).toBeHidden();
 
@@ -185,7 +189,7 @@ test('saving a quote keeps the sharing image just saved in Settings', async ({
   await navigate('Hero & Branding');
   const quote = page.getByLabel('Quote', { exact: true });
   await quote.fill('Still writing');
-  await navigate('Settings & Team');
+  await navigate('Settings & Collaborators');
   await uploadPreview(page, 'sharing image');
   await button('Save settings').click();
   await expect(page.getByText('settings saved')).toBeVisible();
@@ -240,7 +244,7 @@ test('saving a guest limit keeps the social preview just saved in Content', asyn
 }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
-  const settings = page.getByRole('link', { name: 'Settings & Team' });
+  const settings = page.getByRole('link', { name: 'Settings & Collaborators' });
   await settings.click();
   const limit = page.getByLabel('Maximum guests per invitation');
   await limit.fill('9');
@@ -274,3 +278,157 @@ async function saveBeforeReload(
   await page.getByRole('button', { name: label, exact: true }).click();
   await (await response).finished();
 }
+
+test('shows header live link vs Preview Draft, sidebar status cues and tooltips in expanded and collapsed modes, and canonical labels', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  const weddingUrl = page.url();
+  const weddingId = weddingUrl.split('/').at(-1)!;
+  const db = createSupabaseAdminClient();
+
+  const { data: wedding } = await db
+    .from('weddings')
+    .select('slug')
+    .eq('id', weddingId)
+    .single()
+    .throwOnError();
+
+  // Unpublished draft wedding shows Preview Draft pointing to canvas preview
+  const header = page.getByRole('banner');
+  const previewDraft = header.getByRole('link', { name: 'Preview Draft' });
+  await expect(previewDraft).toHaveAttribute(
+    'href',
+    `/preview/canvas?weddingId=${weddingId}&mode=full`,
+  );
+  await expect(previewDraft).toHaveAttribute('target', '_blank');
+
+  // Configure mixed free disabled, paid disabled+unpaid, and paid enabled+unpaid feature states
+  await Promise.all([
+    db
+      .from('wedding_features')
+      .update({ enabled: false })
+      .eq('wedding_id', weddingId)
+      .in('feature_key', ['occasions', 'couple_intro', 'faq', 'love_story'])
+      .throwOnError(),
+    db
+      .from('wedding_features')
+      .update({ enabled: true, billing_status: 'unpaid' })
+      .eq('wedding_id', weddingId)
+      .eq('feature_key', 'wishes')
+      .throwOnError(),
+    db
+      .from('weddings')
+      .update({ status: 'published', is_paid: true })
+      .eq('id', weddingId)
+      .throwOnError(),
+  ]);
+
+  await page.reload();
+
+  // Published wedding shows direct /wedding/${slug} link in a new tab with no copy icon
+  const liveLink = header.getByRole('link', {
+    name: `/wedding/${wedding.slug}`,
+  });
+  await expect(liveLink).toBeVisible();
+  await expect(liveLink).toHaveAttribute('href', `/wedding/${wedding.slug}`);
+  await expect(liveLink).toHaveAttribute('target', '_blank');
+  await expect(header.getByRole('link', { name: /Preview/i })).toHaveCount(0);
+  await expect(header.getByRole('button', { name: /Copy/i })).toHaveCount(0);
+
+  // Expanded sidebar: EyeOff for disabled free & disabled unpaid paid features; red dot only for enabled unpaid paid
+  const aside = page.getByRole('complementary');
+  const eventsLink = aside.getByRole('link', { name: 'Events' });
+  await expect(eventsLink).toHaveAttribute('data-feature-state', 'disabled');
+  await expect(
+    eventsLink.locator('[data-feature-cue="disabled"]'),
+  ).toBeVisible();
+  await expect(eventsLink.locator('[data-feature-cue="unpaid"]')).toHaveCount(
+    0,
+  );
+  await eventsLink.hover();
+  await expect(
+    page
+      .getByRole('tooltip')
+      .filter({ hasText: 'Disabled — open to turn on or review draft' })
+      .first(),
+  ).toBeVisible();
+
+  await aside.getByRole('button', { name: 'Couple & People' }).click();
+  for (const label of ['Couple', 'Love Story']) {
+    const link = aside.getByRole('link', { name: label, exact: true });
+    await expect(link).toHaveAttribute('data-feature-state', 'disabled');
+    await expect(link.locator('[data-feature-cue="disabled"]')).toBeVisible();
+    await expect(link.locator('[data-feature-cue="unpaid"]')).toHaveCount(0);
+  }
+
+  await aside.getByRole('button', { name: 'Cash Fund & FAQ' }).click();
+  const faqLink = aside.getByRole('link', { name: 'FAQ', exact: true });
+  await expect(faqLink).toHaveAttribute('data-feature-state', 'disabled');
+  await expect(faqLink.locator('[data-feature-cue="disabled"]')).toBeVisible();
+
+  const wishesLink = aside.getByRole('link', { name: 'Wishes', exact: true });
+  await expect(wishesLink).toHaveAttribute('data-feature-state', 'unpaid');
+  await expect(wishesLink.locator('[data-feature-cue="unpaid"]')).toBeVisible();
+  await expect(wishesLink.locator('[data-feature-cue="disabled"]')).toHaveCount(
+    0,
+  );
+  await wishesLink.hover();
+  await expect(
+    page
+      .getByRole('tooltip')
+      .filter({ hasText: 'Unpaid draft — pay before publishing' })
+      .first(),
+  ).toBeVisible();
+
+  // Collapsed rail mode: cues and tooltips work on rail icons and subgroup flyouts
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await expect(aside).toHaveAttribute('data-sidebar-state', 'collapsed');
+
+  const eventsRail = aside.getByRole('link', { name: 'Events' });
+  await expect(
+    eventsRail.locator('[data-feature-cue="disabled"]'),
+  ).toBeVisible();
+  await eventsRail.hover();
+  await expect(
+    page
+      .getByRole('tooltip')
+      .filter({ hasText: 'Disabled — open to turn on or review draft' })
+      .first(),
+  ).toBeVisible();
+
+  const wishesRail = aside.getByRole('link', { name: 'Wishes' });
+  await expect(wishesRail.locator('[data-feature-cue="unpaid"]')).toBeVisible();
+  await wishesRail.hover();
+  await expect(
+    page
+      .getByRole('tooltip')
+      .filter({ hasText: 'Unpaid draft — pay before publishing' })
+      .first(),
+  ).toBeVisible();
+
+  await aside.getByRole('button', { name: 'Couple & People' }).click();
+  const flyout = page.getByRole('dialog', { name: 'Couple & People' });
+  await expect(
+    flyout
+      .getByRole('link', { name: 'Love Story' })
+      .locator('[data-feature-cue="disabled"]'),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Verify zero horizontal overflow on desktop and mobile widths with published live link
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const hasOverflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+    );
+    expect(hasOverflow).toBe(false);
+  }
+});

@@ -235,7 +235,7 @@ describe('Overview server page (#133)', () => {
     // No duplicate sidebar resources or header preview/status
     expect(screen.queryByText('AI Credits')).toBeNull();
     expect(screen.queryByText('Storage')).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Preview' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Preview/i })).toBeNull();
   });
 
   it('omits metrics when features are disabled and shows offline address text for draft wedding', async () => {

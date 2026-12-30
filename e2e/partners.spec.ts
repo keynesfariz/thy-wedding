@@ -131,7 +131,7 @@ test('edits Partners by role, disambiguates identical roles, validates required 
 
   // Verify persisted roles, names, and portrait render on the invitation preview.
   const previewHref = await page
-    .getByRole('link', { name: 'Preview' })
+    .getByRole('link', { name: 'Preview Draft' })
     .getAttribute('href');
   expect(previewHref).toBeTruthy();
   await page.goto(previewHref!);

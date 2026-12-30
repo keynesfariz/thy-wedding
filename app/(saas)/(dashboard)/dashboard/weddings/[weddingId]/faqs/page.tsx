@@ -35,7 +35,7 @@ export default async function FaqsPage({
     <section className="flex min-w-0 flex-col gap-5">
       <FeatureHeader
         weddingId={weddingId}
-        title="FAQs"
+        title="FAQ"
         description="Answer common guest questions for everyone or for specific events."
         feature={feature}
         owner={owner}
