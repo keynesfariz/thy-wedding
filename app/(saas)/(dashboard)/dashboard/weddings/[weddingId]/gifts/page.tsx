@@ -1,6 +1,4 @@
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
-import { FeatureHeader } from '@/components/content/feature-header';
-import { GiftsSection } from '@/components/content/sections';
+import { GiftsPrototype } from '@/components/content/gifts-prototype';
 import { loadFeatureContext } from '../content-loader';
 
 export default async function GiftsPage({
@@ -9,7 +7,7 @@ export default async function GiftsPage({
   params: Promise<{ weddingId: string }>;
 }) {
   const { weddingId } = await params;
-  const { db, owner, media, feature } = await loadFeatureContext(
+  const { db, media } = await loadFeatureContext(
     weddingId,
     'cash_fund_registry',
   );
@@ -21,16 +19,6 @@ export default async function GiftsPage({
     .throwOnError();
 
   return (
-    <section className="flex min-w-0 flex-col gap-5">
-      <FeatureHeader
-        weddingId={weddingId}
-        title="Cash Fund & Registry"
-        description="Manage bank or e-wallet accounts, QRIS, shipping address, and gift registry items."
-        feature={feature}
-        owner={owner}
-      />
-      <GiftsSection giftsConfig={data.gifts_config} media={media} />
-      <FeatureDisplaySettings item={feature} media={media} />
-    </section>
+    <GiftsPrototype initialConfig={data.gifts_config} mediaUrls={media.urls} />
   );
 }
