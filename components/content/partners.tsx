@@ -13,7 +13,8 @@ import { prunePortraits, useMediaDraft } from '@/components/media-upload';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FieldGroup, FieldLegend, FieldSet } from '@/components/ui/field';
-import { Photo, TextField, type Media } from './fields';
+import { TextField, type Media } from './fields';
+import { IntegratedPortraitAvatar } from './integrated-portrait-avatar';
 import type { Tables } from '@/lib/supabase/database.types';
 
 type Partner = z.infer<typeof partnersSchema>[number];
@@ -118,13 +119,23 @@ function PartnerCard({
           value={item.parent_attribution}
           onChange={(parent_attribution) => onUpdate({ parent_attribution })}
         />
-        <Photo
-          media={media}
-          category="partner"
-          label={labels.portrait}
-          id={item.photo_media_id}
-          onChange={(photo_media_id) => onUpdate({ photo_media_id })}
-        />
+        <div className="flex items-center gap-4">
+          <IntegratedPortraitAvatar
+            media={media}
+            category="partner"
+            label={labels.portrait}
+            value={item.photo_media_id}
+            onChange={(photo_media_id) => onUpdate({ photo_media_id })}
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-medium capitalize">{labels.portrait}</p>
+            <p className="text-muted-foreground text-xs">
+              {item.photo_media_id
+                ? 'Click portrait to replace or remove'
+                : `Choose or upload ${labels.portrait}`}
+            </p>
+          </div>
+        </div>
       </FieldGroup>
     </FieldSet>
   );
