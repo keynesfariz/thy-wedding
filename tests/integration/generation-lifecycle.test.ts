@@ -188,6 +188,70 @@ it('streams repair, stores an immutable result and refunds terminal failure befo
   expect(ledger).toEqual([{ delta: -1 }, { delta: 1 }]);
 });
 
+it('recovers independently across Stage 1 and Stage 2 with full-list feedback, clamp() cqi, and benign sanitizer drops', async () => {
+  await login(true);
+  const parent = await seedVersion();
+  const stream = await events(
+    await generate({
+      parentVersionId: parent.id,
+      prompt: 'hardened pipeline recovery',
+    }),
+  );
+  expect(stream.map((e) => e.phase)).toEqual([
+    'reserving_credit',
+    'generating',
+    'sanitizing',
+    'completed',
+  ]);
+  expect(calls).toHaveLength(4);
+  expect(calls[1]).toContain('valid corner radius in px');
+  for (const part of [
+    '.tw-textarea',
+    'background: #111',
+    '.tw-input',
+    'border: #000',
+    '.tw-couple-names',
+    'font-size: 4cqi',
+  ]) {
+    expect(calls[3]).toContain(part);
+  }
+  const { runId, versionId } = stream.at(-1);
+  const { data: version } = await admin
+    .from('design_versions')
+    .select('sanitized_css')
+    .eq('id', versionId)
+    .single()
+    .throwOnError();
+  expect(version.sanitized_css).toContain(
+    '.tw-couple-names{font-size:clamp(1.25rem,4cqi,3rem)}',
+  );
+  expect(version.sanitized_css).toContain(
+    '.tw-story-card{z-index:40;padding:1rem}',
+  );
+  expect(version.sanitized_css).not.toContain('made-up-property');
+  const { data: run } = await admin
+    .from('generation_runs')
+    .select(
+      'status,repair_retry_triggered,sanitizer_warnings_count,input_tokens,output_tokens',
+    )
+    .eq('id', runId)
+    .single()
+    .throwOnError();
+  expect(run).toEqual({
+    status: 'succeeded',
+    repair_retry_triggered: true,
+    sanitizer_warnings_count: 2,
+    input_tokens: 400,
+    output_tokens: 2000,
+  });
+  const { data: ledger } = await admin
+    .from('ai_credit_transactions')
+    .select('delta')
+    .eq('generation_run_id', runId)
+    .throwOnError();
+  expect(ledger).toEqual([{ delta: -1 }]);
+});
+
 it('commits stale Collaborator wallet recovery even if the next actor cannot afford a reservation', async () => {
   const actor = await login(true);
   await admin

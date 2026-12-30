@@ -73,7 +73,9 @@ it.each([
   '[data-slot="token"]{padding:1px}',
   '[data-slot^="accordion"]{padding:1px}',
   '[data-slot]{padding:1px}',
-  'a{made-up-property:value}',
+  'a{--tw-hero-photo:none}',
+  'a{z-index:calc(5 + 99)}',
+  'a{behavior:none}',
 ])(
   'does not accept a silent CSS drop or untrusted content alongside complete styles %s',
   (css) => {
@@ -83,6 +85,68 @@ it.each([
     expect(result).toMatchObject({ ok: false, code: 'unsafe_css' });
   },
 );
+
+it('strips benign unsupported declarations and clamps z-index when contrast and hook coverage still pass', () => {
+  const clamped = sanitizeGeneratedDesign({
+    cssOverrides: generatedCss + '.tw-story-card{z-index:80}',
+  });
+  expect(clamped).toMatchObject({
+    ok: true,
+    warnings: [{ code: 'z_index_clamped' }],
+  });
+  if (!clamped.ok) throw Error(clamped.message);
+  expect(clamped.sanitizedCss).toContain('.tw-story-card{z-index:40}');
+
+  const unsupported = sanitizeGeneratedDesign({
+    cssOverrides:
+      generatedCss +
+      'a{made-up-property:value}.tw-story-card{-webkit-font-smoothing:antialiased;padding:1rem}',
+  });
+  expect(unsupported).toMatchObject({
+    ok: true,
+    warnings: [
+      { code: 'unsupported_declaration' },
+      { code: 'unsupported_declaration' },
+    ],
+  });
+  if (!unsupported.ok) throw Error(unsupported.message);
+  expect(unsupported.sanitizedCss).not.toContain('made-up-property');
+  expect(unsupported.sanitizedCss).not.toContain('-webkit-font-smoothing');
+  expect(unsupported.sanitizedCss).toContain('.tw-story-card{padding:1rem}');
+
+  expect(
+    sanitizeGeneratedDesign({
+      cssOverrides: generatedCss + '.tw-story-card{z-index:-1}',
+    }),
+  ).toMatchObject({ ok: false, code: 'invalid_contrast' });
+
+  expect(
+    sanitizeGeneratedDesign({
+      cssOverrides: generatedCss.replace(
+        /\.tw-faq-question\s*\{[^}]*\}/,
+        '.tw-faq-question{made-up-property:value}',
+      ),
+    }),
+  ).toMatchObject({
+    ok: false,
+    code: 'missing_styles',
+    message: expect.stringContaining('FAQ'),
+  });
+
+  expect(
+    sanitizeGeneratedDesign({
+      cssOverrides:
+        generatedCss + 'a{made-up-property:value}.tw-input{color:#fff}',
+    }),
+  ).toMatchObject({ ok: false, code: 'invalid_contrast' });
+
+  expect(
+    sanitizeGeneratedDesign({
+      cssOverrides:
+        generatedCss + 'a{made-up-property:value}a{background:url(x)}',
+    }),
+  ).toMatchObject({ ok: false, code: 'unsafe_css' });
+});
 
 it('validates 3:1 large headings and rejects the same color on smaller text, including responsive overrides', () => {
   const style = (size: number) => ({
@@ -219,4 +283,73 @@ it('protects text on a full-bleed photograph and rechecks tinted surfaces', () =
       cssOverrides: generatedCss + '.tw-story-text{color:#767676}',
     }),
   ).toMatchObject({ ok: false, code: 'invalid_contrast' });
+});
+
+it('accepts bounded clamp() responsive cqi font sizes and rejects bare or unbounded cqi font sizes', () => {
+  for (const size of [
+    'clamp(1.25rem, 4cqi, 3rem)',
+    'clamp(1rem, 1rem + 2cqi, 2.5rem)',
+    'clamp(16px, 4cqi, 48px)',
+  ]) {
+    expect(
+      sanitizeGeneratedDesign({
+        cssOverrides: generatedCss + `.tw-couple-names{font-size:${size}}`,
+      }),
+    ).toMatchObject({ ok: true });
+  }
+  for (const size of [
+    '4cqi',
+    'clamp(0.5rem, 4cqi, 3rem)',
+    'clamp(1rem, 4cqi, 12rem)',
+    'clamp(3rem, 4cqi, 1rem)',
+    'clamp(1rem, 4cqi, 8cqi)',
+  ]) {
+    expect(
+      sanitizeGeneratedDesign({
+        cssOverrides: generatedCss + `.tw-couple-names{font-size:${size}}`,
+      }),
+    ).toMatchObject({ ok: false, code: 'invalid_contrast' });
+  }
+});
+
+it('lists every failing selector and offending property/value instead of stopping at the first failure', () => {
+  const result = sanitizeGeneratedDesign({
+    cssOverrides:
+      generatedCss +
+      '.tw-textarea{background:#111;color:#fff}' +
+      '.tw-input{border:#000}' +
+      '.tw-couple-names{font-size:4cqi}' +
+      '@media print{:root{--tw-ai-ink:#111}}' +
+      '@keyframes tw-hero-enter{to{opacity:1}}',
+  });
+  expect(result).toMatchObject({ ok: false, code: 'invalid_contrast' });
+  if (result.ok) throw Error('expected failure');
+  for (const part of [
+    '.tw-textarea',
+    'background: #111',
+    'color: #fff',
+    '.tw-input',
+    'border: #000',
+    '.tw-couple-names',
+    'font-size: 4cqi',
+    '--tw-ai-ink: #111',
+    '@keyframes',
+  ]) {
+    expect(result.message).toContain(part);
+  }
+  expect('violations' in result && result.violations).toEqual(
+    expect.arrayContaining([
+      { selector: '.tw-textarea', property: 'background', value: '#111' },
+      { selector: '.tw-textarea', property: 'color', value: '#fff' },
+      { selector: '.tw-input', property: 'border', value: '#000' },
+      { selector: '.tw-couple-names', property: 'font-size', value: '4cqi' },
+      {
+        selector: '.tw-invitation-root',
+        property: '--tw-ai-ink',
+        value: '#111',
+        reason: 'conditional_variable',
+      },
+      { selector: '@keyframes', reason: 'motion' },
+    ]),
+  );
 });

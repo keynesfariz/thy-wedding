@@ -282,14 +282,14 @@ function upstream(stats: Stats, signal: AbortSignal) {
   };
 }
 async function withRepair<T>(
-  stats: Stats,
   attempt: (feedback: string) => Promise<T>,
+  onRetry: () => void,
 ) {
   try {
     return await attempt('');
   } catch (error) {
-    if (!(error instanceof Repair) || stats.repair_retry_triggered) throw error;
-    stats.repair_retry_triggered = true;
+    if (!(error instanceof Repair)) throw error;
+    onRetry();
     return attempt('\nCorrect this validation error: ' + error.message);
   }
 }
@@ -302,26 +302,31 @@ export async function generateDesign(
   const stats = telemetry(models.director);
   const signal = AbortSignal.timeout(120000);
   const request = upstream(stats, signal);
+  const markRetry = () => {
+    stats.repair_retry_triggered = true;
+  };
   try {
     const context = requestData(brief);
-    const art = await withRepair(stats, async (feedback) =>
-      verifyDirection(
-        await request(
-          models.director,
-          directionSchema,
-          extract,
-          JSON.stringify(context) + feedback,
-          brief.images,
+    const art = await withRepair(
+      async (feedback) =>
+        verifyDirection(
+          await request(
+            models.director,
+            directionSchema,
+            extract,
+            JSON.stringify(context) + feedback,
+            brief.images,
+          ),
+          context,
         ),
-        context,
-      ),
+      markRetry,
     );
     await run.phase('generating');
     const data = JSON.stringify({
       ...context,
       art,
     });
-    const design = await withRepair(stats, async (feedback) => {
+    const design = await withRepair(async (feedback) => {
       const output = await request(
         models.stylist,
         schema,
@@ -339,7 +344,7 @@ export async function generateDesign(
           ? (context.preview ?? context.parent)?.sanitizedCss
           : undefined,
       );
-    });
+    }, markRetry);
     stats.latency_ms = Date.now() - start;
     signal.throwIfAborted();
     await run.complete(design, stats);
