@@ -43,9 +43,8 @@ describe('buildOverviewMetrics', () => {
     const metrics = buildOverviewMetrics({
       weddingId: WEDDING_ID,
       smartRsvpEnabled: false,
-      wishesEnabled: false,
+      wishes: null,
       guests: [],
-      pendingWishesCount: 0,
     });
 
     expect(metrics).toEqual([]);
@@ -55,9 +54,8 @@ describe('buildOverviewMetrics', () => {
     const metrics = buildOverviewMetrics({
       weddingId: WEDDING_ID,
       smartRsvpEnabled: true,
-      wishesEnabled: true,
       guests: [],
-      pendingWishesCount: 0,
+      wishes: { queue: 'pending', count: 0 },
     });
 
     expect(metrics).toEqual([
@@ -83,7 +81,7 @@ describe('buildOverviewMetrics', () => {
         href: `/dashboard/weddings/${WEDDING_ID}/guests?status=pending`,
       },
       {
-        id: 'wishes_pending',
+        id: 'wishes',
         label: 'Wishes awaiting approval',
         value: 0,
         unit: 'Wishes',
@@ -121,9 +119,8 @@ describe('buildOverviewMetrics', () => {
     const metrics = buildOverviewMetrics({
       weddingId: WEDDING_ID,
       smartRsvpEnabled: true,
-      wishesEnabled: true,
       guests,
-      pendingWishesCount: 1,
+      wishes: { queue: 'pending', count: 1 },
     });
 
     expect(metrics).toEqual([
@@ -149,7 +146,7 @@ describe('buildOverviewMetrics', () => {
         href: `/dashboard/weddings/${WEDDING_ID}/guests?status=pending`,
       },
       {
-        id: 'wishes_pending',
+        id: 'wishes',
         label: 'Wishes awaiting approval',
         value: 1,
         unit: 'Wish',
@@ -162,14 +159,13 @@ describe('buildOverviewMetrics', () => {
     const metrics = buildOverviewMetrics({
       weddingId: WEDDING_ID,
       smartRsvpEnabled: false,
-      wishesEnabled: true,
       guests: [makeGuest('g1', [{ occasion_id: 'o1', status: 'pending' }])],
-      pendingWishesCount: 2,
+      wishes: { queue: 'pending', count: 2 },
     });
 
     expect(metrics).toEqual([
       {
-        id: 'wishes_pending',
+        id: 'wishes',
         label: 'Wishes awaiting approval',
         value: 2,
         unit: 'Wishes',
@@ -257,7 +253,7 @@ describe('buildReadinessSections', () => {
         label: 'Couple details',
         done: true,
         href: `/dashboard/weddings/${WEDDING_ID}/partners`,
-        actionLabel: 'Edit Partners',
+        actionLabel: 'Edit Couple',
       },
       {
         id: 'primary_event',

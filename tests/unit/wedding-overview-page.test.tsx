@@ -263,7 +263,7 @@ describe('Overview server page (#133)', () => {
     render(element);
 
     expect(screen.getByText('/wedding/sam-alex')).toBeTruthy();
-    expect(screen.getByText('Available after publishing')).toBeTruthy();
+    expect(screen.getByText('Offline')).toBeTruthy();
     expect(
       screen.queryByRole('navigation', { name: 'Wedding metrics' }),
     ).toBeNull();

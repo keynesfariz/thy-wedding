@@ -18,6 +18,7 @@ test('Wedding Overview: offline blockers, published link & clipboard fallback, d
     ownerUserId,
     smartRsvpEnabled: true,
     withGuest: false,
+    seedWishesCount: 2,
   });
   const db = createSupabaseAdminClient();
   const overviewUrl = `/dashboard/weddings/${fixture.weddingId}`;
@@ -42,7 +43,7 @@ test('Wedding Overview: offline blockers, published link & clipboard fallback, d
       main.getByRole('heading', { name: 'Overview', level: 1 }),
     ).toBeVisible();
     await expect(main.getByText(`/wedding/${fixture.slug}`)).toBeVisible();
-    await expect(main.getByText('Available after publishing')).toBeVisible();
+    await expect(main.getByText('Offline')).toBeVisible();
     await expect(
       main.getByRole('link', { name: new RegExp(`/wedding/${fixture.slug}`) }),
     ).toHaveCount(0);
@@ -71,7 +72,7 @@ test('Wedding Overview: offline blockers, published link & clipboard fallback, d
       main.getByRole('button', { name: 'Publish Live' }),
     ).toBeDisabled();
 
-    // Genuine zeroes shown for enabled Smart RSVP and Wishes features
+    // Genuine zeroes shown for enabled Smart RSVP features
     const metricsNav = main.getByRole('navigation', {
       name: 'Wedding metrics',
     });
@@ -84,6 +85,25 @@ test('Wedding Overview: offline blockers, published link & clipboard fallback, d
     await expect(
       metricsNav.getByRole('link', { name: /Awaiting RSVP.*0/i }),
     ).toHaveAttribute('href', `${overviewUrl}/guests?status=pending`);
+    await expect(
+      metricsNav.getByRole('link', { name: /Approved Wishes.*2/i }),
+    ).toHaveAttribute('href', `${overviewUrl}/wishes`);
+
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+
+    await db
+      .from('weddings')
+      .update({ wishes_require_approval: true, partners: [] })
+      .eq('id', fixture.weddingId)
+      .throwOnError();
+    await page.reload();
+    await expect(
+      main.getByRole('link', { name: 'Edit Couple' }),
+    ).toHaveAttribute('href', `${overviewUrl}/partners`);
     await expect(
       metricsNav.getByRole('link', { name: /Wishes awaiting approval.*0/i }),
     ).toHaveAttribute('href', `${overviewUrl}/wishes?queue=pending`);
@@ -172,7 +192,7 @@ test('Wedding Overview: offline blockers, published link & clipboard fallback, d
       })
       .throwOnError();
 
-    // 3. Make Wedding ready to publish, publish live, check collapsed checks & links
+    // 3. Make Wedding ready to publish, publish live, check visible checks & links
     const designId = crypto.randomUUID();
     const designVersionId = crypto.randomUUID();
     await db
@@ -205,6 +225,8 @@ test('Wedding Overview: offline blockers, published link & clipboard fallback, d
       .from('weddings')
       .update({
         is_paid: true,
+        wishes_require_approval: false,
+        partners: [{ full_name: 'Ari' }, { full_name: 'Lee' }],
         published_design_version_id: designVersionId,
       })
       .eq('id', fixture.weddingId)
@@ -212,15 +234,20 @@ test('Wedding Overview: offline blockers, published link & clipboard fallback, d
 
     await page.reload();
     await page.getByRole('button', { name: 'Publish Live' }).click();
-    await expect(page.getByRole('button', { name: 'Unpublish' })).toBeVisible();
-
-    // Completed checks are collapsed after publication
-    const completedToggle = main.getByRole('button', {
-      name: /Completed checks \(4\)/i,
+    const unpublish = main.getByRole('button', { name: 'Unpublish Wedding' });
+    await expect(unpublish).toBeVisible();
+    await expect(
+      main.getByRole('button', { name: /Completed checks/i }),
+    ).toHaveCount(0);
+    await expect(main.getByText('Published Design Version')).toBeVisible();
+    await expect(main.getByText('Primary Event')).toBeVisible();
+    await expect(main.getByText('Couple details')).toBeVisible();
+    await unpublish.press('Enter');
+    const confirmation = page.getByRole('alertdialog', {
+      name: 'Unpublish this wedding?',
     });
-    await expect(completedToggle).toHaveAttribute('aria-expanded', 'false');
-    await completedToggle.click();
-    await expect(completedToggle).toHaveAttribute('aria-expanded', 'true');
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    await expect(unpublish).toBeFocused();
     await expect(main.getByText('Base payment verified')).toBeVisible();
 
     // Published link opens in a new tab with separate Copy link + manual clipboard fallback
@@ -285,6 +312,22 @@ test('Wedding Overview: offline blockers, published link & clipboard fallback, d
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(hasOverflow).toBe(false);
+    await expect(
+      main.getByRole('heading', { name: 'Ari & Lee' }),
+    ).toBeVisible();
+    await page.goto(`${overviewUrl}/settings`);
+    await page.getByRole('tab', { name: 'Danger Zone' }).click();
+    await unpublish.click();
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    await page.goto(overviewUrl);
+    await unpublish.click();
+    await confirmation
+      .getByRole('button', { name: 'Confirm Unpublish' })
+      .click();
+    await expect(main.getByText('Offline')).toBeVisible();
+    await expect(
+      main.getByRole('button', { name: 'Publish Live' }),
+    ).toBeEnabled();
   } finally {
     await fixture.cleanup();
   }
