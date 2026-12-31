@@ -227,6 +227,23 @@ test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
   ).toBeVisible();
   await checkLayout(page);
   await checkCouple(page, url);
+  await page.goto(url + '/gallery');
+  await page
+    .getByRole('button', { name: 'Choose or upload gallery photos' })
+    .press('Enter');
+  const gallery = page.getByRole('dialog', { name: 'Select gallery photos' });
+  await gallery.getByRole('button', { name: /gallery 1/i }).press('Enter');
+  await gallery.getByRole('button', { name: 'Use image' }).press('Enter');
+  await page.getByLabel('Caption', { exact: true }).fill('First dance');
+  await checkLayout(page);
+  const preview = page.getByRole('button', { name: 'Open full-size preview' });
+  await preview.press('Enter');
+  await expect(
+    page.getByRole('dialog', { name: 'Photo 1 preview' }),
+  ).toBeVisible();
+  await checkLayout(page);
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeFocused();
 });
 
 test('content controls fit and reorder by keyboard', async ({

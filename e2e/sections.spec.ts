@@ -114,10 +114,10 @@ test('resizes multiple gallery photos, saves order and keeps detached files', as
   await expect(dialog.getByText('2 of 20 slots selected')).toBeVisible();
   await dialog.getByRole('button', { name: 'Use 2 images' }).click();
   const captions = page.getByLabel('Caption', { exact: true });
-  await expect(captions).toHaveCount(2);
-  await captions.first().fill('Beach');
-  await captions.last().fill('Mountain');
-  await page.getByRole('button', { name: 'Move Mountain up' }).click();
+  await captions.fill('Beach');
+  await page.getByRole('button', { name: 'Select photo 2' }).click();
+  await captions.fill('Mountain');
+  await page.getByRole('button', { name: 'Move photo earlier' }).click();
   await page.getByRole('button', { name: 'Save Gallery' }).click();
   await expect(page.getByText('Gallery saved', { exact: true })).toBeVisible();
   await page.reload();
@@ -135,7 +135,11 @@ test('resizes multiple gallery photos, saves order and keeps detached files', as
     await page
       .getByRole('button', { name: 'Remove photo 1', exact: true })
       .click();
-    await expect(captions).toHaveCount(count);
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Remove' })
+      .click();
+    await expect(page.getByText(`${count} of 20 photos`)).toBeVisible();
   }
   await page.getByRole('button', { name: 'Save Gallery' }).click();
   await expect(page.getByText('Gallery saved', { exact: true })).toBeVisible();

@@ -130,11 +130,15 @@ export function PhotoGallerySection({
   galleryItems: Tables<'weddings'>['gallery_items'];
   media: Media;
 }) {
-  return (
-    <Section title="Photo Gallery" result={gallery.safeParse(galleryItems)}>
-      {(initial) => <Gallery media={media} initial={initial} />}
-    </Section>
-  );
+  const result = gallery.safeParse(galleryItems);
+  if (!result.success) {
+    return (
+      <p role="alert">
+        Could not load this section. Your existing data is unchanged.
+      </p>
+    );
+  }
+  return <Gallery media={media} initial={result.data} />;
 }
 
 export function VideoEmbedSection({
