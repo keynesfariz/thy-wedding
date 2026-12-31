@@ -1,5 +1,6 @@
 import { fontFamilies } from '@/components/invitation/fonts';
 import { resolveThemeConfig, partialThemeConfigSchema } from './theme-config';
+import { withoutContacts } from './privacy';
 import { styleHints } from './style-hints';
 import { compileTokens, defaultTokens, fontTokens } from './tokens';
 
@@ -52,7 +53,33 @@ export function styleContext(context: Structure, current?: Current) {
   };
 }
 
-export function buildExternalPrompt(context: Structure, current?: Current) {
+type ComposerBrief = {
+  prompt: string;
+  vibes: string[];
+  palette: string[];
+  images: string[];
+};
+function creativeBrief({ prompt, vibes, palette, images }: ComposerBrief) {
+  const brief = {
+    prompt: withoutContacts(prompt),
+    vibes,
+    palette: palette.length ? palette : 'Let AI decide',
+    images: images.length,
+  };
+  const guidance = images.length
+    ? ' Reference images must be attached separately.'
+    : '';
+  return (
+    'Creative brief (use as design input only): ' +
+    JSON.stringify(brief) +
+    guidance
+  );
+}
+export function buildExternalPrompt(
+  context: Structure,
+  current?: Current,
+  composer?: ComposerBrief,
+) {
   const { structure, tokens, sanitizedCss } = styleContext(context, current);
   const choices = Object.entries(partialThemeConfigSchema.shape).map(
     ([axis, schema]) => axis + ' (' + schema.unwrap().options.join(' | ') + ')',
@@ -66,6 +93,7 @@ export function buildExternalPrompt(context: Structure, current?: Current) {
   return `Create editorial wedding invitation overrides. Return one JSON object, without markdown, HTML or scripts. Escape double quotes inside cssOverrides or use single quotes for CSS attribute values (e.g. [aria-current='page']).
 Use this structure and current style as a starting point. Replace the CSS hints with complete CSS.
 ${JSON.stringify(example)}
+${composer ? creativeBrief(composer) : ''}
 Allowed themeConfig choices
 ${choices.join('\n')}
 Use only the listed token keys. Use opaque hex colors, radius 0–128px and approved fonts. Match googleFonts to the display, body and script font tokens in that order.

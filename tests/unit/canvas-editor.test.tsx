@@ -114,55 +114,45 @@ it('groups controls under Customize, previews edits immediately, and marks unsav
   );
 });
 
-it.each(['Advanced CSS', 'External AI output'])(
-  'debounces %s with identical diagnostics and keeps invalid CSS out of the preview',
-  (label) => {
-    vi.useFakeTimers();
-    const preview = edit();
-    openGroup('Advanced CSS & External AI');
-    const paste = label === 'External AI output';
-    if (paste)
-      fireEvent.click(screen.getByRole('button', { name: 'Paste styles' }));
-    const textarea = screen.getByLabelText(label);
-    const save = screen.getByRole<HTMLButtonElement>('button', {
-      name: 'Save version',
-    });
-    fireEvent.input(textarea, { target: { value: 'body{color:red}' } });
-    expect(save.disabled).toBe(true);
-    act(() => vi.advanceTimersByTime(310));
-    expect(screen.getByText(/at least ten valid/)).toBeDefined();
-    expect(preview).not.toHaveBeenCalled();
-    fireEvent.input(textarea, {
-      target: {
-        value:
-          starterCss + '#tw-hero{z-index:51;position:fixed;background:url(a)}',
-      },
-    });
-    act(() => vi.advanceTimersByTime(250));
-    expect(screen.queryByText(/Clamped/)).toBeNull();
-    act(() => vi.advanceTimersByTime(60));
-    expect(screen.getByText('Clamped z-index to 40.')).toBeDefined();
-    expect(
-      screen.getAllByText('Removed an invalid or unsafe declaration.'),
-    ).toHaveLength(1);
-    expect(save.disabled).toBe(true);
-    expect(preview).not.toHaveBeenCalled();
-    fireEvent.input(textarea, {
-      target: { value: starterCss + '#tw-hero{z-index:51}' },
-    });
-    act(() => vi.advanceTimersByTime(310));
-    expect(save.disabled).toBe(paste);
-    if (paste) {
-      expect(preview).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole('button', { name: 'Apply to preview' }));
-    }
-    expect(preview).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        sanitizedCss: expect.stringContaining('z-index:40'),
-      }),
-    );
-  },
-);
+it('debounces CSS diagnostics and keeps invalid CSS out of the preview', () => {
+  vi.useFakeTimers();
+  const preview = edit();
+  openGroup('Advanced CSS & External AI');
+  const textarea = screen.getByLabelText('Advanced CSS');
+  const save = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Save version',
+  });
+  fireEvent.input(textarea, { target: { value: 'body{color:red}' } });
+  expect(save.disabled).toBe(true);
+  act(() => vi.advanceTimersByTime(310));
+  expect(screen.getByText(/at least ten valid/)).toBeDefined();
+  expect(preview).not.toHaveBeenCalled();
+  fireEvent.input(textarea, {
+    target: {
+      value:
+        starterCss + '#tw-hero{z-index:51;position:fixed;background:url(a)}',
+    },
+  });
+  act(() => vi.advanceTimersByTime(250));
+  expect(screen.queryByText(/Clamped/)).toBeNull();
+  act(() => vi.advanceTimersByTime(60));
+  expect(screen.getByText('Clamped z-index to 40.')).toBeDefined();
+  expect(
+    screen.getAllByText('Removed an invalid or unsafe declaration.'),
+  ).toHaveLength(1);
+  expect(save.disabled).toBe(true);
+  expect(preview).not.toHaveBeenCalled();
+  fireEvent.input(textarea, {
+    target: { value: starterCss + '#tw-hero{z-index:51}' },
+  });
+  act(() => vi.advanceTimersByTime(310));
+  expect(save.disabled).toBe(false);
+  expect(preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      sanitizedCss: expect.stringContaining('z-index:40'),
+    }),
+  );
+});
 
 it.each<{
   name: string;
@@ -200,16 +190,10 @@ it.each<{
     expect(style).toContain('--tw-bg:' + bg);
     if (css) expect(style).toContain('.tw-hero-grid');
     openGroup('Advanced CSS & External AI');
-    fireEvent.click(screen.getByRole('button', { name: 'Paste styles' }));
-    fireEvent.input(screen.getByLabelText('External AI output'), {
+    fireEvent.input(screen.getByLabelText('Advanced CSS'), {
       target: { value: starterCss },
     });
     act(() => vi.advanceTimersByTime(310));
-    const apply = screen.getByRole<HTMLButtonElement>('button', {
-      name: 'Apply to preview',
-    });
-    expect(apply.disabled).toBe(false);
-    fireEvent.click(apply);
     expect(preview.mock.lastCall?.[0]?.tokens['--tw-radius']).toBe('18px');
     expect(
       screen.getByRole<HTMLButtonElement>('button', { name: 'Save version' })
@@ -401,20 +385,14 @@ it('checks external JSON before applying and keeps its settings through a CSS-on
   const changePalette = vi.fn();
   const preview = edit({}, '', false, changePalette);
   openGroup('Advanced CSS & External AI');
-  const enter = () =>
-    fireEvent.click(screen.getByRole('button', { name: 'Paste styles' }));
-  const apply = () =>
-    screen.getByRole<HTMLButtonElement>('button', { name: 'Apply to preview' });
+  const save = () =>
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Save version' });
   const fill = (value: string) => {
-    fireEvent.input(screen.getByLabelText('External AI output'), {
+    fireEvent.input(screen.getByLabelText('Advanced CSS'), {
       target: { value },
     });
     act(() => vi.advanceTimersByTime(310));
   };
-  enter();
-  expect(document.activeElement).toBe(
-    screen.getByLabelText('External AI output'),
-  );
   expectNamedControls(createAgent());
   const style = {
     tokens: { '--tw-radius': '16px', '--tw-accent': '#123456' },
@@ -423,10 +401,7 @@ it('checks external JSON before applying and keeps its settings through a CSS-on
     cssOverrides: starterCss + '#tw-hero{padding:45px}',
   };
   fill(JSON.stringify(style));
-  expect(preview).not.toHaveBeenCalled();
-  expect(apply().disabled).toBe(false);
-  fireEvent.click(apply());
-  expect(changePalette).toHaveBeenCalledWith(['#123456']);
+  expect(changePalette).not.toHaveBeenCalled();
   expect(screen.getByLabelText('Advanced CSS')).toHaveProperty(
     'value',
     style.cssOverrides,
@@ -439,7 +414,6 @@ it('checks external JSON before applying and keeps its settings through a CSS-on
     }),
   );
   const calls = preview.mock.calls.length;
-  enter();
   for (const [value, message] of [
     ['{', /valid JSON/],
     [
@@ -455,11 +429,10 @@ it('checks external JSON before applying and keeps its settings through a CSS-on
   ] as const) {
     fill(value);
     expect(screen.getByText(message)).toBeDefined();
-    expect(apply().disabled).toBe(true);
+    expect(save().disabled).toBe(true);
     expect(preview).toHaveBeenCalledTimes(calls);
   }
   fill(starterCss);
-  fireEvent.click(apply());
   expect(preview).toHaveBeenLastCalledWith(
     expect.objectContaining({
       themeConfig: expect.objectContaining(style.themeConfig),
@@ -481,7 +454,7 @@ it('checks external JSON before applying and keeps its settings through a CSS-on
   );
 });
 
-it('copies the active style while an unapplied paste is open and restores that style on cancel', async () => {
+it('copies unsaved changes and the last valid CSS while editing invalid CSS', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
   Object.defineProperty(navigator, 'clipboard', {
@@ -492,21 +465,128 @@ it('copies the active style while an unapplied paste is open and restores that s
     edit();
     openGroup('Advanced CSS & External AI');
     const button = (name: string) => screen.getByRole('button', { name });
-    fireEvent.click(button('Paste styles'));
+    fireEvent.change(screen.getByLabelText('Corner radius'), {
+      target: { value: '43px' },
+    });
     await verifyAgentControls(createAgent(), [
-      ['External AI output', 'Private text'],
+      ['Advanced CSS', 'Private text'],
     ]);
+    await screen.findByText(/last valid CSS/);
     fireEvent.click(button('Copy prompt'));
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
-    expect(writeText.mock.calls[0][0]).not.toContain('Private text');
-    fireEvent.click(button('Cancel paste'));
+    const prompt = writeText.mock.calls[0][0];
+    expect(prompt).not.toContain('Private text');
+    expect(prompt).toContain('43px');
+    expect(prompt).toContain('padding-block:clamp');
     expect(screen.getByLabelText('Advanced CSS')).toHaveProperty(
       'value',
-      starterCss,
+      'Private text',
     );
-    expect(screen.queryByText('Unsaved changes')).toBeNull();
   } finally {
     if (before) Object.defineProperty(navigator, 'clipboard', before);
     else Reflect.deleteProperty(navigator, 'clipboard');
   }
+});
+
+it('keeps structured changes live while CSS is pending or invalid', () => {
+  vi.useFakeTimers();
+  const preview = edit();
+  openGroup('Advanced CSS & External AI');
+  const css = screen.getByLabelText('Advanced CSS');
+  fireEvent.input(css, {
+    target: { value: starterCss + '#tw-hero{padding:19px}' },
+  });
+  act(() => vi.advanceTimersByTime(310));
+  fireEvent.input(css, { target: { value: '#tw-hero{' } });
+  fireEvent.change(screen.getByLabelText('Corner radius'), {
+    target: { value: '24px' },
+  });
+  expect(preview.mock.lastCall?.[0].sanitizedCss).toContain('--tw-radius:24px');
+  act(() => vi.advanceTimersByTime(310));
+  expect(screen.getByText(/last valid CSS/)).toBeDefined();
+  openGroup('Layout');
+  fireEvent.click(screen.getByRole('radio', { name: 'Editorial Arch' }));
+  openGroup('Typography');
+  fireEvent.change(screen.getByLabelText('Display font'), {
+    target: { value: 'Fraunces' },
+  });
+  expect(preview.mock.lastCall?.[0]).toMatchObject({
+    themeConfig: { hero: 'editorial-arch' },
+    sanitizedCss: expect.stringContaining('padding:19px'),
+    googleFonts: ['Fraunces', 'Plus Jakarta Sans', 'Pinyon Script'],
+  });
+  expect(screen.getByRole('button', { name: 'Save version' })).toHaveProperty(
+    'disabled',
+    true,
+  );
+});
+
+it('imports root tokens and overrides in the same CSS field and keeps later manual changes', () => {
+  vi.useFakeTimers();
+  const preview = edit();
+  openGroup('Advanced CSS & External AI');
+  expect(screen.queryByRole('button', { name: 'Paste styles' })).toBeNull();
+  const css = screen.getByLabelText('Advanced CSS');
+  fireEvent.input(css, {
+    target: {
+      value:
+        ':root { --tw-font-display: "Fraunces", serif; --tw-accent:#112244; --tw-radius:31px; color:var(--tw-ink); }' +
+        starterCss +
+        '#tw-hero{padding:33px}',
+    },
+  });
+  act(() => vi.advanceTimersByTime(310));
+  expect(screen.getByLabelText('Corner radius')).toHaveProperty(
+    'value',
+    '31px',
+  );
+  expect(css).toHaveProperty(
+    'value',
+    expect.stringContaining('color:var(--tw-ink)'),
+  );
+  expect(preview.mock.lastCall?.[0]).toMatchObject({
+    tokens: { '--tw-accent': '#112244', '--tw-font-display': 'Fraunces' },
+    sanitizedCss: expect.stringContaining('padding:33px'),
+  });
+  fireEvent.change(screen.getByLabelText('Corner radius'), {
+    target: { value: '5px' },
+  });
+  expect(preview.mock.lastCall?.[0].sanitizedCss).toContain('--tw-radius:5px');
+});
+
+it('keeps a saved safe stylesheet live when the loaded source fails validation', () => {
+  const preview = vi.fn();
+  render(
+    <Editor
+      designId="design"
+      full={false}
+      preview={preview}
+      structure={{
+        locale: 'en',
+        sections: [],
+        occasionCount: 0,
+        hasHeroPhoto: false,
+        hasVideoCover: false,
+        galleryPhotoCount: 0,
+      }}
+      version={{
+        id: 'old',
+        rawCss: '#tw-hero{',
+        sanitizedCss:
+          '.tw-invitation-root{--tw-radius:12px}.tw-invitation-root #tw-hero{padding:37px}',
+        tokens: {},
+        googleFonts: [],
+      }}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText('Corner radius'), {
+    target: { value: '23px' },
+  });
+  const css = preview.mock.lastCall?.[0].sanitizedCss;
+  expect(css).toContain('--tw-radius:23px');
+  expect(css).toContain('padding:37px');
+  expect(screen.getByRole('button', { name: 'Save version' })).toHaveProperty(
+    'disabled',
+    true,
+  );
 });

@@ -255,7 +255,6 @@ export function Studio({ studio }: { studio: StudioModel }) {
           blocked={
             pending ||
             !!preview ||
-            draft.pasting ||
             draft.saving ||
             (draft.dirty && !draft.result?.ok)
           }
@@ -273,6 +272,7 @@ export function Studio({ studio }: { studio: StudioModel }) {
         structure={studio.structure}
         full={studio.versions.length >= 50}
         draft={draft}
+        composer={composer}
         palette={composer.palette}
         onPaletteChange={composer.setPalette}
         colorsOpen={colorsOpen}

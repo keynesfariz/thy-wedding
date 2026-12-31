@@ -98,7 +98,7 @@ export function Palette({
   return (
     <Field>
       <SwitchField
-        label="AI decides"
+        label="Let AI decide"
         checked={!value.length}
         onChange={(auto) => (auto ? change([]) : add())}
       />

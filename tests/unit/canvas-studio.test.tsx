@@ -185,7 +185,7 @@ it('combines prompting and manual customization in one resizable panel and route
   fireEvent.click(screen.getByRole('button', { name: /^Palette/ }));
   expect(colorsTrigger.getAttribute('aria-expanded')).toBe('true');
 
-  const aiDecides = screen.getByLabelText('AI decides');
+  const aiDecides = screen.getByLabelText('Let AI decide');
   await waitFor(() => {
     expect(document.activeElement).toBe(aiDecides);
   });
@@ -481,31 +481,28 @@ it('streams visual Layout and Decoration theme changes into CanvasFrame and save
   });
 });
 
-it('syncs Palette swatches with manual Colors tokens and live preview while allowing individual fine-tuning', async () => {
+it('keeps generation palette independent of manual Colors and preview', async () => {
   render(<Studio studio={makeStudio()} />);
 
-  fireEvent.click(screen.getByLabelText('AI decides'));
+  fireEvent.click(screen.getByLabelText('Let AI decide'));
   const color1 = screen.getByRole('textbox', { name: 'Color 1' });
   fireEvent.change(color1, { target: { value: '#862344' } });
   fireEvent.keyDown(color1, { key: 'Enter' });
 
-  await waitFor(() => {
-    expect(
-      screen.getByRole<HTMLInputElement>('textbox', { name: 'Accent' }).value,
-    ).toBe('#862344');
-    expect(
-      screen.getByTestId('canvas-frame').getAttribute('data-css'),
-    ).toContain('--tw-accent:#862344');
-  });
-
-  // Fine-tuning the Accent token keeps the linked Palette swatch in sync.
+  fireEvent.click(screen.getByRole('button', { name: 'Add color' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove color' }));
+  expect(screen.queryByText('Unsaved changes')).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Accent' })).toHaveProperty(
+    'value',
+    '#545f43',
+  );
   const accent = screen.getByRole('textbox', { name: 'Accent' });
   fireEvent.change(accent, { target: { value: '#216135' } });
   fireEvent.keyDown(accent, { key: 'Enter' });
   await waitFor(() => {
     expect(
       screen.getByRole<HTMLInputElement>('textbox', { name: 'Color 1' }).value,
-    ).toBe('#216135');
+    ).toBe('#862344');
     expect(
       screen.getByTestId('canvas-frame').getAttribute('data-css'),
     ).toContain('--tw-accent:#216135');
@@ -516,7 +513,7 @@ it('syncs Palette swatches with manual Colors tokens and live preview while allo
   );
   expect(mocks.generate).toHaveBeenCalledWith(
     expect.objectContaining({
-      palette: ['#216135'],
+      palette: ['#862344'],
     }),
   );
 });
@@ -644,14 +641,54 @@ it('names the private reference and external import controls and diagnoses inval
   );
   confirm.mockRestore();
   click('CSS lanjutan & AI eksternal');
-  click('Tempel gaya');
-  const output = screen.getByLabelText('Hasil AI eksternal');
-  expect(output).toBe(document.activeElement);
+  const output = screen.getByLabelText('CSS lanjutan');
+  expect(expectNamedControls(createAgent())).toContain('CSS lanjutan');
   fireEvent.input(output, {
     target: { value: '{"themeConfig":{"hero":"bad"}}' },
   });
   expect(await screen.findByText(/Periksa themeConfig.hero/)).toBeDefined();
-  expect(
-    screen.getByRole('button', { name: 'Terapkan ke pratinjau' }),
-  ).toHaveProperty('disabled', true);
+  expect(screen.getByRole('button', { name: 'Save version' })).toHaveProperty(
+    'disabled',
+    true,
+  );
+});
+
+it('copies the creative brief, palette and private reference count without IDs', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText },
+    configurable: true,
+  });
+  try {
+    render(<Studio studio={makeStudio({ references: ['private-file-id'] })} />);
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole('button', { name }));
+    fireEvent.change(screen.getByLabelText('Creative prompt'), {
+      target: { value: 'Candlelit courtyard' },
+    });
+    click('editorial');
+    click('References');
+    click('Select reference 1');
+    fireEvent.click(screen.getByLabelText('Let AI decide'));
+    const color = screen.getByRole('textbox', { name: 'Color 1' });
+    fireEvent.change(color, { target: { value: '#987654' } });
+    fireEvent.keyDown(color, { key: 'Enter' });
+    click('Advanced CSS & External AI');
+    fireEvent.input(screen.getByLabelText('Advanced CSS'), {
+      target: { value: 'invalid!' },
+    });
+    await screen.findByText(/last valid CSS/);
+    click('Copy prompt');
+    expect(writeText).toHaveBeenCalledOnce();
+    const prompt = writeText.mock.calls[0][0];
+    expect(prompt).toContain('Candlelit courtyard');
+    expect(prompt).toContain('"vibes":["editorial"]');
+    expect(prompt).toContain('#987654');
+    expect(prompt).toContain('"images":1');
+    expect(prompt).not.toMatch(/private-file-id|invalid!/);
+  } finally {
+    if (before) Object.defineProperty(navigator, 'clipboard', before);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  }
 });

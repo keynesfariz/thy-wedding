@@ -54,12 +54,18 @@ async function generate(page: Page, prompt: string) {
 async function repair(page: Page) {
   await page.getByRole('button', { name: /romantic/i }).click();
   await page.getByRole('button', { name: /^Palette/ }).click();
-  const aiDecides = page.getByRole('switch', { name: 'AI decides' });
+  const aiDecides = page.getByRole('switch', { name: 'Let AI decide' });
   await expect(aiDecides).toBeFocused();
+  const accent = page.getByRole('textbox', { name: 'Accent', exact: true });
+  const before = await accent.inputValue();
   await aiDecides.click();
+  await button(page, 'Add color').click();
+  await button(page, 'Remove color').click();
   const color = page.getByRole('textbox', { name: 'Color 1' });
   await color.fill('#862344');
   await color.press('Enter');
+  await expect(accent).toHaveValue(before);
+  await expect(page.getByText('Unsaved changes')).toHaveCount(0);
   const repaired = await generate(page, 'Rose garden');
   expect(repaired.phases).toEqual([
     'reserving_credit',
@@ -187,7 +193,19 @@ async function openSection(page: Page, name: string) {
 }
 
 async function customize(page: Page, mobile: boolean) {
+  await openSection(page, 'Advanced CSS & External AI');
+  const field = page.getByRole('textbox', { name: 'Advanced CSS' });
+  const clean = await field.inputValue();
+  await field.fill(
+    clean +
+      '.tw-section-rule{height:30px!important}.tw-couple-names{font-family:serif!important}.tw-section-header{text-align:right!important}',
+  );
+  const names = frame(page).locator('.tw-couple-names').first();
+  await expect(names).toHaveCSS('font-family', 'serif');
+  await field.fill('#tw-hero{');
+  await expect(page.getByText(/last valid CSS/)).toBeVisible();
   await openSection(page, 'Layout');
+  await page.getByRole('radio', { name: 'Editorial Left' }).click();
   await page
     .getByRole('radiogroup', { name: 'Hero' })
     .getByRole('radio', { name: 'Editorial Arch' })
@@ -219,6 +237,17 @@ async function customize(page: Page, mobile: boolean) {
       .getByText('Unsaved changes'),
   ).toBeVisible();
 
+  await expect(names).toHaveCSS('font-family', /Fraunces/);
+  await expect(frame(page).locator('.tw-section-rule').first()).toHaveCSS(
+    'height',
+    '6px',
+  );
+  await expect(frame(page).locator('.tw-section-header').first()).toHaveCSS(
+    'text-align',
+    'left',
+  );
+  await expect(button(page, 'Save version')).toBeDisabled();
+  await field.fill(clean);
   if (mobile) await button(page, 'Close controls').click();
   await expect(
     page.getByRole('link', { name: 'Open Full Preview (v2 · saved)' }),
@@ -265,29 +294,25 @@ async function customize(page: Page, mobile: boolean) {
   expect(prompt).toContain('Return one JSON object');
   expect(prompt).toContain('#216135');
   expect(prompt).not.toMatch(/\b(Ari|Lee)\b/);
-  await button(page, 'Paste styles').click();
-  await page
-    .getByRole('textbox', { name: 'External AI output' })
-    .fill(
-      '@import "https://example.com/evil";' +
-        raw +
-        '[value^="a"]{color:red}#tw-hero{position:fixed;background:url(https://example.com);letter-spacing:3px}',
-    );
+  await css.fill(
+    '@import "https://example.com/evil";' +
+      raw +
+      '[value^="a"]{color:red}#tw-hero{position:fixed;background:url(https://example.com);letter-spacing:3px}',
+  );
   for (const reason of ['selector', 'at-rule', 'declaration']) {
     await expect(
       page.getByText('Removed an invalid or unsafe ' + reason + '.'),
     ).toBeVisible();
   }
-  await expect(button(page, 'Apply to preview')).toBeDisabled();
   await expect(button(page, 'Save version')).toBeDisabled();
   await expect(frame(page).locator('#tw-hero')).toHaveCSS(
     'letter-spacing',
     '2px',
   );
-  await page
-    .getByRole('textbox', { name: 'External AI output' })
-    .fill(raw + '#tw-hero{letter-spacing:3px}');
-  await button(page, 'Apply to preview').click();
+  await css.fill(
+    ':root{--tw-radius:23px}' + raw + '#tw-hero{letter-spacing:3px}',
+  );
+  await expect(stage(page)).toHaveCSS('--tw-radius', '23px');
   await expect(frame(page).locator('#tw-hero')).toHaveCSS(
     'letter-spacing',
     '3px',
@@ -500,11 +525,7 @@ for (const width of [1280, 390]) {
         const cssOverrides = await page
           .getByRole('textbox', { name: 'CSS lanjutan' })
           .inputValue();
-        const paste = button(page, 'Tempel gaya');
-        if (mobile) await paste.tap();
-        else await paste.press('Enter');
-        const field = page.getByRole('textbox', { name: 'Hasil AI eksternal' });
-        await expect(field).toBeFocused();
+        const field = page.getByRole('textbox', { name: 'CSS lanjutan' });
         const style = {
           themeConfig: { hero: 'editorial-arch', motion: 'subtle' },
           tokens: { '--tw-radius': '27px' },
@@ -515,14 +536,8 @@ for (const width of [1280, 390]) {
           JSON.stringify({ ...style, themeConfig: { hero: 'bad' } }),
         );
         await expect(page.getByText(/Periksa themeConfig.hero/)).toBeVisible();
-        const apply = button(page, 'Terapkan ke pratinjau');
-        await expect(apply).toBeDisabled();
-        await field.fill(JSON.stringify(style));
-        await expect(apply).toBeEnabled();
         await expect(button(page, 'Save version')).toBeDisabled();
-        await expect(stage(page)).toHaveAttribute('data-tw-hero', 'split');
-        if (mobile) await apply.tap();
-        else await apply.press('Enter');
+        await field.fill(JSON.stringify(style));
         await expect(stage(page)).toHaveAttribute(
           'data-tw-hero',
           'editorial-arch',

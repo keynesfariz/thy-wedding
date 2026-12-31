@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { generate, parse, walk } from 'css-tree';
 import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { fontStylesheet } from '@/components/invitation/fonts';
 import { demoWedding } from '@/lib/designs/demo';
@@ -16,6 +17,8 @@ export type PreviewStyle = {
   sanitizedCss: string;
   googleFonts: string[];
   themeConfig?: ThemeConfig;
+  manualFonts?: boolean;
+  manualVariants?: boolean;
 };
 type FrameProps = {
   wedding: Wedding;
@@ -25,6 +28,32 @@ type FrameProps = {
   style: PreviewStyle;
   replayKey?: number;
 };
+function previewCss(
+  base: string,
+  { sanitizedCss, manualFonts, manualVariants }: PreviewStyle,
+) {
+  if (!manualFonts && !manualVariants) return base + '\n' + sanitizedCss;
+  const sheet = parse(sanitizedCss);
+  walk(sheet, {
+    visit: 'Declaration',
+    enter(node, item, list) {
+      if (manualFonts && /^(font|font-family)$/.test(node.property))
+        list.remove(item);
+      // Important declarations reverse layer order and would beat the selected variant.
+      if (manualVariants) node.important = false;
+    },
+  });
+  const styles = generate(sheet);
+  if (!manualVariants) return base + '\n' + styles;
+  return (
+    '@layer ui-sdk, tw-base, tw-design, tw-variants;\n' +
+    base +
+    '\n@layer tw-design{' +
+    styles +
+    '}'
+  );
+}
+
 export function CanvasFrame({
   wedding,
   demo,
@@ -52,7 +81,10 @@ export function CanvasFrame({
         : ''),
   ].join('; ');
   const fonts = fontStylesheet(style.googleFonts);
-  const css = [baseCss, style.sanitizedCss].join('\n').replaceAll('<', '\\3c ');
+  const css = useMemo(
+    () => previewCss(baseCss, style),
+    [baseCss, style],
+  ).replaceAll('<', '\\3c ');
   const body = useMemo(() => {
     const data = {
       ...(demo ? demoWedding : wedding),
