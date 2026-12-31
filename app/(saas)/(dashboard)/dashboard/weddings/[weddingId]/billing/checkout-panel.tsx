@@ -366,16 +366,17 @@ function CheckoutConfirmationSheet({
 }
 
 function InvoiceItems({
+  pricingAvailable,
   checkout,
   copy,
 }: {
   checkout: CheckoutSummary;
+  pricingAvailable: boolean;
   copy: CheckoutCopy;
 }) {
-  const unavailable = checkout.missingCatalogCodes.length > 0;
   return (
     <>
-      {unavailable && (
+      {!pricingAvailable && (
         <Alert variant="destructive">
           <AlertTitle>{copy.pricingUnavailableTitle}</AlertTitle>
           <AlertDescription>
@@ -401,13 +402,13 @@ function InvoiceItems({
             {copy.amountDueLabel}
           </span>
           <span className="font-mono text-xl font-semibold tabular-nums">
-            {unavailable
+            {!pricingAvailable
               ? copy.pricingUnavailableAmount
               : formatIdr(checkout.dueNowIdr)}
           </span>
         </li>
       </ul>
-      {!unavailable && checkout.dueNowIdr === 0 && (
+      {pricingAvailable && checkout.dueNowIdr === 0 && (
         <p className="text-muted-foreground text-xs">{copy.zeroPriceNote}</p>
       )}
     </>
@@ -415,6 +416,7 @@ function InvoiceItems({
 }
 
 function ActiveCheckoutCard({
+  pricingAvailable,
   weddingId,
   checkout,
   showLiveNotice,
@@ -422,6 +424,7 @@ function ActiveCheckoutCard({
   copy,
   onSubmitted,
 }: {
+  pricingAvailable: boolean;
   weddingId: string;
   checkout: CheckoutSummary;
   showLiveNotice: boolean;
@@ -429,8 +432,7 @@ function ActiveCheckoutCard({
   copy: CheckoutCopy;
   onSubmitted: (order: PendingOrderSummary) => void;
 }) {
-  const hasMissingPricing = checkout.missingCatalogCodes.length > 0;
-  const canConfirm = !hasMissingPricing && checkout.unpaidItems.length > 0;
+  const canConfirm = pricingAvailable && checkout.unpaidItems.length > 0;
   const heading =
     checkout.orderKind === 'delta_upgrade'
       ? copy.upgradeHeading
@@ -446,7 +448,11 @@ function ActiveCheckoutCard({
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {showLiveNotice && <LiveWeddingNotice copy={copy} />}
-        <InvoiceItems checkout={checkout} copy={copy} />
+        <InvoiceItems
+          pricingAvailable={pricingAvailable}
+          checkout={checkout}
+          copy={copy}
+        />
         <CollapsedPaidItems
           items={checkout.paidItems}
           totalPaidIdr={checkout.totalPaidIdr}
@@ -614,6 +620,7 @@ export function CheckoutPanel({
         checkout.dueNowIdr > 0 && <PaymentInstructionsCard locale={locale} />
       }>
       <ActiveCheckoutCard
+        pricingAvailable={pricingAvailable}
         weddingId={weddingId}
         checkout={checkout}
         showLiveNotice={showLiveNotice}

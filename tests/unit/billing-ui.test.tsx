@@ -240,7 +240,7 @@ describe('BillingWorkspace UI', () => {
       { weddingId: WEDDING_ID, orderId: 'ord-1' },
     );
   });
-  it('renders transparent read-only Owner only gating for Editors', () => {
+  it('shows pending totals and keeps non-owner Collaborators read-only', () => {
     renderPending(false);
     expect(screen.getAllByText(/Owner only/i).length).toBeGreaterThan(0);
     expect(screen.getByRole('tablist').getAttribute('data-variant')).toBe(
@@ -256,6 +256,13 @@ describe('BillingWorkspace UI', () => {
     expect(
       screen.getByRole('heading', { name: 'Transaction History' }),
     ).toBeDefined();
+    expect(
+      screen.getByText('Pending verification', { selector: 'dt' }).parentElement
+        ?.textContent,
+    ).toMatch(/Rp\s99\.000/);
+    expect(
+      screen.getByText('Net verified').parentElement?.textContent,
+    ).toContain('Owner only');
     fireEvent.click(screen.getByRole('button', { name: /Initial publish/i }));
     const cancelBtn = screen.getByRole('button', {
       name: /Cancel pending order/i,

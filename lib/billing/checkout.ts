@@ -42,6 +42,7 @@ type StoredOrderSnapshot = {
     itemType: string;
     featureKey?: string | null;
     designId?: string | null;
+    labelSnapshot: string;
     unitPriceIdr: number;
   }[];
 };
@@ -77,69 +78,69 @@ type WeddingCheckoutSummary = {
   missingCatalogCodes: string[];
 };
 
+type StoredItem = Pick<CheckoutLineItem, 'label' | 'unitPriceIdr'>;
+
 type Collector = {
   items: CheckoutLineItem[];
   missing: Set<string>;
+  catalog: Map<string, CatalogPriceItem>;
+  snapshots: Map<string, StoredItem>;
 };
 
-function findCatalog(
-  catalogMap: Map<string, CatalogPriceItem>,
-  code: string,
-  status: BillingItemStatus,
-  missing: Set<string>,
-): CatalogPriceItem | null {
-  const entry = catalogMap.get(code);
-  if (!entry || (status === 'unpaid' && !entry.isActive)) {
-    if (status === 'unpaid') missing.add(code);
-    return null;
+function collectCatalogItem(
+  out: Collector,
+  item: Omit<CheckoutLineItem, 'label' | 'unitPriceIdr'> & {
+    catalogCode: string;
+  },
+  designName?: string,
+) {
+  const key = snapshotKey(item.itemType, item.featureKey, item.designId);
+  const snapshot = out.snapshots.get(`${item.status}:${key}`);
+  if (snapshot) {
+    out.items.push({
+      ...item,
+      ...snapshot,
+    });
+    return;
   }
-  return entry;
+
+  const entry = out.catalog.get(item.catalogCode);
+  if (!entry || (item.status === 'unpaid' && !entry.isActive)) {
+    if (item.status === 'unpaid') out.missing.add(item.catalogCode);
+    return;
+  }
+  out.items.push({
+    ...item,
+    label: designName ? `${entry.label} — ${designName}` : entry.label,
+    unitPriceIdr: entry.priceIdr,
+  });
 }
 
-function collectBaseItem(
-  input: WeddingCheckoutInput,
-  catalogMap: Map<string, CatalogPriceItem>,
-  out: Collector,
-): void {
+function collectBaseItem(input: WeddingCheckoutInput, out: Collector): void {
   const status: BillingItemStatus = input.isPaid
     ? 'paid'
     : input.hasPendingBaseOrder
       ? 'pending_verification'
       : 'unpaid';
-  const entry = findCatalog(catalogMap, 'base_wedding', status, out.missing);
-  if (!entry) return;
-  out.items.push({
+  collectCatalogItem(out, {
     itemType: 'base_wedding',
     status,
-    catalogCode: entry.code,
-    label: entry.label,
-    unitPriceIdr: entry.priceIdr,
+    catalogCode: 'base_wedding',
   });
 }
 
 function collectFeatureItems(
   features: WeddingFeatureBillingInput[],
-  catalogMap: Map<string, CatalogPriceItem>,
   out: Collector,
 ): void {
   for (const feature of features) {
     if (!feature.isPaidFeature || feature.billingStatus === 'free') continue;
     if (!feature.enabled && feature.billingStatus === 'unpaid') continue;
-    const code = `feature_${feature.featureKey}`;
-    const entry = findCatalog(
-      catalogMap,
-      code,
-      feature.billingStatus,
-      out.missing,
-    );
-    if (!entry) continue;
-    out.items.push({
+    collectCatalogItem(out, {
       itemType: 'feature',
       status: feature.billingStatus,
-      catalogCode: entry.code,
+      catalogCode: `feature_${feature.featureKey}`,
       featureKey: feature.featureKey,
-      label: entry.label,
-      unitPriceIdr: entry.priceIdr,
     });
   }
 }
@@ -156,7 +157,6 @@ function shouldIncludeDesignStatus(
 function collectExclusiveDesignItem(
   design: WeddingDesignBillingInput,
   activeDesignId: string | null | undefined,
-  catalogMap: Map<string, CatalogPriceItem>,
   out: Collector,
 ): void {
   if (design.tier !== 'exclusive') return;
@@ -167,21 +167,16 @@ function collectExclusiveDesignItem(
   if (!shouldIncludeDesignStatus(design.id, exclusiveStatus, activeDesignId)) {
     return;
   }
-  const entry = findCatalog(
-    catalogMap,
-    'exclusive_design_upgrade',
-    exclusiveStatus,
-    out.missing,
+  collectCatalogItem(
+    out,
+    {
+      itemType: 'exclusive_upgrade',
+      status: exclusiveStatus,
+      catalogCode: 'exclusive_design_upgrade',
+      designId: design.id,
+    },
+    design.name,
   );
-  if (!entry) return;
-  out.items.push({
-    itemType: 'exclusive_upgrade',
-    status: exclusiveStatus,
-    catalogCode: entry.code,
-    designId: design.id,
-    label: `${entry.label} — ${design.name}`,
-    unitPriceIdr: entry.priceIdr,
-  });
 }
 
 function collectStudioDesignItem(
@@ -191,7 +186,7 @@ function collectStudioDesignItem(
   out: Collector,
 ): void {
   const studio = design.studioAncestor;
-  if (!studio || studio.studioPriceIdr <= 0 || seenStudios.has(studio.id)) {
+  if (!studio || seenStudios.has(studio.id)) {
     return;
   }
   if (
@@ -203,6 +198,10 @@ function collectStudioDesignItem(
   ) {
     return;
   }
+  const snapshot = out.snapshots.get(
+    `${studio.entitlementStatus}:studio_design:${studio.id}`,
+  );
+  if (!snapshot && studio.studioPriceIdr <= 0) return;
   seenStudios.add(studio.id);
   out.items.push({
     itemType: 'studio_design',
@@ -210,18 +209,18 @@ function collectStudioDesignItem(
     designId: studio.id,
     label: `Studio Design — ${studio.name}`,
     unitPriceIdr: studio.studioPriceIdr,
+    ...snapshot,
   });
 }
 
 function collectDesignItems(
   designs: WeddingDesignBillingInput[],
   activeDesignId: string | null | undefined,
-  catalogMap: Map<string, CatalogPriceItem>,
   out: Collector,
 ): void {
   const seenStudios = new Set<string>();
   for (const design of designs) {
-    collectExclusiveDesignItem(design, activeDesignId, catalogMap, out);
+    collectExclusiveDesignItem(design, activeDesignId, out);
     collectStudioDesignItem(design, activeDesignId, seenStudios, out);
   }
 }
@@ -246,62 +245,45 @@ function snapshotKey(
   return null;
 }
 
-function recordOrderSnapshotPrices(
-  order: StoredOrderSnapshot,
-  prices: Map<string, number>,
-): void {
-  if (order.status !== 'paid' && order.status !== 'pending_verification') {
-    return;
+function buildSnapshotMap(orders: StoredOrderSnapshot[] = []) {
+  const snapshots = new Map<string, StoredItem>();
+  const eligible = orders.filter(
+    ({ status }) => status === 'paid' || status === 'pending_verification',
+  );
+  for (const order of eligible) {
+    for (const item of order.items) {
+      const key = snapshotKey(item.itemType, item.featureKey, item.designId);
+      if (!key) continue;
+      const scopedKey = `${order.status}:${key}`;
+      if (!snapshots.has(scopedKey))
+        snapshots.set(scopedKey, {
+          label: item.labelSnapshot,
+          unitPriceIdr: item.unitPriceIdr,
+        });
+    }
   }
-  for (const item of order.items) {
-    const key = snapshotKey(item.itemType, item.featureKey, item.designId);
-    if (!key) continue;
-    const scopedKey = `${order.status}:${key}`;
-    if (!prices.has(scopedKey)) prices.set(scopedKey, item.unitPriceIdr);
-  }
-}
-
-function buildStoredPriceMap(
-  orders: StoredOrderSnapshot[] | undefined,
-): Map<string, number> {
-  const prices = new Map<string, number>();
-  for (const order of orders ?? []) {
-    recordOrderSnapshotPrices(order, prices);
-  }
-  return prices;
-}
-
-function applyStoredPrice(
-  item: CheckoutLineItem,
-  storedPrices: Map<string, number>,
-): CheckoutLineItem {
-  if (item.status === 'unpaid') return item;
-  const key = snapshotKey(item.itemType, item.featureKey, item.designId);
-  if (!key) return item;
-  const stored = storedPrices.get(`${item.status}:${key}`);
-  return stored === undefined ? item : { ...item, unitPriceIdr: stored };
+  return snapshots;
 }
 
 export function calculateWeddingCheckout(
   input: WeddingCheckoutInput,
 ): WeddingCheckoutSummary {
-  const catalogMap = new Map(input.catalog.map((item) => [item.code, item]));
-  const out: Collector = { items: [], missing: new Set<string>() };
+  const out: Collector = {
+    items: [],
+    missing: new Set<string>(),
+    catalog: new Map(input.catalog.map((item) => [item.code, item])),
+    snapshots: buildSnapshotMap(input.storedOrders),
+  };
 
-  collectBaseItem(input, catalogMap, out);
-  collectFeatureItems(input.features, catalogMap, out);
-  collectDesignItems(input.designs, input.activeDesignId, catalogMap, out);
+  collectBaseItem(input, out);
+  collectFeatureItems(input.features, out);
+  collectDesignItems(input.designs, input.activeDesignId, out);
 
-  const storedPrices = buildStoredPriceMap(input.storedOrders);
-  const pricedItems = out.items.map((item) =>
-    applyStoredPrice(item, storedPrices),
-  );
-
-  const paidItems = pricedItems.filter((i) => i.status === 'paid');
-  const pendingItems = pricedItems.filter(
+  const paidItems = out.items.filter((i) => i.status === 'paid');
+  const pendingItems = out.items.filter(
     (i) => i.status === 'pending_verification',
   );
-  const unpaidItems = pricedItems.filter((i) => i.status === 'unpaid');
+  const unpaidItems = out.items.filter((i) => i.status === 'unpaid');
 
   return {
     orderKind: input.isPaid ? 'delta_upgrade' : 'initial_publish',

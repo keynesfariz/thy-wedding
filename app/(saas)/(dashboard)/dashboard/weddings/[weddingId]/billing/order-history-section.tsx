@@ -98,29 +98,57 @@ function describeStandalone(
 
 type Entry = TransactionHistorySummary['entries'][number];
 
-function statusGroup(entry: Entry) {
-  if (entry.kind !== 'order') return 'other';
-  if (entry.status === 'pending_verification') return 'pending';
-  return entry.status === 'paid' ? 'paid' : 'other';
+const statusFilters = [
+  ['all', 'filterAll'],
+  ['paid', 'statusPaid'],
+  ['pending', 'filterPending'],
+  ['other', 'filterOther'],
+] as const;
+type StatusFilter = (typeof statusFilters)[number][0];
+
+function statusGroup(status: ReconciledOrderEntry['status']) {
+  if (status === 'pending_verification') return 'pending';
+  return status === 'paid' ? 'paid' : 'other';
 }
 
-function entryTitle(entry: Entry, copy: BillingCopy) {
-  return entry.kind === 'order'
-    ? describeOrder(entry, copy)
-    : describeStandalone(entry, copy);
+function ledgerRow(entry: Entry, copy: BillingCopy) {
+  if (entry.kind === 'order') {
+    return {
+      entry,
+      title: describeOrder(entry, copy),
+      group: statusGroup(entry.status),
+      badge: {
+        label: copy.orderStatus[entry.status] ?? entry.status,
+        variant: ORDER_STATUS_VARIANTS[entry.status] ?? 'outline',
+      },
+      amount: entry.summaryAmountIdr,
+      original: entry.orderTotalIdr,
+      refs: [
+        entry.transferReference,
+        entry.coupleNote,
+        ...entry.receipts.map((receipt) => receipt.referenceCode),
+      ],
+    } as const;
+  }
+  return {
+    entry,
+    title: describeStandalone(entry, copy),
+    group: 'other',
+    badge: {
+      label: formatEntryTypeLabel(entry.entryType, copy),
+      variant: RECEIPT_TYPE_VARIANTS[entry.entryType] ?? 'outline',
+    },
+    amount: entry.amountIdr,
+    original: null,
+    refs: [entry.referenceCode, entry.adminNotes],
+  } as const;
 }
 
-function matchesQuery(entry: Entry, query: string, copy: BillingCopy) {
+type LedgerRow = ReturnType<typeof ledgerRow>;
+
+function matchesQuery(row: LedgerRow, query: string) {
   if (!query) return true;
-  const refs =
-    entry.kind === 'order'
-      ? [
-          entry.transferReference,
-          entry.coupleNote,
-          ...entry.receipts.map((receipt) => receipt.referenceCode),
-        ]
-      : [entry.referenceCode, entry.adminNotes];
-  return [entry.id, entryTitle(entry, copy), ...refs]
+  return [row.entry.id, row.title, ...row.refs]
     .join(' ')
     .toLowerCase()
     .includes(query);
@@ -172,19 +200,6 @@ function formatLocalTimestamp(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return localTimestamp.format(date);
-}
-
-function getEntryBadge(entry: Entry, copy: BillingCopy) {
-  if (entry.kind === 'order') {
-    return {
-      label: copy.orderStatus[entry.status] ?? entry.status,
-      variant: ORDER_STATUS_VARIANTS[entry.status] ?? 'outline',
-    };
-  }
-  return {
-    label: formatEntryTypeLabel(entry.entryType, copy),
-    variant: RECEIPT_TYPE_VARIANTS[entry.entryType] ?? 'outline',
-  };
 }
 
 function ReceiptList({
@@ -373,7 +388,8 @@ function OrderCancelAction({
     });
   }
   return (
-    <div className="border-t pt-4">
+    <div className="flex flex-col items-start gap-4">
+      <Separator />
       <AlertDialog open={open} onOpenChange={setOpen} dismissible={!pending}>
         <AlertDialogTrigger
           render={
@@ -453,7 +469,7 @@ function Ledger({
   now,
 }: {
   now: number | null;
-  entries: Entry[];
+  entries: LedgerRow[];
   copy: BillingCopy;
   locale?: string;
   onSelect: (id: string) => void;
@@ -471,10 +487,7 @@ function Ledger({
     );
   return (
     <ul className="divide-y border-y">
-      {entries.map((entry) => {
-        const badge = getEntryBadge(entry, copy);
-        const amount =
-          entry.kind === 'order' ? entry.summaryAmountIdr : entry.amountIdr;
+      {entries.map(({ entry, title, badge, amount, original }) => {
         return (
           <li key={entry.id}>
             <Button
@@ -482,7 +495,7 @@ function Ledger({
               aria-haspopup="dialog"
               variant="ghost"
               onClick={() => onSelect(entry.id)}
-              className="h-auto w-full flex-wrap justify-between gap-3 rounded-none px-4 py-3.5 text-left font-normal whitespace-normal">
+              className="h-auto w-full flex-wrap justify-between gap-3 rounded-none px-4 py-3.5 text-left whitespace-normal">
               <span className="flex min-w-0 flex-1 basis-36 flex-col gap-1">
                 <span className="flex flex-wrap items-center gap-2">
                   <Badge variant={badge.variant}>{badge.label}</Badge>
@@ -499,21 +512,19 @@ function Ledger({
                       : relativeTime(entry.occurredAt, now, formatter)}
                   </time>
                 </span>
-                <span className="truncate font-medium">
-                  {entryTitle(entry, copy)}
-                </span>
+                <span className="truncate font-medium">{title}</span>
               </span>
               <span className="ml-auto flex items-center gap-2">
                 <span className="flex flex-col items-end font-mono text-sm font-semibold tabular-nums">
                   {formatIdr(amount)}
-                  {entry.kind === 'order' && entry.orderTotalIdr !== amount && (
+                  {original !== null && original !== amount && (
                     <del className="text-muted-foreground text-xs font-normal">
                       <span className="sr-only">{copy.originalLabel}: </span>
-                      {formatIdr(entry.orderTotalIdr)}
+                      {formatIdr(original)}
                     </del>
                   )}
                 </span>
-                <ChevronRight aria-hidden="true" />
+                <ChevronRight data-icon="inline-end" aria-hidden="true" />
               </span>
             </Button>
           </li>
@@ -582,72 +593,68 @@ export function OrderHistorySection({
     () => null,
   );
 
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState<StatusFilter>('all');
   const [query, setQuery] = useState('');
   const search = query.trim().toLowerCase();
-  const counts = { all: summary.entries.length, paid: 0, pending: 0, other: 0 };
-  const filtered = summary.entries.filter((entry) => {
-    const group = statusGroup(entry);
-    counts[group]++;
+  const rows = summary.entries.map((entry) => ledgerRow(entry, copy));
+  const counts: Record<StatusFilter, number> = {
+    all: rows.length,
+    paid: 0,
+    pending: 0,
+    other: 0,
+  };
+  const filtered = rows.filter((row) => {
+    counts[row.group]++;
     return (
-      (filter === 'all' || filter === group) &&
-      matchesQuery(entry, search, copy)
+      (filter === 'all' || filter === row.group) && matchesQuery(row, search)
     );
   });
-  const labels = {
-    all: copy.filterAll,
-    paid: copy.statusPaid,
-    pending: copy.filterPending,
-    other: copy.filterOther,
-  };
 
   const linked = summary.entries.find(
     (e) => e.kind === 'order' && e.billingOrderId === selectedOrderId,
   );
   const [activeId, setActiveId] = useState<string | null>(linked?.id ?? null);
-  const entry = summary.entries.find((e) => e.id === activeId);
+  const row = rows.find(({ entry }) => entry.id === activeId);
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <h2 className="sr-only">{copy.historyHeading}</h2>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-stretch lg:justify-between">
         <div className="bg-card flex w-fit max-w-full flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border px-4 py-3.5 shadow-xs">
-          {isOwner ? (
-            <>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-muted-foreground text-xs">
-                  {copy.netVerifiedLabel}
-                </span>
+          <dl className="flex flex-col gap-0.5">
+            <dt className="text-muted-foreground text-xs">
+              {copy.netVerifiedLabel}
+            </dt>
+            <dd>
+              {isOwner ? (
                 <span className="font-mono text-lg font-semibold tabular-nums">
                   {formatIdr(summary.reconciledNetPaidIdr)}
                 </span>
-              </div>
-              <Separator
-                orientation="vertical"
-                className="hidden h-8 data-vertical:self-center sm:block"
-              />
-              <div className="flex flex-col gap-0.5">
+              ) : (
                 <span className="text-muted-foreground text-xs">
-                  {copy.pendingTotalLabel}
+                  {copy.ownerOnlyBadge}
                 </span>
-                <span className="font-mono text-lg font-semibold tabular-nums">
-                  {formatIdr(summary.pendingTotalIdr)}
-                </span>
-              </div>
-            </>
-          ) : (
-            <span className="text-muted-foreground text-xs">
-              {copy.ownerOnlyBadge}
-            </span>
-          )}
+              )}
+            </dd>
+          </dl>
+          <Separator
+            orientation="vertical"
+            className="hidden h-8 data-vertical:self-center sm:block"
+          />
+          <dl className="flex flex-col gap-0.5">
+            <dt className="text-muted-foreground text-xs">
+              {copy.pendingTotalLabel}
+            </dt>
+            <dd className="font-mono text-lg font-semibold tabular-nums">
+              {formatIdr(summary.pendingTotalIdr)}
+            </dd>
+          </dl>
         </div>
 
         <Alert
           role="note"
-          className="bg-muted/20 flex w-auto flex-col justify-center gap-0.5 rounded-lg border border-dashed px-4 py-3 text-xs lg:items-end lg:text-right">
-          <span className="text-muted-foreground">
-            {copy.accountCreditsNote}
-          </span>
+          className="w-auto content-center border-dashed lg:justify-items-end">
+          <AlertDescription>{copy.accountCreditsNote}</AlertDescription>
           <Link
             href="/dashboard/account"
             className="text-foreground inline-flex items-center gap-1 font-medium underline underline-offset-4">
@@ -682,17 +689,18 @@ export function OrderHistorySection({
               className="flex flex-wrap gap-1.5"
               value={[filter]}
               deselectable={false}
-              onValueChange={([value]) => setFilter(value)}>
-              {Object.entries(labels).map(([key, label]) => (
+              onValueChange={([value]) => {
+                const option = statusFilters.find(([key]) => key === value);
+                if (option) setFilter(option[0]);
+              }}>
+              {statusFilters.map(([key, label]) => (
                 <Toggle
-                  aria-label={label}
+                  aria-label={copy[label]}
                   key={key}
                   value={key}
                   className="bg-secondary text-secondary-foreground data-pressed:bg-primary data-pressed:text-primary-foreground focus-visible:ring-ring inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium focus-visible:ring-2">
-                  {label}
-                  <span className="tabular-nums opacity-80">
-                    {counts[key as keyof typeof counts]}
-                  </span>
+                  {copy[label]}
+                  <span className="tabular-nums opacity-80">{counts[key]}</span>
                 </Toggle>
               ))}
             </ToggleGroup>
@@ -717,7 +725,7 @@ export function OrderHistorySection({
       )}
       {now !== null && (
         <TransactionSheet
-          entry={entry}
+          row={row}
           isOwner={isOwner}
           copy={copy}
           weddingId={weddingId}
@@ -729,19 +737,19 @@ export function OrderHistorySection({
 }
 
 function TransactionSheet({
-  entry,
+  row,
   isOwner,
   copy,
   weddingId,
   onClose,
 }: {
-  entry: Entry | undefined;
+  row: LedgerRow | undefined;
   isOwner: boolean;
   copy: BillingCopy;
   weddingId: string;
   onClose: () => void;
 }) {
-  const badge = entry && getEntryBadge(entry, copy);
+  const entry = row?.entry;
   return (
     <Sheet
       open={Boolean(entry)}
@@ -749,18 +757,18 @@ function TransactionSheet({
         if (!open) onClose();
       }}>
       <SheetContent className="overflow-y-auto px-6 pb-6 wrap-anywhere data-[side=right]:w-full data-[side=right]:sm:max-w-xl data-[side=right]:md:max-w-2xl">
-        {entry && badge && (
+        {entry && (
           <>
             <SheetHeader className="pr-8 pl-0">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={badge.variant}>{badge.label}</Badge>
+                <Badge variant={row.badge.variant}>{row.badge.label}</Badge>
                 <time
                   className="text-muted-foreground text-xs"
                   dateTime={entry.occurredAt}>
                   {formatLocalTimestamp(entry.occurredAt)}
                 </time>
               </div>
-              <SheetTitle>{entryTitle(entry, copy)}</SheetTitle>
+              <SheetTitle>{row.title}</SheetTitle>
               <SheetDescription>
                 {entry.kind === 'order'
                   ? copy.orderDescription

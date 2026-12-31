@@ -331,6 +331,7 @@ export async function loadWeddingBillingData(
         itemType: item.item_type,
         featureKey: item.feature_key,
         designId: item.design_id,
+        labelSnapshot: item.label_snapshot,
         unitPriceIdr: item.unit_price_idr,
       })),
     })),
