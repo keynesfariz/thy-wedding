@@ -59,6 +59,7 @@ function Portrait({
 function Members({
   items,
   photoUrl,
+  ordering,
   onChange,
   onEdit,
   onRemove,
@@ -78,6 +79,7 @@ function Members({
           {items.map((item, index) => (
             <li key={item.id}>
               <Button
+                disabled={ordering}
                 variant="ghost"
                 type="button"
                 aria-label={`Open ${item.name}, position ${index + 1}`}
@@ -98,6 +100,7 @@ function Members({
         </ol>
       </div>
       <CompactReorder
+        disabled={ordering}
         title="Entourage members"
         items={items}
         label={(item) => item.name}
@@ -120,6 +123,7 @@ function Members({
             <div className="ml-auto flex items-center gap-1">
               {arrows}
               <Button
+                disabled={ordering}
                 type="button"
                 variant="ghost"
                 size="icon-sm"
@@ -128,6 +132,7 @@ function Members({
                 <Pencil aria-hidden />
               </Button>
               <Button
+                disabled={ordering}
                 type="button"
                 variant="ghost"
                 size="icon-sm"

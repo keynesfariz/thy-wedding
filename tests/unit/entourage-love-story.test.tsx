@@ -540,7 +540,24 @@ describe('Entourage and Love Story persistence and recovery (#119)', () => {
       </StorageProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Move Jordan Lee up' }));
+    const button = (name: string) => screen.getByRole('button', { name });
+    const move = button('Move Jordan Lee up');
+    move.focus();
+    fireEvent.click(move);
+    expect(button('Move Jordan Lee down').getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    expect(button('Reorder Jordan Lee').getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    expect(button('Edit Jordan Lee')).toHaveProperty('disabled', true);
+    expect(button('Remove Jordan Lee')).toHaveProperty('disabled', true);
+    fireEvent.click(button('Move Jordan Lee down'));
+    for (const key of [' ', 'ArrowDown', ' ']) {
+      fireEvent.keyDown(button('Reorder Jordan Lee'), { key });
+    }
+    expect(screen.getByText('New order: Jordan Lee, Alex Rivera')).toBeTruthy();
+    expect(document.activeElement).toBe(move);
     expect(
       await screen.findByText(/Unable to save order right now/i),
     ).toBeTruthy();

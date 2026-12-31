@@ -129,6 +129,43 @@ describe('FAQ authoring UI', () => {
     );
   });
 
+  it('keeps a named General topic separate from uncategorized questions when adding or moving', async () => {
+    const parking = { ...initialQuestions[0], category: null };
+    const general = { ...initialQuestions[1], category: 'General' };
+    mockSaveFaqItem.mockResolvedValueOnce({
+      ok: true,
+      item: { ...parking, category: 'General' },
+    });
+    mockReorderFaqItems.mockResolvedValueOnce({ ok: true });
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={[parking, general]}
+        occasions={occasions}
+      />,
+    );
+    expect(
+      screen.getByRole('list', { name: 'General' }).textContent,
+    ).not.toContain(parking.question);
+    fireEvent.click(screen.getByRole('button', { name: 'Add to General' }));
+    expect(screen.getByLabelText('Category')).toHaveProperty(
+      'value',
+      'General',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const handle = () =>
+      screen.getByRole('button', { name: 'Reorder Is parking available?' });
+    handle().focus();
+    for (const key of [' ', 'ArrowLeft', 'End', ' '])
+      fireEvent.keyDown(handle(), { key });
+    await waitFor(() =>
+      expect(mockSaveFaqItem).toHaveBeenCalledWith(
+        weddingId,
+        expect.objectContaining({ category: 'General' }),
+      ),
+    );
+  });
+
   it('validates required fields, focuses first invalid field, saves one item, closes sheet, and focuses saved row', async () => {
     const created: FaqItem = {
       id: '33333333-3333-4333-8333-333333333339',
@@ -443,6 +480,46 @@ describe('FAQ reordering and recovery', () => {
     expect(listItems[0].textContent).toContain('Is parking available?');
   });
 
+  it('blocks edits and history until refresh when a restored question cannot be rolled back', async () => {
+    const parking = initialQuestions[0];
+    mockDeleteFaqItem
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({
+        ok: false,
+        code: 'conflict',
+        message: 'Changed elsewhere.',
+      });
+    mockSaveFaqItem.mockResolvedValueOnce({
+      ok: true,
+      item: { ...parking, updated_at: 'v2' },
+    });
+    mockReorderFaqItems.mockResolvedValueOnce({
+      ok: false,
+      code: 'conflict',
+      message: 'Order changed.',
+    });
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+    const button = (name: string) => screen.getByRole('button', { name });
+    fireEvent.click(button('Delete Is parking available?'));
+    fireEvent.click(button('Delete question'));
+    await screen.findByText('FAQ deleted.');
+    fireEvent.click(button('Undo'));
+    await screen.findByText('Changed elsewhere.');
+    expect(button('Add question')).toHaveProperty('disabled', true);
+    expect(button('Undo').getAttribute('aria-disabled')).toBe('true');
+    expect(button('Edit What is the reception dress code?')).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(button('Refresh FAQ')).toBeTruthy();
+  });
+
   it('restores a deleted question in place, then allows redo with its new revision', async () => {
     const parking = initialQuestions[0]!;
     mockDeleteFaqItem.mockResolvedValue({ ok: true });
@@ -518,6 +595,14 @@ describe('FAQ reordering and recovery', () => {
       for (const key of [' ', 'ArrowLeft', 'End', ' '])
         fireEvent.keyDown(handle(), { key });
       await screen.findByText(message);
+      if (message.includes('Unable to confirm')) {
+        expect(
+          screen.getByRole('button', { name: 'Refresh FAQ' }),
+        ).toBeTruthy();
+        expect(
+          screen.getByRole('button', { name: 'Add question' }),
+        ).toHaveProperty('disabled', true);
+      }
       expect(mockSaveFaqItem).toHaveBeenNthCalledWith(
         1,
         weddingId,

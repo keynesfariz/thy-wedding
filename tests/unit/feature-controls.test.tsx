@@ -685,8 +685,7 @@ describe('DisplaySettingsDrawer (#178)', () => {
     expect(screen.getByText('Feature disabled')).toBeTruthy();
   });
 
-  it('discards unsaved draft edits, clears stale saved status on close/cancel, and resyncs with updated item on reopen', async () => {
-    saveContentMock.mockResolvedValue(null);
+  function renderEventsDrawer() {
     const initialFeature = makeFeature({
       feature_key: 'occasions',
       is_paid_feature: false,
@@ -714,11 +713,20 @@ describe('DisplaySettingsDrawer (#178)', () => {
         screen.getByRole('button', { name: 'Display & page settings' }),
       );
 
-    // 1. Save once so status text appears, then close and reopen — stale status must clear
+    return { openDrawer, rerender, initialFeature };
+  }
+
+  it('clears saved status when reopening Events settings', async () => {
+    saveContentMock.mockResolvedValue(null);
+    const { openDrawer } = renderEventsDrawer();
     openDrawer();
     fireEvent.click(screen.getByRole('button', { name: 'Save Events' }));
     await waitFor(() => {
       expect(screen.getByText('Events saved')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty(
+        'disabled',
+        false,
+      );
     });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(
@@ -730,8 +738,11 @@ describe('DisplaySettingsDrawer (#178)', () => {
 
     openDrawer();
     expect(screen.queryByText('Events saved')).toBeNull();
+  });
 
-    // 2. Edit fields then Cancel — reopening restores original values
+  it('discards draft fields when cancelling Events settings', async () => {
+    const { openDrawer } = renderEventsDrawer();
+    openDrawer();
     fireEvent.change(screen.getByLabelText('Events display title'), {
       target: { value: 'Unsaved Draft Title' },
     });
@@ -766,8 +777,11 @@ describe('DisplaySettingsDrawer (#178)', () => {
         .getByRole('switch', { name: 'Show Events banner' })
         .getAttribute('aria-checked'),
     ).toBe('false');
+  });
 
-    // 3. Edit then dismiss via sheet Close button (non-Cancel close path) — reopening restores original values
+  it('loads updated Events settings after dismissing a draft with Close', async () => {
+    const { openDrawer, rerender, initialFeature } = renderEventsDrawer();
+    openDrawer();
     fireEvent.change(screen.getByLabelText('Events display title'), {
       target: { value: 'Dismissed Draft Title' },
     });
@@ -776,7 +790,6 @@ describe('DisplaySettingsDrawer (#178)', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
-    // 4. Update item while closed — reopening initializes from latest item
     rerender(
       <FeatureHeader
         weddingId={WEDDING_ID}

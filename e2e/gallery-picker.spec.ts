@@ -125,6 +125,7 @@ test('chooses Hero, sharing, and multi-select Photo Gallery images with cancel s
   const grid = page.getByRole('region', { name: 'Gallery photos' });
   const inspector = page.getByRole('region', { name: 'Photo inspector' });
   await expect(inspector).toHaveCSS('position', 'sticky');
+  await expect(inspector).toHaveCSS('top', '80px');
   await expect(inspector).toHaveCSS('width', '304px');
   await expect(grid).toHaveCSS('grid-template-columns', /^(\S+px ){3}\S+px$/);
   const first = grid.getByRole('button', { name: 'Select photo 1' });

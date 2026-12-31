@@ -124,7 +124,9 @@ test('saves partner, entourage, quote, logo and Love Story', async ({
   await page.goto(wedding + '/partners');
   await expect(field('Bride full name')).toHaveValue('Sam Jones');
   await page.goto(wedding + '/entourage');
-  await expect(page.getByRole('main').getByText('Lee')).toBeVisible();
+  await expect(
+    page.getByRole('list', { name: 'Entourage members' }).getByText('Lee'),
+  ).toBeVisible();
   await page.goto(wedding + '/love-story');
   await expect(page.getByRole('main').getByText('Hello')).toBeVisible();
 });

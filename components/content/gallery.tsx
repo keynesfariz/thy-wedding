@@ -1,5 +1,5 @@
 'use client';
-import { useId, useMemo, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useState } from 'react';
 import {
   ImagePlusIcon,
   ArrowLeft,
@@ -297,10 +297,18 @@ function Inspector({
 }) {
   const captionId = useId();
   const [removing, setRemoving] = useState(false);
+  const [preview, setPreview] = useState(false);
+  useLayoutEffect(
+    () => () => {
+      setRemoving(false);
+      setPreview(false);
+    },
+    [],
+  );
   return (
     <section
       aria-label="Photo inspector"
-      className="flex w-full min-w-0 shrink-0 flex-col gap-2.5 lg:sticky lg:top-6 lg:w-76">
+      className="flex w-full min-w-0 shrink-0 flex-col gap-2.5 lg:sticky lg:top-20 lg:w-76">
       <Card size="sm">
         <CardHeader className="items-center">
           <CardTitle aria-live="polite">
@@ -327,7 +335,7 @@ function Inspector({
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {url ? (
-            <Dialog>
+            <Dialog open={preview} onOpenChange={setPreview}>
               <DialogTrigger
                 aria-label="Open full-size preview"
                 className="group bg-muted relative aspect-4/3 w-full overflow-hidden rounded-lg border">

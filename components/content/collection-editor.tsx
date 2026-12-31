@@ -67,6 +67,7 @@ export type CollectionFieldConfig<T extends CollectionEntry> = {
 
 export type CollectionListProps<T> = {
   items: T[];
+  ordering: boolean;
   photoUrl: (item: T) => string | undefined;
   onChange: (items: T[]) => void;
   onEdit: (item: T, trigger: HTMLElement) => void;
@@ -884,6 +885,7 @@ export function CollectionEditor<T extends CollectionEntry>({
       ) : (
         <div aria-busy={ordering}>
           <List
+            ordering={ordering}
             items={items}
             photoUrl={(item) =>
               resolvePhotoUrl(item.photo_media_id, media.urls, images)

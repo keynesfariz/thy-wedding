@@ -23,6 +23,24 @@ it('keeps RSVP and hides empty gifts and questions from navigation', () => {
   expect(visiblePages(wedding)).toEqual(['home', 'rsvp']);
 });
 
+it('localizes only the uncategorized FAQ heading on Indonesian invitations', () => {
+  const view: Wedding = {
+    ...wedding,
+    locale: 'id',
+    faqs: [null, 'General'].map((category, index) => ({
+      id: String(index),
+      occasion_id: null,
+      question: ['Where?', 'When?'][index],
+      answer: 'Here',
+      sort_order: index,
+      category,
+    })),
+  };
+  const html = renderToStaticMarkup(<Questions wedding={view} />);
+  expect(html).toContain('>Umum</h2>');
+  expect(html).toContain('>General</h2>');
+});
+
 it('shows general questions and names visible celebrations without revealing other questions', () => {
   const view = {
     ...wedding,

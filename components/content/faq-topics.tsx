@@ -14,8 +14,17 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { FaqItem } from './faqs';
 
+function topicKey(row: FaqItem) {
+  return ':' + (row.category ?? '');
+}
+
+function topicLabel(key: string) {
+  return key.slice(1) || 'General (uncategorized)';
+}
+
 type Move = { key: string; from: string; to: string; index: number };
 type TopicOptions = {
+  locked: boolean;
   lists: TransferLists;
   onListsChange: (lists: TransferLists, move: Move) => void;
   getLabel: (key: string) => string;
@@ -23,7 +32,12 @@ type TopicOptions = {
 
 const topics = definePrimitive({
   name: 'faq-topics',
-  options: { lists: 'value', onListsChange: 'callback', getLabel: 'callback' },
+  options: {
+    locked: 'value',
+    lists: 'value',
+    onListsChange: 'callback',
+    getLabel: 'callback',
+  },
   controlled: ['lists'],
   state: ({ lists }: TopicOptions) => ({
     lists,
@@ -38,7 +52,8 @@ const topics = definePrimitive({
         draft: 'draft',
         set: (lists, details) => change('lists', lists, details),
         label: (key) => context.options().getLabel(key),
-        listLabel: (key) => key.slice(1),
+        listLabel: topicLabel,
+        disabled: () => context.options().locked,
       }),
     };
   },
@@ -132,15 +147,15 @@ function Arrows({
 
 function splitTopics(rows: FaqItem[], filter: string) {
   const visible = rows.filter((row) =>
-    [row.question, row.answer, row.category || 'General'].some((value) =>
+    [row.question, row.answer, topicLabel(topicKey(row))].some((value) =>
       value.toLowerCase().includes(filter),
     ),
   );
-  const groups = Array.from(
-    Map.groupBy(visible, (row) => row.category || 'General'),
-  ).sort(([a], [b]) => a.localeCompare(b, 'en'));
+  const groups = Array.from(Map.groupBy(visible, topicKey)).sort(([a], [b]) =>
+    topicLabel(a).localeCompare(topicLabel(b), 'en'),
+  );
   return Object.fromEntries(
-    groups.map(([name, items]) => [':' + name, items.map((row) => row.id)]),
+    groups.map(([name, items]) => [name, items.map((row) => row.id)]),
   );
 }
 
@@ -174,7 +189,7 @@ export function FaqTopics({
     const insertAt =
       rest.findIndex((item) => item.id === neighbor) +
       (order[index + 1] ? 0 : 1);
-    const category = to === ':General' ? null : to.slice(1);
+    const category = to.slice(1) || null;
     rest.splice(insertAt, 0, from === to ? row : { ...row, category });
     onReorder(rest, from === to ? undefined : key);
   }
@@ -188,12 +203,13 @@ export function FaqTopics({
       <Root
         aria-label="FAQ topics"
         className="flex min-w-0 flex-col gap-7"
+        locked={pending}
         lists={groups}
         onListsChange={onMove}
         getLabel={(key) => items.get(key)!.question}>
         {({ lists }) =>
           Object.entries(lists).map(([topic, ids]) => {
-            const name = topic.slice(1);
+            const name = topicLabel(topic);
             return (
               <section key={topic} className="flex min-w-0 flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
@@ -214,7 +230,7 @@ export function FaqTopics({
                     disabled={pending}
                     className="max-w-1/2"
                     onClick={(event) =>
-                      onAdd(event.currentTarget, name === 'General' ? '' : name)
+                      onAdd(event.currentTarget, topic.slice(1))
                     }>
                     <Plus data-icon="inline-start" aria-hidden />
                     <span className="truncate">Add to {name}</span>

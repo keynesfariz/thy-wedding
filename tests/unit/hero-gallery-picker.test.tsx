@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Activity } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   cleanup,
@@ -191,6 +192,32 @@ function confirmRemoval() {
     }),
   );
 }
+
+it.each([
+  ['Open full-size preview', 'dialog'],
+  ['Remove photo 1', 'alertdialog'],
+])('closes %s when navigation hides the gallery', (name, role) => {
+  const galleryItems = [
+    { id: crypto.randomUUID(), media_id: jpgPhoto.id, caption: 'Initial' },
+  ];
+  const view = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <StorageProvider full images={allImages}>
+        <PhotoGallerySection
+          media={{ weddingId, urls: { [jpgPhoto.id]: jpgPhoto.url } }}
+          galleryItems={galleryItems}
+        />
+      </StorageProvider>
+    </Activity>
+  );
+  const { rerender } = render(view('visible'));
+  fireEvent.click(screen.getByRole('button', { name }));
+  expect(screen.getByRole(role)).toBeTruthy();
+  rerender(view('hidden'));
+  rerender(view('visible'));
+  expect(screen.queryByRole(role)).toBeNull();
+  expect(screen.getByLabelText('Caption')).toHaveProperty('value', 'Initial');
+});
 
 it('supports Photo Gallery multi-select, excludes duplicates, preserves order and pending captions, and frees slots on Remove', async () => {
   mockSaveContent.mockResolvedValue(null);

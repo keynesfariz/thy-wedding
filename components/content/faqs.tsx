@@ -700,6 +700,8 @@ export function FAQ({
   const {
     rows,
     pending,
+    needsRefresh,
+    busy,
     listError,
     setListError,
     statusMessage,
@@ -880,10 +882,21 @@ export function FAQ({
           <AlertCircleIcon aria-hidden="true" />
           <AlertTitle>Action could not be completed</AlertTitle>
           <AlertDescription>{listError}</AlertDescription>
+          {needsRefresh && (
+            <AlertDescription>
+              Refresh to load the latest questions before editing.
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => window.location.reload()}>
+                Refresh FAQ
+              </Button>
+            </AlertDescription>
+          )}
         </Alert>
       )}
 
-      <div aria-busy={pending}>
+      <div aria-busy={busy}>
         {rows.length === 0 ? (
           <Empty className="border">
             <EmptyHeader>

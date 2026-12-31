@@ -23,6 +23,7 @@ import type { Media } from './fields';
 function Timeline({
   items,
   photoUrl,
+  ordering,
   onChange,
   onEdit,
   onRemove,
@@ -39,6 +40,7 @@ function Timeline({
           className="bg-primary/25 pointer-events-none absolute inset-y-5 left-5 w-0.5 -translate-x-1/2"
         />
         <CompactReorder
+          disabled={ordering}
           title="Love story milestones"
           items={items}
           label={(item) => item.title}
@@ -58,6 +60,7 @@ function Timeline({
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-3 border-b pb-5 group-last:border-b-0 @2xl:flex-row @2xl:items-start @2xl:gap-5">
                   <Button
+                    disabled={ordering}
                     type="button"
                     variant="outline"
                     className="aspect-4/3 h-auto w-full flex-col overflow-hidden rounded-lg p-0 @2xl:w-44"
@@ -100,6 +103,7 @@ function Timeline({
                     {handle}
                     {arrows}
                     <Button
+                      disabled={ordering}
                       type="button"
                       variant="ghost"
                       size="icon-sm"
@@ -108,6 +112,7 @@ function Timeline({
                       <Pencil aria-hidden />
                     </Button>
                     <Button
+                      disabled={ordering}
                       type="button"
                       variant="ghost"
                       size="icon-sm"

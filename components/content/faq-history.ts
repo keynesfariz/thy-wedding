@@ -9,6 +9,14 @@ import type { FaqItem } from './faqs';
 type Snapshot = { rows: FaqItem[]; changedId?: string };
 type Direction = 'undo' | 'redo' | 'record';
 
+class ItemRejected extends Error {
+  constructor(result: { code: string; message: string }) {
+    super(result.message);
+    this.uncertain = result.code === 'error';
+  }
+  readonly uncertain: boolean;
+}
+
 async function writeItem(
   weddingId: string,
   id: string,
@@ -18,7 +26,7 @@ async function writeItem(
   const expectedUpdatedAt = current?.updated_at ?? null;
   if (!target) {
     const result = await deleteFaqItem(weddingId, { id, expectedUpdatedAt });
-    if (!result.ok) throw new Error(result.message);
+    if (!result.ok) throw new ItemRejected(result);
     return;
   }
   const { question, answer, category, occasion_id } = target;
@@ -30,7 +38,7 @@ async function writeItem(
     occasion_id,
     expectedUpdatedAt,
   });
-  if (!result.ok) throw new Error(result.message);
+  if (!result.ok) throw new ItemRejected(result);
   return result.item;
 }
 
@@ -50,7 +58,9 @@ export function useFaqHistory(weddingId: string, initial: FaqItem[]) {
   const [rows, setRows] = useState(initial);
   const [undo, setUndo] = useState<Snapshot[]>([]);
   const [redo, setRedo] = useState<Snapshot[]>([]);
-  const [pending, setPending] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const pending = busy || needsRefresh;
   const [listError, setListError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState('');
 
@@ -70,9 +80,10 @@ export function useFaqHistory(weddingId: string, initial: FaqItem[]) {
 
   async function apply(target: Snapshot, direction: Direction) {
     if (pending) return;
-    setPending(true);
+    setBusy(true);
     setListError(null);
     setStatusMessage('');
+    let rollingBack = false;
     try {
       const written = await applyItem(weddingId, rows, target);
       const latest = new Map(written.map((row) => [row.id, row]));
@@ -82,17 +93,20 @@ export function useFaqHistory(weddingId: string, initial: FaqItem[]) {
           weddingId,
           updated.map((row) => row.id),
         ).catch(() => ({
-          ok: false,
+          ok: false as const,
+          code: 'error',
           message:
             'Unable to confirm the new order. Refresh to check your FAQ.',
         }));
         if (!result.ok) {
+          rollingBack = true;
           setRows(
             await applyItem(weddingId, written, {
               rows,
               changedId: target.changedId,
             }),
           );
+          setNeedsRefresh(result.code !== 'validation');
           setListError(result.message);
           return;
         }
@@ -102,18 +116,23 @@ export function useFaqHistory(weddingId: string, initial: FaqItem[]) {
         direction === 'record' ? 'FAQ order saved.' : 'FAQ changes saved.',
       );
     } catch (error) {
+      setNeedsRefresh(
+        rollingBack || !(error instanceof ItemRejected) || error.uncertain,
+      );
       setListError(
         error instanceof Error
           ? error.message
           : 'Unable to save changes. Refresh to check your FAQ.',
       );
     } finally {
-      setPending(false);
+      setBusy(false);
     }
   }
   return {
     rows,
     pending,
+    needsRefresh,
+    busy,
     listError,
     setListError,
     statusMessage,
