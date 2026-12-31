@@ -6,6 +6,7 @@ import {
   useState,
   useTransition,
   type FormEvent,
+  type ReactNode,
 } from 'react';
 import { cn } from 'cn';
 import { useRouter } from 'next/navigation';
@@ -21,7 +22,7 @@ import {
 import { usePhoto } from '@/components/media-upload';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { FieldGroup } from '@/components/ui/field';
+import { FieldGroup, FieldSet } from '@/components/ui/field';
 import {
   Sheet,
   SheetContent,
@@ -118,6 +119,17 @@ function useFeatureDisplayDraft(item: Feature, media: Media) {
     show,
     setShow,
     save,
+    saveChanges() {
+      if (
+        title === item.display_title &&
+        subtitle === item.subtitle &&
+        nav === item.nav_label &&
+        banner === item.banner_media_id &&
+        show === item.show_banner
+      )
+        return null;
+      return save();
+    },
   };
 }
 
@@ -354,7 +366,15 @@ function CopyForm({
   );
 }
 
+export type ExtraSettings = {
+  fields: ReactNode;
+  save: (form: FormData) => Promise<string | null>;
+};
+
 function DisplaySettingsDrawerForm({
+  extraSettings,
+  pending,
+  startTransition,
   item,
   media,
   visibility,
@@ -363,18 +383,28 @@ function DisplaySettingsDrawerForm({
   item: Feature;
   media: Media;
   visibility: DrawerVisibilityControl;
+  extraSettings?: ExtraSettings;
+  pending: boolean;
+  startTransition: ReturnType<typeof useTransition>[1];
   onClose: () => void;
 }) {
   const draft = useFeatureDisplayDraft(item, media);
-  const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState('');
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = new FormData(event.currentTarget);
     startTransition(async () => {
       setMessage('');
       try {
-        setMessage((await draft.save()) ?? `${draft.name} saved`);
+        if (!extraSettings) {
+          setMessage((await draft.save()) ?? `${draft.name} saved`);
+          return;
+        }
+        const displayError = await draft.saveChanges();
+        const error = displayError || (await extraSettings.save(form));
+        if (error) setMessage(error);
+        else onClose();
       } catch {
         setMessage('Something went wrong. Refresh to check your changes.');
       }
@@ -383,14 +413,17 @@ function DisplaySettingsDrawerForm({
 
   return (
     <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
+      <FieldSet
+        disabled={pending}
+        className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
+        {extraSettings?.fields}
         <DrawerVisibilitySection
           unbordered={item.feature_key === 'cash_fund_registry'}
           visibility={visibility}
           hasSubpage={draft.subpage}
         />
         <FeatureDisplayFields draft={draft} media={media} />
-      </div>
+      </FieldSet>
       {message && (
         <p
           role="status"
@@ -407,7 +440,13 @@ function DisplaySettingsDrawerForm({
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>
-          {pending ? 'Saving…' : `Save ${draft.name}`}
+          {pending
+            ? 'Saving…'
+            : extraSettings
+              ? message
+                ? 'Retry save'
+                : 'Save settings'
+              : `Save ${draft.name}`}
         </Button>
       </SheetFooter>
     </form>
@@ -415,18 +454,21 @@ function DisplaySettingsDrawerForm({
 }
 
 export function DisplaySettingsDrawer({
+  extraSettings,
   open,
   onOpenChange,
   item,
   media,
   visibility,
 }: {
+  extraSettings?: ExtraSettings;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   item: Feature;
   media: Media;
   visibility: DrawerVisibilityControl;
 }) {
+  const [pending, startTransition] = useTransition();
   const [wasOpen, setWasOpen] = useState(open);
   const [session, setSession] = useState(0);
 
@@ -441,18 +483,29 @@ export function DisplaySettingsDrawer({
   const subpage = hasSubpageBanner(item.feature_key);
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!pending) onOpenChange(next);
+      }}>
       <SheetContent
         side="right"
-        className="p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
+        className="p-0 data-[side=right]:w-full motion-reduce:transition-none data-[side=right]:sm:max-w-md">
         <SheetHeader className="border-b px-6 py-4 pr-14">
-          <SheetTitle>Display &amp; page settings</SheetTitle>
+          <SheetTitle>
+            {extraSettings
+              ? `${visibility.name} settings`
+              : 'Display & page settings'}
+          </SheetTitle>
           <SheetDescription>
             {getDisplayDescription(page, subpage)}
           </SheetDescription>
         </SheetHeader>
         <DisplaySettingsDrawerForm
           key={session}
+          extraSettings={extraSettings}
+          pending={pending}
+          startTransition={startTransition}
           item={item}
           media={media}
           visibility={visibility}

@@ -413,6 +413,7 @@ test('guest filters fit the dashboard and keep the linked occasion', async ({
   const fixture = await seedSlice5Wedding({
     ownerUserId,
     smartRsvpEnabled: true,
+    seedWishesCount: 3,
   });
   try {
     await page.goto(
@@ -451,6 +452,17 @@ test('guest filters fit the dashboard and keep the linked occasion', async ({
       name: 'Wish moderation queues',
     });
     await expect(wishesTablist).toHaveAttribute('data-variant', 'line');
+    const detail = page.getByRole('region', { name: 'Wish details' });
+    await expect(detail).toContainText('Well Wisher 3');
+    await detail.getByRole('button', { name: 'Next wish' }).click();
+    await expect(detail).toContainText('Well Wisher 2');
+    await checkLayout(page);
+    await detail.getByRole('button', { name: 'Reply' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Reply to Well Wisher 2' }),
+    ).toBeVisible();
+    await checkLayout(page);
+    await page.keyboard.press('Escape');
     await wishesTablist.getByRole('tab', { name: /^Published/ }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(
