@@ -707,11 +707,6 @@ test('billing history ledger, order sheet and cancellation fit the viewport', as
     await confirm.getByRole('button', { name: 'Keep order' }).click();
     await expect(detail).toBeVisible();
   } finally {
-    await db
-      .from('billing_orders')
-      .delete()
-      .eq('wedding_id', wedding.weddingId)
-      .throwOnError();
     await wedding.cleanup();
     await owner.cleanup();
   }
