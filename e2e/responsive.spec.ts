@@ -409,8 +409,21 @@ test('billing, account top-up, and SaaS Admin pages fit the viewport', async ({
     );
     await checkLayout(admin.page);
 
+    await admin.page.goto('/dashboard/account');
+    const account = admin.page.getByRole('tablist', {
+      name: 'Account & AI Wallet',
+    });
+    for (const name of [
+      'Wallet Credits',
+      'Top-Up Packs',
+      'Order History',
+      'Profile',
+    ]) {
+      await account.getByRole('tab', { name }).click();
+      await expect(admin.page.getByRole('tabpanel', { name })).toBeVisible();
+      await checkLayout(admin.page);
+    }
     const routes = [
-      '/dashboard/account',
       '/admin',
       '/admin/payments',
       '/admin/pricing',

@@ -1,25 +1,11 @@
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import { PageHeader } from '@/components/saas-page-header';
 import { SaasTopbarShell } from '@/components/saas-topbar-shell';
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-  TableCaption,
-} from '@/components/ui/table';
-import Link from 'next/link';
+import { AccountView } from './account-view';
 import { getProfile, requireUser } from '@/lib/auth/session';
-import { formatUtcTimestamp } from '@/lib/billing/format';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
-  CreditTopupSection,
   type CreditPackOption,
   type CreditTopupOrderView,
 } from './credit-topup-section';
-import { Name } from './name';
 
 function pageNumber(input: unknown) {
   const page = Number(input);
@@ -100,56 +86,15 @@ export default async function Account({
 
   return (
     <SaasTopbarShell currentLabel="Account & AI Wallet">
-      <PageHeader title="Account & AI Wallet" description={user.email} />
-      <Name name={profile.display_name} />
-      <CreditTopupSection packs={packs} orders={topupOrders} />
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2 className="font-heading text-2xl">
-              {profile.wallet_credits_balance} wallet credits
-            </h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableCaption className="mb-4 text-left">
-              AI credit history
-            </TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Bucket</TableHead>
-                <TableHead>Reason</TableHead>
-                <TableHead>Delta</TableHead>
-                <TableHead>Time (UTC)</TableHead>
-                <TableHead>Note</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.slice(0, 50).map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell>{row.bucket.replaceAll('_', ' ')}</TableCell>
-                  <TableCell>{row.reason.replaceAll('_', ' ')}</TableCell>
-                  <TableCell>
-                    {row.delta > 0 ? '+' : ''}
-                    {row.delta}
-                  </TableCell>
-                  <TableCell>{formatUtcTimestamp(row.created_at)}</TableCell>
-                  <TableCell>{row.note ?? '—'}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-
-          {!data.length && <p>No transactions yet.</p>}
-          <nav className="mt-4 flex gap-5 underline">
-            {page > 1 && <Link href={'?page=' + (page - 1)}>Newer</Link>}
-            {data.length > 50 && (
-              <Link href={'?page=' + (page + 1)}>Older</Link>
-            )}
-          </nav>
-        </CardContent>
-      </Card>
+      <AccountView
+        name={profile.display_name}
+        email={user.email}
+        balance={profile.wallet_credits_balance}
+        transactions={data}
+        page={page}
+        packs={packs}
+        orders={topupOrders}
+      />
     </SaasTopbarShell>
   );
 }

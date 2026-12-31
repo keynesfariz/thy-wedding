@@ -474,6 +474,7 @@ test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
       await expect(
         user.page.getByRole('heading', { name: '0 wallet credits' }),
       ).toBeVisible();
+      await user.page.getByRole('tab', { name: 'Top-Up Packs' }).click();
       await user.page.getByLabel('Reference (optional)').fill(topupRef);
       await user.page
         .getByRole('button', { name: /Confirm payment \(Rp\s+49\.000\)/ })
@@ -481,6 +482,7 @@ test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
       await expect(
         toastTitle(user.page, /Payment claim submitted for verification/),
       ).toBeVisible();
+      await user.page.getByRole('tab', { name: 'Order History' }).click();
       await expect(user.page.getByText(topupRef)).toBeVisible();
 
       await approvePendingOrder(admin.page, topupRef);
@@ -488,6 +490,9 @@ test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
       await user.page.reload();
       await expect(
         user.page.getByRole('heading', { name: '10 wallet credits' }),
+      ).toBeVisible();
+      await expect(
+        user.page.getByText('10 AI Credits', { exact: true }),
       ).toBeVisible();
       await expect(user.page.getByText('topup purchase')).toBeVisible();
       await expect(user.page.getByText('+10').first()).toBeVisible();

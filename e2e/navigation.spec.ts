@@ -145,6 +145,29 @@ test('persists collapsed desktop rail, supports Ctrl+B, rail flyouts, resource l
 
   // Lightweight sticky top bar without Wedding sidebar on /dashboard/account and /dashboard/new.
   await page.goto('/dashboard/account');
+  const account = page.getByRole('tablist', { name: 'Account & AI Wallet' });
+  await expect(account).toHaveAttribute('data-variant', 'line');
+  const wallet = account.getByRole('tab', {
+    name: 'Wallet Credits',
+    selected: true,
+  });
+  await expect(wallet).toBeVisible();
+  await wallet.focus();
+  for (const name of ['Top-Up Packs', 'Order History', 'Profile']) {
+    await page.keyboard.press('ArrowRight');
+    await expect(
+      account.getByRole('tab', { name, selected: true }),
+    ).toBeFocused();
+    await expect(page.getByRole('tabpanel', { name })).toBeVisible();
+    await expect(page.getByText('0 AI Credits', { exact: true })).toBeVisible();
+  }
+  await expect(
+    page.getByRole('textbox', { name: 'Your Name' }),
+  ).toHaveAccessibleDescription(
+    'Shown to collaborators and as your creator credit in the Shared Gallery',
+  );
+  await page.keyboard.press('Home');
+  await expect(wallet).toBeFocused();
   await expect(page.getByRole('complementary')).toHaveCount(0);
   await expect(
     page.getByRole('banner').getByRole('button', { name: 'Sign out' }),
