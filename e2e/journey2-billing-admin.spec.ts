@@ -768,21 +768,46 @@ test.describe('Transaction History reconciliation', () => {
       .throwOnError();
 
     try {
-      // 1. Direct order link opens History tab and expands target order with reconciled receipts
+      // 1. Direct order link opens History tab and shows target order with reconciled receipts
       await owner.page.goto(
         `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
       );
+      const detail = owner.page.getByRole('dialog');
+      await expect(detail).toHaveAccessibleName(/Smart RSVP/);
       await expect(
-        owner.page.getByRole('heading', { name: 'Transaction History' }),
+        detail.getByRole('link', { name: 'Direct link' }),
+      ).toHaveAttribute(
+        'href',
+        `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+      );
+      await expect(
+        detail.getByRole('button', { name: 'Copy link' }),
       ).toBeVisible();
-      await expect(owner.page.getByText(/Rp\s+168\.000/)).toBeVisible();
       await expect(owner.page.getByText(multiReceiptRef)).toBeVisible();
       await expect(owner.page.getByText(secretReceiptRef)).toBeVisible();
       await expect(owner.page.getByText(refundReceiptRef)).toBeVisible();
       await expect(owner.page.getByText(/-Rp\s+29\.000/)).toBeVisible();
       await expect(owner.page.getByText(topupRef)).toHaveCount(0);
 
-      // 2. Keyboard expansion for standalone adjustment and missing-receipt order
+      await owner.page.keyboard.press('Escape');
+      await expect(detail).toBeHidden();
+      await expect(owner.page.getByText(/Rp\s+168\.000/)).toBeVisible();
+      await owner.page
+        .getByRole('button', { name: 'Other', exact: true })
+        .click();
+      const search = owner.page.getByRole('searchbox', {
+        name: /Search orders/,
+      });
+      await search.fill(multiReceiptRef);
+      await expect(
+        owner.page.getByRole('button', { name: /Smart RSVP/ }),
+      ).toBeVisible();
+      await expect(
+        owner.page.getByRole('button', { name: /Adjustment/ }),
+      ).toHaveCount(0);
+      await search.clear();
+
+      // 2. Keyboard access for standalone adjustment and missing-receipt order
       const standaloneTrigger = owner.page.getByRole('button', {
         name: new RegExp(standaloneNote),
       });
@@ -790,6 +815,10 @@ test.describe('Transaction History reconciliation', () => {
       await owner.page.keyboard.press('Enter');
       await expect(owner.page.getByText('ADJ-STANDALONE')).toBeVisible();
 
+      await detail.getByRole('button', { name: 'Close' }).click();
+      await owner.page
+        .getByRole('button', { name: 'Paid', exact: true })
+        .click();
       const missingReceiptTrigger = owner.page.getByRole('button', {
         name: /Initial publish/,
       });
@@ -843,6 +872,10 @@ test.describe('Transaction History reconciliation', () => {
         `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
       );
       await expect(
+        detail.getByText('Couple note preserved verbatim'),
+      ).toBeVisible();
+      await owner.page.keyboard.press('Escape');
+      await expect(
         owner.page.getByRole('tab', { name: /^Fitur$/ }),
       ).toBeVisible();
       await expect(
@@ -853,9 +886,6 @@ test.describe('Transaction History reconciliation', () => {
       ).toBeVisible();
       await expect(
         owner.page.getByRole('heading', { name: 'Riwayat Transaksi' }),
-      ).toBeVisible();
-      await expect(
-        owner.page.getByText('Couple note preserved verbatim'),
       ).toBeVisible();
     } finally {
       await db
@@ -934,12 +964,15 @@ test.describe('Checkout guidance and awaiting verification', () => {
       });
       await expect(historyLink).toBeVisible();
       await historyLink.click();
-      await expect(
-        owner.page.getByRole('heading', { name: 'Transaction History' }),
-      ).toBeVisible();
       await owner.page
+        .getByRole('dialog')
         .getByRole('button', { name: /Cancel pending order/ })
         .click();
+      await owner.page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Confirm cancellation' })
+        .click();
+      await expect(owner.page.getByRole('dialog')).toBeHidden();
       await expect(
         toastTitle(owner.page, 'Pending order cancelled.'),
       ).toBeVisible();

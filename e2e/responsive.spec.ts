@@ -654,3 +654,62 @@ test('Love Story timeline fits the dashboard and returns focus after editing', a
   await page.keyboard.press('Escape');
   await expect(edit).toBeFocused();
 });
+
+test('billing history ledger, order sheet and cancellation fit the viewport', async ({
+  browser,
+  baseURL,
+  page,
+}) => {
+  const owner = await seedUserSession(browser, baseURL!, {
+    prefix: 'resp-history',
+    displayName: 'History Owner',
+    viewport: page.viewportSize(),
+  });
+  const wedding = await seedJourney2Wedding(owner.userId, {
+    prefix: 'resp-history',
+  });
+  const db = createSupabaseAdminClient();
+  try {
+    await db
+      .from('billing_orders')
+      .insert({
+        wedding_id: wedding.weddingId,
+        buyer_user_id: owner.userId,
+        order_kind: 'initial_publish',
+        status: 'pending_verification',
+        total_idr: 99000,
+        submitted_at: new Date().toISOString(),
+        transfer_reference: 'BCA'.repeat(25),
+      })
+      .throwOnError();
+    await owner.page.goto(
+      `/dashboard/weddings/${wedding.weddingId}/billing?tab=history`,
+    );
+    await owner.page
+      .getByRole('button', { name: 'Pending', exact: true })
+      .click();
+    const row = owner.page.getByRole('button', { name: /Initial publish/ });
+    await expect(row.locator('time')).toHaveAttribute('title', /.+/);
+    await checkLayout(owner.page);
+    await row.press('Enter');
+    const detail = owner.page.getByRole('dialog', { name: /Initial publish/ });
+    await expect(
+      detail.getByRole('link', { name: 'Direct link' }),
+    ).toBeVisible();
+    await checkLayout(owner.page);
+    await detail.getByRole('button', { name: 'Cancel pending order' }).click();
+    const confirm = owner.page.getByRole('alertdialog');
+    await expect(confirm).toBeVisible();
+    await checkLayout(owner.page);
+    await confirm.getByRole('button', { name: 'Keep order' }).click();
+    await expect(detail).toBeVisible();
+  } finally {
+    await db
+      .from('billing_orders')
+      .delete()
+      .eq('wedding_id', wedding.weddingId)
+      .throwOnError();
+    await wedding.cleanup();
+    await owner.cleanup();
+  }
+});
