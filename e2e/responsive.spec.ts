@@ -308,13 +308,24 @@ test('content controls fit and reorder by keyboard', async ({
   await page
     .getByLabel('Category', { exact: true })
     .fill('Transportation'.repeat(5));
+  // The row renders before WebKit finishes reading the streamed action response.
+  const saved = page.waitForEvent(
+    'requestfinished',
+    (request) =>
+      request.method() === 'POST' && request.url() === wedding + '/faqs',
+  );
   await page
     .getByRole('button', { name: 'Save changes', exact: true })
     .press('Enter');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'FAQ added.' }),
+  ).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Reorder How do I get there?' }),
   ).toBeVisible();
   await checkLayout(page);
+  await saved;
   await page.goto(wedding + '/gallery');
   await expect(
     page.getByRole('button', { name: 'Choose or upload gallery photos' }),
