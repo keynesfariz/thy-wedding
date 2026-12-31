@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { seedJourney2Wedding, seedUserSession } from './journey2-fixture';
 import { test } from './runtime';
+import { dismissNotice } from './toast';
 import { seedOwnerSession, seedSlice5Wedding } from './slice5-fixture';
 import { createWedding, seedSession } from './setup';
 
@@ -399,6 +400,7 @@ async function checkCheckoutLayout(page: Page) {
 
   await page.getByRole('tab', { name: 'Features' }).click();
   await page.getByRole('switch', { name: /Toggle Wedding Wishes/ }).click();
+  await dismissNotice(page, /Wedding Wishes.*enabled\./);
   await expect(checkout).toContainText(/29\.000/);
   await checkout.click();
   await expect(
@@ -418,6 +420,7 @@ async function checkCheckoutLayout(page: Page) {
   await confirm.click();
   await sheet.getByLabel('Reference (optional)').fill('Mobile checkout');
   await sheet.getByRole('button', { name: 'Submit' }).click();
+  await dismissNotice(page, /Payment claim submitted for verification/);
   await expect(
     page.getByRole('heading', { name: 'Verification & Support' }),
   ).toBeVisible();

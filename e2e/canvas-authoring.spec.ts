@@ -1,7 +1,7 @@
 import { expect, type Page, type APIRequestContext } from '@playwright/test';
 import type { GenerationEvent } from '../lib/designs/generation';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
-import { toastTitle } from './toast';
+import { dismissNotice, toastTitle } from './toast';
 import { test } from './runtime';
 import {
   seedOwnerSession,
@@ -15,16 +15,6 @@ const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
 const working = (page: Page) =>
   page.getByRole('button', { name: /^History · / });
-
-async function dismissNotice(page: Page, message: string) {
-  const title = toastTitle(page, message);
-  await expect(title).toBeVisible();
-  await page
-    .locator('[data-slot="toast-content"]', { has: title })
-    .getByRole('button', { name: 'Close toast' })
-    .click();
-  await expect(title).toBeHidden();
-}
 
 async function generate(page: Page, prompt: string) {
   await tab(page, 'AI Generate');
