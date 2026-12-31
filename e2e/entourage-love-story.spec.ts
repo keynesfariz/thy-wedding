@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { test } from './runtime';
 import { createWedding, seedSession } from './setup';
 
-test('saves Entourage and Love Story entries individually with inline photo picker and reorder', async ({
+test('saves Entourage and Love Story entries individually with portrait picker and reorder', async ({
   page,
   baseURL,
 }) => {
@@ -10,17 +10,25 @@ test('saves Entourage and Love Story entries individually with inline photo pick
   await createWedding(page, 0, true);
   const wedding = page.url();
 
-  // Entourage: add two members individually, cancel inline photo picker with Back keeping draft intact
+  // Cancel portrait selection and keep the unsaved member.
   await page.goto(`${wedding}/entourage`);
+  await page.getByRole('button', { name: 'Display & page settings' }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'Display & page settings' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Add member' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByText('Add member')).toBeVisible();
 
   await sheet.getByLabel(/Name/).fill('Alex Rivera');
   await sheet.getByLabel(/Role/).fill('Best Man');
-  await sheet.getByRole('button', { name: 'Choose member photo' }).click();
-  await expect(sheet.getByText('Select member photo')).toBeVisible();
-  await sheet.getByRole('button', { name: 'Back' }).first().click();
+  await sheet
+    .getByRole('button', { name: 'Choose or upload member photo' })
+    .click();
+  const picker = page.getByRole('dialog', { name: 'Select member photo' });
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(picker).toBeHidden();
 
   await expect(sheet.getByLabel(/Name/)).toHaveValue('Alex Rivera');
   await sheet.getByRole('button', { name: 'Save changes' }).click();
@@ -34,10 +42,20 @@ test('saves Entourage and Love Story entries individually with inline photo pick
   await secondSheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
 
-  // Reorder and verify persisted order after reload
+  const strip = page.getByRole('list', { name: 'Display order' });
+  const firstPortrait = strip.getByRole('button').first();
+  await expect(firstPortrait).toHaveAccessibleName(
+    'Open Alex Rivera, position 1',
+  );
   await page.getByRole('button', { name: 'Move Jordan Lee up' }).click();
   await expect(page.getByText('Order saved')).toBeVisible();
+  await expect(firstPortrait).toHaveAccessibleName(
+    'Open Jordan Lee, position 1',
+  );
   await page.reload();
+  await expect(firstPortrait).toHaveAccessibleName(
+    'Open Jordan Lee, position 1',
+  );
   await expect(
     page.getByRole('button', { name: 'Move Jordan Lee up' }),
   ).toHaveAttribute('aria-disabled', 'true');

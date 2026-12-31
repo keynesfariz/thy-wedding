@@ -40,6 +40,7 @@ vi.mock('@/lib/content/collection-actions', () => ({
   reorderLoveStoryItems: (...args: unknown[]) => mockReorderLoveStory(...args),
 }));
 
+vi.mock('@/lib/content/actions', () => ({ saveContent: vi.fn() }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mockRefresh }),
 }));
@@ -131,6 +132,15 @@ describe('Entourage and Love Story sheet and picker (#119)', () => {
       </StorageProvider>,
     );
 
+    const strip = screen.getByRole('list', { name: 'Display order' });
+    expect(
+      within(strip)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Open Alex Rivera, position 1', 'Open Jordan Lee, position 2']);
+    expect(
+      screen.getByRole('button', { name: 'Reorder Alex Rivera' }),
+    ).toBeTruthy();
     expect(screen.getByText('Alex Rivera')).toBeTruthy();
     expect(screen.getByText('Best Man')).toBeTruthy();
     expect(screen.getByText('Jordan Lee')).toBeTruthy();
@@ -146,7 +156,7 @@ describe('Entourage and Love Story sheet and picker (#119)', () => {
     ).toBeNull();
   });
 
-  it('swaps sheet contents inline to MediaPickerPanel and Back restores draft and focus without saving', async () => {
+  it('cancels portrait replacement without losing the draft or focus', async () => {
     render(
       <StorageProvider full={false} images={[PHOTO_1, PHOTO_2]}>
         <EntourageSection
@@ -179,17 +189,19 @@ describe('Entourage and Love Story sheet and picker (#119)', () => {
     replaceBtn.focus();
     fireEvent.click(replaceBtn);
 
-    // Inline swap: still one dialog, now showing MediaPickerPanel
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(within(sheet).getByText('Select member photo')).toBeTruthy();
+    const picker = screen.getByRole('dialog', { name: 'Select member photo' });
     expect(
-      within(sheet).getByRole('tab', { name: /Saved Images/i }),
+      within(picker).getByRole('tab', { name: /Saved Images/i }),
     ).toBeTruthy();
-
-    // Select another photo then click Back (cancel) — must restore draft without saving or changing photo
-    fireEvent.click(within(sheet).getByRole('button', { name: /Cafe photo/i }));
-    fireEvent.click(within(sheet).getAllByRole('button', { name: 'Back' })[0]);
-
+    fireEvent.click(
+      within(picker).getByRole('button', { name: /Cafe photo/i }),
+    );
+    fireEvent.click(within(picker).getByRole('button', { name: 'Cancel' }));
+    expect(
+      within(sheet)
+        .getByRole('img', { name: 'member photo' })
+        .getAttribute('src'),
+    ).toBe(PHOTO_1.url);
     expect(mockSaveEntourage).not.toHaveBeenCalled();
     expect(within(sheet).getByText('Edit member')).toBeTruthy();
     expect(
@@ -447,15 +459,35 @@ describe('Entourage and Love Story persistence and recovery (#119)', () => {
       target: { value: 'Bridesmaid' },
     });
 
-    // Choose photo via inline MediaPickerPanel -> does NOT save yet
     fireEvent.click(
-      within(sheet).getByRole('button', { name: 'Choose member photo' }),
+      within(sheet).getByRole('button', {
+        name: 'Choose or upload member photo',
+      }),
     );
     fireEvent.click(
       within(sheet).getByRole('button', { name: /Alex portrait/i }),
     );
     fireEvent.click(within(sheet).getByRole('button', { name: 'Use image' }));
     expect(mockSaveEntourage).not.toHaveBeenCalled();
+
+    expect(
+      within(sheet)
+        .getByRole('img', { name: 'member photo' })
+        .getAttribute('src'),
+    ).toBe(PHOTO_1.url);
+    fireEvent.click(
+      within(sheet).getByRole('button', { name: 'Remove member photo' }),
+    );
+    expect(within(sheet).queryByRole('img')).toBeNull();
+    fireEvent.click(
+      within(sheet).getByRole('button', {
+        name: 'Choose or upload member photo',
+      }),
+    );
+    fireEvent.click(
+      within(sheet).getByRole('button', { name: /Alex portrait/i }),
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Use image' }));
 
     // First save fails -> keeps sheet open with draft intact
     fireEvent.click(
@@ -547,6 +579,7 @@ describe('Entourage and Love Story persistence and recovery (#119)', () => {
     const agent = createAgent();
     const names = expectNamedControls(agent);
     expect(names).toContain('Add member');
+    expect(names).toContain('Open Alex Rivera, position 1');
     expect(names).toContain('Edit Alex Rivera');
     expect(names).toContain('Remove Alex Rivera');
   });

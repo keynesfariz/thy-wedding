@@ -7,7 +7,7 @@ import { createWedding, seedSession } from './setup';
 
 async function checkLayout(page: Page) {
   const surface = page.locator(
-    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible,ol[aria-label="Home sections"]:visible,[data-slot=faq-topics]:visible,[role=tabpanel]:visible',
+    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible,ol[aria-label="Home sections"]:visible,ol[aria-label="Entourage members"]:visible,[data-slot=faq-topics]:visible,[role=tabpanel]:visible',
   );
   await expect(surface.first()).toBeVisible();
   await expect.soft
@@ -511,4 +511,35 @@ test('guest filters fit the dashboard and keep the linked occasion', async ({
   } finally {
     await fixture.cleanup();
   }
+});
+
+test('Entourage portraits, keyboard order and editing fit the dashboard', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/entourage');
+  for (const name of ['Alex Rivera', 'Jordan Lee']) {
+    await page.getByRole('button', { name: 'Add member' }).press('Enter');
+    const sheet = page.getByRole('dialog', { name: 'Add member' });
+    await sheet.getByLabel(/Name/).fill(name);
+    await sheet.getByLabel(/Role/).fill('Wedding party');
+    await checkLayout(page);
+    await sheet.getByRole('button', { name: 'Save changes' }).press('Enter');
+    await expect(sheet).toBeHidden();
+  }
+  const handle = page.getByRole('button', { name: 'Reorder Jordan Lee' });
+  await handle.press('Space');
+  await handle.press('ArrowUp');
+  await handle.press('Space');
+  await expect(page.getByText('Order saved')).toBeVisible();
+  await checkLayout(page);
+  const portrait = page.getByRole('button', {
+    name: 'Open Jordan Lee, position 1',
+  });
+  await portrait.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Edit member' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(portrait).toBeFocused();
 });
