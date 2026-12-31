@@ -8,8 +8,6 @@ import { toastTitle } from './toast';
 const db = createSupabaseAdminClient();
 const button = (page: Page, name: string) =>
   page.getByRole('button', { name, exact: true });
-const references = (page: Page) =>
-  page.getByRole('button', { name: /^(?:References|Referensi)/ });
 
 async function upload(page: Page, id = false) {
   const confirmation = Promise.withResolvers<void>();
@@ -36,7 +34,7 @@ async function upload(page: Page, id = false) {
   });
   try {
     await expect(
-      page.getByRole('button', { name: /^Generate \(/ }),
+      page.getByRole('button', { name: 'Generate Design' }),
     ).toBeDisabled({ timeout: 3000 });
   } finally {
     confirmation.resolve();
@@ -65,8 +63,11 @@ async function upload(page: Page, id = false) {
 }
 async function generate(page: Page, prompt: string, ids: string[]) {
   await page.getByLabel('Creative prompt').fill(prompt);
+  const submit = button(page, 'Generate Design');
+  // A refunded credit reaches the controls on the server refresh after the stream ends.
+  await expect(submit).toBeEnabled();
   const pending = page.waitForResponse('**/generate');
-  await page.getByRole('button', { name: /^Generate \(/ }).press('Enter');
+  await submit.press('Enter');
   const response = await pending;
   expect(response.status()).toBe(200);
   expect(response.request().postDataJSON().referenceIds).toEqual(ids);
@@ -106,7 +107,7 @@ test.describe('Wedding private references', () => {
         '/dashboard/weddings/' + weddingId + '/designs/' + designId,
       );
       await button(page, 'Edit Design').tap();
-      await references(page).tap();
+
       const id = await upload(page, true);
       const stored = () =>
         db
@@ -117,7 +118,7 @@ test.describe('Wedding private references', () => {
           .throwOnError();
       const before = (await stored()).data;
       expect(before).toEqual([{ id, size_bytes: expect.any(Number) }]);
-      await expect(references(page)).toHaveText('Referensi (1/3)');
+      await expect(page.getByText('Referensi pribadi · 1 / 3')).toBeVisible();
       await button(page, 'Close controls').tap();
       await button(page, 'Edit Design').tap();
       await button(page, 'Lepas referensi 1').tap();
@@ -143,7 +144,7 @@ test.describe('Wedding private references', () => {
       ).not.toHaveAttribute('srcdoc', new RegExp(id + '|design-references'));
       await page.reload();
       await button(page, 'Edit Design').tap();
-      await references(page).tap();
+
       await button(page, 'Pilih referensi 1').tap();
       await remove(page, true);
       expect((await stored()).data).toEqual([]);
@@ -180,13 +181,13 @@ test('Studio Canvas uses private references with keyboard controls and no Weddin
       .click();
     await expect(page).toHaveURL(/\/admin\/studio-designs\/[a-f0-9-]{36}$/);
     id = page.url().split('/').at(-1)!;
-    await references(page).press('Enter');
+
     const ref = await upload(page);
     await expect(page.getByText(/50 MB used/)).toHaveCount(0);
     await button(page, 'Detach reference 1').press('Space');
     await expect(button(page, 'Select reference 1')).toBeFocused();
     await page.reload();
-    await references(page).press('Enter');
+
     await button(page, 'Select reference 1').press('Space');
     expect(await generate(page, 'Navy border', [ref])).toMatchObject({
       phase: 'completed',
@@ -195,7 +196,7 @@ test('Studio Canvas uses private references with keyboard controls and no Weddin
     await page
       .context()
       .grantPermissions(['clipboard-read', 'clipboard-write']);
-    await button(page, 'Advanced CSS & External AI').click();
+    await page.getByRole('tab', { name: 'External CSS' }).click();
     await page.getByRole('button', { name: /^Copy prompt/i }).click();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toContain('#tw-hero');
@@ -206,6 +207,7 @@ test('Studio Canvas uses private references with keyboard controls and no Weddin
     expect(gallery.status()).toBe(200);
     expect(await gallery.text()).not.toMatch(privateImage);
     await verifyRemix(id, admin.userId, privateImage);
+    await page.getByRole('tab', { name: 'AI Generate' }).click();
     await remove(page);
   } finally {
     if (id) await db.from('designs').delete().eq('id', id).throwOnError();

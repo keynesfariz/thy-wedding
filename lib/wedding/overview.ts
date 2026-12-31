@@ -4,7 +4,7 @@ import { computeGuestKpis, type GuestKpiInput } from '@/lib/guests/summary';
 import { wishesQueueHref } from '@/lib/wishes/queue';
 
 export type OverviewMetric = {
-  id: 'guest_parties' | 'attending_people' | 'awaiting_rsvp' | 'wishes_pending';
+  id: 'guest_parties' | 'attending_people' | 'awaiting_rsvp' | 'wishes';
   label: string;
   value: number;
   unit: string;
@@ -14,10 +14,13 @@ export type OverviewMetric = {
 type OverviewMetricsInput = {
   weddingId: string;
   smartRsvpEnabled: boolean;
-  wishesEnabled: boolean;
   guests: readonly GuestKpiInput[];
-  pendingWishesCount: number;
+  wishes: { queue: 'pending' | 'approved'; count: number } | null;
 };
+
+function partyUnit(count: number) {
+  return count === 1 ? 'party' : 'parties';
+}
 
 export function buildOverviewMetrics(
   input: OverviewMetricsInput,
@@ -32,7 +35,7 @@ export function buildOverviewMetrics(
         id: 'guest_parties',
         label: 'Guest parties',
         value: kpis.invitedParties,
-        unit: kpis.invitedParties === 1 ? 'party' : 'parties',
+        unit: partyUnit(kpis.invitedParties),
         href: `${base}/guests`,
       },
       {
@@ -46,19 +49,21 @@ export function buildOverviewMetrics(
         id: 'awaiting_rsvp',
         label: 'Awaiting RSVP',
         value: kpis.pendingParties,
-        unit: kpis.pendingParties === 1 ? 'party' : 'parties',
+        unit: partyUnit(kpis.pendingParties),
         href: `${base}/guests?status=pending`,
       },
     );
   }
 
-  if (input.wishesEnabled) {
+  if (input.wishes) {
+    const { queue, count } = input.wishes;
     metrics.push({
-      id: 'wishes_pending',
-      label: 'Wishes awaiting approval',
-      value: input.pendingWishesCount,
-      unit: input.pendingWishesCount === 1 ? 'Wish' : 'Wishes',
-      href: wishesQueueHref(input.weddingId, 'pending'),
+      id: 'wishes',
+      label:
+        queue === 'approved' ? 'Approved Wishes' : 'Wishes awaiting approval',
+      value: count,
+      unit: count === 1 ? 'Wish' : 'Wishes',
+      href: wishesQueueHref(input.weddingId, queue),
     });
   }
 
@@ -150,7 +155,7 @@ export function buildReadinessSections(input: {
       label: 'Couple details',
       done: input.optionalSetup.coupleDetails,
       href: `${base}/partners`,
-      actionLabel: 'Edit Partners',
+      actionLabel: 'Edit Couple',
     },
     {
       id: 'primary_event',

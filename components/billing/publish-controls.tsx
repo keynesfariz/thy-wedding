@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
-import { ChevronDown } from 'lucide-react';
+import { EyeOff, Globe } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,6 +12,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,15 +20,10 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
+  CardAction,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
 import { toast } from '@/components/ui/toast';
 import {
   publishWeddingLiveAction,
@@ -40,11 +36,6 @@ import {
   type ReadinessSections,
 } from '@/lib/wedding/overview';
 
-function getReadinessActionLabel(isPublished: boolean, pending: boolean) {
-  if (pending) return 'Updating...';
-  return isPublished ? 'Unpublish' : 'Publish Live';
-}
-
 function RequiredChecksList({
   sections,
 }: {
@@ -55,11 +46,11 @@ function RequiredChecksList({
       <h3 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
         Required to publish
       </h3>
-      <ul className="divide-y border-y">
+      <ul className="grid gap-2 md:grid-cols-2">
         {sections.blockers.map((blocker) => (
           <li
             key={blocker.code}
-            className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm">
             <span>{blocker.label}</span>
             <Link
               href={blocker.href}
@@ -71,7 +62,7 @@ function RequiredChecksList({
         {sections.completedRequired.map((item) => (
           <li
             key={item.id}
-            className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm">
             <span>{item.label}</span>
             <Badge variant="default">Ready</Badge>
           </li>
@@ -92,16 +83,16 @@ function OptionalSetupList({
       <h3 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
         Optional setup
       </h3>
-      <ul className="divide-y border-y">
+      <ul className="grid gap-2 md:grid-cols-2">
         {items.map((item) => (
           <li
             key={item.id}
-            className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm">
             <span>{item.label}</span>
             {item.done ? (
               <Badge variant="secondary">Done</Badge>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">Optional</Badge>
                 <Link
                   href={item.href}
@@ -114,54 +105,6 @@ function OptionalSetupList({
         ))}
       </ul>
     </div>
-  );
-}
-
-function PublishedCompletedChecks({
-  completedItems,
-  open,
-  onOpenChange,
-}: {
-  completedItems: Array<{ id: string; label: string }>;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  if (!completedItems.length) return null;
-  return (
-    <Collapsible open={open} onOpenChange={onOpenChange}>
-      <CollapsibleTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="w-full justify-between px-2"
-          />
-        }>
-        <span>Completed checks ({completedItems.length})</span>
-        <ChevronDown
-          data-icon="inline-end"
-          aria-hidden="true"
-          className={
-            open
-              ? 'rotate-180 transition-transform motion-reduce:transition-none'
-              : 'transition-transform motion-reduce:transition-none'
-          }
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <ul className="mt-2 divide-y border-y">
-          {completedItems.map((item) => (
-            <li
-              key={item.id}
-              className="flex items-center justify-between gap-2 py-2.5 text-sm">
-              <span>{item.label}</span>
-              <Badge variant="secondary">Ready</Badge>
-            </li>
-          ))}
-        </ul>
-      </CollapsibleContent>
-    </Collapsible>
   );
 }
 
@@ -179,11 +122,7 @@ export function PublishReadinessCard({
   readiness: PublishReadiness;
 }) {
   const [pending, startTransition] = useTransition();
-  const [completedOpen, setCompletedOpen] = useState(false);
   const isPublished = weddingStatus === 'published';
-
-  // React <Activity> hygiene: collapse completed checks on hide.
-  useLayoutEffect(() => () => setCompletedOpen(false), []);
 
   const sections = buildReadinessSections({
     weddingId,
@@ -191,36 +130,18 @@ export function PublishReadinessCard({
     optionalSetup,
   });
 
-  const completedItems = [
-    ...sections.completedRequired,
-    ...sections.optionalSetup
-      .filter((item) => item.done)
-      .map((item) => ({ id: item.id, label: item.label })),
-  ];
-  const pendingOptional = sections.optionalSetup.filter((item) => !item.done);
-
-  async function runToggle() {
-    const res = isPublished
-      ? await transitionWeddingStatusAction({
-          weddingId,
-          status: 'unpublished',
-        })
-      : await publishWeddingLiveAction({ weddingId });
+  async function publish() {
+    const res = await publishWeddingLiveAction({ weddingId });
     if (res.error) {
       toast.error(res.error);
       return;
     }
-    toast.success(
-      isPublished ? 'Wedding unpublished.' : 'Your wedding is now live!',
-    );
+    toast.success('Your wedding is now live!');
   }
-
-  const actionDisabled =
-    !isOwner || pending || (!isPublished && !readiness.canPublish);
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="max-sm:flex max-sm:flex-col max-sm:gap-2">
         <CardTitle>
           <h2 className="font-heading text-xl">Publish readiness</h2>
         </CardTitle>
@@ -229,35 +150,30 @@ export function PublishReadinessCard({
             ? 'Your wedding invitation is live for guests.'
             : 'Complete payment and design prerequisites to publish your wedding.'}
         </CardDescription>
+        <CardAction className="flex flex-wrap items-center gap-2">
+          {isPublished ? (
+            <WeddingStatusAction
+              weddingId={weddingId}
+              status="unpublished"
+              disabled={!isOwner}
+            />
+          ) : (
+            <Button
+              disabled={!isOwner || pending || !readiness.canPublish}
+              onClick={() => startTransition(publish)}>
+              <Globe data-icon="inline-start" aria-hidden="true" />
+              {pending ? 'Publishing...' : 'Publish Live'}
+            </Button>
+          )}
+          {!isOwner && (
+            <span className="text-muted-foreground text-sm">Owner only</span>
+          )}
+        </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {isPublished ? (
-          <>
-            <OptionalSetupList items={pendingOptional} />
-            <PublishedCompletedChecks
-              completedItems={completedItems}
-              open={completedOpen}
-              onOpenChange={setCompletedOpen}
-            />
-          </>
-        ) : (
-          <>
-            <RequiredChecksList sections={sections} />
-            <OptionalSetupList items={sections.optionalSetup} />
-          </>
-        )}
+        <RequiredChecksList sections={sections} />
+        <OptionalSetupList items={sections.optionalSetup} />
       </CardContent>
-      <CardFooter className="flex-wrap gap-3">
-        <Button
-          variant={isPublished ? 'outline' : 'default'}
-          disabled={actionDisabled}
-          onClick={() => startTransition(runToggle)}>
-          {getReadinessActionLabel(isPublished, pending)}
-        </Button>
-        {!isOwner && (
-          <span className="text-muted-foreground text-sm">Owner only</span>
-        )}
-      </CardFooter>
     </Card>
   );
 }
@@ -281,38 +197,62 @@ const DANGER_COPY = {
   },
 } as const;
 
-function DangerConfirmDialog({
-  confirmAction,
-  pending,
-  onClose,
-  onConfirm,
+function WeddingStatusAction({
+  weddingId,
+  status,
+  disabled,
 }: {
-  confirmAction: 'unpublished' | 'archived' | null;
-  pending: boolean;
-  onClose: () => void;
-  onConfirm: (status: 'unpublished' | 'archived') => void;
+  weddingId: string;
+  status: keyof typeof DANGER_COPY;
+  disabled: boolean;
 }) {
-  const copy = confirmAction ? DANGER_COPY[confirmAction] : null;
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const copy = DANGER_COPY[status];
+
+  useLayoutEffect(() => () => setOpen(false), []);
+
+  async function confirm() {
+    const res = await transitionWeddingStatusAction({ weddingId, status });
+    if (res.error) toast.error(res.error);
+    else toast.success(copy.success);
+    setOpen(false);
+  }
+
   return (
     <AlertDialog
-      open={confirmAction !== null}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!pending) setOpen(next);
       }}>
+      <AlertDialogTrigger
+        render={
+          <Button
+            variant={status === 'unpublished' ? 'warning' : 'destructive'}
+            disabled={disabled || pending}
+          />
+        }>
+        {status === 'unpublished' ? (
+          <>
+            <EyeOff data-icon="inline-start" aria-hidden="true" />
+            Unpublish Wedding
+          </>
+        ) : (
+          'Archive Wedding'
+        )}
+      </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{copy?.title}</AlertDialogTitle>
-          <AlertDialogDescription>{copy?.description}</AlertDialogDescription>
+          <AlertDialogTitle>{copy.title}</AlertDialogTitle>
+          <AlertDialogDescription>{copy.description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            variant={copy?.variant ?? 'default'}
-            disabled={pending}
-            onClick={() => {
-              if (confirmAction) onConfirm(confirmAction);
-            }}>
-            {copy?.confirm}
+            variant={copy.variant}
+            disabled={disabled || pending}
+            onClick={() => startTransition(confirm)}>
+            {copy.confirm}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -329,28 +269,6 @@ export function WeddingDangerZone({
   weddingStatus: string;
   isOwner: boolean;
 }) {
-  const [pending, startTransition] = useTransition();
-  const [confirmAction, setConfirmAction] = useState<
-    'unpublished' | 'archived' | null
-  >(null);
-
-  // React <Activity> hygiene: close transient confirmation dialog on hide.
-  useLayoutEffect(() => () => setConfirmAction(null), []);
-
-  function runTransition(status: 'unpublished' | 'archived') {
-    startTransition(async () => {
-      const res = await transitionWeddingStatusAction({ weddingId, status });
-      if (res.error) {
-        toast.error(res.error);
-      } else {
-        toast.success(DANGER_COPY[status].success);
-      }
-      setConfirmAction(null);
-    });
-  }
-
-  const baseDisabled = !isOwner || pending;
-
   return (
     <Card>
       <CardHeader>
@@ -363,28 +281,20 @@ export function WeddingDangerZone({
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center gap-3">
-        <Button
-          variant="outline"
-          disabled={baseDisabled || weddingStatus !== 'published'}
-          onClick={() => setConfirmAction('unpublished')}>
-          Unpublish Wedding
-        </Button>
-        <Button
-          variant="destructive"
-          disabled={baseDisabled || weddingStatus === 'archived'}
-          onClick={() => setConfirmAction('archived')}>
-          Archive Wedding
-        </Button>
+        <WeddingStatusAction
+          weddingId={weddingId}
+          status="unpublished"
+          disabled={!isOwner || weddingStatus !== 'published'}
+        />
+        <WeddingStatusAction
+          weddingId={weddingId}
+          status="archived"
+          disabled={!isOwner || weddingStatus === 'archived'}
+        />
         {!isOwner && (
           <span className="text-muted-foreground text-sm">Owner only</span>
         )}
       </CardContent>
-      <DangerConfirmDialog
-        confirmAction={confirmAction}
-        pending={pending}
-        onClose={() => setConfirmAction(null)}
-        onConfirm={runTransition}
-      />
     </Card>
   );
 }

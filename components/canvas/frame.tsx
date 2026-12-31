@@ -52,7 +52,7 @@ export function CanvasFrame({
         : ''),
   ].join('; ');
   const fonts = fontStylesheet(style.googleFonts);
-  const css = [baseCss, style.sanitizedCss].join('\n').replaceAll('<', '\\3c ');
+  const css = (baseCss + '\n' + style.sanitizedCss).replaceAll('<', '\\3c ');
   const body = useMemo(() => {
     const data = {
       ...(demo ? demoWedding : wedding),

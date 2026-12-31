@@ -177,7 +177,7 @@ test('leaving an editor closes its picker when browser history restores it', asy
   await expect(dialog).toBeHidden();
 });
 
-test('saving a quote keeps the sharing image just saved in Settings', async ({
+test('saving settings preserves an unsaved quote and social preview', async ({
   page,
   baseURL,
 }) => {
@@ -189,26 +189,21 @@ test('saving a quote keeps the sharing image just saved in Settings', async ({
   await navigate('Hero & Branding');
   const quote = page.getByLabel('Quote', { exact: true });
   await quote.fill('Still writing');
+  await uploadPreview(page, 'social preview');
   await navigate('Settings & Collaborators');
-  await uploadPreview(page, 'sharing image');
   await button('Save settings').click();
   await expect(page.getByText('settings saved')).toBeVisible();
-  const sharing = page.getByRole('link', { name: 'sharing image' });
-  await expect(sharing).toBeVisible();
-  const url = await sharing.getAttribute('href');
   await navigate('Hero & Branding');
   await expect(quote).toBeVisible();
   await expect(quote).toHaveValue('Still writing');
-  await expect(
-    page.getByRole('link', { name: 'social preview' }),
-  ).toHaveAttribute('href', url!);
+  await expect(button('Remove social preview')).toBeVisible();
   await saveBeforeReload(page, 'Save Cover & quote');
   await expect(page.getByText('Cover & quote saved')).toBeVisible();
   await page.reload();
   await expect(quote).toHaveValue('Still writing');
   await expect(
     page.getByRole('link', { name: 'social preview' }),
-  ).toHaveAttribute('href', url!, { timeout: 2000 });
+  ).toBeVisible();
 });
 
 async function uploadPreview(
@@ -255,12 +250,15 @@ test('saving a guest limit keeps the social preview just saved in Content', asyn
   await settings.click();
   await expect(limit).toBeVisible();
   await expect(limit).toHaveValue('9');
-  await expect(page.getByRole('link', { name: 'sharing image' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'sharing image' })).toHaveCount(
+    0,
+  );
   await saveBeforeReload(page, 'Save settings');
   await expect(page.getByText('settings saved')).toBeVisible();
   await page.reload();
   await expect(limit).toHaveValue('9');
-  await expect(page.getByRole('link', { name: 'sharing image' })).toBeVisible({
+  await page.getByRole('link', { name: 'Hero & Branding' }).click();
+  await expect(page.getByRole('link', { name: 'social preview' })).toBeVisible({
     timeout: 2000,
   });
 });

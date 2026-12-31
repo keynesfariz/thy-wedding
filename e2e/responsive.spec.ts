@@ -145,6 +145,41 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
   }
 });
 
+async function checkCouple(page: Page, url: string) {
+  await page.goto(url + '/partners');
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  const portrait = button('Choose or upload Bride portrait');
+  await expect(portrait).toHaveCSS('width', '96px');
+  await checkLayout(page);
+  const role = await page
+    .getByLabel('Bride role')
+    .filter({ visible: true })
+    .boundingBox();
+  const nickname = await page
+    .getByLabel('Bride nickname')
+    .filter({ visible: true })
+    .boundingBox();
+  expect(role!.x === nickname!.x).toBe(page.viewportSize()!.width < 640);
+  await portrait.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Select Bride portrait' });
+  await dialog.getByRole('button', { name: /gallery 1/i }).press('Enter');
+  await button('Use image').press('Enter');
+  await button('Swap order').press('Enter');
+  const save = button('Save Couple');
+  await save.press('Enter');
+  await expect(page.getByText('Couple saved')).toBeVisible();
+  await expect(save).toBeEnabled();
+  await page.reload();
+  const names = page.locator('[data-slot=card-header] h2:visible');
+  await expect(names).toHaveText(['Alex', 'Sam']);
+  await checkLayout(page);
+  await button('Remove Bride portrait').press('Enter');
+  await expect(portrait).toBeVisible();
+  await button('Cancel').press('Enter');
+  await expect(button('Replace Bride portrait')).toBeVisible();
+}
+
 test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
   await seedSession(page, baseURL!);
   await createWedding(page, 0, true);
@@ -191,6 +226,7 @@ test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
     page.getByRole('button', { name: 'Remove hero photo' }),
   ).toBeVisible();
   await checkLayout(page);
+  await checkCouple(page, url);
 });
 
 test('content controls fit and reorder by keyboard', async ({
@@ -210,6 +246,17 @@ test('content controls fit and reorder by keyboard', async ({
   await checkLayout(page);
   await page.keyboard.press('Escape');
   await expect(picker).toBeFocused();
+  await page.getByRole('tab', { name: 'Sections & Copy' }).press('Enter');
+  const edit = page.getByRole('button', { name: 'Edit Countdown' });
+  await expect(edit).toBeVisible();
+  await checkLayout(page);
+  await edit.press('Enter');
+  const copy = page.getByRole('dialog', { name: 'Edit Countdown' });
+  await expect(copy.getByLabel('Display title')).toBeVisible();
+  await expect(copy.getByLabel('Home navigation label')).toHaveCount(0);
+  await checkLayout(page);
+  await copy.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(edit).toBeFocused();
   await page.goto(wedding + '/gifts');
   for (const name of ['Add gift', 'Add account']) {
     await page.getByRole('button', { name, exact: true }).press('Enter');

@@ -193,6 +193,10 @@ describe('InvitationMotionProvider and MotionReveal', () => {
     );
     expect(standaloneHtml).toContain('data-tw-reveal="true"');
     expect(standaloneHtml).toContain('opacity:0');
+    expect(standaloneHtml).not.toContain('data-tw-ready="true"');
+    expect(standaloneHtml).not.toMatch(
+      /<div[^>]+data-tw-reveal="true"[^>]* style=/,
+    );
 
     const sandboxHtml = renderToStaticMarkup(
       <InvitationShell

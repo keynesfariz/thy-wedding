@@ -94,7 +94,11 @@ it('extracts art direction from private images, repairs colors before Pro, then 
     expect.objectContaining({
       summary: 'Editorial',
       google_fonts_json: artDirection.googleFonts,
-      theme_config_json: artDirection.themeConfig,
+      theme_config_json: {
+        ...artDirection.themeConfig,
+        motion: 'expressive',
+        motionDuration: 800,
+      },
     }),
     expect.objectContaining({
       input_tokens: 200,

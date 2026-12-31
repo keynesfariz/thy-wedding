@@ -19,7 +19,7 @@ it('intercepts Guest form submissions locally in Preview', () => {
   expect(send).not.toHaveBeenCalled();
   expect(screen.getByRole('status').textContent).toContain('Preview');
 });
-it('names the preview controls and switches to Mobile and Gallery Demo', async () => {
+it('names the preview controls and switches to Mobile and Demo', async () => {
   Element.prototype.checkVisibility = () => true;
   function Controls() {
     const [view, setView] = useState<View>({
@@ -43,11 +43,9 @@ it('names the preview controls and switches to Mobile and Gallery Demo', async (
   expect(
     screen.getByRole('button', { name: 'Mobile' }).getAttribute('aria-pressed'),
   ).toBe('true');
-  fireEvent.click(screen.getByText('Gallery Demo'));
+  fireEvent.click(screen.getByText('Demo'));
   expect(
-    screen
-      .getByRole('button', { name: 'Gallery Demo' })
-      .getAttribute('aria-pressed'),
+    screen.getByRole('button', { name: 'Demo' }).getAttribute('aria-pressed'),
   ).toBe('true');
   unmount();
 });

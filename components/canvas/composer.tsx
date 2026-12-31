@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import Link from 'next/link';
-import { ImagePlus, Palette as PaletteIcon } from 'lucide-react';
 import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle';
 import {
   Field,
@@ -13,7 +12,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Toggle as SwitchField } from '@/components/content/fields';
 import { vibePresets } from '@/lib/designs/generation';
-import { styleCopy } from './style-copy';
 import { References } from './references';
 import { Swatch } from './swatch';
 import type { GenerationBrief, useGeneration } from './generate';
@@ -23,14 +21,13 @@ type ComposerState = {
   vibes: string[];
   palette: string[];
   images: string[];
-  referencesOpen: boolean;
+  referenceNumbers: number[];
   mediaBusy: boolean;
   setMediaBusy: (busy: boolean) => void;
   setPrompt: (value: string) => void;
   setVibes: (value: string[]) => void;
   setPalette: (value: string[]) => void;
   setImages: React.Dispatch<React.SetStateAction<string[]>>;
-  setReferencesOpen: (open: boolean) => void;
 };
 
 export function useComposerState(references: string[]): ComposerState {
@@ -38,7 +35,6 @@ export function useComposerState(references: string[]): ComposerState {
   const [vibes, setVibes] = useState<string[]>([]);
   const [palette, setPalette] = useState<string[]>([]);
   const [images, setImages] = useState<string[]>([]);
-  const [referencesOpen, setReferencesOpen] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [previous, remember] = useState(references);
   if (previous !== references) {
@@ -50,19 +46,19 @@ export function useComposerState(references: string[]): ComposerState {
       ),
     );
   }
+  const library = [...new Set([...references, ...images])];
   return {
+    referenceNumbers: images.map((id) => library.indexOf(id) + 1),
     prompt,
     vibes,
     palette,
     images,
-    referencesOpen,
     mediaBusy,
     setMediaBusy,
     setPrompt,
     setVibes,
     setPalette,
     setImages,
-    setReferencesOpen,
   };
 }
 
@@ -81,13 +77,12 @@ type Props = {
     'message' | 'busy' | 'generate'
   >;
   blocked?: boolean;
-  state?: ComposerState;
-  onOpenPalette?: () => void;
+  state: ComposerState;
 };
 
 const samples = ['#545f43', '#faf7f1', '#292820', '#d9d4c7'];
 
-export function Palette({
+function Palette({
   value,
   change,
 }: {
@@ -97,8 +92,9 @@ export function Palette({
   const add = () => change([...value, samples[value.length]]);
   return (
     <Field>
+      <FieldTitle>Generation palette</FieldTitle>
       <SwitchField
-        label="AI decides"
+        label="Let AI decide"
         checked={!value.length}
         onChange={(auto) => (auto ? change([]) : add())}
       />
@@ -142,57 +138,12 @@ function TopUp({ weddingId }: { weddingId: string }) {
         </Link>
       </AlertTitle>
       <AlertDescription>
-        Customize, Save version, Advanced CSS, Copy Prompt for External AI,
+        Customize, Save Version, Advanced CSS, Copy Prompt for External AI,
         Version Rollback and free Remixes remain unlimited without AI Credits.
       </AlertDescription>
     </Alert>
   );
 }
-
-function QuickAccess({
-  title,
-  state,
-  onOpenPalette,
-}: {
-  title: string;
-  state: ComposerState;
-  onOpenPalette?: () => void;
-}) {
-  const refCount = state.images.length ? ` (${state.images.length}/3)` : '';
-  const paletteCount = state.palette.length ? ` (${state.palette.length})` : '';
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button
-        size="sm"
-        variant="outline"
-        aria-expanded={state.referencesOpen}
-        onClick={() => state.setReferencesOpen(!state.referencesOpen)}>
-        <ImagePlus data-icon="inline-start" />
-        {title}
-        {refCount}
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={onOpenPalette}
-        disabled={!onOpenPalette}>
-        <PaletteIcon data-icon="inline-start" />
-        Palette{paletteCount}
-      </Button>
-    </div>
-  );
-}
-
-const generationCopy = {
-  studio: {
-    cost: '0 AI Credits per generation (Studio)',
-    submit: 'Generate (0 AI Credits)',
-  },
-  wedding: {
-    cost: '1 AI Credit per generation',
-    submit: 'Generate (1 AI Credit)',
-  },
-} as const;
 
 function GenerateAction({
   weddingId,
@@ -205,25 +156,27 @@ function GenerateAction({
   onSubmit: () => void;
   mediaBusy: boolean;
 }) {
-  const copy =
-    credits === null ? generationCopy.studio : generationCopy.wedding;
+  const cost =
+    credits === null
+      ? '0 AI Credits per generation (Studio)'
+      : '1 AI Credit per generation';
   const depleted = credits === 0;
   return (
-    <>
+    <div className="flex flex-col gap-2">
       {weddingId && depleted && !generation.busy && (
         <TopUp weddingId={weddingId} />
       )}
       {full && <p>This Design has reached the 50-version limit.</p>}
-      <div className="flex flex-col gap-1.5">
-        <p className="text-muted-foreground text-xs">{copy.cost}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-muted-foreground text-xs">{cost}</p>
         <Button
           data-agent-confirm="Sends prompt and references to Gemini to generate a new Design Version"
           disabled={generation.busy || full || depleted || mediaBusy}
           onClick={onSubmit}>
-          {copy.submit}
+          Generate Design
         </Button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -239,11 +192,8 @@ export function Composer({
   full,
   generation,
   blocked = false,
-  state: externalState,
-  onOpenPalette,
+  state,
 }: Props) {
-  const internalState = useComposerState(references);
-  const state = externalState ?? internalState;
   const submit = () =>
     generation.generate({
       parentVersionId: parent,
@@ -254,26 +204,21 @@ export function Composer({
       referenceIds: state.images,
     });
   return (
-    <section aria-label="AI Prompt" className="flex flex-col gap-4">
-      <Field>
-        <FieldLabel htmlFor="prompt">Creative prompt</FieldLabel>
-        <Textarea
-          id="prompt"
-          maxLength={500}
-          value={state.prompt}
-          onChange={(e) => state.setPrompt(e.target.value)}
-          placeholder="Soft morning light, olive branches and ivory paper…"
-        />
-        <FieldDescription>
-          {state.prompt.length} / 500 · Leave out names and private details.
-        </FieldDescription>
-      </Field>
-      <QuickAccess
-        title={styleCopy(locale).references}
-        state={state}
-        onOpenPalette={onOpenPalette}
-      />
-      {state.referencesOpen && (
+    <section aria-label="AI Prompt" className="flex h-full min-h-0 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
+        <Field>
+          <FieldLabel htmlFor="prompt">Creative prompt</FieldLabel>
+          <Textarea
+            id="prompt"
+            maxLength={500}
+            value={state.prompt}
+            onChange={(e) => state.setPrompt(e.target.value)}
+            placeholder="Soft morning light, olive branches and ivory paper…"
+          />
+          <FieldDescription>
+            {state.prompt.length} / 500 · Leave out names and private details.
+          </FieldDescription>
+        </Field>
         <References
           locale={locale}
           designId={designId}
@@ -285,33 +230,36 @@ export function Composer({
           images={state.images}
           change={state.setImages}
         />
-      )}
-      <Field>
-        <FieldTitle>Vibes</FieldTitle>
-        <ToggleGroup
-          multiple
-          aria-label="Vibes"
-          value={state.vibes}
-          onValueChange={state.setVibes}
-          className="flex flex-wrap gap-1.5">
-          {vibePresets.map((vibe) => (
-            <Toggle
-              key={vibe}
-              value={vibe}
-              className="hover:bg-muted focus-visible:ring-ring data-pressed:bg-primary data-pressed:text-primary-foreground h-9 rounded-full border px-3 text-sm capitalize focus-visible:ring-2">
-              {vibe}
-            </Toggle>
-          ))}
-        </ToggleGroup>
-      </Field>
-      <GenerateAction
-        weddingId={weddingId}
-        credits={credits}
-        full={full}
-        generation={generation}
-        onSubmit={submit}
-        mediaBusy={state.mediaBusy || blocked}
-      />
+        <Palette value={state.palette} change={state.setPalette} />
+        <Field>
+          <FieldTitle>Vibes</FieldTitle>
+          <ToggleGroup
+            multiple
+            aria-label="Vibes"
+            value={state.vibes}
+            onValueChange={state.setVibes}
+            className="flex flex-wrap gap-1.5">
+            {vibePresets.map((vibe) => (
+              <Toggle
+                key={vibe}
+                value={vibe}
+                className="hover:bg-muted focus-visible:ring-ring data-pressed:bg-primary data-pressed:text-primary-foreground h-9 rounded-full border px-3 text-sm capitalize focus-visible:ring-2">
+                {vibe}
+              </Toggle>
+            ))}
+          </ToggleGroup>
+        </Field>
+      </div>
+      <footer className="bg-background sticky bottom-0 border-t px-6 py-3">
+        <GenerateAction
+          weddingId={weddingId}
+          credits={credits}
+          full={full}
+          generation={generation}
+          onSubmit={submit}
+          mediaBusy={state.mediaBusy || blocked}
+        />
+      </footer>
     </section>
   );
 }

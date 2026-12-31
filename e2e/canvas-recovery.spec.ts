@@ -45,7 +45,7 @@ test('browse a Wedding preview after stream loss and resume the same generation 
     });
     const request = page.waitForRequest('**/generate');
     const polled = page.waitForResponse('**/runs/*');
-    await button('Generate (1 AI Credit)').tap();
+    await button('Generate Design').tap();
     const { runId } = (await request).postDataJSON();
     expect((await polled).url()).toContain('/runs/' + runId);
     await expect(page.getByLabel('Creative prompt')).toBeDisabled();
@@ -55,7 +55,7 @@ test('browse a Wedding preview after stream loss and resume the same generation 
       name: '2 dari 3 · Membuat desain Anda',
     });
     await expect(progress).toHaveAttribute('aria-valuenow', '50');
-    await button('Gallery Demo').tap();
+    await button('Demo').tap();
     await button('FAQ').tap();
     await expect(
       page
@@ -70,7 +70,7 @@ test('browse a Wedding preview after stream loss and resume the same generation 
       ),
     ).toBe(true);
     await expect(
-      page.getByRole('button', { name: 'History · v2 · ai' }),
+      page.getByRole('button', { name: 'History · v2' }),
     ).toBeVisible({ timeout: 15000 });
     await expect(
       page.getByRole('progressbar', { name: 'Desain selesai dibuat' }),

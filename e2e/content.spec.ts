@@ -80,7 +80,7 @@ test('saves partner, entourage, quote, logo and Love Story', async ({
   await page.goto(wedding + '/partners');
   await expect(field('Bride full name')).toBeVisible();
   await field('Bride full name').fill('Sam Jones');
-  await save('Partners');
+  await save('Couple');
   await page.goto(wedding + '/entourage');
   await button('Add member').click();
   const entourageSheet = page.getByRole('dialog');

@@ -184,6 +184,10 @@ describe('PartnersSection', () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
+    screen.getByLabelText('Groom role').focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Swap order' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Groom role'));
+
     // Changing Groom to Bride disambiguates both groups by nickname.
     fireEvent.change(screen.getByLabelText('Groom role'), {
       target: { value: 'Bride' },
@@ -270,8 +274,8 @@ describe('PartnersSection', () => {
     );
     expect(mockSaveContent).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Partners' }));
-    await screen.findByText('Partners saved');
+    fireEvent.click(screen.getByRole('button', { name: 'Save Couple' }));
+    await screen.findByText('Couple saved');
     expect(mockSaveContent).toHaveBeenCalledWith(weddingId, {
       partners: [
         expect.objectContaining({
@@ -318,7 +322,7 @@ describe('PartnersSection', () => {
       target: { value: '' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save Partners' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Couple' }));
     expect(mockSaveContent).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(brideFullName);
     expect(brideFullName.getAttribute('aria-invalid')).toBe('true');
@@ -333,7 +337,7 @@ describe('PartnersSection', () => {
     fireEvent.change(screen.getByLabelText('Groom nickname'), {
       target: { value: 'Budi' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save Partners' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Couple' }));
 
     await screen.findByText('Unable to save. Try again.');
     expect((brideFullName as HTMLInputElement).value).toBe('Ayu Lestari');
@@ -359,7 +363,10 @@ describe('PartnersSection', () => {
     const names = expectNamedControls(agent);
     expect(names).toContain('Bride role');
     expect(names).toContain('Groom full name');
-    await verifyAgentControls(agent, [['Groom nickname', 'Bud']]);
+    await verifyAgentControls(agent, [
+      ['Groom nickname', 'Bud'],
+      ['Swap order'],
+    ]);
   });
 });
 

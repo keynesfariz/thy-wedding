@@ -1,8 +1,7 @@
 'use client';
-import { useSharingImage } from '@/components/media-upload';
 import { useState } from 'react';
 import { Address } from '@/components/wedding/wedding-details';
-import { Photo, Save, Toggle, type Media } from '@/components/content/fields';
+import { Save } from '@/components/content/fields';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -29,17 +28,15 @@ type Defaults = {
   locale: string;
   default_timezone: string;
   default_max_pax: number;
-  opening_cover_enabled: boolean;
-  og_image_media_id: string | null;
   rsvp_deadline: string;
 };
 export function Preferences({
-  media,
+  weddingId,
   initial,
   locked,
   zones,
 }: {
-  media: Media;
+  weddingId: string;
   initial: Defaults;
   locked: boolean;
   zones: string[];
@@ -49,18 +46,14 @@ export function Preferences({
   const [zone, setZone] = useState(initial.default_timezone);
   const [pax, setPax] = useState(String(initial.default_max_pax));
   const [deadline, setDeadline] = useState(initial.rsvp_deadline);
-  const [cover, setCover] = useState(initial.opening_cover_enabled);
-  const preview = useSharingImage(initial.og_image_media_id);
   function save() {
-    return saveSettings(media.weddingId, {
+    return saveSettings(weddingId, {
       initial: initial.slug,
       ...(!locked && slug !== initial.slug ? { slug } : {}),
       locale,
       default_timezone: zone,
       default_max_pax: Number(pax),
       rsvp_deadline: deadline,
-      opening_cover_enabled: cover,
-      ...preview.changes,
     });
   }
   return (
@@ -68,7 +61,7 @@ export function Preferences({
       <CardHeader>
         <CardTitle>Wedding settings</CardTitle>
         <CardDescription>
-          Set the invitation language, sharing details and RSVP defaults.
+          Set the invitation language, time zone and RSVP defaults.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -138,24 +131,6 @@ export function Preferences({
               </Button>
             </Field>
           </FieldGroup>
-          <Toggle
-            label="Show opening cover"
-            checked={cover}
-            onChange={setCover}
-          />
-          <Field>
-            <FieldDescription>
-              The sharing image appears in link previews. Detached images stay
-              in the Wedding Media Library.
-            </FieldDescription>
-            <Photo
-              media={media}
-              id={preview.id}
-              category="og_image"
-              label="sharing image"
-              onChange={preview.select}
-            />
-          </Field>
           <Save label="settings" submit={save} />
         </FieldGroup>
       </CardContent>

@@ -35,8 +35,6 @@ export function settings(wedding: {
           (n) => Number.isInteger(n) && n >= 1 && n <= 20,
           'Choose a guest limit between 1 and 20.',
         ),
-      opening_cover_enabled: z.boolean(),
-      og_image_media_id: z.uuid().nullish(),
       rsvp_deadline: z.union([
         z.literal(''),
         z.iso

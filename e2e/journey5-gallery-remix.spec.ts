@@ -635,20 +635,20 @@ test('Journey 5.5: Studio Update Gallery isolation and existing Remix snapshot s
     // 2. Admin edits working copy in Studio Canvas and saves v2 without updating Gallery.
     await admin.page.goto(`/admin/studio-designs/${design.id}`);
     await expect(
-      admin.page.getByRole('button', { name: 'History · v1 · starter' }),
+      admin.page.getByRole('button', { name: 'History · v1' }),
     ).toBeVisible();
     await admin.page
-      .getByRole('button', { name: 'Layout', exact: true })
+      .getByRole('tab', { name: 'Customize', exact: true })
       .click();
     await admin.page
       .getByRole('radiogroup', { name: 'Hero' })
       .getByRole('radio', { name: 'Full Bleed' })
       .click();
     await admin.page
-      .getByRole('button', { name: 'Save version', exact: true })
+      .getByRole('button', { name: 'Save Version', exact: true })
       .click();
     await expect(
-      admin.page.getByRole('button', { name: 'History · v2 · manual' }),
+      admin.page.getByRole('button', { name: 'History · v2' }),
     ).toBeVisible();
 
     // 3. Shared Gallery preview must still serve v1 (hero="split"), NOT working v2.

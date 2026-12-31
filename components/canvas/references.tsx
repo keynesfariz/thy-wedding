@@ -127,17 +127,16 @@ export function References({
           </div>
         );
       })}
-      {images.length < 3 && (
-        <MediaUpload
-          {...scope}
-          locale={locale}
-          disabled={busy}
-          onBusyChange={onBusyChange}
-          label={copy.add}
-          category="ai_reference"
-          onUploaded={(asset) => add(asset.id)}
-        />
-      )}
+
+      <MediaUpload
+        {...scope}
+        locale={locale}
+        disabled={busy || images.length >= 3}
+        onBusyChange={onBusyChange}
+        label={copy.add}
+        category="ai_reference"
+        onUploaded={(asset) => add(asset.id)}
+      />
       {weddingId && (
         <Progress value={usage * 2}>
           <ProgressLabel>

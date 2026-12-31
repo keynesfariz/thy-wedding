@@ -1,5 +1,11 @@
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Clock,
+  MessageSquareHeart,
+  UserCheck,
+  Users,
+} from 'lucide-react';
 import { PublishReadinessCard } from '@/components/billing/publish-controls';
 import { PageHeader } from '@/components/saas-page-header';
 import { getWedding } from '@/lib/auth/session';
@@ -62,47 +68,67 @@ async function loadGuestMetricsInput(
   }));
 }
 
-async function loadPendingWishesCount(
+async function loadWishesMetric(
   db: ServerDb,
   weddingId: string,
-  enabled: boolean,
-): Promise<number> {
-  if (!enabled) return 0;
-  const { count } = await db
-    .from('wishes')
-    .select('id', { count: 'exact', head: true })
-    .eq('wedding_id', weddingId)
-    .eq('moderation_status', 'pending')
-    .throwOnError();
-  return count ?? 0;
+  requiresApproval: boolean,
+) {
+  async function countQueue(queue: 'pending' | 'approved') {
+    const { count } = await db
+      .from('wishes')
+      .select('id', { count: 'exact', head: true })
+      .eq('wedding_id', weddingId)
+      .eq('moderation_status', queue)
+      .throwOnError();
+    return { queue, count: count ?? 0 };
+  }
+  const pending = await countQueue('pending');
+  return !requiresApproval && pending.count === 0
+    ? countQueue('approved')
+    : pending;
 }
+
+const metricIcons = {
+  guest_parties: Users,
+  attending_people: UserCheck,
+  awaiting_rsvp: Clock,
+  wishes: MessageSquareHeart,
+};
 
 function OverviewMetricsRow({ metrics }: { metrics: OverviewMetric[] }) {
   if (!metrics.length) return null;
   return (
     <nav aria-label="Wedding metrics" className="flex flex-wrap gap-3">
-      {metrics.map((metric) => (
-        <Link
-          key={metric.id}
-          href={metric.href}
-          className="bg-card text-card-foreground border-border hover:bg-muted/40 focus-visible:ring-ring flex min-w-44 flex-1 basis-44 flex-col gap-1.5 border p-4 transition-colors outline-none focus-visible:ring-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
-              {metric.label}
-            </span>
-            <ArrowUpRight
-              className="text-muted-foreground size-3.5 shrink-0"
-              aria-hidden="true"
-            />
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="font-heading text-2xl font-semibold tracking-tight tabular-nums">
-              {metric.value}
-            </span>
-            <span className="text-muted-foreground text-xs">{metric.unit}</span>
-          </div>
-        </Link>
-      ))}
+      {metrics.map((metric) => {
+        const Icon = metricIcons[metric.id];
+        return (
+          <Link
+            key={metric.id}
+            href={metric.href}
+            className="group bg-card text-card-foreground border-border hover:bg-muted/40 focus-visible:ring-ring flex min-w-44 flex-1 basis-44 flex-col gap-1.5 border p-4 transition-colors outline-none focus-visible:ring-2">
+            <div className="flex items-center gap-2">
+              <span className="bg-muted flex size-8 shrink-0 items-center justify-center rounded-full">
+                <Icon className="size-4" aria-hidden="true" />
+              </span>
+              <span className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
+                {metric.label}
+              </span>
+              <ArrowUpRight
+                className="text-muted-foreground/60 group-hover:text-foreground group-focus-visible:text-foreground ml-auto size-3.5 shrink-0 transition-colors"
+                aria-hidden="true"
+              />
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-heading text-2xl font-semibold tracking-tight tabular-nums">
+                {metric.value}
+              </span>
+              <span className="text-muted-foreground text-xs">
+                {metric.unit}
+              </span>
+            </div>
+          </Link>
+        );
+      })}
     </nav>
   );
 }
@@ -131,18 +157,20 @@ export default async function Overview({
   const smartRsvpEnabled = enabledKeys.has('smart_rsvp');
   const wishesEnabled = enabledKeys.has('wishes');
 
-  const [guests, pendingWishesCount] = await Promise.all([
+  const [guests, wishes] = await Promise.all([
     loadGuestMetricsInput(client, weddingId, smartRsvpEnabled),
-    loadPendingWishesCount(client, weddingId, wishesEnabled),
+    wishesEnabled
+      ? loadWishesMetric(client, weddingId, wedding.wishes_require_approval)
+      : null,
   ]);
 
   const coupleName = formatCoupleNames(wedding.partners, wedding.slug);
   const metrics = buildOverviewMetrics({
     weddingId,
     smartRsvpEnabled,
-    wishesEnabled,
+
     guests,
-    pendingWishesCount,
+    wishes,
   });
 
   return (

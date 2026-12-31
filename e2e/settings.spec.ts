@@ -94,11 +94,23 @@ test('an editor can change invitation and RSVP defaults after publication', asyn
   await expect(editor.getByText(/between 1 and 20/)).toBeVisible();
   await field('Maximum guests per invitation').fill('7');
   await field('RSVP deadline').fill('2030-02-03T15:00');
-  const toggle = editor.getByRole('switch', { name: 'Show opening cover' });
-  await toggle.click();
-  await button('Choose or upload sharing image').click();
+  await expect(
+    editor.getByRole('switch', { name: 'Show opening cover' }),
+  ).toHaveCount(0);
+  await expect(button('Choose or upload sharing image')).toHaveCount(0);
+  await save();
+  await expect(field('Time zone')).toHaveValue('Asia/Tokyo');
+  await expect(field('Invitation language')).toHaveValue('en');
+  await expect(field('Maximum guests per invitation')).toHaveValue('7');
+  await expect(field('RSVP deadline')).toHaveValue('2030-02-03T15:00');
+  await button('Clear deadline').click();
+  await save();
+  await expect(field('RSVP deadline')).toHaveValue('');
+
+  await editor.goto(page.url() + '/hero');
+  await button('Choose or upload social preview').click();
   const sharingDialog = editor.getByRole('dialog', {
-    name: 'Select sharing image',
+    name: 'Select social preview',
   });
   await expect(sharingDialog).toBeVisible();
   await sharingDialog.getByRole('tab', { name: 'Upload' }).click();
@@ -114,21 +126,18 @@ test('an editor can change invitation and RSVP defaults after publication', asyn
   await expect(useSharing).toBeEnabled();
   await useSharing.click();
   await expect(sharingDialog).toBeHidden();
-  await expect(button('Remove sharing image')).toBeVisible();
-  await save();
-  await expect(field('Time zone')).toHaveValue('Asia/Tokyo');
-  await expect(field('Invitation language')).toHaveValue('en');
-  await expect(field('Maximum guests per invitation')).toHaveValue('7');
-  await expect(field('RSVP deadline')).toHaveValue('2030-02-03T15:00');
-  await expect(toggle).not.toBeChecked();
+  await expect(button('Remove social preview')).toBeVisible();
+  await button('Save Cover & quote').click();
+  await expect(editor.getByText('Cover & quote saved')).toBeVisible();
+  await editor.reload();
   await expect(
-    editor.getByRole('link', { name: 'sharing image' }),
+    editor.getByRole('link', { name: 'social preview' }),
   ).toBeVisible();
-  await button('Clear deadline').click();
-  await button('Remove sharing image').click();
-  await expect(button('Remove sharing image')).toBeHidden();
-  await save();
-  await expect(field('RSVP deadline')).toHaveValue('');
-  await expect(button('Remove sharing image')).toBeHidden();
+  await button('Remove social preview').click();
+  await button('Save Cover & quote').click();
+  await expect(editor.getByText('Cover & quote saved')).toBeVisible();
+  await editor.reload();
+  await expect(button('Choose or upload social preview')).toBeVisible();
+  await expect(button('Remove social preview')).toBeHidden();
   await editor.close();
 });

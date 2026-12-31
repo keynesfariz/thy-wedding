@@ -10,9 +10,11 @@ import {
   type PartnerLabels,
 } from '@/lib/content/partner-labels';
 import { prunePortraits, useMediaDraft } from '@/components/media-upload';
+import { ArrowLeftRight, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { FieldGroup, FieldLegend, FieldSet } from '@/components/ui/field';
+import { FieldGroup } from '@/components/ui/field';
 import { TextField, type Media } from './fields';
 import { IntegratedPortraitAvatar } from './integrated-portrait-avatar';
 import type { Tables } from '@/lib/supabase/database.types';
@@ -23,8 +25,8 @@ type ErrorMap = Partial<Record<string, string>>;
 
 const REQUIRED_FIELDS: readonly [RequiredField, keyof PartnerLabels][] = [
   ['role_label', 'role'],
-  ['full_name', 'fullName'],
   ['nickname', 'nickname'],
+  ['full_name', 'fullName'],
 ];
 
 function fieldKey(index: number, field: RequiredField) {
@@ -79,65 +81,88 @@ function PartnerCard({
   onUpdate: (fields: Partial<Partner>) => void;
 }) {
   return (
-    <FieldSet className="min-w-0 rounded-xl border p-4">
-      <FieldLegend className="wrap-anywhere">{labels.group}</FieldLegend>
-      <FieldGroup className="min-w-0 gap-4">
-        <TextField
-          label={labels.role}
-          list={listId}
-          required
-          value={item.role_label}
-          error={errors[fieldKey(index, 'role_label')]}
-          inputRef={(node) =>
-            registerInput(fieldKey(index, 'role_label'), node)
-          }
-          onChange={(role_label) => onUpdate({ role_label })}
+    <Card
+      className="min-w-0 wrap-anywhere"
+      role="group"
+      aria-label={labels.group}>
+      <CardHeader className="flex items-center gap-4 border-b">
+        <IntegratedPortraitAvatar
+          media={media}
+          category="partner"
+          label={labels.portrait}
+          value={item.photo_media_id}
+          onChange={(photo_media_id) => onUpdate({ photo_media_id })}
         />
-        <TextField
-          label={labels.fullName}
-          required
-          value={item.full_name}
-          error={errors[fieldKey(index, 'full_name')]}
-          inputRef={(node) => registerInput(fieldKey(index, 'full_name'), node)}
-          onChange={(full_name) => onUpdate({ full_name })}
-        />
-        <TextField
-          label={labels.nickname}
-          required
-          value={item.nickname}
-          error={errors[fieldKey(index, 'nickname')]}
-          inputRef={(node) => registerInput(fieldKey(index, 'nickname'), node)}
-          onChange={(nickname) => onUpdate({ nickname })}
-        />
-        <TextField
-          label={labels.socialHandle}
-          value={item.social_handle}
-          onChange={(social_handle) => onUpdate({ social_handle })}
-        />
-        <TextField
-          label={labels.parentAttribution}
-          value={item.parent_attribution}
-          onChange={(parent_attribution) => onUpdate({ parent_attribution })}
-        />
-        <div className="flex items-center gap-4">
-          <IntegratedPortraitAvatar
-            media={media}
-            category="partner"
-            label={labels.portrait}
-            value={item.photo_media_id}
-            onChange={(photo_media_id) => onUpdate({ photo_media_id })}
-          />
-          <div className="min-w-0">
-            <p className="text-sm font-medium capitalize">{labels.portrait}</p>
-            <p className="text-muted-foreground text-xs">
-              {item.photo_media_id
-                ? 'Click portrait to replace or remove'
-                : `Choose or upload ${labels.portrait}`}
-            </p>
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle>
+              <h2>
+                {item.nickname.trim() || item.full_name.trim() || labels.group}
+              </h2>
+            </CardTitle>
+            <Badge className="h-auto max-w-full whitespace-normal">
+              {item.role_label.trim() || 'Partner'}
+            </Badge>
           </div>
+          {!item.photo_media_id && (
+            <p className="text-muted-foreground text-xs">
+              Choose or upload {labels.portrait}
+            </p>
+          )}
         </div>
-      </FieldGroup>
-    </FieldSet>
+      </CardHeader>
+      <CardContent>
+        <FieldGroup className="gap-4">
+          <FieldGroup className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label={labels.role}
+              list={listId}
+              required
+              value={item.role_label}
+              error={errors[fieldKey(index, 'role_label')]}
+              inputRef={(node) =>
+                registerInput(fieldKey(index, 'role_label'), node)
+              }
+              onChange={(role_label) => onUpdate({ role_label })}
+            />
+            <TextField
+              label={labels.nickname}
+              required
+              value={item.nickname}
+              error={errors[fieldKey(index, 'nickname')]}
+              inputRef={(node) =>
+                registerInput(fieldKey(index, 'nickname'), node)
+              }
+              onChange={(nickname) => onUpdate({ nickname })}
+            />
+          </FieldGroup>
+          <TextField
+            label={labels.fullName}
+            required
+            value={item.full_name}
+            error={errors[fieldKey(index, 'full_name')]}
+            inputRef={(node) =>
+              registerInput(fieldKey(index, 'full_name'), node)
+            }
+            onChange={(full_name) => onUpdate({ full_name })}
+          />
+          <FieldGroup className="grid items-end gap-4 sm:grid-cols-2">
+            <TextField
+              label={labels.socialHandle}
+              value={item.social_handle}
+              onChange={(social_handle) => onUpdate({ social_handle })}
+            />
+            <TextField
+              label={labels.parentAttribution}
+              value={item.parent_attribution}
+              onChange={(parent_attribution) =>
+                onUpdate({ parent_attribution })
+              }
+            />
+          </FieldGroup>
+        </FieldGroup>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -149,8 +174,11 @@ function PartnersForm({
   media: Media;
 }) {
   const listId = useId();
-  const [saved, setSaved] = useMediaDraft(initial, prunePortraits);
-  const [rows, setRows] = useMediaDraft(initial, prunePortraits);
+  const [saved, setSaved] = useMediaDraft(
+    () => initial.map((item, i) => ({ ...item, draftId: listId + '-' + i })),
+    prunePortraits,
+  );
+  const [rows, setRows] = useMediaDraft(saved, prunePortraits);
   const [errors, setErrors] = useState<ErrorMap>({});
   const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>({
     kind: 'ok',
@@ -181,6 +209,15 @@ function PartnersForm({
     });
   }
 
+  function handleSwap() {
+    const swapped = [rows[1], rows[0]];
+    setRows(swapped);
+    if (Object.keys(errors).length) {
+      setErrors(validatePartners(swapped, derivePartnerLabels(swapped)));
+    }
+    setStatus({ kind: 'ok', text: '' });
+  }
+
   function handleCancel() {
     setRows(saved);
     setErrors({});
@@ -200,13 +237,14 @@ function PartnersForm({
     start(async () => {
       setStatus({ kind: 'ok', text: '' });
       try {
-        const message = await saveContent(media.weddingId, { partners: rows });
+        const partners = partnersSchema.element.strip().array().parse(rows);
+        const message = await saveContent(media.weddingId, { partners });
         if (message) {
           setStatus({ kind: 'error', text: message });
           return;
         }
         setSaved(rows);
-        setStatus({ kind: 'ok', text: 'Partners saved' });
+        setStatus({ kind: 'ok', text: 'Couple saved' });
       } catch {
         setStatus({
           kind: 'error',
@@ -233,7 +271,7 @@ function PartnersForm({
       <div className="grid gap-6 lg:grid-cols-2">
         {rows.map((item, index) => (
           <PartnerCard
-            key={index}
+            key={item.draftId}
             index={index}
             item={item}
             labels={labels[index]}
@@ -245,32 +283,38 @@ function PartnersForm({
           />
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          type="button"
-          disabled={pending}
-          className="h-auto min-h-10 max-w-full whitespace-normal"
-          onClick={handleSubmit}>
-          {pending ? 'Saving…' : 'Save Partners'}
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
         <Button
           type="button"
           variant="outline"
-          disabled={pending || !dirty}
-          className="h-auto min-h-10 max-w-full whitespace-normal"
-          onClick={handleCancel}>
-          Cancel
+          disabled={pending}
+          onClick={handleSwap}>
+          <ArrowLeftRight data-icon="inline-start" />
+          Swap order
         </Button>
-        {status.kind === 'error' && status.text ? (
-          <span role="alert" className="text-destructive text-sm">
-            {status.text}
-          </span>
-        ) : (
-          <span role="status" className="text-sm">
-            {status.text}
-          </span>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending || !dirty}
+            onClick={handleCancel}>
+            Cancel
+          </Button>
+          <Button type="button" disabled={pending} onClick={handleSubmit}>
+            <Save data-icon="inline-start" />
+            {pending ? 'Saving…' : 'Save Couple'}
+          </Button>
+        </div>
       </div>
+      {status.kind === 'error' && status.text ? (
+        <span role="alert" className="text-destructive text-sm">
+          {status.text}
+        </span>
+      ) : (
+        <span role="status" className="text-sm">
+          {status.text}
+        </span>
+      )}
     </div>
   );
 }
@@ -293,20 +337,11 @@ export function PartnersSection({
     ? ({ success: true, data: emptyCouple } as const)
     : partnersSchema.safeParse(raw);
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Partners</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {result.success ? (
-          <PartnersForm initial={result.data} media={media} />
-        ) : (
-          <p role="alert">
-            Could not load this section. Your existing data is unchanged.
-          </p>
-        )}
-      </CardContent>
-    </Card>
+  return result.success ? (
+    <PartnersForm initial={result.data} media={media} />
+  ) : (
+    <p role="alert">
+      Could not load this section. Your existing data is unchanged.
+    </p>
   );
 }

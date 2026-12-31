@@ -15,5 +15,10 @@ export function PreviewStyle({
       ? document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce
       : undefined,
   );
-  return <style nonce={documentNonce || nonce}>{css}</style>;
+  // Full Preview blocks inline style attributes. Only hide a reveal once
+  // hydration has installed the viewport observer.
+  const reveal = standalone
+    ? '.tw-invitation-root [data-tw-reveal][data-tw-ready]{opacity:0}'
+    : '';
+  return <style nonce={documentNonce || nonce}>{css + reveal}</style>;
 }

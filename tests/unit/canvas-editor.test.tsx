@@ -25,6 +25,7 @@ vi.mock('@/components/ui/toast', () => ({
 }));
 
 import { Editor } from '@/components/canvas/editor';
+import { validateManualStyle } from '@/lib/designs/manual';
 import { starterCss } from '@/lib/designs/starter';
 import {
   CARD_VARIANTS,
@@ -49,7 +50,6 @@ function edit(
   tokens: Record<string, string> = {},
   sanitizedCss = '',
   full = false,
-  onPaletteChange?: (value: string[]) => void,
 ) {
   const preview = vi.fn();
   render(
@@ -72,24 +72,22 @@ function edit(
       }}
       preview={preview}
       full={full}
-      palette={onPaletteChange ? ['#545f43'] : undefined}
-      onPaletteChange={onPaletteChange}
     />,
   );
   return preview;
 }
 
-function openGroup(name: string) {
-  const trigger = screen.getByRole('button', { name });
-  if (trigger.getAttribute('aria-expanded') !== 'true') {
-    fireEvent.click(trigger);
-  }
+function tab(name: string) {
+  fireEvent.click(screen.getByRole('tab', { name }));
 }
-
-it('groups controls under Customize, previews edits immediately, and marks unsaved changes', () => {
+async function chooseFont(name: string) {
+  Element.prototype.checkVisibility = () => true;
+  await verifyAgentControls(createAgent(), [['Display font', name]]);
+}
+it('groups controls under Customize, previews edits immediately, and marks unsaved changes', async () => {
   const preview = edit();
   expect(screen.queryByText('Unsaved changes')).toBeNull();
-  openGroup('Colors');
+
   fireEvent.change(screen.getByLabelText('Corner radius'), {
     target: { value: '18px' },
   });
@@ -99,70 +97,58 @@ it('groups controls under Customize, previews edits immediately, and marks unsav
       sanitizedCss: expect.stringContaining('--tw-radius:18px'),
     }),
   );
-  openGroup('Typography');
-  fireEvent.change(screen.getByLabelText('Display font'), {
-    target: { value: 'Pinyon Script' },
-  });
+
+  await chooseFont('Pinyon Script');
   expect(preview).toHaveBeenLastCalledWith(
     expect.objectContaining({
       googleFonts: ['Pinyon Script', 'Plus Jakarta Sans', 'Pinyon Script'],
     }),
   );
-  openGroup('Advanced CSS & External AI');
+  tab('External CSS');
   expect(screen.getByLabelText<HTMLTextAreaElement>('Advanced CSS').value).toBe(
     starterCss,
   );
 });
 
-it.each(['Advanced CSS', 'External AI output'])(
-  'debounces %s with identical diagnostics and keeps invalid CSS out of the preview',
-  (label) => {
-    vi.useFakeTimers();
-    const preview = edit();
-    openGroup('Advanced CSS & External AI');
-    const paste = label === 'External AI output';
-    if (paste)
-      fireEvent.click(screen.getByRole('button', { name: 'Paste styles' }));
-    const textarea = screen.getByLabelText(label);
-    const save = screen.getByRole<HTMLButtonElement>('button', {
-      name: 'Save version',
-    });
-    fireEvent.input(textarea, { target: { value: 'body{color:red}' } });
-    expect(save.disabled).toBe(true);
-    act(() => vi.advanceTimersByTime(310));
-    expect(screen.getByText(/at least ten valid/)).toBeDefined();
-    expect(preview).not.toHaveBeenCalled();
-    fireEvent.input(textarea, {
-      target: {
-        value:
-          starterCss + '#tw-hero{z-index:51;position:fixed;background:url(a)}',
-      },
-    });
-    act(() => vi.advanceTimersByTime(250));
-    expect(screen.queryByText(/Clamped/)).toBeNull();
-    act(() => vi.advanceTimersByTime(60));
-    expect(screen.getByText('Clamped z-index to 40.')).toBeDefined();
-    expect(
-      screen.getAllByText('Removed an invalid or unsafe declaration.'),
-    ).toHaveLength(1);
-    expect(save.disabled).toBe(true);
-    expect(preview).not.toHaveBeenCalled();
-    fireEvent.input(textarea, {
-      target: { value: starterCss + '#tw-hero{z-index:51}' },
-    });
-    act(() => vi.advanceTimersByTime(310));
-    expect(save.disabled).toBe(paste);
-    if (paste) {
-      expect(preview).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole('button', { name: 'Apply to preview' }));
-    }
-    expect(preview).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        sanitizedCss: expect.stringContaining('z-index:40'),
-      }),
-    );
-  },
-);
+it('debounces CSS diagnostics and keeps invalid CSS out of the preview', () => {
+  vi.useFakeTimers();
+  const preview = edit();
+  tab('External CSS');
+  const textarea = screen.getByLabelText('Advanced CSS');
+  const save = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Save Version',
+  });
+  fireEvent.input(textarea, { target: { value: 'body{color:red}' } });
+  expect(save.disabled).toBe(true);
+  act(() => vi.advanceTimersByTime(310));
+  expect(screen.getByText(/at least ten valid/)).toBeDefined();
+  expect(preview).not.toHaveBeenCalled();
+  fireEvent.input(textarea, {
+    target: {
+      value:
+        starterCss + '#tw-hero{z-index:51;position:fixed;background:url(a)}',
+    },
+  });
+  act(() => vi.advanceTimersByTime(250));
+  expect(screen.queryByText(/Clamped/)).toBeNull();
+  act(() => vi.advanceTimersByTime(60));
+  expect(screen.getByText('Clamped z-index to 40.')).toBeDefined();
+  expect(
+    screen.getAllByText('Removed an invalid or unsafe declaration.'),
+  ).toHaveLength(1);
+  expect(save.disabled).toBe(true);
+  expect(preview).not.toHaveBeenCalled();
+  fireEvent.input(textarea, {
+    target: { value: starterCss + '#tw-hero{z-index:51}' },
+  });
+  act(() => vi.advanceTimersByTime(310));
+  expect(save.disabled).toBe(false);
+  expect(preview).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      sanitizedCss: expect.stringContaining('z-index:40'),
+    }),
+  );
+});
 
 it.each<{
   name: string;
@@ -192,43 +178,37 @@ it.each<{
   ({ tokens, css, bg }) => {
     vi.useFakeTimers();
     const preview = edit(tokens, css);
-    openGroup('Colors');
+
     fireEvent.change(screen.getByLabelText('Corner radius'), {
       target: { value: '18px' },
     });
     const style = preview.mock.lastCall?.[0]?.sanitizedCss;
     expect(style).toContain('--tw-bg:' + bg);
     if (css) expect(style).toContain('.tw-hero-grid');
-    openGroup('Advanced CSS & External AI');
-    fireEvent.click(screen.getByRole('button', { name: 'Paste styles' }));
-    fireEvent.input(screen.getByLabelText('External AI output'), {
+    tab('External CSS');
+    fireEvent.input(screen.getByLabelText('Advanced CSS'), {
       target: { value: starterCss },
     });
     act(() => vi.advanceTimersByTime(310));
-    const apply = screen.getByRole<HTMLButtonElement>('button', {
-      name: 'Apply to preview',
-    });
-    expect(apply.disabled).toBe(false);
-    fireEvent.click(apply);
     expect(preview.mock.lastCall?.[0]?.tokens['--tw-radius']).toBe('18px');
     expect(
-      screen.getByRole<HTMLButtonElement>('button', { name: 'Save version' })
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Save Version' })
         .disabled,
     ).toBe(false);
   },
 );
 
-it('preserves unsaved edits when Save version fails and enforces the 50-version limit', async () => {
+it('preserves unsaved edits when Save Version fails and enforces the 50-version limit', async () => {
   saveManualVersionMock.mockResolvedValueOnce(
     'Could not save this Design Version.',
   );
   edit();
-  openGroup('Colors');
+
   const radius = screen.getByLabelText<HTMLInputElement>('Corner radius');
   fireEvent.change(radius, { target: { value: '22px' } });
   expect(screen.getByText('Unsaved changes')).toBeDefined();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Save version' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save Version' }));
   await waitFor(() => {
     expect(toastErrorMock).toHaveBeenCalledWith(
       'Could not save this Design Version.',
@@ -240,7 +220,7 @@ it('preserves unsaved edits when Save version fails and enforces the 50-version 
   cleanup();
   edit({}, '', true);
   expect(
-    screen.getByRole<HTMLButtonElement>('button', { name: 'Save version' })
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Save Version' })
       .disabled,
   ).toBe(true);
   expect(
@@ -251,31 +231,14 @@ it('preserves unsaved edits when Save version fails and enforces the 50-version 
 it('renders Customize groups in Spec order with visual Layout and Decoration selectors that preview and save themeConfig', async () => {
   const preview = edit();
 
-  const layoutBtn = screen.getByRole('button', { name: 'Layout' });
-  const decorationBtn = screen.getByRole('button', { name: 'Decoration' });
-  const colorsBtn = screen.getByRole('button', { name: 'Colors' });
-  const typographyBtn = screen.getByRole('button', { name: 'Typography' });
-  const advancedBtn = screen.getByRole('button', {
-    name: 'Advanced CSS & External AI',
-  });
-  const saveBtn = screen.getByRole('button', { name: 'Save version' });
-
-  const ordered = [
-    layoutBtn,
-    decorationBtn,
-    colorsBtn,
-    typographyBtn,
-    advancedBtn,
-    saveBtn,
-  ];
-  for (let i = 0; i < ordered.length - 1; i++) {
-    expect(
-      ordered[i].compareDocumentPosition(ordered[i + 1]) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  }
-
-  openGroup('Layout');
+  expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
+    'Layout',
+    'Motif',
+    'Colors',
+    'Typography',
+    'Motion',
+  ]);
+  const saveBtn = screen.getByRole('button', { name: 'Save Version' });
   const heroGroup = screen.getByRole('radiogroup', { name: 'Hero' });
   const headerGroup = screen.getByRole('radiogroup', { name: 'Header' });
   const cardsGroup = screen.getByRole('radiogroup', { name: 'Cards' });
@@ -341,7 +304,6 @@ it('renders Customize groups in Spec order with visual Layout and Decoration sel
     within(navGroup).getByRole('radio', { name: 'Floating Pill' }),
   );
 
-  openGroup('Decoration');
   const motifGroup = screen.getByRole('radiogroup', { name: 'Motif' });
   expect(within(motifGroup).getAllByRole('radio')).toHaveLength(
     MOTIF_VARIANTS.length,
@@ -363,11 +325,7 @@ it('renders Customize groups in Spec order with visual Layout and Decoration sel
     }),
   );
 
-  // Expanded Typography catalog updates preview googleFonts.
-  openGroup('Typography');
-  fireEvent.change(screen.getByLabelText('Display font'), {
-    target: { value: 'Fraunces' },
-  });
+  await chooseFont('Fraunces');
   expect(preview).toHaveBeenLastCalledWith(
     expect.objectContaining({
       googleFonts: ['Fraunces', 'Plus Jakarta Sans', 'Pinyon Script'],
@@ -377,7 +335,7 @@ it('renders Customize groups in Spec order with visual Layout and Decoration sel
   // Every control has an accessible name.
   expectNamedControls(createAgent());
 
-  // Save version persists the updated themeConfig.
+  // Save Version persists the updated themeConfig.
   fireEvent.click(saveBtn);
   await waitFor(() => {
     expect(saveManualVersionMock).toHaveBeenCalledWith(
@@ -398,23 +356,16 @@ it('renders Customize groups in Spec order with visual Layout and Decoration sel
 
 it('checks external JSON before applying and keeps its settings through a CSS-only paste and save', async () => {
   vi.useFakeTimers();
-  const changePalette = vi.fn();
-  const preview = edit({}, '', false, changePalette);
-  openGroup('Advanced CSS & External AI');
-  const enter = () =>
-    fireEvent.click(screen.getByRole('button', { name: 'Paste styles' }));
-  const apply = () =>
-    screen.getByRole<HTMLButtonElement>('button', { name: 'Apply to preview' });
+  const preview = edit();
+  tab('External CSS');
+  const save = () =>
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Save Version' });
   const fill = (value: string) => {
-    fireEvent.input(screen.getByLabelText('External AI output'), {
+    fireEvent.input(screen.getByLabelText('Advanced CSS'), {
       target: { value },
     });
     act(() => vi.advanceTimersByTime(310));
   };
-  enter();
-  expect(document.activeElement).toBe(
-    screen.getByLabelText('External AI output'),
-  );
   expectNamedControls(createAgent());
   const style = {
     tokens: { '--tw-radius': '16px', '--tw-accent': '#123456' },
@@ -423,10 +374,7 @@ it('checks external JSON before applying and keeps its settings through a CSS-on
     cssOverrides: starterCss + '#tw-hero{padding:45px}',
   };
   fill(JSON.stringify(style));
-  expect(preview).not.toHaveBeenCalled();
-  expect(apply().disabled).toBe(false);
-  fireEvent.click(apply());
-  expect(changePalette).toHaveBeenCalledWith(['#123456']);
+
   expect(screen.getByLabelText('Advanced CSS')).toHaveProperty(
     'value',
     style.cssOverrides,
@@ -439,7 +387,6 @@ it('checks external JSON before applying and keeps its settings through a CSS-on
     }),
   );
   const calls = preview.mock.calls.length;
-  enter();
   for (const [value, message] of [
     ['{', /valid JSON/],
     [
@@ -455,11 +402,10 @@ it('checks external JSON before applying and keeps its settings through a CSS-on
   ] as const) {
     fill(value);
     expect(screen.getByText(message)).toBeDefined();
-    expect(apply().disabled).toBe(true);
+    expect(save().disabled).toBe(true);
     expect(preview).toHaveBeenCalledTimes(calls);
   }
   fill(starterCss);
-  fireEvent.click(apply());
   expect(preview).toHaveBeenLastCalledWith(
     expect.objectContaining({
       themeConfig: expect.objectContaining(style.themeConfig),
@@ -468,7 +414,7 @@ it('checks external JSON before applying and keeps its settings through a CSS-on
     }),
   );
   vi.useRealTimers();
-  fireEvent.click(screen.getByRole('button', { name: 'Save version' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save Version' }));
   await waitFor(() =>
     expect(saveManualVersionMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -481,7 +427,7 @@ it('checks external JSON before applying and keeps its settings through a CSS-on
   );
 });
 
-it('copies the active style while an unapplied paste is open and restores that style on cancel', async () => {
+it('copies unsaved changes and the last valid CSS while editing invalid CSS', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
   Object.defineProperty(navigator, 'clipboard', {
@@ -490,23 +436,206 @@ it('copies the active style while an unapplied paste is open and restores that s
   });
   try {
     edit();
-    openGroup('Advanced CSS & External AI');
     const button = (name: string) => screen.getByRole('button', { name });
-    fireEvent.click(button('Paste styles'));
+    fireEvent.change(screen.getByLabelText('Corner radius'), {
+      target: { value: '43px' },
+    });
+    tab('External CSS');
     await verifyAgentControls(createAgent(), [
-      ['External AI output', 'Private text'],
+      ['Advanced CSS', 'Private text'],
     ]);
+    await screen.findByText(/last valid CSS/);
     fireEvent.click(button('Copy prompt'));
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
-    expect(writeText.mock.calls[0][0]).not.toContain('Private text');
-    fireEvent.click(button('Cancel paste'));
+    const prompt = writeText.mock.calls[0][0];
+    expect(prompt).not.toContain('Private text');
+    expect(prompt).toContain('43px');
+    expect(prompt).toContain('padding-block:clamp');
     expect(screen.getByLabelText('Advanced CSS')).toHaveProperty(
       'value',
-      starterCss,
+      'Private text',
     );
-    expect(screen.queryByText('Unsaved changes')).toBeNull();
   } finally {
     if (before) Object.defineProperty(navigator, 'clipboard', before);
     else Reflect.deleteProperty(navigator, 'clipboard');
+  }
+});
+
+it('keeps structured changes live while CSS is pending or invalid', async () => {
+  vi.useFakeTimers();
+  const preview = edit();
+  tab('External CSS');
+  const css = screen.getByLabelText('Advanced CSS');
+  fireEvent.input(css, {
+    target: { value: starterCss + '#tw-hero{padding:19px}' },
+  });
+  act(() => vi.advanceTimersByTime(310));
+  fireEvent.input(css, { target: { value: '#tw-hero{' } });
+  tab('Customize');
+  fireEvent.change(screen.getByLabelText('Corner radius'), {
+    target: { value: '24px' },
+  });
+  expect(preview.mock.lastCall?.[0].sanitizedCss).toContain('--tw-radius:24px');
+  act(() => vi.advanceTimersByTime(310));
+  expect(screen.getByText(/last valid CSS/)).toBeDefined();
+  vi.useRealTimers();
+  fireEvent.click(screen.getByRole('radio', { name: 'Editorial Arch' }));
+
+  await chooseFont('Fraunces');
+  expect(preview.mock.lastCall?.[0]).toMatchObject({
+    themeConfig: { hero: 'editorial-arch' },
+    sanitizedCss: expect.stringContaining('padding:19px'),
+    googleFonts: ['Fraunces', 'Plus Jakarta Sans', 'Pinyon Script'],
+  });
+  expect(screen.getByRole('button', { name: 'Save Version' })).toHaveProperty(
+    'disabled',
+    true,
+  );
+});
+
+it('imports root tokens and overrides in the same CSS field and keeps later manual changes', () => {
+  vi.useFakeTimers();
+  const preview = edit();
+  tab('External CSS');
+  expect(screen.queryByRole('button', { name: 'Paste styles' })).toBeNull();
+  const css = screen.getByLabelText('Advanced CSS');
+  fireEvent.input(css, {
+    target: {
+      value:
+        ':root { --tw-font-display: "Fraunces", serif; --tw-accent:#112244; --tw-radius:31px; color:var(--tw-ink); }' +
+        starterCss +
+        '#tw-hero{padding:33px}',
+    },
+  });
+  act(() => vi.advanceTimersByTime(310));
+  tab('Customize');
+  expect(screen.getByLabelText('Corner radius')).toHaveProperty(
+    'value',
+    '31px',
+  );
+  expect(css).toHaveProperty(
+    'value',
+    expect.stringContaining('color:var(--tw-ink)'),
+  );
+  expect(preview.mock.lastCall?.[0]).toMatchObject({
+    tokens: { '--tw-accent': '#112244', '--tw-font-display': 'Fraunces' },
+    sanitizedCss: expect.stringContaining('padding:33px'),
+  });
+  fireEvent.change(screen.getByLabelText('Corner radius'), {
+    target: { value: '5px' },
+  });
+  expect(preview.mock.lastCall?.[0].sanitizedCss).toContain('--tw-radius:5px');
+});
+
+it('keeps a saved safe stylesheet live when the loaded source fails validation', () => {
+  const preview = vi.fn();
+  render(
+    <Editor
+      designId="design"
+      full={false}
+      preview={preview}
+      structure={{
+        locale: 'en',
+        sections: [],
+        occasionCount: 0,
+        hasHeroPhoto: false,
+        hasVideoCover: false,
+        galleryPhotoCount: 0,
+      }}
+      version={{
+        id: 'old',
+        rawCss: '#tw-hero{',
+        sanitizedCss:
+          '.tw-invitation-root{--tw-radius:12px}.tw-invitation-root #tw-hero{padding:37px}.tw-invitation-root .tw-section-header{text-align:right!important}',
+        tokens: {},
+        googleFonts: [],
+      }}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText('Corner radius'), {
+    target: { value: '23px' },
+  });
+  const css = preview.mock.lastCall?.[0].sanitizedCss;
+  expect(css).toContain('--tw-radius:23px');
+  expect(css).toContain('padding:37px');
+  fireEvent.click(screen.getByRole('radio', { name: 'Editorial Left' }));
+  expect(preview.mock.lastCall?.[0].sanitizedCss).not.toContain(
+    'text-align:right',
+  );
+  expect(screen.getByRole('button', { name: 'Save Version' })).toHaveProperty(
+    'disabled',
+    true,
+  );
+});
+
+it('persists the same edited styles it previews while preserving unrelated overrides', async () => {
+  const preview = edit(
+    {},
+    starterCss +
+      '.tw-section-rule{width:27px!important}.tw-couple-names,.tw-footer-names{font-family:serif!important}.tw-section-header{text-align:right!important;color:red!important}.tw-section-header[data-page="home page"]{text-align:left!important}.tw-section-title:not(.tw-section-header){text-align:right!important}',
+  );
+  fireEvent.click(screen.getByRole('radio', { name: 'Editorial Left' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Centered' }));
+  await chooseFont('Fraunces');
+  fireEvent.click(screen.getByRole('button', { name: 'Save Version' }));
+  await waitFor(() => expect(saveManualVersionMock).toHaveBeenCalledOnce());
+  const saved = saveManualVersionMock.mock.calls[0][0];
+  const css = preview.mock.calls.at(-1)?.[0].sanitizedCss;
+  expect(css).toContain('.tw-section-rule{width:27px!important}');
+  expect(css).toContain('.tw-footer-names{font-family:serif!important}');
+  expect(css).toContain('color:red!important');
+  expect(css).toContain(
+    '.tw-section-title:not(.tw-section-header){text-align:right!important}',
+  );
+  expect(css).not.toContain('.tw-section-header{text-align:right');
+  expect(saved.cssOverrides).not.toContain('text-align:left');
+  expect(saved.cssOverrides).not.toMatch(
+    /couple-names[^{]*\{font-family:serif/,
+  );
+});
+
+it('limits generic and indirect CSS overrides to preserve manual heading styles and unrelated body styling', async () => {
+  const preview = edit(
+    {},
+    starterCss +
+      'h2,p{font-family:serif!important;color:tomato}section :is(h2,p){font-family:monospace!important}*{font-family:cursive!important}section div{text-align:right!important;color:teal}',
+  );
+  fireEvent.click(screen.getByRole('radio', { name: 'Centered' }));
+  await chooseFont('Fraunces');
+  fireEvent.click(screen.getByRole('button', { name: 'Save Version' }));
+  await waitFor(() => expect(saveManualVersionMock).toHaveBeenCalledOnce());
+  const style = document.createElement('style');
+  const root = document.createElement('div');
+  root.className = 'tw-invitation-root';
+  root.innerHTML =
+    '<section><div class="tw-section-header"><h2 class="tw-section-title">Heading</h2></div><div class="tw-story-card">Card</div><p>Body</p></section>';
+  document.body.append(root);
+  document.head.append(style);
+  try {
+    const saved = validateManualStyle(saveManualVersionMock.mock.calls[0][0]);
+    if (!saved.ok) throw Error(saved.message);
+    for (const css of [
+      preview.mock.lastCall?.[0].sanitizedCss,
+      saved.sanitizedCss,
+    ]) {
+      style.textContent = css;
+      const header = getComputedStyle(
+        root.querySelector('.tw-section-header')!,
+      );
+      expect(header.textAlign).not.toBe('right');
+      expect(header.color).toBe('rgb(0, 128, 128)');
+      expect(
+        getComputedStyle(root.querySelector('.tw-story-card')!).textAlign,
+      ).toBe('right');
+      const heading = getComputedStyle(root.querySelector('h2')!);
+      expect(heading.fontFamily).toContain('Fraunces');
+      expect(heading.color).toBe('rgb(255, 99, 71)');
+      expect(getComputedStyle(root.querySelector('p')!).fontFamily).toBe(
+        'monospace',
+      );
+    }
+  } finally {
+    style.remove();
+    root.remove();
   }
 });

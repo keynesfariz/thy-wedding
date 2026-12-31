@@ -34,7 +34,9 @@ function PinnedCountdown({ event }: { event: PinnedEventCountdown }) {
   return (
     <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
       <CalendarClock className="size-4 shrink-0" aria-hidden="true" />
-      <span className="text-foreground font-medium">{event.title}</span>
+      <span className="text-foreground font-medium wrap-anywhere">
+        {event.title}
+      </span>
       <Badge variant="secondary" className="font-mono text-xs tabular-nums">
         {remaining}
       </Badge>
@@ -42,7 +44,7 @@ function PinnedCountdown({ event }: { event: PinnedEventCountdown }) {
   );
 }
 
-function PublishedInvitationLink({ path }: { path: string }) {
+function CopyInvitationLink({ path }: { path: string }) {
   const [copyState, setCopyState] = useState<CopyState>('idle');
   const [manualUrl, setManualUrl] = useState(path);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -75,32 +77,21 @@ function PublishedInvitationLink({ path }: { path: string }) {
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="bg-muted/30 flex flex-wrap items-center gap-2 border px-3 py-2">
-        <a
-          href={path}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-foreground hover:text-primary focus-visible:ring-ring inline-flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-2">
-          <code className="min-w-0 truncate text-xs sm:text-sm">{path}</code>
-          <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="sr-only"> (opens in a new tab)</span>
-        </a>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-          aria-live="polite"
-          onClick={handleCopy}>
-          {copyState === 'copied' ? (
-            <Check data-icon="inline-start" aria-hidden="true" />
-          ) : (
-            <Copy data-icon="inline-start" aria-hidden="true" />
-          )}
-          {copyState === 'copied' ? 'Copied' : 'Copy link'}
-        </Button>
-      </div>
+    <div className="flex min-w-0 flex-col items-start gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="shrink-0"
+        aria-live="polite"
+        onClick={handleCopy}>
+        {copyState === 'copied' ? (
+          <Check data-icon="inline-start" aria-hidden="true" />
+        ) : (
+          <Copy data-icon="inline-start" aria-hidden="true" />
+        )}
+        {copyState === 'copied' ? 'Copied' : 'Copy link'}
+      </Button>
       {copyState === 'manual' && (
         <div role="status" aria-live="polite" className="flex flex-col gap-1.5">
           <p className="text-muted-foreground text-xs">
@@ -119,19 +110,6 @@ function PublishedInvitationLink({ path }: { path: string }) {
   );
 }
 
-function OfflineInvitationAddress({ path }: { path: string }) {
-  return (
-    <div className="bg-muted/30 flex flex-wrap items-center justify-between gap-2 border px-3 py-2">
-      <code className="text-muted-foreground min-w-0 truncate text-xs sm:text-sm">
-        {path}
-      </code>
-      <span className="text-muted-foreground shrink-0 text-xs">
-        Available after publishing
-      </span>
-    </div>
-  );
-}
-
 export function OverviewHero({
   coupleName,
   slug,
@@ -145,19 +123,37 @@ export function OverviewHero({
 }) {
   const path = `/wedding/${slug}`;
   return (
-    <Card className="gap-0 py-0">
-      <CardContent className="flex flex-col gap-4 p-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
-          <h2 className="font-heading text-foreground text-2xl font-semibold tracking-tight">
+    <Card size="sm">
+      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-col items-start gap-1">
+          <h2 className="font-heading text-foreground text-2xl font-semibold tracking-tight wrap-anywhere">
             {coupleName}
           </h2>
-          {pinnedEvent && <PinnedCountdown event={pinnedEvent} />}
+          {isPublished ? (
+            <a
+              href={path}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-muted-foreground hover:text-primary focus-visible:ring-ring inline-flex max-w-full items-center gap-1.5 text-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-2">
+              <code className="min-w-0 truncate text-xs sm:text-sm">
+                {path}
+              </code>
+              <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          ) : (
+            <div className="flex max-w-full items-center gap-2">
+              <code className="text-muted-foreground truncate text-xs sm:text-sm">
+                {path}
+              </code>
+              <Badge variant="secondary">Offline</Badge>
+            </div>
+          )}
         </div>
-        {isPublished ? (
-          <PublishedInvitationLink path={path} />
-        ) : (
-          <OfflineInvitationAddress path={path} />
-        )}
+        <div className="flex min-w-0 flex-wrap items-center gap-3 empty:hidden sm:justify-end">
+          {pinnedEvent && <PinnedCountdown event={pinnedEvent} />}
+          {isPublished && <CopyInvitationLink path={path} />}
+        </div>
       </CardContent>
     </Card>
   );

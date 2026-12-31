@@ -1,4 +1,3 @@
-import { storage } from '../storage';
 import { Temporal } from '@js-temporal/polyfill';
 import { zones } from '@/lib/wedding/settings';
 import { Preferences } from './preferences';
@@ -33,13 +32,10 @@ export default async function Settings({
     .throwOnError();
   const { data } = await db
     .from('weddings')
-    .select(
-      'default_max_pax,rsvp_deadline,opening_cover_enabled,og_image_media_id',
-    )
+    .select('default_max_pax,rsvp_deadline')
     .eq('id', weddingId)
     .single()
     .throwOnError();
-  const { urls } = await storage(weddingId);
   const deadline = data.rsvp_deadline
     ? Temporal.Instant.from(data.rsvp_deadline)
         .toZonedDateTimeISO(wedding.default_timezone)
@@ -60,7 +56,7 @@ export default async function Settings({
         </TabsList>
         <TabsContent value="general">
           <Preferences
-            media={{ weddingId, urls }}
+            weddingId={weddingId}
             zones={zones}
             initial={{
               ...data,

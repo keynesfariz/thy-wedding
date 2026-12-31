@@ -2,14 +2,16 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 import { LazyMotion, MotionConfig, domAnimation, m } from 'motion/react';
-import type { ThemeConfig } from '@/lib/designs/theme-config';
+import { presetDurations, type ThemeConfig } from '@/lib/designs/theme-config';
 import type { Page } from '@/lib/invitation/model';
 
 type MotionPreset = ThemeConfig['motion'];
 
 type MotionContextValue = {
   preset: MotionPreset;
+  duration?: number;
   inert: boolean;
+  standalone?: boolean;
 };
 
 const MotionContext = createContext<MotionContextValue>({
@@ -21,26 +23,23 @@ const PRESET_CURVES: Record<
   Exclude<MotionPreset, 'none'>,
   {
     y: number;
-    duration: number;
     stagger: number;
     ease: [number, number, number, number];
   }
 > = {
   subtle: {
     y: 12,
-    duration: 0.36,
     stagger: 0.05,
     ease: [0.22, 1, 0.36, 1],
   },
   editorial: {
     y: 20,
-    duration: 0.54,
     stagger: 0.08,
     ease: [0.16, 1, 0.3, 1],
   },
+  dramatic: { y: 50, stagger: 0.13, ease: [0.2, 1, 0.24, 1] },
   expressive: {
     y: 30,
-    duration: 0.72,
     stagger: 0.1,
     ease: [0.12, 0.9, 0.2, 1],
   },
@@ -65,14 +64,18 @@ export function useMotionPreset(): MotionPreset {
 
 export function InvitationMotionProvider({
   preset,
+  duration,
   inert = false,
+  standalone = false,
   children,
 }: {
   preset: MotionPreset;
+  duration?: number;
   inert?: boolean;
+  standalone?: boolean;
   children: ReactNode;
 }) {
-  const value = { preset, inert };
+  const value = { preset, duration, inert, standalone };
   if (inert || preset === 'none') {
     return (
       <MotionContext.Provider value={value}>{children}</MotionContext.Provider>
@@ -89,6 +92,10 @@ export function InvitationMotionProvider({
   );
 }
 
+function markRevealReady(node: HTMLDivElement | null) {
+  if (node) node.dataset.twReady = 'true';
+}
+
 export function MotionReveal({
   children,
   className,
@@ -98,7 +105,7 @@ export function MotionReveal({
   className?: string;
   delayIndex?: number;
 }) {
-  const { preset, inert } = useContext(MotionContext);
+  const { preset, duration, inert, standalone } = useContext(MotionContext);
   if (preset === 'none') {
     return <div className={className}>{children}</div>;
   }
@@ -114,11 +121,14 @@ export function MotionReveal({
     <m.div
       className={className}
       data-tw-reveal="true"
-      initial={{ opacity: 0, y: curve.y }}
-      whileInView={{ opacity: 1, y: 0 }}
+      ref={standalone ? markRevealReady : undefined}
+      initial={standalone ? undefined : { opacity: 0, y: curve.y }}
+      whileInView={
+        standalone ? { opacity: [0, 1], y: [curve.y, 0] } : { opacity: 1, y: 0 }
+      }
       viewport={{ once: true, amount: 0.15 }}
       transition={{
-        duration: curve.duration,
+        duration: (duration ?? presetDurations[preset]) / 1000,
         delay: Math.min(delayIndex, 4) * curve.stagger,
         ease: curve.ease,
       }}>

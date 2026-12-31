@@ -17,9 +17,7 @@ import { GripVertical, SlidersHorizontal, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
-  useRef,
   useState,
   useSyncExternalStore,
   useTransition,
@@ -30,14 +28,13 @@ import { StorageProvider } from '@/components/media-upload';
 import { FieldSet } from '@/components/ui/field';
 import { Button } from '@/components/ui/button';
 import { Progress, ProgressLabel } from '@/components/ui/progress';
-import { Separator } from '@/components/ui/separator';
 import { toast } from '@/components/ui/toast';
 import { previewLink } from '@/lib/designs/preview-link';
 import type { StudioModel } from '@/lib/designs/studio';
 import { resolveThemeConfig } from '@/lib/designs/theme-config';
 import { previewVersion, switchVersion } from './actions';
 import { Composer, useComposerState } from './composer';
-import { PreviewControls, type View } from './controls';
+import { PreviewActions, PreviewControls, type View } from './controls';
 import { EditorPanel, useDraft } from './editor';
 import type { PreviewStyle } from './frame';
 import { useGeneration } from './generate';
@@ -104,7 +101,7 @@ function Workspace({
 }) {
   const wide = useMediaQuery(desktop);
   const preview = (
-    <div className="bg-muted flex size-full flex-col items-center justify-center gap-2 lg:p-4">
+    <div className="bg-muted flex size-full flex-col items-center justify-center gap-2 py-2 lg:p-4">
       {(wide || !open) && status}
       {children}
     </div>
@@ -113,7 +110,7 @@ function Workspace({
     return (
       <Resizable className="min-h-0 flex-1">
         <ResizablePanel defaultSize="430px" minSize="330px" maxSize="60%">
-          <div className="h-full overflow-y-auto p-4">{controls}</div>
+          {controls}
         </ResizablePanel>
         <ResizableHandle
           aria-label="Resize controls"
@@ -134,8 +131,8 @@ function Workspace({
         <DrawerBackdrop className="bg-foreground/30" />
         <DrawerContent
           keepMounted
-          className="bg-background text-foreground flex max-h-5/6 w-full flex-col gap-2 p-4">
-          <div className="flex items-center justify-between">
+          className="bg-background text-foreground flex h-5/6 w-full flex-col">
+          <div className="flex items-center justify-between px-4 pt-3">
             <DrawerTitle>AI Design Canvas</DrawerTitle>
             <DrawerClose
               aria-label="Close controls"
@@ -143,8 +140,8 @@ function Workspace({
               <X />
             </DrawerClose>
           </div>
-          {open && status}
-          <div className="min-h-0 flex-1 overflow-y-auto pb-4">{controls}</div>
+          {open && <div className="px-4">{status}</div>}
+          <div className="min-h-0 flex-1">{controls}</div>
         </DrawerContent>
       </Drawer>
     </>
@@ -174,9 +171,6 @@ export function Studio({ studio }: { studio: StudioModel }) {
     />
   );
   const composer = useComposerState(studio.references);
-  const [colorsOpen, setColorsOpen] = useState(true);
-  const [focusColorsTick, setFocusColorsTick] = useState(0);
-  const colorsRef = useRef<HTMLDivElement | null>(null);
   const { preview, setPreview, update, style, working } = usePreview(
     studio.working,
   );
@@ -186,23 +180,6 @@ export function Studio({ studio }: { studio: StudioModel }) {
   const canReplayMotion =
     resolveThemeConfig(style.themeConfig).motion !== 'none' && !reducedMotion;
   const [pending, start] = useTransition();
-
-  useEffect(() => {
-    if (!focusColorsTick || !colorsOpen) return;
-    const container = colorsRef.current;
-    if (!container) return;
-    container.scrollIntoView?.({ block: 'nearest' });
-    const target =
-      container.querySelector<HTMLElement>(
-        '[role="switch"], button, input, select, textarea',
-      ) ?? container;
-    target.focus();
-  }, [focusColorsTick, colorsOpen]);
-
-  const openPalette = useCallback(() => {
-    setColorsOpen(true);
-    setFocusColorsTick((tick) => tick + 1);
-  }, []);
 
   function select(id: string) {
     if (generation.busy) return;
@@ -237,47 +214,44 @@ export function Studio({ studio }: { studio: StudioModel }) {
       setOpen(false);
     });
   }
+  const version =
+    studio.versions.find((v) => v.id === style.id) ?? studio.working;
   const href = previewLink(studio.weddingId, style.id, view.demo, view.page);
   const controls = (
     <FieldSet
       disabled={generation.busy}
       inert={generation.busy}
-      className="flex min-w-0 flex-col gap-5">
-      <StorageProvider images={[]} full={studio.usage >= 50}>
-        <Composer
-          locale={studio.structure.locale}
-          designId={studio.designId}
-          references={studio.references}
-          parent={working}
-          preview={draft.dirty ? draft.snapshot : undefined}
-          weddingId={studio.weddingId}
-          generation={generation}
-          blocked={
-            pending ||
-            !!preview ||
-            draft.pasting ||
-            draft.saving ||
-            (draft.dirty && !draft.result?.ok)
-          }
-          full={studio.versions.length >= 50}
-          credits={studio.credits}
-          usage={studio.usage}
-          state={composer}
-          onOpenPalette={openPalette}
-        />
-      </StorageProvider>
-      <Separator />
+      className="flex h-full min-h-0 min-w-0 flex-col">
       <EditorPanel
         designId={studio.designId}
         version={studio.working}
         structure={studio.structure}
         full={studio.versions.length >= 50}
         draft={draft}
-        palette={composer.palette}
-        onPaletteChange={composer.setPalette}
-        colorsOpen={colorsOpen}
-        onColorsOpenChange={setColorsOpen}
-        colorsRef={colorsRef}
+        composer={composer}
+        generate={
+          <StorageProvider images={[]} full={studio.usage >= 50}>
+            <Composer
+              locale={studio.structure.locale}
+              designId={studio.designId}
+              references={studio.references}
+              parent={working}
+              preview={draft.dirty ? draft.snapshot : undefined}
+              weddingId={studio.weddingId}
+              generation={generation}
+              blocked={
+                pending ||
+                !!preview ||
+                draft.saving ||
+                (draft.dirty && !draft.result?.ok)
+              }
+              full={studio.versions.length >= 50}
+              credits={studio.credits}
+              usage={studio.usage}
+              state={composer}
+            />
+          </StorageProvider>
+        }
       />
     </FieldSet>
   );
@@ -285,14 +259,9 @@ export function Studio({ studio }: { studio: StudioModel }) {
     <>
       <Toolbar
         busy={generation.busy}
-        selected={style.id}
+        version={version}
         studio={studio}
-        href={href}
         unsaved={draft.dirty}
-        canReplayMotion={canReplayMotion}
-        onReplayMotion={() => {
-          if (canReplayMotion) setReplayKey((key) => key + 1);
-        }}
         history={
           <HistorySheet
             studio={studio}
@@ -306,11 +275,6 @@ export function Studio({ studio }: { studio: StudioModel }) {
           />
         }
       />
-      <PreviewControls
-        demoOnly={!studio.weddingId}
-        view={view}
-        onChange={setView}
-      />
       <Workspace
         status={status}
         controls={controls}
@@ -321,18 +285,34 @@ export function Studio({ studio }: { studio: StudioModel }) {
             Previewing v{preview.version_number} · Return to working version
           </Button>
         )}
-        <div
-          data-mobile={view.mobile}
-          className="bg-background min-h-0 w-full max-w-7xl flex-1 shadow-sm data-[mobile=true]:max-w-97.5">
-          <Frame
-            wedding={studio.wedding}
-            style={style}
-            baseCss={studio.baseCss}
-            page={view.page}
-            demo={view.demo}
-            replayKey={replayKey}
-          />
-        </div>
+        <PreviewControls
+          demoOnly={!studio.weddingId}
+          view={view}
+          onChange={setView}
+          actions={
+            <PreviewActions
+              version={version.version_number}
+              href={href}
+              unsaved={draft.dirty}
+              canReplayMotion={canReplayMotion}
+              onReplayMotion={() => {
+                if (canReplayMotion) setReplayKey((key) => key + 1);
+              }}
+            />
+          }>
+          <div
+            data-mobile={view.mobile}
+            className="bg-background min-h-0 w-full max-w-7xl flex-1 shadow-sm data-[mobile=true]:max-w-97.5 lg:overflow-hidden lg:rounded-2xl">
+            <Frame
+              wedding={studio.wedding}
+              style={style}
+              baseCss={studio.baseCss}
+              page={view.page}
+              demo={view.demo}
+              replayKey={replayKey}
+            />
+          </div>
+        </PreviewControls>
       </Workspace>
     </>
   );

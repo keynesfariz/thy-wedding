@@ -695,6 +695,7 @@ function ThumbnailRadioGroup<V extends string>({
           <Radio
             key={option.value}
             value={option.value}
+            onClick={option.value === value ? () => onChange(value) : undefined}
             className="bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:ring-ring data-checked:border-primary data-checked:bg-primary/5 data-checked:text-foreground data-checked:ring-primary flex flex-col items-center gap-1.5 rounded-md border p-2 text-center text-xs font-medium outline-none focus-visible:ring-2 data-checked:ring-1">
             <svg
               aria-hidden="true"

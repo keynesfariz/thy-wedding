@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe('OverviewHero', () => {
-  it('shows couple names, future pinned Event countdown, and offline address text with Available after publishing', () => {
+  it('shows couple names, future pinned Event countdown, and offline address text with Offline', () => {
     const futureStart = new Date(
       Date.now() + (5 * 86400 + 2 * 3600 + 15 * 60) * 1000,
     ).toISOString();
@@ -58,7 +58,7 @@ describe('OverviewHero', () => {
     expect(screen.getByText('Akad Nikah')).toBeTruthy();
     expect(screen.getByText(/5d 2h 1[45]m/)).toBeTruthy();
     expect(screen.getByText('/wedding/ada-grace')).toBeTruthy();
-    expect(screen.getByText('Available after publishing')).toBeTruthy();
+    expect(screen.getByText('Offline')).toBeTruthy();
     expect(
       screen.queryByRole('link', { name: /\/wedding\/ada-grace/ }),
     ).toBeNull();
@@ -140,7 +140,7 @@ describe('OverviewHero', () => {
     expect(publicLink.getAttribute('href')).toBe('/wedding/ada-grace');
     expect(publicLink.getAttribute('target')).toBe('_blank');
     expect(publicLink.getAttribute('rel')).toContain('noopener');
-    expect(screen.queryByText('Available after publishing')).toBeNull();
+    expect(screen.queryByText('Offline')).toBeNull();
 
     const copyButton = screen.getByRole('button', { name: 'Copy link' });
     fireEvent.click(copyButton);
@@ -233,7 +233,37 @@ describe('PublishReadinessCard (#133)', () => {
     ).toBe(`/dashboard/weddings/${WEDDING_ID}/events`);
   });
 
-  it('collapses completed checks after publication and preserves owner-only unpublish', () => {
+  it('requires confirmation before taking a live Wedding offline', async () => {
+    transitionWeddingStatusActionMock.mockResolvedValueOnce({});
+    render(
+      <PublishReadinessCard
+        weddingId={WEDDING_ID}
+        weddingStatus="published"
+        isOwner={true}
+        optionalSetup={{ coupleDetails: false, primaryEvent: true }}
+        readiness={{ canPublish: true, blockers: [] }}
+      />,
+    );
+    const trigger = screen.getByRole('button', { name: 'Unpublish Wedding' });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('alertdialog', { hidden: true })).toBeTruthy();
+    expectNamedControls(createAgent());
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Cancel', hidden: true }),
+    );
+    expect(transitionWeddingStatusActionMock).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Confirm Unpublish', hidden: true }),
+    );
+    await waitFor(() =>
+      expect(transitionWeddingStatusActionMock).toHaveBeenCalledExactlyOnceWith(
+        { weddingId: WEDDING_ID, status: 'unpublished' },
+      ),
+    );
+  });
+
+  it('shows all checks after publication and preserves owner-only unpublish', () => {
     render(
       <PublishReadinessCard
         weddingId={WEDDING_ID}
@@ -244,14 +274,9 @@ describe('PublishReadinessCard (#133)', () => {
       />,
     );
 
-    const toggle = screen.getByRole('button', {
-      name: /Completed checks \(4\)/i,
-    });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByText('Base payment verified')).toBeNull();
-
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(
+      screen.queryByRole('button', { name: /Completed checks/i }),
+    ).toBeNull();
     expect(screen.getByText('Base payment verified')).toBeTruthy();
     expect(screen.getByText('Published Design Version')).toBeTruthy();
     expect(screen.getByText('Couple details')).toBeTruthy();
@@ -259,7 +284,7 @@ describe('PublishReadinessCard (#133)', () => {
 
     expect(
       screen
-        .getByRole('button', { name: 'Unpublish' })
+        .getByRole('button', { name: 'Unpublish Wedding' })
         .hasAttribute('disabled'),
     ).toBe(true);
     expect(screen.getByText('Owner only')).toBeTruthy();

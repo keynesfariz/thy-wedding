@@ -13,6 +13,8 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         outline: outlineStyle,
+        warning:
+          "border-warning bg-warning/10 text-warning-foreground hover:bg-warning/20 focus-visible:ring-warning/40",
         thumbnail: [outlineStyle, "tracking-normal normal-case"],
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",

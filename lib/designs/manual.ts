@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { partialThemeConfigSchema, type ThemeConfig } from './theme-config';
-import { fontTokens } from './tokens';
+import { generate, parse } from 'css-tree';
+import { checkBalance, checkSize } from './css-budget';
+import { defaultTokens, fontTokens } from './tokens';
 import { sanitizeDesign } from './sanitize';
 
 type Style = Parameters<typeof sanitizeDesign>[0];
@@ -62,9 +64,49 @@ function parseExternalJson(
   }
 }
 
+function readCss(raw: string, current: CurrentStyle) {
+  const tokens = { ...current.tokens };
+  const plain = { ...current, cssOverrides: raw, googleFonts: [] };
+  if (!raw.includes(':root') || !raw.includes('--tw-')) return plain;
+  try {
+    checkSize(raw);
+    checkBalance(raw);
+    const ast = parse(raw, {
+      onParseError(error) {
+        throw error;
+      },
+    });
+    if (ast.type !== 'StyleSheet') return plain;
+    let extracted = false;
+    ast.children.forEach((rule, item, list) => {
+      if (rule.type !== 'Rule' || generate(rule.prelude) !== ':root') return;
+      rule.block.children.forEach((node, child, declarations) => {
+        if (
+          node.type !== 'Declaration' ||
+          !Object.hasOwn(defaultTokens, node.property)
+        )
+          return;
+        const value = generate(node.value).trim();
+        tokens[node.property] = fontTokens.includes(node.property)
+          ? value
+              .split(',')[0]
+              .trim()
+              .replace(/^(['"])(.*)\1$/, '$2')
+          : value;
+        extracted = true;
+        declarations.remove(child);
+      });
+      if (rule.block.children.isEmpty) list.remove(item);
+    });
+    if (extracted) return { ...plain, tokens, cssOverrides: generate(ast) };
+  } catch {
+    // Let the normal sanitizer report syntax and budget errors against the original text.
+  }
+  return plain;
+}
+
 function readOutput(raw: string, current: CurrentStyle) {
-  if (!raw.trimStart().startsWith('{'))
-    return { ...current, cssOverrides: raw, googleFonts: [] };
+  if (!raw.trimStart().startsWith('{')) return readCss(raw, current);
   const decoded = parseExternalJson(raw);
   if (!decoded.ok) {
     return {
