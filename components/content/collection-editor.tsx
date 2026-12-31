@@ -48,6 +48,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
+import { IntegratedPortraitAvatar } from './integrated-portrait-avatar';
 import { MediaPickerPanel } from '@/components/media-picker';
 import { useStorage } from '@/components/media-storage';
 import { prunePortraits, useMediaDraft } from '@/components/media-upload';
@@ -69,7 +70,18 @@ export type CollectionFieldConfig<T extends CollectionEntry> = {
   placeholder?: string;
 };
 
+export type CollectionListProps<T> = {
+  items: T[];
+  photoUrl: (item: T) => string | undefined;
+  onChange: (items: T[]) => void;
+  onEdit: (item: T, trigger: HTMLElement) => void;
+  onRemove: (item: T) => void;
+};
+
 type CollectionEditorProps<T extends CollectionEntry> = {
+  renderHeader?: (add: React.ReactNode) => React.ReactNode;
+  List?: React.ComponentType<CollectionListProps<T>>;
+
   title: string;
   listTitle: string;
   noun: string;
@@ -461,15 +473,11 @@ function CollectionSheetForm<T extends CollectionEntry>({
   errors,
   idPrefix,
   inputRefs,
-  photoLabel,
-  photoUrl,
-  photoButtonRef,
+  photo,
   conflict,
   serverError,
   submitting,
   onFieldChange,
-  onOpenPicker,
-  onRemovePhoto,
   onLoadLatest,
   onOverwrite,
   onCancel,
@@ -482,28 +490,18 @@ function CollectionSheetForm<T extends CollectionEntry>({
   inputRefs: React.RefObject<
     Record<string, HTMLInputElement | HTMLTextAreaElement | null>
   >;
-  photoLabel: string;
-  photoUrl?: string;
-  photoButtonRef: React.RefObject<HTMLButtonElement | null>;
+  photo: React.ReactNode;
   conflict: { message: string; latest: T | null } | null;
   serverError: string;
   submitting: boolean;
   onFieldChange: (name: keyof T & string, value: string) => void;
-  onOpenPicker: () => void;
-  onRemovePhoto: () => void;
   onLoadLatest: () => void;
   onOverwrite: () => void;
   onCancel: () => void;
   onSubmit: () => void;
 }) {
   return (
-    <form
-      noValidate
-      className="flex min-h-0 flex-1 flex-col"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit();
-      }}>
+    <>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
         <p className="text-muted-foreground text-xs">
           Fields marked with{' '}
@@ -529,23 +527,23 @@ function CollectionSheetForm<T extends CollectionEntry>({
           </Alert>
         )}
 
-        <DraftFields
-          fields={fields}
-          draft={draft}
-          errors={errors}
-          idPrefix={idPrefix}
-          inputRefs={inputRefs}
-          onFieldChange={onFieldChange}
-        />
-
-        <SheetPhotoField
-          label={photoLabel}
-          photoId={draft.photo_media_id}
-          photoUrl={photoUrl}
-          triggerRef={photoButtonRef}
-          onOpenPicker={onOpenPicker}
-          onRemove={onRemovePhoto}
-        />
+        <form
+          id={idPrefix}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit();
+          }}>
+          <DraftFields
+            fields={fields}
+            draft={draft}
+            errors={errors}
+            idPrefix={idPrefix}
+            inputRefs={inputRefs}
+            onFieldChange={onFieldChange}
+          />
+        </form>
+        {photo}
       </div>
 
       <SheetFooter className="bg-popover shrink-0 flex-row justify-end gap-2 border-t px-6 py-4">
@@ -556,11 +554,11 @@ function CollectionSheetForm<T extends CollectionEntry>({
           onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" form={idPrefix} disabled={submitting}>
           {submitting ? 'Saving…' : 'Save changes'}
         </Button>
       </SheetFooter>
-    </form>
+    </>
   );
 }
 
@@ -691,12 +689,9 @@ function CollectionSheet<T extends CollectionEntry>({
     setErrors({});
   }
 
+  const action = session.mode === 'create' ? 'Add' : 'Edit';
   const sheetTitle =
-    view === 'picker'
-      ? `Select ${photoLabel}`
-      : session.mode === 'create'
-        ? `Add ${noun}`
-        : `Edit ${noun}`;
+    view === 'picker' ? `Select ${photoLabel}` : `${action} ${noun}`;
 
   return (
     <>
@@ -754,17 +749,37 @@ function CollectionSheet<T extends CollectionEntry>({
               errors={errors}
               idPrefix={idPrefix}
               inputRefs={inputRefs}
-              photoLabel={photoLabel}
-              photoUrl={photoUrl}
-              photoButtonRef={photoButtonRef}
+              photo={
+                category === 'entourage' ? (
+                  <div className="flex justify-center">
+                    <IntegratedPortraitAvatar
+                      media={media}
+                      label={photoLabel}
+                      value={draft.photo_media_id}
+                      category={category}
+                      disabled={submitting}
+                      onChange={(id) =>
+                        setDraft((prev) => ({ ...prev, photo_media_id: id }))
+                      }
+                    />
+                  </div>
+                ) : (
+                  <SheetPhotoField
+                    label={photoLabel}
+                    photoId={draft.photo_media_id}
+                    photoUrl={photoUrl}
+                    triggerRef={photoButtonRef}
+                    onOpenPicker={() => setView('picker')}
+                    onRemove={() =>
+                      setDraft((prev) => ({ ...prev, photo_media_id: null }))
+                    }
+                  />
+                )
+              }
               conflict={conflict}
               serverError={serverError}
               submitting={submitting}
               onFieldChange={handleFieldChange}
-              onOpenPicker={() => setView('picker')}
-              onRemovePhoto={() =>
-                setDraft((prev) => ({ ...prev, photo_media_id: null }))
-              }
               onLoadLatest={handleLoadLatest}
               onOverwrite={() =>
                 void submitWithExpected(conflict?.latest ?? null)
@@ -791,6 +806,8 @@ function CollectionSheet<T extends CollectionEntry>({
 }
 
 export function CollectionEditor<T extends CollectionEntry>({
+  renderHeader,
+  List,
   title,
   listTitle,
   noun,
@@ -814,6 +831,7 @@ export function CollectionEditor<T extends CollectionEntry>({
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState('');
   const [status, setStatus] = useState('');
+  const [ordering, setOrdering] = useState(false);
   const [listError, setListError] = useState('');
 
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -846,6 +864,7 @@ export function CollectionEditor<T extends CollectionEntry>({
   }
 
   function openEdit(item: T, trigger: HTMLElement) {
+    if (ordering) return;
     triggerRef.current = trigger;
     setListError('');
     setSession({ mode: 'edit', initial: item, expected: item });
@@ -883,6 +902,9 @@ export function CollectionEditor<T extends CollectionEntry>({
   }
 
   async function handleReorder(nextItems: T[]) {
+    if (ordering) return;
+    setOrdering(true);
+    setStatus('');
     const previous = items;
     setItems(nextItems);
     setListError('');
@@ -904,95 +926,127 @@ export function CollectionEditor<T extends CollectionEntry>({
       setListError(
         'Unable to save order right now. Your previous order was restored.',
       );
+    } finally {
+      setOrdering(false);
     }
   }
 
+  const add = (
+    <Button
+      ref={addButtonRef}
+      type="button"
+      variant={renderHeader ? 'default' : 'outline'}
+      disabled={ordering}
+      onClick={(event) => openCreate(event.currentTarget)}>
+      <PlusIcon data-icon="inline-start" />
+      Add {noun}
+    </Button>
+  );
+  const content = (
+    <>
+      {listError && (
+        <Alert variant="destructive">
+          <AlertDescription>{listError}</AlertDescription>
+        </Alert>
+      )}
+
+      {items.length === 0 ? (
+        <Empty>
+          <EmptyDescription>{emptyText}</EmptyDescription>
+        </Empty>
+      ) : List ? (
+        <div aria-busy={ordering}>
+          <List
+            items={items}
+            photoUrl={(item) =>
+              resolvePhotoUrl(item.photo_media_id, media.urls, images)
+            }
+            onChange={handleReorder}
+            onEdit={openEdit}
+            onRemove={(item) => {
+              if (ordering) return;
+              setRemoveError('');
+              setPendingRemove(item);
+            }}
+          />
+        </div>
+      ) : (
+        <ReorderList
+          title={listTitle}
+          items={items}
+          label={(item) => getTitle(item) || `New ${noun}`}
+          onChange={(next) => void handleReorder(next)}>
+          {(item) => (
+            <SummaryRow
+              title={getTitle(item)}
+              secondary={getSecondary(item)}
+              photoUrl={resolvePhotoUrl(
+                item.photo_media_id,
+                media.urls,
+                images,
+              )}
+              onEdit={(trigger) => openEdit(item, trigger)}
+              onRemove={() => {
+                setRemoveError('');
+                setPendingRemove(item);
+              }}
+            />
+          )}
+        </ReorderList>
+      )}
+
+      <span role="status" className="text-muted-foreground text-sm">
+        {status}
+      </span>
+
+      {session && (
+        <CollectionSheet
+          key={`${session.mode}-${session.initial.id}`}
+          session={session}
+          noun={noun}
+          media={media}
+          category={category}
+          fields={fields}
+          onSaveItem={onSaveItem}
+          onSyncItems={setItems}
+          onSaved={(nextItems, message) => {
+            setItems(nextItems);
+            setStatus(message);
+            closeSheet();
+            router.refresh();
+          }}
+          onClose={closeSheet}
+        />
+      )}
+
+      {pendingRemove && (
+        <RemoveAlert
+          open
+          title={getTitle(pendingRemove)}
+          busy={removing}
+          error={removeError}
+          onOpenChange={(open) => {
+            if (!open && !removing) setPendingRemove(null);
+          }}
+          onConfirm={() => void confirmRemove()}
+        />
+      )}
+    </>
+  );
+  if (renderHeader)
+    return (
+      <>
+        {renderHeader(add)}
+        {content}
+      </>
+    );
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <CardTitle>{title}</CardTitle>
-        <Button
-          ref={addButtonRef}
-          type="button"
-          variant="outline"
-          onClick={(event) => openCreate(event.currentTarget)}>
-          <PlusIcon data-icon="inline-start" />
-          Add {noun}
-        </Button>
+        {add}
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {listError && (
-          <Alert variant="destructive">
-            <AlertDescription>{listError}</AlertDescription>
-          </Alert>
-        )}
-
-        {items.length === 0 ? (
-          <Empty>
-            <EmptyDescription>{emptyText}</EmptyDescription>
-          </Empty>
-        ) : (
-          <ReorderList
-            title={listTitle}
-            items={items}
-            label={(item) => getTitle(item) || `New ${noun}`}
-            onChange={(next) => void handleReorder(next)}>
-            {(item) => (
-              <SummaryRow
-                title={getTitle(item)}
-                secondary={getSecondary(item)}
-                photoUrl={resolvePhotoUrl(
-                  item.photo_media_id,
-                  media.urls,
-                  images,
-                )}
-                onEdit={(trigger) => openEdit(item, trigger)}
-                onRemove={() => {
-                  setRemoveError('');
-                  setPendingRemove(item);
-                }}
-              />
-            )}
-          </ReorderList>
-        )}
-
-        <span role="status" className="text-muted-foreground text-sm">
-          {status}
-        </span>
-
-        {session && (
-          <CollectionSheet
-            key={`${session.mode}-${session.initial.id}`}
-            session={session}
-            noun={noun}
-            media={media}
-            category={category}
-            fields={fields}
-            onSaveItem={onSaveItem}
-            onSyncItems={setItems}
-            onSaved={(nextItems, message) => {
-              setItems(nextItems);
-              setStatus(message);
-              closeSheet();
-              router.refresh();
-            }}
-            onClose={closeSheet}
-          />
-        )}
-
-        {pendingRemove && (
-          <RemoveAlert
-            open
-            title={getTitle(pendingRemove)}
-            busy={removing}
-            error={removeError}
-            onOpenChange={(open) => {
-              if (!open && !removing) setPendingRemove(null);
-            }}
-            onConfirm={() => void confirmRemove()}
-          />
-        )}
-      </CardContent>
+      <CardContent className="flex flex-col gap-4">{content}</CardContent>
     </Card>
   );
 }
