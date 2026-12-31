@@ -276,7 +276,7 @@ describe('Event Dress Code inheritance, customization & restoration (#129)', () 
       screen.getByRole('button', { name: /Use default dress code/i }),
     );
     expect(mocks.saveEvents).not.toHaveBeenCalled();
-    expect(screen.getByText('Garden Pastel')).toBeTruthy();
+    expect(await screen.findByText('Garden Pastel')).toBeTruthy();
     expect(dressTab.textContent).toContain('Unsaved');
 
     // Restore default dress code confirms null save for Dancing

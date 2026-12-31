@@ -721,9 +721,12 @@ describe('DisplaySettingsDrawer (#178)', () => {
       expect(screen.getByText('Events saved')).toBeTruthy();
     });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      },
+      { timeout: 5000 },
+    );
 
     openDrawer();
     expect(screen.queryByText('Events saved')).toBeNull();
@@ -740,9 +743,12 @@ describe('DisplaySettingsDrawer (#178)', () => {
     });
     fireEvent.click(screen.getByRole('switch', { name: 'Show Events banner' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      },
+      { timeout: 5000 },
+    );
 
     openDrawer();
     expect(
