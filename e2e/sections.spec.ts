@@ -155,7 +155,7 @@ async function upload(page: import('@playwright/test').Page, label: string) {
   await page
     .getByRole('button', { name: 'Choose or upload ' + label, exact: true })
     .click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog', { name: 'Select ' + label });
   await dialog.getByRole('tab', { name: 'Upload' }).click();
   const choose = page.waitForEvent('filechooser');
   await dialog.getByRole('button', { name: 'Upload image' }).click();
@@ -183,26 +183,8 @@ test('discarding a new entourage member keeps their unused portrait', async ({
   await createWedding(page, 0, true);
   await page.goto(page.url() + '/entourage');
   await page.getByRole('button', { name: 'Add member' }).click();
-  const sheet = page.getByRole('dialog');
-  await sheet.getByRole('button', { name: 'Choose member photo' }).click();
-  await sheet.getByRole('tab', { name: 'Upload' }).click();
-  const choose = page.waitForEvent('filechooser');
-  await sheet.getByRole('button', { name: 'Upload image' }).click();
-  await (
-    await choose
-  ).setFiles({
-    name: 'portrait.png',
-    mimeType: 'image/png',
-    buffer: await sharp({
-      create: { width: 10, height: 10, channels: 3, background: 'red' },
-    })
-      .png()
-      .toBuffer(),
-  });
-  await sheet.getByRole('button', { name: 'Use image' }).click();
-  await expect(
-    sheet.getByRole('button', { name: 'Remove member photo' }),
-  ).toBeVisible();
+  const sheet = page.getByRole('dialog', { name: 'Add member' });
+  await upload(page, 'member photo');
   await sheet.getByRole('button', { name: 'Cancel' }).click();
   const discardDialog = page.getByRole('alertdialog');
   await discardDialog.getByRole('button', { name: 'Discard changes' }).click();

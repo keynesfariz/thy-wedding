@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -249,7 +250,9 @@ describe('Event Dress Code inheritance, customization & restoration (#129)', () 
       target: { value: 'Cocktail Sparkle' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save dress code' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save dress code' }));
+    });
     await waitFor(() => {
       expect(mocks.saveEvents).toHaveBeenCalledWith(
         'w-1',

@@ -1,4 +1,5 @@
 import { test } from './runtime';
+import { toastTitle } from './toast';
 import { expect } from '@playwright/test';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { createWedding, login, seedSession } from './setup';
@@ -83,7 +84,7 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await expect(page.getByText('Enter 1–80 characters.')).toBeVisible();
   await display.fill('Sam Lee');
   await save.click();
-  await expect(page.getByText('Name saved')).toBeVisible();
+  await expect(toastTitle(page, 'Name saved')).toBeVisible();
   await page.reload();
   await expect(display).toHaveValue('Sam Lee');
   await page.getByRole('button', { name: 'Sign out' }).click();
