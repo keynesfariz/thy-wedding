@@ -273,6 +273,29 @@ describe('Entourage and Love Story sheet and picker (#119)', () => {
     });
   });
 
+  it('keeps focus on a reorder handle reached immediately after closing the sheet', async () => {
+    const member = {
+      id: MEMBER_1_ID,
+      name: 'Sam Taylor',
+      role: 'Groomsman',
+      photo_media_id: null,
+    };
+    render(
+      <StorageProvider full={false} images={[]}>
+        <EntourageSection media={media} entourage={[member]} />
+      </StorageProvider>,
+    );
+    const button = (name: string) => screen.getByRole('button', { name });
+    const handle = button('Reorder Sam Taylor');
+    const add = button('Add member');
+    add.focus();
+    fireEvent.click(add);
+    fireEvent.click(button('Cancel'));
+    handle.focus();
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(handle);
+  });
+
   it('confirms discard of modified input and closes immediately when unmodified', () => {
     render(
       <StorageProvider full={false} images={[]}>

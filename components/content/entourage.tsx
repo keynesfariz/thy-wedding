@@ -87,7 +87,7 @@ function Members({
                 onClick={(event) => onEdit(item, event.currentTarget)}>
                 <span className="relative">
                   <Portrait name={item.name} url={photoUrl(item)} large />
-                  <span className="bg-background absolute -right-0.5 -bottom-0.5 flex size-5 items-center justify-center rounded-full border text-xs font-semibold">
+                  <span className="bg-background absolute right-0 bottom-0 flex size-5 items-center justify-center rounded-full border text-xs font-semibold">
                     {index + 1}
                   </span>
                 </span>

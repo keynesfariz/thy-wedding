@@ -512,6 +512,9 @@ test('guest filters fit the dashboard and keep the linked occasion', async ({
     await expect(detail).toContainText('Well Wisher 3');
     await detail.getByRole('button', { name: 'Next wish' }).click();
     await expect(detail).toContainText('Well Wisher 2');
+    await expect(detail).toContainText(
+      /[A-Z][a-z]+ \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M/,
+    );
     await checkLayout(page);
     await detail.getByRole('button', { name: 'Reply' }).click();
     await expect(

@@ -767,23 +767,19 @@ export function CollectionEditor<T extends CollectionEntry>({
 
   useLayoutEffect(
     () => () => {
+      triggerRef.current = null;
       setSession(null);
       setPendingRemove(null);
     },
     [],
   );
 
-  const restoreFocus = useCallback(() => {
-    requestAnimationFrame(() => {
-      const target = triggerRef.current;
-      if (target && target.isConnected) {
-        target.focus();
-      } else {
-        addButtonRef.current?.focus();
-      }
-      triggerRef.current = null;
-    });
-  }, []);
+  useLayoutEffect(() => {
+    const trigger = triggerRef.current;
+    if (session || !trigger) return;
+    triggerRef.current = null;
+    (trigger.isConnected ? trigger : addButtonRef.current)?.focus();
+  }, [session]);
 
   function openCreate(trigger: HTMLElement) {
     triggerRef.current = trigger;
@@ -800,7 +796,6 @@ export function CollectionEditor<T extends CollectionEntry>({
 
   function closeSheet() {
     setSession(null);
-    restoreFocus();
   }
 
   async function confirmRemove() {

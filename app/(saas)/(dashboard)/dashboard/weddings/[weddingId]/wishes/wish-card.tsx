@@ -36,11 +36,17 @@ type Props = {
 
 function formatTimestamp(iso: string, timezone: string): string {
   try {
-    return new Intl.DateTimeFormat('en-US', {
+    const timestamp = new Date(iso);
+    // WebKit and Node use different separators when date and time styles are combined.
+    const date = timestamp.toLocaleDateString('en-US', {
       dateStyle: 'medium',
+      timeZone: timezone,
+    });
+    const time = timestamp.toLocaleTimeString('en-US', {
       timeStyle: 'short',
       timeZone: timezone,
-    }).format(new Date(iso));
+    });
+    return date + ', ' + time;
   } catch {
     return new Date(iso).toUTCString();
   }
