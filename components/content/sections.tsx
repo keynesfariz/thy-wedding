@@ -14,6 +14,7 @@ import { Section } from './stories';
 import { TextField, type Media } from './fields';
 import { Gallery } from './gallery';
 import { Gifts } from './gifts';
+import { FeatureHeader } from './feature-header';
 import { FAQ, type FaqItem, type FaqOccasion } from './faqs';
 import type { Tables } from '@/lib/supabase/database.types';
 
@@ -174,12 +175,31 @@ export function FaqSection({
   weddingId,
   questions,
   occasions,
-}: Scope & { weddingId: string }) {
+  feature = null,
+  media,
+  owner = false,
+}: Scope & {
+  weddingId: string;
+  feature?: Tables<'wedding_features'> | null;
+  media?: Media;
+  owner?: boolean;
+}) {
   return (
-    <Section title="FAQ" result={{ success: true, data: questions }}>
-      {(initial) => (
-        <FAQ weddingId={weddingId} questions={initial} occasions={occasions} />
+    <FAQ
+      weddingId={weddingId}
+      questions={questions}
+      occasions={occasions}
+      renderHeader={(primaryAction) => (
+        <FeatureHeader
+          weddingId={weddingId}
+          title="FAQ"
+          description="Answer common guest questions for everyone or for specific events."
+          feature={feature}
+          media={media}
+          owner={owner}
+          primaryAction={primaryAction}
+        />
       )}
-    </Section>
+    />
   );
 }

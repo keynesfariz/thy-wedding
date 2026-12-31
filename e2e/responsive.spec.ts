@@ -7,7 +7,7 @@ import { createWedding, seedSession } from './setup';
 
 async function checkLayout(page: Page) {
   const surface = page.locator(
-    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible,ol[aria-label="Home sections"]:visible,[role=tabpanel]:visible',
+    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible,ol[aria-label="Home sections"]:visible,[data-slot=faq-topics]:visible,[role=tabpanel]:visible',
   );
   await expect(surface.first()).toBeVisible();
   await expect.soft
@@ -272,6 +272,18 @@ test('content controls fit and reorder by keyboard', async ({
     await expect(page.getByRole('dialog')).toBeHidden();
   }
   await page.goto(wedding + '/faqs');
+  const search = page.getByRole('searchbox', { name: 'Filter questions' });
+  await expect(search).toBeVisible();
+  const searchBox = (await search.boundingBox())!;
+  for (const name of ['Undo', 'Redo']) {
+    const control = page.getByRole('button', { name, exact: true });
+    await expect(control).toBeVisible();
+    const box = (await control.boundingBox())!;
+    expect(
+      Math.abs(box.y + box.height / 2 - searchBox.y - searchBox.height / 2),
+    ).toBeLessThan(2);
+  }
+  await checkLayout(page);
   await page
     .getByRole('button', { name: 'Display & page settings', exact: true })
     .press('Enter');
@@ -286,6 +298,22 @@ test('content controls fit and reorder by keyboard', async ({
     .getByRole('button', { name: 'Add question', exact: true })
     .press('Enter');
   await expect(page.getByLabel('Audience', { exact: true })).toBeVisible();
+  await checkLayout(page);
+  await page
+    .getByLabel('Question', { exact: true })
+    .fill('How do I get there?');
+  await page
+    .getByLabel('Answer', { exact: true })
+    .fill('Take the shuttle from the hotel.');
+  await page
+    .getByLabel('Category', { exact: true })
+    .fill('Transportation'.repeat(5));
+  await page
+    .getByRole('button', { name: 'Save changes', exact: true })
+    .press('Enter');
+  await expect(
+    page.getByRole('button', { name: 'Reorder How do I get there?' }),
+  ).toBeVisible();
   await checkLayout(page);
   await page.goto(wedding + '/gallery');
   await expect(
