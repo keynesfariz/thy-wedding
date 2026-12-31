@@ -388,6 +388,42 @@ test('event editor and map fit the dashboard', async ({ page, baseURL }) => {
   await checkLayout(page);
 });
 
+async function checkCheckoutLayout(page: Page) {
+  const checkout = page.getByRole('tab', { name: /^Checkout/ });
+  await checkout.click();
+  await expect(
+    page.getByRole('heading', { name: 'Billing Summary' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: /Paid items/ }).click();
+  await checkLayout(page);
+
+  await page.getByRole('tab', { name: 'Features' }).click();
+  await page.getByRole('switch', { name: /Toggle Wedding Wishes/ }).click();
+  await expect(checkout).toContainText(/29\.000/);
+  await checkout.click();
+  await expect(
+    page.getByRole('button', { name: 'Copy account number' }),
+  ).toBeVisible();
+  await checkLayout(page);
+  await page.getByRole('tab', { name: 'QRIS' }).click();
+  await checkLayout(page);
+
+  const confirm = page.getByRole('button', { name: 'Confirm Payment' });
+  await confirm.press('Enter');
+  const sheet = page.getByRole('dialog', { name: 'Confirm Payment' });
+  await expect(sheet).toBeVisible();
+  await checkLayout(page);
+  await page.keyboard.press('Escape');
+  await expect(confirm).toBeFocused();
+  await confirm.click();
+  await sheet.getByLabel('Reference (optional)').fill('Mobile checkout');
+  await sheet.getByRole('button', { name: 'Submit' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Verification & Support' }),
+  ).toBeVisible();
+  await checkLayout(page);
+}
+
 test('billing, account top-up, and SaaS Admin pages fit the viewport', async ({
   browser,
   page,
@@ -399,7 +435,10 @@ test('billing, account top-up, and SaaS Admin pages fit the viewport', async ({
     isSaasAdmin: true,
     viewport: page.viewportSize(),
   });
-  const wedding = await seedJourney2Wedding(admin.userId, { prefix: 'resp7' });
+  const wedding = await seedJourney2Wedding(admin.userId, {
+    prefix: 'resp7',
+    published: true,
+  });
 
   try {
     await admin.page.goto(`/dashboard/weddings/${wedding.weddingId}/billing`);
@@ -408,6 +447,7 @@ test('billing, account top-up, and SaaS Admin pages fit the viewport', async ({
       'line',
     );
     await checkLayout(admin.page);
+    await checkCheckoutLayout(admin.page);
 
     await admin.page.goto('/dashboard/account');
     const account = admin.page.getByRole('tablist', {

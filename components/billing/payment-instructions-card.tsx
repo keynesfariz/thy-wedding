@@ -3,25 +3,20 @@
 import { useState } from 'react';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
-  Field,
-  FieldContent,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-  FieldTitle,
-} from '@/components/ui/field';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Separator } from '@/components/ui/separator';
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardFooter,
+} from '@/components/ui/card';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
 import {
   getCheckoutCopy,
   type CheckoutCopy,
 } from '@/lib/billing/checkout-copy';
 import { MANUAL_PAYMENT_INSTRUCTIONS } from '@/lib/billing/payment-instructions';
-
-type PaymentMethod = 'bank_transfer' | 'qris';
 
 function BankTransferDetails({ copy }: { copy: CheckoutCopy }) {
   const [copied, setCopied] = useState(false);
@@ -104,88 +99,51 @@ function QrisDetails({ copy }: { copy: CheckoutCopy }) {
   );
 }
 
-export function PaymentInstructionsCard({
-  locale,
-  showWhatsApp = true,
-}: {
-  locale?: string;
-  showWhatsApp?: boolean;
-}) {
+export function WhatsAppHelp({ copy }: { copy: CheckoutCopy }) {
+  return (
+    <a
+      href={MANUAL_PAYMENT_INSTRUCTIONS.whatsappHref}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-1.5 text-sm underline underline-offset-4">
+      {copy.whatsappHelp}
+      <ExternalLink className="size-3.5" aria-hidden="true" />
+      <span className="sr-only"> ({copy.whatsappOpensNewTab})</span>
+    </a>
+  );
+}
+
+export function PaymentInstructionsCard({ locale }: { locale?: string }) {
   const copy = getCheckoutCopy(locale);
-  const [method, setMethod] = useState<PaymentMethod>('bank_transfer');
-
-  function handleMethodChange(next: string | null) {
-    if (next === 'bank_transfer' || next === 'qris') {
-      setMethod(next);
-    }
-  }
-
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <h3 className="font-heading text-lg">
-            {copy.paymentInstructionsTitle}
-          </h3>
+          <h3>{copy.paymentInstructionsTitle}</h3>
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4 text-sm">
-        <FieldSet className="gap-3">
-          <FieldLegend variant="label" className="mb-0">
-            {copy.paymentMethodLegend}
-          </FieldLegend>
-          <RadioGroup
-            aria-label={copy.paymentMethodLegend}
-            className="grid grid-cols-1 gap-2 sm:grid-cols-2"
-            value={method}
-            onValueChange={handleMethodChange}>
-            <FieldLabel htmlFor="payment-method-bank-transfer">
-              <Field orientation="horizontal" className="p-3">
-                <RadioGroupItem
-                  id="payment-method-bank-transfer"
-                  value="bank_transfer"
-                />
-                <FieldContent>
-                  <FieldTitle>{copy.bankTransferLabel}</FieldTitle>
-                </FieldContent>
-              </Field>
-            </FieldLabel>
-            <FieldLabel htmlFor="payment-method-qris">
-              <Field orientation="horizontal" className="p-3">
-                <RadioGroupItem id="payment-method-qris" value="qris" />
-                <FieldContent>
-                  <FieldTitle>{copy.qrisLabel}</FieldTitle>
-                </FieldContent>
-              </Field>
-            </FieldLabel>
-          </RadioGroup>
-        </FieldSet>
-
-        {method === 'bank_transfer' ? (
-          <BankTransferDetails copy={copy} />
-        ) : (
-          <QrisDetails copy={copy} />
-        )}
-
-        {showWhatsApp && (
-          <>
-            <Separator />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-muted-foreground text-xs">
-                {copy.whatsappHelp}
-              </span>
-              <a
-                href={MANUAL_PAYMENT_INSTRUCTIONS.whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm underline underline-offset-4">
-                {MANUAL_PAYMENT_INSTRUCTIONS.whatsappNumber}
-                <ExternalLink className="size-3.5" aria-hidden="true" />
-              </a>
-            </div>
-          </>
-        )}
+      <CardContent>
+        <Tabs defaultValue="bank_transfer" className="gap-4">
+          <TabsList
+            variant="default"
+            className="w-full"
+            aria-label={copy.paymentMethodLegend}>
+            <TabsTrigger value="bank_transfer">
+              {copy.bankTransferLabel}
+            </TabsTrigger>
+            <TabsTrigger value="qris">{copy.qrisLabel}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="bank_transfer">
+            <BankTransferDetails copy={copy} />
+          </TabsContent>
+          <TabsContent value="qris">
+            <QrisDetails copy={copy} />
+          </TabsContent>
+        </Tabs>
       </CardContent>
+      <CardFooter className="border-t">
+        <WhatsAppHelp copy={copy} />
+      </CardFooter>
     </Card>
   );
 }
