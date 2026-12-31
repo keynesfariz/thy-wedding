@@ -260,7 +260,7 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     expect(
       screen.getByRole('heading', { name: 'Love Story', level: 1 }),
     ).toBeTruthy();
-    expect(screen.getByText('Love Story · Unpaid draft')).toBeTruthy();
+    expect(screen.getByText('Unpaid draft')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add milestone' })).toBeTruthy();
     expect(
       screen.queryByRole('button', { name: 'Save Milestones' }),

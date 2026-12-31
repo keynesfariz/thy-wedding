@@ -7,7 +7,7 @@ import { createWedding, seedSession } from './setup';
 
 async function checkLayout(page: Page) {
   const surface = page.locator(
-    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible,ol[aria-label="Home sections"]:visible,ol[aria-label="Entourage members"]:visible,[data-slot=faq-topics]:visible,[role=tabpanel]:visible',
+    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible,ol[aria-label="Home sections"]:visible,ol[aria-label="Entourage members"]:visible,ol[aria-label="Love story milestones"]:visible,[data-slot=faq-topics]:visible,[role=tabpanel]:visible',
   );
   await expect(surface.first()).toBeVisible();
   await expect.soft
@@ -559,4 +559,42 @@ test('Entourage portraits, keyboard order and editing fit the dashboard', async 
   await expect(page.getByRole('dialog', { name: 'Edit member' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(portrait).toBeFocused();
+});
+
+test('Love Story timeline fits the dashboard and returns focus after editing', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/love-story');
+  for (const title of ['The proposal', 'Our first coffee']) {
+    await page.getByRole('button', { name: 'Add milestone' }).press('Enter');
+    const sheet = page.getByRole('dialog', { name: 'Add milestone' });
+    await sheet.getByLabel(/Date label/).fill('Autumn');
+    await sheet.getByLabel(/Title/).fill(title);
+    await sheet
+      .getByLabel(/Story/)
+      .fill('Our favorite story. ' + 'a'.repeat(120));
+    await checkLayout(page);
+    await sheet.getByRole('button', { name: 'Save changes' }).press('Enter');
+    await expect(sheet).toBeHidden();
+  }
+  const handle = page.getByRole('button', { name: 'Reorder Our first coffee' });
+  await handle.press('Space');
+  await handle.press('ArrowUp');
+  await handle.press('Space');
+  await expect(page.getByText('Order saved')).toBeVisible();
+  const first = page
+    .getByRole('list', { name: 'Love story milestones' })
+    .getByRole('listitem')
+    .first();
+  const edit = first.getByRole('button', { name: 'Edit Our first coffee' });
+  await checkLayout(page);
+  await edit.press('Enter');
+  await expect(
+    page.getByRole('dialog', { name: 'Edit milestone' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(edit).toBeFocused();
 });

@@ -470,6 +470,7 @@ function HeaderVisibilityControl({
 }
 
 type FeatureHeaderProps = {
+  drawerTitle?: string;
   extraSettings?: ExtraSettings;
   weddingId: string;
   title: string;
@@ -484,6 +485,7 @@ type FeatureHeaderProps = {
 };
 
 function FeatureHeaderWithFeature({
+  drawerTitle,
   extraSettings,
   weddingId,
   title,
@@ -570,6 +572,7 @@ function FeatureHeaderWithFeature({
       )}
       {media && (
         <DisplaySettingsDrawer
+          title={drawerTitle}
           open={drawerOpen}
           onOpenChange={changeDrawer}
           extraSettings={extraSettings}

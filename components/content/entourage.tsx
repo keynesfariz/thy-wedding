@@ -203,8 +203,6 @@ export function EntourageSection({
     <CollectionEditor
       List={Members}
       renderHeader={renderHeader}
-      title="Entourage"
-      listTitle="Entourage members"
       noun="member"
       emptyText="No entourage members yet. Add a member to introduce your wedding party."
       media={media}
@@ -218,7 +216,6 @@ export function EntourageSection({
         photo_media_id: null,
       })}
       getTitle={(item) => item.name}
-      getSecondary={(item) => item.role}
       onSaveItem={saveEntourageItem}
       onDeleteItem={deleteEntourageItem}
       onReorderItems={reorderEntourageItems}

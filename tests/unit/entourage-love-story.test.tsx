@@ -344,15 +344,11 @@ describe('Entourage and Love Story persistence and recovery (#119)', () => {
 
     render(
       <StorageProvider full={false} images={[PHOTO_2]}>
-        <LoveStorySection
-          media={media}
-          title="Love Story · Unpaid draft"
-          items={[original]}
-        />
+        <LoveStorySection media={media} items={[original]} />
       </StorageProvider>,
     );
 
-    expect(screen.getByText('Love Story · Unpaid draft')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Love Story' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Edit First Coffee' }));
 
     const sheet = screen.getByRole('dialog');
@@ -583,4 +579,51 @@ describe('Entourage and Love Story persistence and recovery (#119)', () => {
     expect(names).toContain('Edit Alex Rivera');
     expect(names).toContain('Remove Alex Rivera');
   });
+});
+
+it('renumbers the Love Story timeline with its photos and named controls after moving a milestone', async () => {
+  const coffee = {
+    id: STORY_1_ID,
+    date_label: 'May 2021',
+    title: 'Coffee',
+    story: 'Met in Bali.',
+    photo_media_id: PHOTO_2.id,
+  };
+  const walk = {
+    id: '66666666-6666-4666-8666-666666666666',
+    date_label: 'June',
+    title: 'Walk',
+    story: 'Under the stars.',
+    photo_media_id: null,
+  };
+  mockReorderLoveStory.mockResolvedValueOnce({
+    ok: true,
+    items: [coffee, walk],
+  });
+  render(
+    <StorageProvider full={false} images={[PHOTO_2]}>
+      <LoveStorySection media={media} items={[walk, coffee]} />
+    </StorageProvider>,
+  );
+  const list = within(
+    screen.getByRole('list', { name: 'Love story milestones' }),
+  );
+  expect(list.getByText('02').closest('li')?.textContent).toContain('Coffee');
+  const names = expectNamedControls(createAgent());
+  expect(names).toEqual(
+    expect.arrayContaining(['Add milestone', 'Edit Coffee', 'Delete Coffee']),
+  );
+  fireEvent.click(list.getByRole('button', { name: 'Move Coffee up' }));
+  await screen.findByText('Order saved');
+  expect(mockReorderLoveStory).toHaveBeenCalledWith(WEDDING_ID, [
+    coffee.id,
+    walk.id,
+  ]);
+  const first = within(list.getAllByRole('listitem')[0]);
+  expect(first.getByText('01')).toBeTruthy();
+  expect(first.getByText('May 2021')).toBeTruthy();
+  expect(first.getByText('Met in Bali.')).toBeTruthy();
+  expect(first.getByRole('img', { name: 'Coffee' }).getAttribute('src')).toBe(
+    PHOTO_2.url,
+  );
 });

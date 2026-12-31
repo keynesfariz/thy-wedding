@@ -10,12 +10,9 @@ import {
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeftIcon,
-  ImageIcon,
   ImagePlusIcon,
-  PencilIcon,
   PlusIcon,
   RefreshCwIcon,
-  Trash2Icon,
   XIcon,
 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -30,7 +27,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription } from '@/components/ui/empty';
 import {
   Field,
@@ -52,7 +48,6 @@ import { IntegratedPortraitAvatar } from './integrated-portrait-avatar';
 import { MediaPickerPanel } from '@/components/media-picker';
 import { useStorage } from '@/components/media-storage';
 import { prunePortraits, useMediaDraft } from '@/components/media-upload';
-import { ReorderList } from '@/components/reorder-list';
 import type { CollectionResult } from '@/lib/content/collection-actions';
 import type { MediaCategory } from '@/lib/media/common';
 import type { Media } from './fields';
@@ -79,11 +74,9 @@ export type CollectionListProps<T> = {
 };
 
 type CollectionEditorProps<T extends CollectionEntry> = {
-  renderHeader?: (add: React.ReactNode) => React.ReactNode;
-  List?: React.ComponentType<CollectionListProps<T>>;
+  renderHeader: (add: React.ReactNode) => React.ReactNode;
+  List: React.ComponentType<CollectionListProps<T>>;
 
-  title: string;
-  listTitle: string;
   noun: string;
   emptyText: string;
   media: Media;
@@ -92,7 +85,6 @@ type CollectionEditorProps<T extends CollectionEntry> = {
   fields: readonly CollectionFieldConfig<T>[];
   createEmpty: () => T;
   getTitle: (item: T) => string;
-  getSecondary: (item: T) => string;
   onSaveItem: (
     weddingId: string,
     item: T,
@@ -140,68 +132,6 @@ function validateDraft<T extends CollectionEntry>(
     }
   }
   return errors;
-}
-
-function SummaryRow({
-  title,
-  secondary,
-  photoUrl,
-  onEdit,
-  onRemove,
-}: {
-  title: string;
-  secondary: string;
-  photoUrl?: string;
-  onEdit: (trigger: HTMLElement) => void;
-  onRemove: () => void;
-}) {
-  return (
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        {photoUrl ? (
-          <picture className="bg-muted block size-12 shrink-0 overflow-hidden rounded-lg border">
-            <img
-              src={photoUrl}
-              alt=""
-              loading="lazy"
-              className="size-full object-cover"
-            />
-          </picture>
-        ) : (
-          <div
-            aria-hidden="true"
-            className="bg-muted text-muted-foreground flex size-12 shrink-0 items-center justify-center rounded-lg border">
-            <ImageIcon className="size-5" />
-          </div>
-        )}
-        {secondary && (
-          <span className="text-muted-foreground min-w-0 flex-1 truncate text-sm">
-            {secondary}
-          </span>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label={`Edit ${title}`}
-          onClick={(event) => onEdit(event.currentTarget)}>
-          <PencilIcon data-icon="inline-start" />
-          Edit
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label={`Remove ${title}`}
-          onClick={onRemove}>
-          <Trash2Icon data-icon="inline-start" />
-          Remove
-        </Button>
-      </div>
-    </div>
-  );
 }
 
 function SheetPhotoField({
@@ -808,8 +738,6 @@ function CollectionSheet<T extends CollectionEntry>({
 export function CollectionEditor<T extends CollectionEntry>({
   renderHeader,
   List,
-  title,
-  listTitle,
   noun,
   emptyText,
   media,
@@ -818,7 +746,6 @@ export function CollectionEditor<T extends CollectionEntry>({
   fields,
   createEmpty,
   getTitle,
-  getSecondary,
   onSaveItem,
   onDeleteItem,
   onReorderItems,
@@ -935,15 +862,15 @@ export function CollectionEditor<T extends CollectionEntry>({
     <Button
       ref={addButtonRef}
       type="button"
-      variant={renderHeader ? 'default' : 'outline'}
       disabled={ordering}
       onClick={(event) => openCreate(event.currentTarget)}>
       <PlusIcon data-icon="inline-start" />
       Add {noun}
     </Button>
   );
-  const content = (
+  return (
     <>
+      {renderHeader(add)}
       {listError && (
         <Alert variant="destructive">
           <AlertDescription>{listError}</AlertDescription>
@@ -954,7 +881,7 @@ export function CollectionEditor<T extends CollectionEntry>({
         <Empty>
           <EmptyDescription>{emptyText}</EmptyDescription>
         </Empty>
-      ) : List ? (
+      ) : (
         <div aria-busy={ordering}>
           <List
             items={items}
@@ -970,29 +897,6 @@ export function CollectionEditor<T extends CollectionEntry>({
             }}
           />
         </div>
-      ) : (
-        <ReorderList
-          title={listTitle}
-          items={items}
-          label={(item) => getTitle(item) || `New ${noun}`}
-          onChange={(next) => void handleReorder(next)}>
-          {(item) => (
-            <SummaryRow
-              title={getTitle(item)}
-              secondary={getSecondary(item)}
-              photoUrl={resolvePhotoUrl(
-                item.photo_media_id,
-                media.urls,
-                images,
-              )}
-              onEdit={(trigger) => openEdit(item, trigger)}
-              onRemove={() => {
-                setRemoveError('');
-                setPendingRemove(item);
-              }}
-            />
-          )}
-        </ReorderList>
       )}
 
       <span role="status" className="text-muted-foreground text-sm">
@@ -1032,21 +936,5 @@ export function CollectionEditor<T extends CollectionEntry>({
         />
       )}
     </>
-  );
-  if (renderHeader)
-    return (
-      <>
-        {renderHeader(add)}
-        {content}
-      </>
-    );
-  return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-        <CardTitle>{title}</CardTitle>
-        {add}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">{content}</CardContent>
-    </Card>
   );
 }

@@ -454,6 +454,7 @@ function DisplaySettingsDrawerForm({
 }
 
 export function DisplaySettingsDrawer({
+  title = 'Display & page settings',
   extraSettings,
   open,
   onOpenChange,
@@ -461,6 +462,7 @@ export function DisplaySettingsDrawer({
   media,
   visibility,
 }: {
+  title?: string;
   extraSettings?: ExtraSettings;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -493,9 +495,7 @@ export function DisplaySettingsDrawer({
         className="p-0 data-[side=right]:w-full motion-reduce:transition-none data-[side=right]:sm:max-w-md">
         <SheetHeader className="border-b px-6 py-4 pr-14">
           <SheetTitle>
-            {extraSettings
-              ? `${visibility.name} settings`
-              : 'Display & page settings'}
+            {extraSettings ? `${visibility.name} settings` : title}
           </SheetTitle>
           <SheetDescription>
             {getDisplayDescription(page, subpage)}

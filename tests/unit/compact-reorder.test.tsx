@@ -11,7 +11,6 @@ import {
 import { createAgent } from '@ui-sdk/react/agent';
 import { expectNamedControls } from './agent-controls';
 import { CompactReorder } from '@/components/compact-reorder';
-import { ReorderList } from '@/components/reorder-list';
 
 type DemoItem = { id: string; title: string; role: string };
 
@@ -236,15 +235,15 @@ describe('CompactReorder', () => {
     }
   });
 
-  it('supports static (non-draggable) mode in ReorderList without reorder chrome', () => {
+  it('supports static (non-draggable) mode in CompactReorder without reorder chrome', () => {
     render(
-      <ReorderList
+      <CompactReorder
         title="Pinned info"
         items={THREE_ITEMS}
         label={(item) => item.title}
         draggable={false}>
-        {(item) => <span>{item.role}</span>}
-      </ReorderList>,
+        {({ item }) => <span>{item.role}</span>}
+      </CompactReorder>,
     );
 
     const list = screen.getByRole('list', { name: 'Pinned info' });

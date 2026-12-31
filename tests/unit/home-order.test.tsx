@@ -26,7 +26,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { Features } from '@/components/content/features';
-import { ReorderList } from '@/components/reorder-list';
+import { CompactReorder } from '@/components/compact-reorder';
 
 const WEDDING_ID = '00000000-0000-4000-8000-000000000015';
 
@@ -382,7 +382,7 @@ describe('Home Order & Features (#115)', () => {
   });
 });
 
-describe('Home Order visibility locks & shared ReorderList (#115)', () => {
+describe('Home Order visibility locks & shared CompactReorder (#115)', () => {
   it('renders fixed rows with locks and separates Dedicated pages', () => {
     render(
       <Features
@@ -496,10 +496,10 @@ describe('Home Order visibility locks & shared ReorderList (#115)', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('false');
   });
 
-  it('shares Compact landing slot feedback in ReorderList', () => {
+  it('shares Compact landing slot feedback in CompactReorder', () => {
     const onChange = vi.fn();
     render(
-      <ReorderList
+      <CompactReorder
         title="Milestones"
         items={[
           { id: 'm1', title: 'First meeting' },
@@ -507,8 +507,14 @@ describe('Home Order visibility locks & shared ReorderList (#115)', () => {
         ]}
         label={(item) => item.title}
         onChange={onChange}>
-        {(item) => <span>{item.title} body</span>}
-      </ReorderList>,
+        {({ item, handle, arrows }) => (
+          <>
+            {handle}
+            <span>{item.title} body</span>
+            {arrows}
+          </>
+        )}
+      </CompactReorder>,
     );
 
     const list = screen.getByRole('list', { name: 'Milestones' });
