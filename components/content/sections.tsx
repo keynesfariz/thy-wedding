@@ -159,13 +159,15 @@ export function GiftsSection({
   giftsConfig: Tables<'weddings'>['gifts_config'];
   media: Media;
 }) {
-  return (
-    <Section
-      title="Cash Fund & Gift Registry"
-      result={gifts.safeParse(giftsConfig)}>
-      {(initial) => <Gifts media={media} initial={initial} />}
-    </Section>
-  );
+  const result = gifts.safeParse(giftsConfig);
+  if (!result.success)
+    return (
+      <p role="alert">
+        Could not load Cash Fund &amp; Registry. Your existing data is
+        unchanged.
+      </p>
+    );
+  return <Gifts media={media} initial={result.data} />;
 }
 
 export function FaqSection({

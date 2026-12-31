@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { Tabs, TabsContent, TabsTrigger, TabsList } from '@/components/ui/tabs';
 import { MediaPickerPanel } from '@/components/media-picker';
 import { prunePortraits, useMediaDraft } from '@/components/media-upload';
 import {
@@ -25,7 +26,7 @@ import {
   ShippingSection,
   WishlistFormFields,
 } from './gifts-forms';
-import { AccountsCard, WishlistCard } from './gifts-rows';
+import { AccountsLedger, WishlistLedger } from './gifts-rows';
 import {
   DiscardConfirmDialog,
   GiftEditorSheet,
@@ -201,10 +202,11 @@ function createAccountState(
 function createWishlistState(
   mode: 'create' | 'edit',
   item?: WishlistItem,
+  category = '',
 ): WishlistEditorState {
   const base: WishlistItem = item ?? {
     id: crypto.randomUUID(),
-    category: '',
+    category,
     item_name: '',
     url: '',
     price_hint: undefined,
@@ -479,56 +481,76 @@ export function Gifts({
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground text-sm">
-          Display only. Guests use their own bank, wallet, or store.
-        </p>
-        <span role="status" className="text-muted-foreground text-sm">
-          {statusMessage}
-        </span>
-      </div>
+      <span
+        role="status"
+        className="text-muted-foreground text-sm empty:sr-only">
+        {statusMessage}
+      </span>
+      <Tabs
+        defaultValue="cash"
+        className="gap-6"
+        onValueChange={() => setStatusMessage('')}>
+        <TabsList variant="line" aria-label="Cash Fund & Registry">
+          <TabsTrigger value="cash">Cash Fund</TabsTrigger>
+          <TabsTrigger value="registry">Gift Registry</TabsTrigger>
+        </TabsList>
+        <TabsContent
+          value="cash"
+          keepMounted
+          className="flex flex-col items-start gap-6 lg:flex-row">
+          <AccountsLedger
+            accounts={data.accounts}
+            addButtonRef={addAccountRef}
+            onAdd={(trigger) =>
+              openEditor(createAccountState('create'), trigger)
+            }
+            onEdit={(account, trigger) =>
+              openEditor(createAccountState('edit', account), trigger)
+            }
+            onRemove={(account, trigger) => {
+              triggerRef.current = trigger;
+              setRemoveError('');
+              setRemoving({ kind: 'account', item: account });
+            }}
+          />
 
-      <AccountsCard
-        accounts={data.accounts}
-        addButtonRef={addAccountRef}
-        onAdd={(trigger) => openEditor(createAccountState('create'), trigger)}
-        onEdit={(account, trigger) =>
-          openEditor(createAccountState('edit', account), trigger)
-        }
-        onRemove={(account, trigger) => {
-          triggerRef.current = trigger;
-          setRemoveError('');
-          setRemoving({ kind: 'account', item: account });
-        }}
-      />
+          <QrisSection
+            media={media}
+            savedId={data.qris_media_id ?? null}
+            onSaved={setData}
+          />
+        </TabsContent>
+        <TabsContent
+          value="registry"
+          keepMounted
+          className="flex flex-col items-start gap-6 lg:flex-row">
+          <WishlistLedger
+            items={data.wishlist_items}
+            media={media}
+            addButtonRef={addGiftRef}
+            onAdd={(trigger, category) =>
+              openEditor(
+                createWishlistState('create', undefined, category),
+                trigger,
+              )
+            }
+            onEdit={(item, trigger) =>
+              openEditor(createWishlistState('edit', item), trigger)
+            }
+            onRemove={(item, trigger) => {
+              triggerRef.current = trigger;
+              setRemoveError('');
+              setRemoving({ kind: 'wishlist', item });
+            }}
+          />
 
-      <QrisSection
-        media={media}
-        savedId={data.qris_media_id ?? null}
-        onSaved={setData}
-      />
-
-      <ShippingSection
-        weddingId={media.weddingId}
-        savedAddress={data.shipping_address ?? null}
-        onSaved={setData}
-      />
-
-      <WishlistCard
-        items={data.wishlist_items}
-        media={media}
-        addButtonRef={addGiftRef}
-        onAdd={(trigger) => openEditor(createWishlistState('create'), trigger)}
-        onEdit={(item, trigger) =>
-          openEditor(createWishlistState('edit', item), trigger)
-        }
-        onRemove={(item, trigger) => {
-          triggerRef.current = trigger;
-          setRemoveError('');
-          setRemoving({ kind: 'wishlist', item });
-        }}
-      />
-
+          <ShippingSection
+            weddingId={media.weddingId}
+            savedAddress={data.shipping_address ?? null}
+            onSaved={setData}
+          />
+        </TabsContent>
+      </Tabs>
       <GiftEditorSheet
         open={editor !== null}
         title={heading.title}

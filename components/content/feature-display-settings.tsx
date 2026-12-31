@@ -7,6 +7,7 @@ import {
   useTransition,
   type FormEvent,
 } from 'react';
+import { cn } from 'cn';
 import { useRouter } from 'next/navigation';
 import {
   Dialog,
@@ -189,10 +190,12 @@ export function FeatureLockBadges({
 }
 
 function DrawerVisibilitySection({
+  unbordered,
   visibility,
   hasSubpage,
 }: {
   visibility: DrawerVisibilityControl;
+  unbordered: boolean;
   hasSubpage: boolean;
 }) {
   const switchId = useId();
@@ -205,7 +208,11 @@ function DrawerVisibilitySection({
   const showLockBadges = visibility.lockedByOwner || visibility.lockedByPending;
 
   return (
-    <div className="bg-muted/35 flex flex-col gap-2 rounded-xl border p-4">
+    <div
+      className={cn(
+        'flex flex-col gap-2',
+        !unbordered && 'bg-muted/35 rounded-xl border p-4',
+      )}>
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <label
@@ -378,6 +385,7 @@ function DisplaySettingsDrawerForm({
     <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
         <DrawerVisibilitySection
+          unbordered={item.feature_key === 'cash_fund_registry'}
           visibility={visibility}
           hasSubpage={draft.subpage}
         />

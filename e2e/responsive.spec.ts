@@ -258,7 +258,13 @@ test('content controls fit and reorder by keyboard', async ({
   await copy.getByRole('button', { name: 'Cancel' }).press('Enter');
   await expect(edit).toBeFocused();
   await page.goto(wedding + '/gifts');
-  for (const name of ['Add gift', 'Add account']) {
+  for (const [tab, name] of [
+    ['Cash Fund', 'Add account'],
+    ['Gift Registry', 'Add gift'],
+  ] as const) {
+    await page.getByRole('tab', { name: tab }).press('Enter');
+    await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible();
+    await checkLayout(page);
     await page.getByRole('button', { name, exact: true }).press('Enter');
     await expect(page.getByRole('dialog')).toBeVisible();
     await checkLayout(page);

@@ -109,26 +109,76 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+function openRegistry() {
+  fireEvent.click(screen.getByRole('tab', { name: 'Gift Registry' }));
+}
+
 describe('Gifts single-item editor', () => {
   it('renders compact summary rows with thumbnails, details and named actions', () => {
     render(<Gifts initial={baseConfig} media={media} />);
 
     expect(screen.getByText('BCA')).toBeTruthy();
     expect(screen.getByText('Rina · 111-222')).toBeTruthy();
+    const agent = createAgent();
+    const cashNames = expectNamedControls(agent);
+    expect(cashNames).toContain('Add account');
+    expect(cashNames).toContain('Edit BCA');
+    expect(cashNames).toContain('Remove BCA');
+    expect(screen.queryByRole('button', { name: 'Add gift' })).toBeNull();
+    openRegistry();
     expect(screen.getByText('Coffee Grinder')).toBeTruthy();
-    expect(screen.getByText(/Kitchen · shop\.test · IDR 900k/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Kitchen' })).toBeTruthy();
+    expect(screen.getByText(/shop\.test · IDR 900k/)).toBeTruthy();
 
     const thumb = screen.getByRole('img', { name: 'Coffee Grinder' });
     expect(thumb.getAttribute('src')).toBe('https://cdn.test/grinder.png');
 
-    const agent = createAgent();
     const names = expectNamedControls(agent);
-    expect(names).toContain('Add account');
-    expect(names).toContain('Edit BCA');
-    expect(names).toContain('Remove BCA');
     expect(names).toContain('Add gift');
     expect(names).toContain('Edit Coffee Grinder');
     expect(names).toContain('Remove Coffee Grinder');
+  });
+
+  it('groups gifts alphabetically and filters by category, name or store', () => {
+    const item = {
+      id: crypto.randomUUID(),
+      item_name: 'Cotton sheets',
+      category: 'Bedding',
+      url: 'https://linen.test/sheets',
+    };
+    render(
+      <Gifts
+        initial={{
+          ...baseConfig,
+          wishlist_items: [...baseConfig.wishlist_items, item],
+        }}
+        media={media}
+      />,
+    );
+    openRegistry();
+    expect(
+      screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent),
+    ).toEqual(['Bedding', 'Kitchen']);
+    const search = screen.getByRole('searchbox', {
+      name: 'Search gift registry items',
+    });
+    for (const value of ['  BEDding ', 'sheets', 'linen.test']) {
+      fireEvent.change(search, { target: { value } });
+      expect(
+        screen.queryByRole('button', { name: 'Edit Coffee Grinder' }),
+      ).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Edit Cotton sheets' }),
+      ).toBeTruthy();
+    }
+    fireEvent.change(search, { target: { value: 'xylophone' } });
+    expect(screen.getByText('No matching gifts')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Kitchen' }));
+    expect(screen.getByLabelText(/Gift category/)).toHaveProperty(
+      'value',
+      'Kitchen',
+    );
   });
 
   it('saves a single edited account once, prevents duplicate submit, closes and restores focus', async () => {
@@ -305,6 +355,7 @@ describe('Gifts single-item editor', () => {
     });
 
     render(<Gifts initial={baseConfig} media={media} />);
+    openRegistry();
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Remove Coffee Grinder' }),
@@ -335,6 +386,7 @@ describe('Gifts single-item editor', () => {
     });
 
     render(<Gifts initial={baseConfig} media={media} />);
+    openRegistry();
 
     fireEvent.change(screen.getByLabelText(/Recipient name/), {
       target: { value: 'Rina & Dimas' },
@@ -345,6 +397,8 @@ describe('Gifts single-item editor', () => {
     fireEvent.change(screen.getByLabelText(/Address/), {
       target: { value: 'Jl. Melati 9' },
     });
+    fireEvent.click(screen.getByRole('tab', { name: 'Cash Fund' }));
+    openRegistry();
     fireEvent.click(
       screen.getByRole('button', { name: 'Save shipping address' }),
     );
@@ -363,6 +417,7 @@ describe('Gifts single-item editor', () => {
   it('focuses the first invalid field with aria-invalid and retains input on validation error', async () => {
     render(<Gifts initial={baseConfig} media={media} />);
 
+    openRegistry();
     fireEvent.click(screen.getByRole('button', { name: 'Add gift' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText(/Gift URL/), {

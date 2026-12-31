@@ -293,8 +293,9 @@ describe('Dedicated Wedding content destinations (#112)', () => {
       screen.getByRole('heading', { name: 'Cash Fund & Registry', level: 1 }),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add account' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Add gift' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save QRIS' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Gift Registry' }));
+    expect(screen.getByRole('button', { name: 'Add gift' })).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Save shipping address' }),
     ).toBeTruthy();

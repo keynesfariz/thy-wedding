@@ -45,6 +45,7 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await giftSheet.getByLabel(/Account number/).fill('00123');
   await giftSheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(giftSheet).toBeHidden();
+  await page.getByRole('tab', { name: 'Gift Registry' }).click();
   await button('Add gift').click();
   await giftSheet.getByLabel(/Gift category/).fill('Kitchen');
   await giftSheet.getByLabel(/Item name/).fill('Pot');
@@ -53,6 +54,7 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await expect(giftSheet).toBeHidden();
   await page.reload();
   await expect(page.getByText('Sam · 00123')).toBeVisible();
+  await page.getByRole('tab', { name: 'Gift Registry' }).click();
   await page.getByRole('button', { name: 'Edit Pot' }).click();
   await expect(giftSheet.getByLabel(/Item name/)).toHaveValue('Pot');
   await giftSheet.getByRole('button', { name: 'Cancel' }).click();
