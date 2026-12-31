@@ -53,7 +53,11 @@ test('saves a video, wishlist and scoped FAQs', async ({ page, baseURL }) => {
   await giftSheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(giftSheet).toBeHidden();
   await page.reload();
-  await expect(page.getByText('Sam · 00123')).toBeVisible();
+  await expect(
+    page
+      .getByRole('tabpanel', { name: 'Cash Fund' })
+      .getByText('Sam · 00123', { exact: true }),
+  ).toBeVisible();
   await page.getByRole('tab', { name: 'Gift Registry' }).click();
   await page.getByRole('button', { name: 'Edit Pot' }).click();
   await expect(giftSheet.getByLabel(/Item name/)).toHaveValue('Pot');
