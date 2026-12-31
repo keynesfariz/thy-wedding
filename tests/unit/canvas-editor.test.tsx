@@ -25,6 +25,7 @@ vi.mock('@/components/ui/toast', () => ({
 }));
 
 import { Editor } from '@/components/canvas/editor';
+import { validateManualStyle } from '@/lib/designs/manual';
 import { starterCss } from '@/lib/designs/starter';
 import {
   CARD_VARIANTS,
@@ -591,4 +592,50 @@ it('persists the same edited styles it previews while preserving unrelated overr
   expect(saved.cssOverrides).not.toMatch(
     /couple-names[^{]*\{font-family:serif/,
   );
+});
+
+it('limits generic and indirect CSS overrides to preserve manual heading styles and unrelated body styling', async () => {
+  const preview = edit(
+    {},
+    starterCss +
+      'h2,p{font-family:serif!important;color:tomato}section :is(h2,p){font-family:monospace!important}*{font-family:cursive!important}section div{text-align:right!important;color:teal}',
+  );
+  fireEvent.click(screen.getByRole('radio', { name: 'Centered' }));
+  await chooseFont('Fraunces');
+  fireEvent.click(screen.getByRole('button', { name: 'Save Version' }));
+  await waitFor(() => expect(saveManualVersionMock).toHaveBeenCalledOnce());
+  const style = document.createElement('style');
+  const root = document.createElement('div');
+  root.className = 'tw-invitation-root';
+  root.innerHTML =
+    '<section><div class="tw-section-header"><h2 class="tw-section-title">Heading</h2></div><div class="tw-story-card">Card</div><p>Body</p></section>';
+  document.body.append(root);
+  document.head.append(style);
+  try {
+    const saved = validateManualStyle(saveManualVersionMock.mock.calls[0][0]);
+    if (!saved.ok) throw Error(saved.message);
+    for (const css of [
+      preview.mock.lastCall?.[0].sanitizedCss,
+      saved.sanitizedCss,
+    ]) {
+      style.textContent = css;
+      const header = getComputedStyle(
+        root.querySelector('.tw-section-header')!,
+      );
+      expect(header.textAlign).not.toBe('right');
+      expect(header.color).toBe('rgb(0, 128, 128)');
+      expect(
+        getComputedStyle(root.querySelector('.tw-story-card')!).textAlign,
+      ).toBe('right');
+      const heading = getComputedStyle(root.querySelector('h2')!);
+      expect(heading.fontFamily).toContain('Fraunces');
+      expect(heading.color).toBe('rgb(255, 99, 71)');
+      expect(getComputedStyle(root.querySelector('p')!).fontFamily).toBe(
+        'monospace',
+      );
+    }
+  } finally {
+    style.remove();
+    root.remove();
+  }
 });
