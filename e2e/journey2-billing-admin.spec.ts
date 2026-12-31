@@ -329,7 +329,7 @@ async function verifyStudioDesignCanvasAndTelemetry(adminPage: Page) {
       .getByRole('textbox', { name: 'Creative prompt' })
       .fill('Navy border');
     const generateBtn = adminPage.getByRole('button', {
-      name: 'Generate (0 AI Credits)',
+      name: 'Generate Design',
       exact: true,
     });
     await generateBtn.scrollIntoViewIfNeeded();
@@ -362,7 +362,7 @@ async function verifyStudioDesignCanvasAndTelemetry(adminPage: Page) {
 
     await expect(
       adminPage.getByRole('button', { name: /^History · / }),
-    ).toHaveText('History · v2 · ai');
+    ).toHaveText('History · v2');
 
     await adminPage
       .getByRole('button', { name: 'Publish v2', exact: true })

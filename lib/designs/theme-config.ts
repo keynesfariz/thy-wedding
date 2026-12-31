@@ -35,9 +35,10 @@ export const MOTION_VARIANTS = [
   'subtle',
   'editorial',
   'expressive',
+  'dramatic',
 ] as const;
 
-const themeConfigSchema = z.strictObject({
+export const themeAxesSchema = z.strictObject({
   hero: z.enum(HERO_VARIANTS),
   header: z.enum(HEADER_VARIANTS),
   cards: z.enum(CARD_VARIANTS),
@@ -46,6 +47,10 @@ const themeConfigSchema = z.strictObject({
   motion: z.enum(MOTION_VARIANTS),
 });
 
+const duration = z.number().int().min(200).max(800).multipleOf(50);
+export const themeConfigSchema = themeAxesSchema.extend({
+  motionDuration: duration.optional(),
+});
 export const partialThemeConfigSchema = themeConfigSchema.partial();
 
 export type ThemeConfig = z.infer<typeof themeConfigSchema>;
@@ -74,7 +79,9 @@ export function resolveThemeConfig(input: unknown): ThemeConfig {
     return { ...defaultThemeConfig };
   }
   const raw = input as Record<string, unknown>;
+  const timing = duration.safeParse(raw.motionDuration);
   return {
+    ...(timing.success ? { motionDuration: timing.data } : {}),
     hero: pickAxis(HERO_VARIANTS, raw.hero, defaultThemeConfig.hero),
     header: pickAxis(HEADER_VARIANTS, raw.header, defaultThemeConfig.header),
     cards: pickAxis(CARD_VARIANTS, raw.cards, defaultThemeConfig.cards),

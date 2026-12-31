@@ -167,35 +167,24 @@ function makeStudio(overrides: Record<string, unknown> = {}): StudioModel {
   } as StudioModel;
 }
 
-it('combines prompting and manual customization in one resizable panel and routes Palette to Colors', async () => {
+function tab(name: string) {
+  fireEvent.click(screen.getByRole('tab', { name }));
+}
+it('separates AI generation, customization and CSS in a resizable panel', async () => {
   render(<Studio studio={makeStudio()} />);
-
-  expect(screen.queryAllByRole('tab')).toHaveLength(0);
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+    'AI Generate',
+    'Customize',
+    'External CSS',
+  ]);
   expect(
     screen.getByRole('separator', { name: 'Resize controls' }),
   ).toBeDefined();
-
-  // Collapse Colors first, then verify Palette shortcut opens & focuses it.
-  const colorsTrigger = screen.getByRole('button', { name: 'Colors' });
-  if (colorsTrigger.getAttribute('aria-expanded') === 'true') {
-    fireEvent.click(colorsTrigger);
-  }
-  expect(colorsTrigger.getAttribute('aria-expanded')).toBe('false');
-
-  fireEvent.click(screen.getByRole('button', { name: /^Palette/ }));
-  expect(colorsTrigger.getAttribute('aria-expanded')).toBe('true');
-
+  expect(screen.getByRole('button', { name: 'Add reference' })).toBeDefined();
   const aiDecides = screen.getByLabelText('Let AI decide');
-  await waitFor(() => {
-    expect(document.activeElement).toBe(aiDecides);
-  });
-
-  // Choosing a custom palette in Colors feeds Generate in Composer.
   fireEvent.click(aiDecides);
   fireEvent.click(screen.getByRole('button', { name: 'Add color' }));
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Generate (1 AI Credit)' }),
-  );
+  fireEvent.click(screen.getByRole('button', { name: 'Generate Design' }));
   expect(mocks.generate).toHaveBeenCalledWith(
     expect.objectContaining({
       palette: ['#545f43', '#faf7f1'],
@@ -203,6 +192,7 @@ it('combines prompting and manual customization in one resizable panel and route
   );
 
   // Manual edits update the preview immediately and mark unsaved changes.
+  tab('Customize');
   fireEvent.change(screen.getByLabelText('Corner radius'), {
     target: { value: '20px' },
   });
@@ -217,7 +207,7 @@ it('combines prompting and manual customization in one resizable panel and route
   expect(screen.queryByLabelText('Working version')).toBeNull();
   expect(screen.queryByRole('button', { name: 'History' })).toBeNull();
   const historyTrigger = screen.getByRole('button', {
-    name: 'History · v2 · manual',
+    name: 'History · v2',
   });
   fireEvent.click(historyTrigger);
   const sheet = screen.getByRole('dialog', { hidden: true });
@@ -227,7 +217,7 @@ it('combines prompting and manual customization in one resizable panel and route
   ).toBeDefined();
 });
 
-it('opens History Sheet, previews without losing unsaved edits, guards Use version with discard dialog, and blocks switching while generating', async () => {
+it('opens History Sheet, previews without losing unsaved edits, guards Work on this version with discard dialog, and blocks switching while generating', async () => {
   mocks.previewVersion.mockResolvedValue({
     id: '019c0000-0000-7000-8000-000000000001',
     version_number: 1,
@@ -238,6 +228,7 @@ it('opens History Sheet, previews without losing unsaved edits, guards Use versi
   const view = render(<Studio studio={studio} />);
 
   // Make an unsaved edit first.
+  tab('Customize');
   fireEvent.change(screen.getByLabelText('Corner radius'), {
     target: { value: '22px' },
   });
@@ -248,7 +239,7 @@ it('opens History Sheet, previews without losing unsaved edits, guards Use versi
   });
 
   // Open History Sheet from the single Toolbar trigger.
-  const trigger = screen.getByRole('button', { name: 'History · v2 · manual' });
+  const trigger = screen.getByRole('button', { name: 'History · v2' });
   fireEvent.click(trigger);
   const sheet = screen.getByRole('dialog', { hidden: true });
   expect(sheet.hasAttribute('data-open')).toBe(true);
@@ -272,16 +263,20 @@ it('opens History Sheet, previews without losing unsaved edits, guards Use versi
   expect(screen.getByTestId('canvas-frame').getAttribute('data-css')).toContain(
     '--tw-radius:22px',
   );
+  tab('Customize');
   expect(screen.getByLabelText<HTMLInputElement>('Corner radius').value).toBe(
     '22px',
   );
   expect(screen.getAllByText('Unsaved changes').length).toBeGreaterThan(0);
 
-  // Use version shows a cancellable discard warning when unsaved edits exist.
+  // Work on this version shows a cancellable discard warning when unsaved edits exist.
   fireEvent.click(trigger);
   const openSheet = screen.getByRole('dialog', { hidden: true });
   fireEvent.click(
-    within(openSheet).getByRole('button', { name: 'Use v1', hidden: true }),
+    within(openSheet).getByRole('button', {
+      name: 'Work on this version v1',
+      hidden: true,
+    }),
   );
   expect(mocks.switchVersion).not.toHaveBeenCalled();
 
@@ -291,13 +286,17 @@ it('opens History Sheet, previews without losing unsaved edits, guards Use versi
     within(alert).getByRole('button', { name: 'Cancel', hidden: true }),
   );
   expect(mocks.switchVersion).not.toHaveBeenCalled();
+  tab('Customize');
   expect(screen.getByLabelText<HTMLInputElement>('Corner radius').value).toBe(
     '22px',
   );
 
   // Confirming discard switches version.
   fireEvent.click(
-    within(openSheet).getByRole('button', { name: 'Use v1', hidden: true }),
+    within(openSheet).getByRole('button', {
+      name: 'Work on this version v1',
+      hidden: true,
+    }),
   );
   const confirmAlert = screen.getByRole('alertdialog', { hidden: true });
   fireEvent.click(
@@ -314,16 +313,14 @@ it('opens History Sheet, previews without losing unsaved edits, guards Use versi
     });
   });
 
-  // Active generation disables Use version.
+  // Active generation disables Work on this version.
   mocks.generationBusy = true;
   view.rerender(<Studio studio={studio} />);
-  fireEvent.click(
-    screen.getByRole('button', { name: 'History · v2 · manual' }),
-  );
+  fireEvent.click(screen.getByRole('button', { name: 'History · v2' }));
   const busySheet = screen.getByRole('dialog', { hidden: true });
   expect(
     within(busySheet).getByRole<HTMLButtonElement>('button', {
-      name: 'Use v1',
+      name: 'Work on this version v1',
       hidden: true,
     }).disabled,
   ).toBe(true);
@@ -336,6 +333,7 @@ it('preserves active inputs, selections, and preview across mobile drawer dismis
     target: { value: 'Candlelit courtyard' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'editorial' }));
+  tab('Customize');
   fireEvent.change(screen.getByLabelText('Corner radius'), {
     target: { value: '16px' },
   });
@@ -353,6 +351,7 @@ it('preserves active inputs, selections, and preview across mobile drawer dismis
 
   const editTrigger = screen.getByRole('button', { name: 'Edit Design' });
   fireEvent.click(editTrigger);
+  tab('AI Generate');
   expect(
     screen.getByLabelText<HTMLTextAreaElement>('Creative prompt').value,
   ).toBe('Candlelit courtyard');
@@ -361,6 +360,7 @@ it('preserves active inputs, selections, and preview across mobile drawer dismis
       .getByRole('button', { name: 'editorial' })
       .getAttribute('aria-pressed'),
   ).toBe('true');
+  tab('Customize');
   expect(screen.getByLabelText<HTMLInputElement>('Corner radius').value).toBe(
     '16px',
   );
@@ -368,18 +368,22 @@ it('preserves active inputs, selections, and preview across mobile drawer dismis
   // Dismiss mobile drawer and reopen it.
   fireEvent.click(screen.getByRole('button', { name: 'Close controls' }));
   fireEvent.click(editTrigger);
+  tab('AI Generate');
   expect(
     screen.getByLabelText<HTMLTextAreaElement>('Creative prompt').value,
   ).toBe('Candlelit courtyard');
+  tab('Customize');
   expect(screen.getByLabelText<HTMLInputElement>('Corner radius').value).toBe(
     '16px',
   );
 
   // Resize back to desktop.
   setDesktop(true);
+  tab('AI Generate');
   expect(
     screen.getByLabelText<HTMLTextAreaElement>('Creative prompt').value,
   ).toBe('Candlelit courtyard');
+  tab('Customize');
   expect(screen.getByLabelText<HTMLInputElement>('Corner radius').value).toBe(
     '16px',
   );
@@ -392,11 +396,12 @@ it('keeps manual editing free at zero balance and preserves Studio demo-only con
   render(<Studio studio={makeStudio({ credits: 0 })} />);
   expect(
     screen.getByRole<HTMLButtonElement>('button', {
-      name: 'Generate (1 AI Credit)',
+      name: 'Generate Design',
     }).disabled,
   ).toBe(true);
+  tab('Customize');
   expect(
-    screen.getByRole<HTMLButtonElement>('button', { name: 'Save version' })
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Save Version' })
       .disabled,
   ).toBe(false);
 
@@ -420,7 +425,7 @@ it('keeps manual editing free at zero balance and preserves Studio demo-only con
   );
   expect(
     screen.getByRole<HTMLButtonElement>('button', {
-      name: 'Generate (0 AI Credits)',
+      name: 'Generate Design',
     }).disabled,
   ).toBe(false);
 });
@@ -430,7 +435,7 @@ it('exposes accessible names for all interactive controls in the unified Canvas 
   const agent = createAgent();
   expectNamedControls(agent);
 
-  const trigger = screen.getByRole('button', { name: 'History · v2 · manual' });
+  const trigger = screen.getByRole('button', { name: 'History · v2' });
   fireEvent.click(trigger);
   expectNamedControls(agent);
 
@@ -446,11 +451,10 @@ it('exposes accessible names for all interactive controls in the unified Canvas 
 it('streams visual Layout and Decoration theme changes into CanvasFrame and saves them for free', async () => {
   render(<Studio studio={makeStudio({ credits: 0 })} />);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
+  tab('Customize');
   const heroGroup = screen.getByRole('radiogroup', { name: 'Hero' });
   fireEvent.click(within(heroGroup).getByRole('radio', { name: 'Full Bleed' }));
 
-  fireEvent.click(screen.getByRole('button', { name: 'Decoration' }));
   const motifGroup = screen.getByRole('radiogroup', { name: 'Motif' });
   fireEvent.click(
     within(motifGroup).getByRole('radio', { name: 'Botanical Line' }),
@@ -468,7 +472,7 @@ it('streams visual Layout and Decoration theme changes into CanvasFrame and save
 
   expect(screen.getAllByText('Unsaved changes').length).toBeGreaterThan(0);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Save version' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save Version' }));
   await waitFor(() => {
     expect(mocks.saveManualVersion).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -492,6 +496,8 @@ it('keeps generation palette independent of manual Colors and preview', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Add color' }));
   fireEvent.click(screen.getByRole('button', { name: 'Remove color' }));
   expect(screen.queryByText('Unsaved changes')).toBeNull();
+  tab('Customize');
+  expect(screen.queryByRole('button', { name: 'Add color' })).toBeNull();
   expect(screen.getByRole('textbox', { name: 'Accent' })).toHaveProperty(
     'value',
     '#545f43',
@@ -499,6 +505,7 @@ it('keeps generation palette independent of manual Colors and preview', async ()
   const accent = screen.getByRole('textbox', { name: 'Accent' });
   fireEvent.change(accent, { target: { value: '#216135' } });
   fireEvent.keyDown(accent, { key: 'Enter' });
+  tab('AI Generate');
   await waitFor(() => {
     expect(
       screen.getByRole<HTMLInputElement>('textbox', { name: 'Color 1' }).value,
@@ -508,9 +515,7 @@ it('keeps generation palette independent of manual Colors and preview', async ()
     ).toContain('--tw-accent:#216135');
   });
 
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Generate (1 AI Credit)' }),
-  );
+  fireEvent.click(screen.getByRole('button', { name: 'Generate Design' }));
   expect(mocks.generate).toHaveBeenCalledWith(
     expect.objectContaining({
       palette: ['#862344'],
@@ -526,15 +531,15 @@ it('keeps up to three references selected across workspace changes and detaches 
   const { rerender } = render(<Studio studio={studio} />);
   const button = (name: string) =>
     screen.getByRole<HTMLButtonElement>('button', { name });
-  fireEvent.click(button('References'));
+
   expect(expectNamedControls(createAgent())).toContain('Select reference 1');
   for (const i of [1, 2, 3]) fireEvent.click(button('Select reference ' + i));
   expect(button('Select reference 4').disabled).toBe(true);
-  expect(screen.queryByRole('button', { name: 'Add reference' })).toBeNull();
+  expect(button('Add reference').disabled).toBe(true);
   fireEvent.click(button('Detach reference 2'));
   expect(button('Select reference 2').disabled).toBe(false);
   fireEvent.click(button('Select reference 4'));
-  fireEvent.click(button('Generate (1 AI Credit)'));
+  fireEvent.click(button('Generate Design'));
   expect(mocks.generate).toHaveBeenCalledWith(
     expect.objectContaining({ referenceIds: ['first', 'third', 'fourth'] }),
   );
@@ -548,7 +553,7 @@ it('keeps up to three references selected across workspace changes and detaches 
       studio={{ ...studio, references: ['first', 'second', 'fourth'] }}
     />,
   );
-  expect(button('References (2/3)')).toBeDefined();
+  expect(screen.getByText(/Private references · 2 \/ 3/)).toBeDefined();
   expect(screen.getAllByRole('img', { name: /Reference/ })).toHaveLength(3);
 });
 
@@ -571,7 +576,7 @@ it('places the live generation stage by the browsable preview, including outside
     screen.getByLabelText('Creative prompt').closest('fieldset')?.disabled,
   ).toBe(true);
   expect(
-    screen.getByRole('button', { name: 'Save version' }).closest('fieldset')
+    screen.getByRole('button', { name: 'Generate Design' }).closest('fieldset')
       ?.disabled,
   ).toBe(true);
   expect(
@@ -591,12 +596,18 @@ it('only submits a validated unsaved preview against its working parent', async 
   const studio = makeStudio();
   render(<Studio studio={studio} />);
   const submit = screen.getByRole<HTMLButtonElement>('button', {
-    name: 'Generate (1 AI Credit)',
+    name: 'Generate Design',
   });
+  tab('Customize');
   const radius = screen.getByLabelText('Corner radius');
   fireEvent.change(radius, { target: { value: 'invalid' } });
+  tab('AI Generate');
   expect(submit.disabled).toBe(true);
-  fireEvent.change(radius, { target: { value: '29px' } });
+  tab('Customize');
+  fireEvent.change(screen.getByLabelText('Corner radius'), {
+    target: { value: '29px' },
+  });
+  tab('AI Generate');
   fireEvent.click(submit);
   expect(mocks.generate).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
@@ -608,14 +619,15 @@ it('only submits a validated unsaved preview against its working parent', async 
       }),
     }),
   );
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Advanced CSS & External AI' }),
-  );
+  tab('External CSS');
   fireEvent.input(screen.getByLabelText('Advanced CSS'), {
     target: { value: 'body{}' },
   });
+  tab('AI Generate');
   expect(submit.disabled).toBe(true);
+  tab('External CSS');
   await screen.findByText(/ten valid style rules/);
+  tab('AI Generate');
   expect(submit.disabled).toBe(true);
   expect(mocks.saveManualVersion).not.toHaveBeenCalled();
 });
@@ -630,7 +642,7 @@ it('names the private reference and external import controls and diagnoses inval
   );
   const click = (name: string) =>
     fireEvent.click(screen.getByRole('button', { name }));
-  click('Referensi');
+
   expect(expectNamedControls(createAgent())).toContain('Pilih referensi 1');
   click('Pilih referensi 1');
   click('Lepas referensi 1');
@@ -640,14 +652,14 @@ it('names the private reference and external import controls and diagnoses inval
     'Hapus referensi 1 secara permanen? Tindakan ini tidak dapat dibatalkan.',
   );
   confirm.mockRestore();
-  click('CSS lanjutan & AI eksternal');
+  tab('CSS eksternal');
   const output = screen.getByLabelText('CSS lanjutan');
   expect(expectNamedControls(createAgent())).toContain('CSS lanjutan');
   fireEvent.input(output, {
     target: { value: '{"themeConfig":{"hero":"bad"}}' },
   });
   expect(await screen.findByText(/Periksa themeConfig.hero/)).toBeDefined();
-  expect(screen.getByRole('button', { name: 'Save version' })).toHaveProperty(
+  expect(screen.getByRole('button', { name: 'Save Version' })).toHaveProperty(
     'disabled',
     true,
   );
@@ -668,13 +680,23 @@ it('copies the creative brief, palette and private reference count without IDs',
       target: { value: 'Candlelit courtyard' },
     });
     click('editorial');
-    click('References');
+
     click('Select reference 1');
     fireEvent.click(screen.getByLabelText('Let AI decide'));
     const color = screen.getByRole('textbox', { name: 'Color 1' });
     fireEvent.change(color, { target: { value: '#987654' } });
     fireEvent.keyDown(color, { key: 'Enter' });
-    click('Advanced CSS & External AI');
+    tab('Customize');
+    fireEvent.change(screen.getByLabelText('Corner radius'), {
+      target: { value: '17px' },
+    });
+    tab('External CSS');
+    const summary = screen.getByRole('region', {
+      name: 'Prompt Context Summary',
+    }).textContent;
+    for (const value of ['Candlelit courtyard', 'editorial', '#987654', '17px'])
+      expect(summary).toContain(value);
+    expect(summary).not.toContain('private-file-id');
     fireEvent.input(screen.getByLabelText('Advanced CSS'), {
       target: { value: 'invalid!' },
     });
@@ -691,4 +713,19 @@ it('copies the creative brief, palette and private reference count without IDs',
     if (before) Object.defineProperty(navigator, 'clipboard', before);
     else Reflect.deleteProperty(navigator, 'clipboard');
   }
+});
+
+it('reveals Save only when the Design name changes and opens a separate full preview', () => {
+  render(<Studio studio={makeStudio()} />);
+  const name = screen.getByLabelText('Design name');
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  fireEvent.change(name, { target: { value: 'Rose gold' } });
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDefined();
+  fireEvent.change(name, { target: { value: 'Garden Editorial' } });
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  expect(
+    screen
+      .getByRole('link', { name: /Open Full Preview/ })
+      .getAttribute('target'),
+  ).toBe('_blank');
 });

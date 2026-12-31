@@ -28,7 +28,7 @@ import {
   type GenerationStage,
 } from './error-detail';
 import {
-  partialThemeConfigSchema,
+  themeAxesSchema,
   resolveThemeConfig,
   type ThemeConfig,
 } from './theme-config';
@@ -49,7 +49,7 @@ const directionSchema = z.strictObject({
   changes: z.array(
     z.enum([
       ...Object.keys(defaultTokens),
-      ...Object.keys(partialThemeConfigSchema.shape),
+      ...Object.keys(themeAxesSchema.shape),
     ]),
   ),
   polarity: z.enum(['light', 'dark']),
@@ -64,7 +64,7 @@ const directionSchema = z.strictObject({
     '--tw-radius': z.string().max(10),
   }),
   googleFonts: z.array(z.enum(fontFamilies)).length(3),
-  themeConfig: partialThemeConfigSchema.required(),
+  themeConfig: themeAxesSchema,
   pages: z.strictObject({
     home: direction,
     events: direction,

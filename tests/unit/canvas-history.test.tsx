@@ -111,9 +111,13 @@ it('renders text-only version rows with creation time, independent Working/Publi
   expect(select).not.toHaveBeenCalled();
 
   expect(
-    screen.getByRole<HTMLButtonElement>('button', { name: 'Use v3' }).disabled,
+    screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Work on this version v3',
+    }).disabled,
   ).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Use v1' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Work on this version v1' }),
+  );
   expect(select).toHaveBeenCalledWith('one');
 
   // Both Working and Published badges can appear independently on the same row.
@@ -129,9 +133,11 @@ it('renders text-only version rows with creation time, independent Working/Publi
   const updatedItems = screen.getAllByRole('listitem');
   expect(within(updatedItems[0]).getByText('Working')).toBeDefined();
   expect(within(updatedItems[0]).getByText('Published')).toBeDefined();
-  // Active generation disables Use version.
+  // Active generation disables Work on this version.
   expect(
-    screen.getByRole<HTMLButtonElement>('button', { name: 'Use v1' }).disabled,
+    screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Work on this version v1',
+    }).disabled,
   ).toBe(true);
   expect(
     screen
@@ -334,7 +340,9 @@ it('shows a cancellable discard warning before using another version when unsave
     />,
   );
 
-  fireEvent.click(screen.getByRole('button', { name: 'Use v1' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Work on this version v1' }),
+  );
   expect(select).not.toHaveBeenCalled();
 
   const dialog = screen.getByRole('alertdialog', { hidden: true });
@@ -355,7 +363,9 @@ it('shows a cancellable discard warning before using another version when unsave
       ?.hasAttribute('data-open'),
   ).toBeFalsy();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Use v1' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Work on this version v1' }),
+  );
   const confirmDialog = screen.getByRole('alertdialog', { hidden: true });
   expect(confirmDialog.hasAttribute('data-open')).toBe(true);
   fireEvent.click(

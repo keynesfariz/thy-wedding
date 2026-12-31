@@ -5,11 +5,11 @@ import type { createSupabaseServerClient } from '@/lib/supabase/server';
 import { vibePresets } from './generation';
 import { loadDesignStructure } from './structure';
 import { structuredStyle, validateManualStyle } from './manual';
-import { partialThemeConfigSchema, resolveThemeConfig } from './theme-config';
+import { themeConfigSchema, resolveThemeConfig } from './theme-config';
 
 const inputSchema = z.strictObject({
   preview: structuredStyle
-    .extend({ themeConfig: partialThemeConfigSchema.required() })
+    .extend({ themeConfig: themeConfigSchema })
     .transform((input, ctx) => {
       const result = validateManualStyle(input);
       if (!result.ok) {

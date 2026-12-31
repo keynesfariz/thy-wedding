@@ -27,8 +27,9 @@ async function dismissNotice(page: Page, message: string) {
 }
 
 async function generate(page: Page, prompt: string) {
+  await tab(page, 'AI Generate');
   await page.getByRole('textbox', { name: 'Creative prompt' }).fill(prompt);
-  const submit = button(page, 'Generate (1 AI Credit)');
+  const submit = button(page, 'Generate Design');
   await submit.scrollIntoViewIfNeeded();
   await expect(submit).toBeInViewport({ ratio: 0.95 });
   const [response] = await Promise.all([
@@ -53,17 +54,24 @@ async function generate(page: Page, prompt: string) {
 
 async function repair(page: Page) {
   await page.getByRole('button', { name: /romantic/i }).click();
-  await page.getByRole('button', { name: /^Palette/ }).click();
+  await expect(button(page, 'Add reference')).toBeVisible();
+
   const aiDecides = page.getByRole('switch', { name: 'Let AI decide' });
-  await expect(aiDecides).toBeFocused();
+  await page.getByRole('tab', { name: 'AI Generate' }).press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Customize' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   const accent = page.getByRole('textbox', { name: 'Accent', exact: true });
   const before = await accent.inputValue();
+  await tab(page, 'AI Generate');
   await aiDecides.click();
   await button(page, 'Add color').click();
   await button(page, 'Remove color').click();
   const color = page.getByRole('textbox', { name: 'Color 1' });
   await color.fill('#862344');
   await color.press('Enter');
+  await tab(page, 'Customize');
   await expect(accent).toHaveValue(before);
   await expect(page.getByText('Unsaved changes')).toHaveCount(0);
   const repaired = await generate(page, 'Rose garden');
@@ -77,8 +85,8 @@ async function repair(page: Page) {
     'data-working-version',
     repaired.last.versionId!,
   );
-  await expect(working(page)).toHaveText('History · v2 · ai');
-  await expect(page.getByText('Starter: 0 • Wallet: 1')).toBeVisible();
+  await expect(working(page)).toHaveText('History · v2');
+  await expect(button(page, '1 AI Credit')).toBeVisible();
   const { data } = await db
     .from('generation_runs')
     .select('status,credit_source,repair_retry_triggered')
@@ -107,7 +115,7 @@ async function refund(page: Page, owner: string) {
     page.getByRole('status').filter({ hasText: feedback }).first(),
   ).toBeVisible();
   await dismissNotice(page, feedback);
-  await expect(working(page)).toHaveText('History · v2 · ai');
+  await expect(working(page)).toHaveText('History · v2');
   await expect(
     page.getByRole('textbox', { name: 'Creative prompt' }),
   ).toHaveValue('Unusable CSS');
@@ -145,7 +153,7 @@ async function previewMatrix(page: Page) {
       );
     else await expect(iframe).toHaveCSS('width', '390px');
     await checkPages(page, 'My Wedding', /Ari.*Lee/, /\b(Jane|John)\b/);
-    await checkPages(page, 'Gallery Demo', /Jane.*John/, /\b(Ari|Lee)\b/);
+    await checkPages(page, 'Demo', /Jane.*John/, /\b(Ari|Lee)\b/);
   }
   await button(page, 'Home').click();
 }
@@ -168,7 +176,7 @@ async function checkPages(
     await button(page, name).click();
     await expect(frame(page).locator(selector)).toBeVisible();
     await expect(stage(page)).toHaveCSS('--tw-accent', '#862344');
-    if (name === 'FAQ' && mode === 'Gallery Demo')
+    if (name === 'FAQ' && mode === 'Demo')
       await expect(frame(page).locator('.tw-faq-question').first()).toHaveCSS(
         'letter-spacing',
         '1px',
@@ -185,15 +193,15 @@ const frame = (page: Page) =>
   page.locator('iframe[title="Invitation preview"]').contentFrame();
 const stage = (page: Page) => frame(page).locator('.tw-invitation-root');
 
-async function openSection(page: Page, name: string) {
-  const trigger = button(page, name);
-  if ((await trigger.getAttribute('aria-expanded')) !== 'true') {
-    await trigger.click();
-  }
+async function tab(page: Page, name: string) {
+  await page.getByRole('tab', { name }).click();
 }
-
+async function chooseFont(page: Page) {
+  await page.getByRole('combobox', { name: 'Display font' }).click();
+  await page.getByRole('option', { name: 'Fraunces' }).click();
+}
 async function customize(page: Page, mobile: boolean) {
-  await openSection(page, 'Advanced CSS & External AI');
+  await tab(page, 'External CSS');
   const field = page.getByRole('textbox', { name: 'Advanced CSS' });
   const clean = await field.inputValue();
   await field.fill(
@@ -204,38 +212,40 @@ async function customize(page: Page, mobile: boolean) {
   await expect(names).toHaveCSS('font-family', 'serif');
   await field.fill('#tw-hero{');
   await expect(page.getByText(/last valid CSS/)).toBeVisible();
-  await openSection(page, 'Layout');
+  await tab(page, 'Customize');
   await page.getByRole('radio', { name: 'Editorial Left' }).click();
   await page
     .getByRole('radiogroup', { name: 'Hero' })
     .getByRole('radio', { name: 'Editorial Arch' })
     .click();
-  await openSection(page, 'Decoration');
   await page
     .getByRole('radiogroup', { name: 'Motif' })
     .getByRole('radio', { name: 'Batik Border' })
     .click();
-  await openSection(page, 'Colors');
   const color = page.getByRole('textbox', { name: 'Accent', exact: true });
   await color.fill('#216135');
   await color.press('Enter');
-  await openSection(page, 'Typography');
-  await page.getByLabel('Display font').selectOption('Fraunces');
-  await openSection(page, 'Motion');
+  await chooseFont(page);
   await page
     .getByRole('radiogroup', { name: 'Motion preset' })
     .getByRole('radio', { name: /Editorial/ })
     .click();
 
+  const duration = page.getByRole('slider', { name: 'Animation duration' });
+  await duration.press('ArrowLeft');
+
+  await expect(page.getByText('0.75s')).toBeVisible();
+  expect(
+    await page
+      .getByRole('tabpanel', { name: 'Customize' })
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  await expect(stage(page)).toHaveCSS('--tw-motion-duration', '750ms');
   await expect(stage(page)).toHaveCSS('--tw-accent', '#216135');
   await expect(stage(page)).toHaveAttribute('data-tw-hero', 'editorial-arch');
   await expect(stage(page)).toHaveAttribute('data-tw-motif', 'batik-border');
   await expect(stage(page)).toHaveAttribute('data-tw-motion', 'editorial');
-  await expect(
-    page
-      .getByRole('region', { name: 'Customize' })
-      .getByText('Unsaved changes'),
-  ).toBeVisible();
+  await expect(page.getByText('Unsaved changes')).toBeVisible();
 
   await expect(names).toHaveCSS('font-family', /Fraunces/);
   await expect(frame(page).locator('.tw-section-rule').first()).toHaveCSS(
@@ -246,7 +256,11 @@ async function customize(page: Page, mobile: boolean) {
     'text-align',
     'left',
   );
-  await expect(button(page, 'Save version')).toBeDisabled();
+  await expect(button(page, 'Save Version')).toBeDisabled();
+  await tab(page, 'External CSS');
+  await expect(
+    page.getByRole('region', { name: 'Prompt Context Summary' }),
+  ).toContainText('Fraunces');
   await field.fill(clean);
   if (mobile) await button(page, 'Close controls').click();
   await expect(
@@ -263,7 +277,7 @@ async function customize(page: Page, mobile: boolean) {
   );
   if (mobile) await button(page, 'Edit Design').click();
 
-  await openSection(page, 'Advanced CSS & External AI');
+  await tab(page, 'External CSS');
   const css = page.getByRole('textbox', { name: 'Advanced CSS' });
   const raw = await css.inputValue();
   await css.fill(raw + '#tw-hero {letter-spacing:2px}');
@@ -271,8 +285,8 @@ async function customize(page: Page, mobile: boolean) {
     'letter-spacing',
     '2px',
   );
-  await button(page, 'Save version').click();
-  await expect(working(page)).toHaveText('History · v3 · manual');
+  await button(page, 'Save Version').click();
+  await expect(working(page)).toHaveText('History · v3');
   const v3Id = await working(page).getAttribute('data-working-version');
   const { data: v3Row } = await db
     .from('design_versions')
@@ -284,6 +298,7 @@ async function customize(page: Page, mobile: boolean) {
     hero: 'editorial-arch',
     motif: 'batik-border',
     motion: 'editorial',
+    motionDuration: 750,
   });
 
   await dismissNotice(page, 'Saved as a new Design Version');
@@ -304,7 +319,7 @@ async function customize(page: Page, mobile: boolean) {
       page.getByText('Removed an invalid or unsafe ' + reason + '.'),
     ).toBeVisible();
   }
-  await expect(button(page, 'Save version')).toBeDisabled();
+  await expect(button(page, 'Save Version')).toBeDisabled();
   await expect(frame(page).locator('#tw-hero')).toHaveCSS(
     'letter-spacing',
     '2px',
@@ -317,8 +332,8 @@ async function customize(page: Page, mobile: boolean) {
     'letter-spacing',
     '3px',
   );
-  await button(page, 'Save version').click();
-  await expect(working(page)).toHaveText('History · v4 · manual');
+  await button(page, 'Save Version').click();
+  await expect(working(page)).toHaveText('History · v4');
   await expect(stage(page)).toHaveAttribute('data-tw-hero', 'editorial-arch');
   const response = await page.request.get(
     '/api/designs/' +
@@ -335,7 +350,7 @@ async function customize(page: Page, mobile: boolean) {
 }
 
 async function branch(page: Page, parent: string, mobile: boolean) {
-  await openSection(page, 'Colors');
+  await tab(page, 'Customize');
   await page.getByRole('textbox', { name: 'Corner radius' }).fill('22px');
   await expect(stage(page)).toHaveCSS('--tw-radius', '22px');
   if (mobile) await button(page, 'Close controls').click();
@@ -353,20 +368,20 @@ async function branch(page: Page, parent: string, mobile: boolean) {
 
   // Use v2 with unsaved edits shows discard warning; cancel keeps v4, confirm switches to v2.
   await working(page).click();
-  await button(page, 'Use v2').click();
+  await button(page, 'Work on this version v2').click();
   const discardDialog = page.getByRole('alertdialog');
   await expect(discardDialog).toBeVisible();
   await discardDialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(working(page)).toHaveText('History · v4 · manual');
+  await expect(working(page)).toHaveText('History · v4');
 
-  await button(page, 'Use v2').click();
+  await button(page, 'Work on this version v2').click();
   await page
     .getByRole('alertdialog')
     .getByRole('button', { name: 'Discard and use v2' })
     .click();
   await expect(working(page)).toHaveAttribute('data-working-version', parent);
   if (mobile) await button(page, 'Edit Design').click();
-  await openSection(page, 'Layout');
+  await tab(page, 'Customize');
   const arch = page.getByRole('radio', { name: 'Editorial Arch' });
   await expect(page.getByText(/1 AI Credit refunded/)).toHaveCount(0);
   if (mobile) {
@@ -375,11 +390,10 @@ async function branch(page: Page, parent: string, mobile: boolean) {
     await arch.tap();
   } else await arch.press('Space');
   await expect(arch).toBeChecked();
-  await openSection(page, 'Typography');
-  await page.getByLabel('Display font').selectOption('Fraunces');
+  await chooseFont(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(stage(page)).toHaveAttribute('data-tw-hero', 'editorial-arch');
-  await openSection(page, 'Advanced CSS & External AI');
+  await tab(page, 'External CSS');
   const styles = page.getByRole('textbox', { name: 'Advanced CSS' });
   await styles.fill(
     (await styles.inputValue()) + '#tw-hero{letter-spacing:3px}',
@@ -394,9 +408,12 @@ async function branch(page: Page, parent: string, mobile: boolean) {
     page,
     'Generation failed. Select Generate to retry. 1 AI Credit refunded.',
   );
-  await expect(working(page)).toHaveText('History · v2 · ai');
+  await expect(working(page)).toHaveText('History · v2');
+  await tab(page, 'Customize');
   await expect(arch).toBeChecked();
-  await expect(page.getByLabel('Display font')).toHaveValue('Fraunces');
+  await expect(
+    page.getByRole('combobox', { name: 'Display font' }),
+  ).toContainText('Fraunces');
   const revision = await generate(
     page,
     'More romantic. Navy border and accent',
@@ -407,7 +424,7 @@ async function branch(page: Page, parent: string, mobile: boolean) {
     'sanitizing',
     'completed',
   ]);
-  await expect(working(page)).toHaveText('History · v5 · ai');
+  await expect(working(page)).toHaveText('History · v5');
   await expect(frame(page).locator('#tw-hero')).toHaveCSS(
     'letter-spacing',
     '3px',
@@ -486,11 +503,11 @@ async function checkEditor(
   );
   if (page.viewportSize()!.width === 390)
     await button(page, 'Edit Design').click();
-  await openSection(page, 'Colors');
+  await tab(page, 'Customize');
   await page.getByRole('textbox', { name: 'Corner radius' }).fill('24px');
   await expect(stage(page)).toHaveCSS('--tw-radius', '24px');
-  await button(page, 'Save version').click();
-  await expect(working(page)).toHaveText('History · v6 · manual');
+  await button(page, 'Save Version').click();
+  await expect(working(page)).toHaveText('History · v6');
 }
 
 for (const width of [1280, 390]) {
@@ -520,8 +537,8 @@ for (const width of [1280, 390]) {
         await button(page, 'New Design').click();
         await page.getByRole('link', { name: /Open Canvas/ }).click();
         if (mobile) await button(page, 'Edit Design').tap();
-        await expect(button(page, 'Generate (1 AI Credit)')).toBeDisabled();
-        await openSection(page, 'CSS lanjutan & AI eksternal');
+        await expect(button(page, 'Generate Design')).toBeDisabled();
+        await tab(page, 'CSS eksternal');
         const cssOverrides = await page
           .getByRole('textbox', { name: 'CSS lanjutan' })
           .inputValue();
@@ -536,15 +553,15 @@ for (const width of [1280, 390]) {
           JSON.stringify({ ...style, themeConfig: { hero: 'bad' } }),
         );
         await expect(page.getByText(/Periksa themeConfig.hero/)).toBeVisible();
-        await expect(button(page, 'Save version')).toBeDisabled();
+        await expect(button(page, 'Save Version')).toBeDisabled();
         await field.fill(JSON.stringify(style));
         await expect(stage(page)).toHaveAttribute(
           'data-tw-hero',
           'editorial-arch',
         );
         await expect(stage(page)).toHaveCSS('--tw-radius', '27px');
-        await button(page, 'Save version').click();
-        await expect(working(page)).toHaveText('History · v2 · manual');
+        await button(page, 'Save Version').click();
+        await expect(working(page)).toHaveText('History · v2');
         await page.reload();
         await expect(stage(page)).toHaveAttribute(
           'data-tw-hero',
@@ -603,16 +620,16 @@ for (const width of [1280, 390]) {
         );
         await button(page, 'New Design').click();
         await page.getByRole('link', { name: /Open Canvas/ }).click();
-        await expect(working(page)).toHaveText('History · v1 · starter');
+        await expect(working(page)).toHaveText('History · v1');
         if (mobile) await button(page, 'Edit Design').click();
         const version = await repair(page);
         await refund(page, ownerUserId);
         if (mobile) await button(page, 'Close controls').click();
-        await expect(page.getByText('Starter: 0 • Wallet: 1')).toBeVisible();
+        await expect(button(page, '1 AI Credit')).toBeVisible();
         await previewMatrix(page);
         if (mobile) await button(page, 'Edit Design').click();
         await customize(page, mobile);
-        await expect(page.getByText('Starter: 0 • Wallet: 1')).toBeVisible();
+        await expect(button(page, '1 AI Credit')).toBeVisible();
         const { data } = await db
           .from('ai_credit_transactions')
           .select('delta,bucket')

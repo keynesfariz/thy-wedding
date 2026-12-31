@@ -25,7 +25,7 @@ test('authenticated Canvas and standalone Demo isolate styles, names and Guest a
   await expect(
     page.getByRole('separator', { name: 'Resize controls' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Gallery Demo' }).click();
+  await page.getByRole('button', { name: 'Demo' }).click();
   await expect(frame.locator('#tw-hero')).toContainText('Jane');
   await expect(frame.locator('body')).not.toContainText('Sam');
   await expect(frame.locator('.tw-hero-img')).toHaveJSProperty(

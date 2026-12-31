@@ -4,28 +4,26 @@ import {
   useEffect,
   useTransition,
   type ReactNode,
-  type RefObject,
 } from 'react';
 import { Textarea as TextareaPrimitive } from '@ui-sdk/react/textarea';
-import { ChevronDown } from 'lucide-react';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import type { PreviewStyle } from './frame';
 import { saveManualVersion } from './save';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
 import { toast } from '@/components/ui/toast';
 import { FieldGroup, Field, FieldLabel } from '@/components/ui/field';
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@/components/ui/native-select';
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectValue,
+  SelectGroup,
+} from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { fontFamilies } from '@/components/invitation/fonts';
+import { fontFamilies, fontStylesheet } from '@/components/invitation/fonts';
 import { compileTokens, defaultTokens } from '@/lib/designs/tokens';
 import {
   validateManualStyle,
@@ -33,12 +31,12 @@ import {
 } from '@/lib/designs/manual';
 import { sanitizeDesign } from '@/lib/designs/sanitize';
 import { starterCss } from '@/lib/designs/starter';
-import { buildExternalPrompt } from '@/lib/designs/prompt';
+import { buildExternalPrompt, promptBrief } from '@/lib/designs/prompt';
 import {
   resolveThemeConfig,
   type ThemeConfig,
 } from '@/lib/designs/theme-config';
-import { Palette } from './composer';
+
 import { MotionControls } from './motion-controls';
 import { styleCopy, diagnostic } from './style-copy';
 import { Swatch } from './swatch';
@@ -55,104 +53,72 @@ const colors = {
 };
 const slots = ['display', 'body', 'script'];
 
-function CanvasSection({
-  title,
-  defaultOpen = false,
-  open,
-  onOpenChange,
-  children,
-}: {
-  title: string;
-  defaultOpen?: boolean;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <Collapsible
-      defaultOpen={open === undefined ? defaultOpen : undefined}
-      open={open}
-      onOpenChange={onOpenChange}
-      className="rounded-lg border">
-      <CollapsibleTrigger className="hover:bg-muted focus-visible:ring-ring flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm font-medium focus-visible:ring-2 [&[data-open]>svg]:rotate-180">
-        <span>{title}</span>
-        <ChevronDown aria-hidden className="size-4 transition-transform" />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="flex flex-col gap-4 border-t p-3">
-        {children}
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
-
 function ColorControls({
   tokens,
   update,
-  palette,
-  onPaletteChange,
-  containerRef,
-}: {
-  tokens: Record<string, string>;
-  update: (token: string, value: string) => void;
-  palette?: string[];
-  onPaletteChange?: (value: string[]) => void;
-  containerRef?: RefObject<HTMLDivElement | null>;
-}) {
+}: Pick<EditorDraft, 'tokens' | 'update'>) {
   return (
-    <div
-      ref={containerRef}
-      tabIndex={-1}
-      className="flex flex-col gap-4 outline-none">
-      {palette && onPaletteChange && (
-        <Palette value={palette} change={onPaletteChange} />
-      )}
-      <FieldGroup className="grid min-w-0 grid-cols-2 gap-4">
-        {Object.entries(colors).map(([name, label]) => (
-          <Swatch
-            key={name}
-            label={label}
-            value={tokens['--tw-' + name]}
-            change={(value) => update('--tw-' + name, value)}
-          />
-        ))}
-        <Field className="min-w-0 gap-1">
-          <FieldLabel htmlFor="radius">Corner radius</FieldLabel>
-          <Input
-            id="radius"
-            value={tokens['--tw-radius']}
-            onChange={(e) => update('--tw-radius', e.target.value)}
-          />
-        </Field>
-      </FieldGroup>
-    </div>
+    <FieldGroup className="grid min-w-0 grid-cols-2 gap-4">
+      {Object.entries(colors).map(([name, label]) => (
+        <Swatch
+          key={name}
+          label={label}
+          value={tokens['--tw-' + name]}
+          change={(value) => update('--tw-' + name, value)}
+        />
+      ))}
+      <Field className="min-w-0 gap-1">
+        <FieldLabel htmlFor="radius">Corner radius</FieldLabel>
+        <Input
+          id="radius"
+          value={tokens['--tw-radius']}
+          onChange={(e) => update('--tw-radius', e.target.value)}
+        />
+      </Field>
+    </FieldGroup>
   );
 }
 
 function TypographyControls({
   tokens,
   update,
-}: {
-  tokens: Record<string, string>;
-  update: (token: string, value: string) => void;
-}) {
+}: Pick<EditorDraft, 'tokens' | 'update'>) {
   return (
     <FieldGroup className="flex flex-col gap-3">
+      <link
+        rel="stylesheet"
+        href={
+          fontStylesheet(slots.map((slot) => tokens['--tw-font-' + slot])) ??
+          undefined
+        }
+      />
       {slots.map((slot) => (
         <Field key={slot} orientation="horizontal">
           <FieldLabel htmlFor={slot}>
             {slot[0].toUpperCase() + slot.slice(1)} font
           </FieldLabel>
-          <NativeSelect
-            className="ml-auto max-w-3/5"
-            id={slot}
+          <Select
+            items={fontFamilies}
             value={tokens['--tw-font-' + slot]}
-            onChange={(e) => update('--tw-font-' + slot, e.target.value)}>
-            {fontFamilies.map((f) => (
-              <NativeSelectOption key={f} value={f}>
-                {f}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            onValueChange={(value) => {
+              if (value) update('--tw-font-' + slot, value);
+            }}>
+            <SelectTrigger
+              id={slot}
+              className="ml-auto max-w-3/5 min-w-0"
+              style={{ fontFamily: tokens['--tw-font-' + slot] }}>
+              <SelectValue className="truncate" />
+            </SelectTrigger>
+            <SelectContent className="w-60">
+              <SelectGroup>
+                {fontFamilies.map((f) => (
+                  <SelectItem key={f} value={f} style={{ fontFamily: f }}>
+                    {f}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
         </Field>
       ))}
     </FieldGroup>
@@ -172,11 +138,6 @@ type Props = {
   composer?: Parameters<typeof buildExternalPrompt>[2];
   preview: (style: PreviewStyle) => void;
   full: boolean;
-  palette?: string[];
-  onPaletteChange?: (value: string[]) => void;
-  colorsOpen?: boolean;
-  onColorsOpenChange?: (open: boolean) => void;
-  colorsRef?: RefObject<HTMLDivElement | null>;
 };
 
 function useDebouncedCss(css: string) {
@@ -200,7 +161,7 @@ function Diagnostics({
     <div
       id="css-status"
       role="status"
-      className="text-muted-foreground text-sm">
+      className="text-muted-foreground max-h-24 overflow-y-auto text-sm">
       {!result && styleCopy(locale).checking}
       {result && !result.ok && (
         <p className="text-destructive">
@@ -216,27 +177,72 @@ function Diagnostics({
   );
 }
 
+function PromptContext({
+  composer,
+  draft,
+}: {
+  composer: NonNullable<Props['composer']>;
+  draft: EditorDraft;
+}) {
+  const brief = promptBrief(composer);
+  const theme = draft.themeConfig;
+  const tokens = draft.current.tokens;
+  const rows = {
+    Prompt: brief.prompt || 'No prompt',
+    Vibes: brief.vibes.join(', ') || 'No vibes selected',
+    References: brief.images + ' (attach separately)',
+    Palette: Array.isArray(brief.palette)
+      ? brief.palette.join(', ')
+      : brief.palette,
+    Layout: [theme.hero, theme.header, theme.cards, theme.nav].join(' · '),
+    Motif: theme.motif,
+    Colors: Object.entries(colors)
+      .map(([key, label]) => label + ' ' + tokens['--tw-' + key])
+      .join(' · '),
+    Radius: tokens['--tw-radius'],
+    Typography: slots.map((slot) => tokens['--tw-font-' + slot]).join(' · '),
+    Motion:
+      theme.motion +
+      (theme.motionDuration ? ' · ' + theme.motionDuration + 'ms' : ''),
+  };
+  return (
+    <section
+      aria-labelledby="prompt-context"
+      className="bg-muted rounded-xl p-4">
+      <h3 id="prompt-context" className="font-medium">
+        Prompt Context Summary
+      </h3>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-2 text-xs">
+        {Object.entries(rows).map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="wrap-anywhere">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 function AdvancedCssControls({
   draft,
   structure,
-  current,
   composer,
 }: {
   composer?: Props['composer'];
   draft: EditorDraft;
   structure: Props['structure'];
-  current: Parameters<typeof buildExternalPrompt>[1];
 }) {
   const copy = styleCopy(structure.locale);
   const { raw, changeCss, result } = draft;
   const invalid = result?.ok === false;
   return (
     <div className="flex flex-col gap-3">
+      {composer && <PromptContext composer={composer} draft={draft} />}
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
           variant="outline"
-          onClick={() => copyPrompt(structure, current, composer)}>
+          onClick={() => copyPrompt(structure, draft.current, composer)}>
           {copy.copy}
         </Button>
       </div>
@@ -270,69 +276,93 @@ export function EditorPanel({
   full,
   draft,
   composer,
-  palette,
-  onPaletteChange,
-  colorsOpen,
-  onColorsOpenChange,
-  colorsRef,
-}: Omit<Props, 'preview'> & { draft: EditorDraft }) {
+  generate,
+}: Omit<Props, 'preview'> & { draft: EditorDraft; generate?: ReactNode }) {
   const { tokens, update, themeConfig, updateTheme, result, dirty } = draft;
-  const current = draft.current;
-
+  const [mode, setMode] = useState(generate ? 'ai' : 'manual');
   return (
-    <section aria-label="Customize" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Customize</h2>
-        {dirty && <Badge variant="secondary">Unsaved changes</Badge>}
+    <Tabs
+      value={mode}
+      onValueChange={(value) => {
+        if (value) setMode(value);
+      }}
+      className="h-full min-h-0 gap-0">
+      <div className="border-b px-3 py-4">
+        <TabsList
+          aria-label="Design controls"
+          variant="default"
+          className="**:aria-selected:bg-background **:aria-selected:text-foreground w-full **:aria-selected:shadow-xs">
+          {generate && <TabsTrigger value="ai">AI Generate</TabsTrigger>}
+          <TabsTrigger value="manual">Customize</TabsTrigger>
+          <TabsTrigger value="css">
+            {styleCopy(structure.locale).section}
+          </TabsTrigger>
+        </TabsList>
       </div>
-      <CanvasSection title="Layout">
-        <LayoutControls theme={themeConfig} onChange={updateTheme} />
-      </CanvasSection>
-      <CanvasSection title="Decoration">
-        <DecorationControls theme={themeConfig} onChange={updateTheme} />
-      </CanvasSection>
-      <CanvasSection
-        title="Colors"
-        defaultOpen
-        open={colorsOpen}
-        onOpenChange={onColorsOpenChange}>
-        <ColorControls
-          tokens={tokens}
-          update={update}
-          palette={palette}
-          onPaletteChange={onPaletteChange}
-          containerRef={colorsRef}
-        />
-      </CanvasSection>
-      <CanvasSection title="Typography">
-        <TypographyControls tokens={tokens} update={update} />
-      </CanvasSection>
-      <CanvasSection title="Motion">
-        <MotionControls
-          value={themeConfig.motion}
-          onChange={(motion) => updateTheme('motion', motion)}
-        />
-      </CanvasSection>
-      <CanvasSection title={styleCopy(structure.locale).section}>
+      {generate && (
+        <TabsContent keepMounted value="ai" className="min-h-0">
+          {generate}
+        </TabsContent>
+      )}
+      <TabsContent
+        value="manual"
+        className="min-h-0 divide-y overflow-y-auto p-6 *:flex *:flex-col *:gap-4 *:py-6 *:first:pt-0 *:last:pb-0 [&_h3]:font-semibold">
+        <section>
+          <h3>Layout</h3>
+          <LayoutControls theme={themeConfig} onChange={updateTheme} />
+        </section>
+        <section>
+          <h3 className="sr-only">Motif</h3>
+          <DecorationControls theme={themeConfig} onChange={updateTheme} />
+        </section>
+        <section>
+          <h3>Colors</h3>
+          <ColorControls tokens={tokens} update={update} />
+        </section>
+        <section>
+          <h3>Typography</h3>
+          <TypographyControls tokens={tokens} update={update} />
+        </section>
+        <section>
+          <h3>Motion</h3>
+          <MotionControls
+            theme={themeConfig}
+            onChange={(motion, duration) => {
+              updateTheme('motion', motion);
+              updateTheme('motionDuration', duration);
+            }}
+          />
+        </section>
+      </TabsContent>
+      <TabsContent value="css" className="min-h-0 overflow-y-auto p-6">
         <AdvancedCssControls
           draft={draft}
           structure={structure}
-          current={current}
           composer={composer}
         />
-      </CanvasSection>
-      <Save
-        pending={draft.saving}
-        start={draft.startSaving}
-        disabled={!result?.ok}
-        full={full}
-        draft={{
-          designId,
-          parentVersionId: version.id,
-          ...draft.snapshot,
-        }}
-      />
-    </section>
+      </TabsContent>
+      {mode !== 'ai' && (
+        <footer className="bg-background sticky bottom-0 border-t px-6 py-3">
+          {!generate && dirty && (
+            <Badge variant="secondary">Unsaved changes</Badge>
+          )}
+          {mode === 'manual' && (
+            <Diagnostics locale={structure.locale} result={result} />
+          )}
+          <Save
+            pending={draft.saving}
+            start={draft.startSaving}
+            disabled={!result?.ok}
+            full={full}
+            draft={{
+              designId,
+              parentVersionId: version.id,
+              ...draft.snapshot,
+            }}
+          />
+        </footer>
+      )}
+    </Tabs>
   );
 }
 
@@ -371,16 +401,14 @@ function Save({
     });
   }
   return (
-    <div className="flex flex-col gap-1.5 pt-1">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       {full && (
         <p role="status">This Design has reached the 50-version limit.</p>
       )}
+      <p className="text-muted-foreground text-xs">0 AI Credits</p>
       <Button disabled={disabled || pending || full} onClick={save}>
-        Save version
+        Save Version
       </Button>
-      <p className="text-muted-foreground text-xs">
-        0 AI Credits · Your previous versions stay in History.
-      </p>
     </div>
   );
 }
@@ -510,7 +538,7 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
       setDraft((d) => ({
         ...d,
         edited: true,
-        manualVariants: d.manualVariants || axis !== 'motion',
+        manualVariants: d.manualVariants || !axis.startsWith('motion'),
         themeConfig: { ...d.themeConfig, [axis]: value },
       }));
     },

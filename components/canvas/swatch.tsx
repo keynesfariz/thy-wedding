@@ -10,10 +10,10 @@ import {
 } from '@ui-sdk/react/color-picker';
 import { Field, FieldLabel } from '@/components/ui/field';
 import {
-  Collapsible,
-  CollapsibleTrigger,
-  CollapsibleContent,
-} from '@/components/ui/collapsible';
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from '@/components/ui/popover';
 
 const thumb =
   'size-4 -translate-1/2 rounded-full border-2 border-background bg-(--color-picker-color) shadow-sm ring-1 ring-foreground focus-visible:ring-4';
@@ -34,20 +34,23 @@ export function Swatch({
         aria-label={label + ' color'}
         value={value}
         onValueChange={change}>
-        <Collapsible>
+        <Popover>
           <div className="flex items-center gap-2">
-            <CollapsibleTrigger
+            <PopoverTrigger
               aria-label={'Pick ' + label}
               className="shrink-0 rounded-full">
               <ColorPickerSwatch className="block size-8 rounded-full border bg-(--color-picker-color)" />
-            </CollapsibleTrigger>
+            </PopoverTrigger>
             <ColorPickerInput
               id={id}
               aria-label={label}
               className="h-9 w-full min-w-0 border-b font-mono text-sm"
             />
           </div>
-          <CollapsibleContent className="flex flex-col gap-3 px-2 py-4">
+          <PopoverContent
+            aria-label={label}
+            side="bottom"
+            className="flex w-52 flex-col gap-3 p-4">
             <ColorPickerArea className="relative h-24 bg-(image:--color-area-background)">
               <ColorPickerAreaThumb className={thumb} />
             </ColorPickerArea>
@@ -56,8 +59,8 @@ export function Swatch({
               className="relative h-4 bg-(image:--color-slider-background)">
               <ColorPickerSliderThumb className={thumb} />
             </ColorPickerSlider>
-          </CollapsibleContent>
-        </Collapsible>
+          </PopoverContent>
+        </Popover>
       </ColorPicker>
     </Field>
   );

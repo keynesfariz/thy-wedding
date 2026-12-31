@@ -1,5 +1,5 @@
 const en = {
-  section: 'Advanced CSS & External AI',
+  section: 'External CSS',
   copy: 'Copy prompt',
   copied: 'Prompt copied',
   clipboard: 'Clipboard unavailable. Allow clipboard access to copy.',
@@ -8,7 +8,6 @@ const en = {
   checking: 'Checking styles…',
   instructions:
     'Edit CSS or paste CSS with :root tokens or JSON from the copied prompt. Valid styles preview automatically.',
-  references: 'References',
   private: 'Private references',
   send: 'Send up to three images to Gemini for this design. Detach to keep a file for later.',
   reference: 'Reference',
@@ -18,7 +17,7 @@ const en = {
   used: 'used',
 };
 const id: typeof en = {
-  section: 'CSS lanjutan & AI eksternal',
+  section: 'CSS eksternal',
   copy: 'Salin prompt',
   copied: 'Prompt disalin',
   clipboard: 'Izinkan akses papan klip untuk menyalin prompt.',
@@ -27,7 +26,6 @@ const id: typeof en = {
   checking: 'Memeriksa gaya…',
   instructions:
     'Edit CSS atau tempel CSS dengan token :root atau JSON dari prompt yang disalin. Gaya valid otomatis ditampilkan.',
-  references: 'Referensi',
   private: 'Referensi pribadi',
   send: 'Kirim hingga tiga gambar ke Gemini untuk desain ini. Lepas pilihan agar berkas tetap tersedia.',
   reference: 'Referensi',

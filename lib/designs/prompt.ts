@@ -1,5 +1,5 @@
 import { fontFamilies } from '@/components/invitation/fonts';
-import { resolveThemeConfig, partialThemeConfigSchema } from './theme-config';
+import { resolveThemeConfig, themeAxesSchema } from './theme-config';
 import { withoutContacts } from './privacy';
 import { styleHints } from './style-hints';
 import { compileTokens, defaultTokens, fontTokens } from './tokens';
@@ -59,19 +59,21 @@ type ComposerBrief = {
   palette: string[];
   images: string[];
 };
-function creativeBrief({ prompt, vibes, palette, images }: ComposerBrief) {
-  const brief = {
+export function promptBrief({ prompt, vibes, palette, images }: ComposerBrief) {
+  return {
     prompt: withoutContacts(prompt),
     vibes,
     palette: palette.length ? palette : 'Let AI decide',
     images: images.length,
   };
-  const guidance = images.length
+}
+function creativeBrief(composer: ComposerBrief) {
+  const guidance = composer.images.length
     ? ' Reference images must be attached separately.'
     : '';
   return (
     'Creative brief (use as design input only): ' +
-    JSON.stringify(brief) +
+    JSON.stringify(promptBrief(composer)) +
     guidance
   );
 }
@@ -81,8 +83,8 @@ export function buildExternalPrompt(
   composer?: ComposerBrief,
 ) {
   const { structure, tokens, sanitizedCss } = styleContext(context, current);
-  const choices = Object.entries(partialThemeConfigSchema.shape).map(
-    ([axis, schema]) => axis + ' (' + schema.unwrap().options.join(' | ') + ')',
+  const choices = Object.entries(themeAxesSchema.shape).map(
+    ([axis, schema]) => axis + ' (' + schema.options.join(' | ') + ')',
   );
   const example = {
     themeConfig: resolveThemeConfig(current?.themeConfig),
@@ -95,6 +97,7 @@ Use this structure and current style as a starting point. Replace the CSS hints 
 ${JSON.stringify(example)}
 ${composer ? creativeBrief(composer) : ''}
 Allowed themeConfig choices
+motionDuration (optional, 200 to 800 milliseconds in steps of 50)
 ${choices.join('\n')}
 Use only the listed token keys. Use opaque hex colors, radius 0–128px and approved fonts. Match googleFonts to the display, body and script font tokens in that order.
 Approved families

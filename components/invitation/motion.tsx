@@ -9,6 +9,7 @@ type MotionPreset = ThemeConfig['motion'];
 
 type MotionContextValue = {
   preset: MotionPreset;
+  duration?: number;
   inert: boolean;
 };
 
@@ -38,6 +39,7 @@ const PRESET_CURVES: Record<
     stagger: 0.08,
     ease: [0.16, 1, 0.3, 1],
   },
+  dramatic: { y: 50, duration: 0.8, stagger: 0.13, ease: [0.2, 1, 0.24, 1] },
   expressive: {
     y: 30,
     duration: 0.72,
@@ -65,14 +67,16 @@ export function useMotionPreset(): MotionPreset {
 
 export function InvitationMotionProvider({
   preset,
+  duration,
   inert = false,
   children,
 }: {
   preset: MotionPreset;
+  duration?: number;
   inert?: boolean;
   children: ReactNode;
 }) {
-  const value = { preset, inert };
+  const value = { preset, duration, inert };
   if (inert || preset === 'none') {
     return (
       <MotionContext.Provider value={value}>{children}</MotionContext.Provider>
@@ -98,7 +102,7 @@ export function MotionReveal({
   className?: string;
   delayIndex?: number;
 }) {
-  const { preset, inert } = useContext(MotionContext);
+  const { preset, duration, inert } = useContext(MotionContext);
   if (preset === 'none') {
     return <div className={className}>{children}</div>;
   }
@@ -118,7 +122,7 @@ export function MotionReveal({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.15 }}
       transition={{
-        duration: curve.duration,
+        duration: duration ? duration / 1000 : curve.duration,
         delay: Math.min(delayIndex, 4) * curve.stagger,
         ease: curve.ease,
       }}>

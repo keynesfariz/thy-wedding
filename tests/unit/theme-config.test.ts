@@ -45,6 +45,7 @@ describe('theme-config', () => {
       'subtle',
       'editorial',
       'expressive',
+      'dramatic',
     ]);
     expect(defaultThemeConfig).toEqual({
       hero: 'split',

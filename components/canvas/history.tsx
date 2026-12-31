@@ -238,10 +238,10 @@ function HistoryRow({
         <Button
           variant="secondary"
           size="sm"
-          aria-label={'Use ' + number}
+          aria-label={'Work on this version ' + number}
           disabled={working || pending || busy}
           onClick={() => select(version)}>
-          Use version
+          Work on this version
         </Button>
         <Publish studio={studio} version={version} history />
       </FieldSet>
@@ -385,7 +385,7 @@ export function HistorySheet({
           />
         }>
         <HistoryIcon data-icon="inline-start" aria-hidden />
-        History · v{studio.working.version_number} · {studio.working.source}
+        History · v{studio.working.version_number}
       </SheetTrigger>
       <SheetContent
         side="right"

@@ -1,80 +1,72 @@
-'use client';
+import { Radio, RadioGroup } from '@ui-sdk/react/radio';
+import { Flame, Layers, Sparkles, Wind } from 'lucide-react';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import type { ThemeConfig } from '@/lib/designs/theme-config';
 
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-  FieldTitle,
-} from '@/components/ui/field';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { MOTION_VARIANTS, type ThemeConfig } from '@/lib/designs/theme-config';
-
-type MotionPreset = ThemeConfig['motion'];
-
-const MOTION_OPTIONS: Record<
-  MotionPreset,
-  { label: string; description: string }
-> = {
-  none: {
-    label: 'None',
-    description: 'Completely still across pages and sections.',
-  },
-  subtle: {
-    label: 'Subtle',
-    description: 'Soft fades and gentle lifts with restrained timing.',
-  },
-  editorial: {
-    label: 'Editorial',
-    description: 'Measured entrances and smooth page transitions.',
-  },
-  expressive: {
-    label: 'Expressive',
-    description: 'Pronounced glides, scale settles, and shared morphs.',
-  },
-};
+const presets = [
+  ['subtle', 'Subtle', Wind],
+  ['editorial', 'Editorial', Layers],
+  ['expressive', 'Expressive', Sparkles],
+  ['dramatic', 'Dramatic', Flame],
+] as const;
 
 export function MotionControls({
-  value,
+  theme,
   onChange,
 }: {
-  value: MotionPreset;
-  onChange: (motion: MotionPreset) => void;
+  theme: ThemeConfig;
+  onChange: (motion: ThemeConfig['motion'], duration: number) => void;
 }) {
+  const duration = theme.motionDuration ?? 800;
   return (
-    <FieldSet className="@container gap-3">
-      <FieldLegend variant="label" className="mb-0">
-        Motion preset
-      </FieldLegend>
+    <>
       <RadioGroup
         aria-label="Motion preset"
-        className="grid grid-cols-1 gap-2 @[380px]:grid-cols-2"
-        value={value}
+        className="grid grid-cols-2 gap-2"
+        value={theme.motion === 'none' ? null : theme.motion}
         onValueChange={(next) => {
-          if (MOTION_VARIANTS.includes(next as MotionPreset)) {
-            onChange(next as MotionPreset);
-          }
+          const preset = presets.find(([value]) => value === next);
+          if (preset) onChange(preset[0], duration);
         }}>
-        {MOTION_VARIANTS.map((preset) => {
-          const id = `tw-motion-${preset}`;
-          const option = MOTION_OPTIONS[preset];
-          return (
-            <FieldLabel key={preset} htmlFor={id}>
-              <Field orientation="horizontal" className="p-3">
-                <RadioGroupItem id={id} value={preset} />
-                <FieldContent>
-                  <FieldTitle>{option.label}</FieldTitle>
-                  <FieldDescription className="text-xs">
-                    {option.description}
-                  </FieldDescription>
-                </FieldContent>
-              </Field>
-            </FieldLabel>
-          );
-        })}
+        {presets.map(([value, label, Icon]) => (
+          <Radio
+            key={value}
+            value={value}
+            className="hover:bg-muted aria-checked:border-primary aria-checked:bg-secondary focus-visible:ring-ring flex items-center justify-center gap-1.5 rounded-lg border p-3 text-sm focus-visible:ring-2">
+            <Icon aria-hidden size={16} />
+            {label}
+          </Radio>
+        ))}
       </RadioGroup>
-    </FieldSet>
+      <Field>
+        <FieldLabel htmlFor="motion-duration">
+          Animation duration{' '}
+          <span aria-hidden className="ml-auto tabular-nums">
+            {(duration / 1000).toFixed(2)}s
+          </span>
+        </FieldLabel>
+        <Input
+          id="motion-duration"
+          type="range"
+          min={200}
+          max={800}
+          step={50}
+          value={String(duration)}
+          aria-valuetext={duration + ' milliseconds'}
+          className="accent-primary h-5 px-0"
+          onChange={(event) =>
+            onChange(
+              theme.motion === 'none' ? 'subtle' : theme.motion,
+              Number(event.target.value),
+            )
+          }
+        />
+        <div className="text-muted-foreground flex justify-between text-xs">
+          <span>Fast</span>
+          <span>Slow</span>
+        </div>
+      </Field>
+    </>
   );
 }

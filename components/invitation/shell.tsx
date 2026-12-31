@@ -164,14 +164,14 @@ function cssUrlEntries(urls: Record<string, string | undefined>) {
     return [[key, 'url("' + url + '")']];
   });
 }
-function mediaProperties(wedding: Wedding, page?: Page) {
-  return mediaStyle(
-    cssUrlEntries({
-      '--tw-logo-url': photo(wedding, wedding.logo_media_id),
-      '--tw-hero-photo': photo(wedding, wedding.hero_media_id),
-      ...(page ? { '--tw-banner-photo': bannerPhoto(wedding, page) } : {}),
-    }),
-  );
+function mediaProperties(wedding: Wedding, duration?: number, page?: Page) {
+  const entries = cssUrlEntries({
+    '--tw-logo-url': photo(wedding, wedding.logo_media_id),
+    '--tw-hero-photo': photo(wedding, wedding.hero_media_id),
+    ...(page ? { '--tw-banner-photo': bannerPhoto(wedding, page) } : {}),
+  });
+  if (duration) entries.push(['--tw-motion-duration', duration + 'ms']);
+  return mediaStyle(entries);
 }
 function Footer({ wedding }: { wedding: Wedding }) {
   const feature = wedding.features.footer;
@@ -201,9 +201,9 @@ export function InvitationLayoutShell({
   stylesheet: string;
   children: ReactNode;
 }) {
-  const media = mediaProperties(wedding);
   const text = copy[wedding.locale];
   const theme = resolveThemeConfig(wedding.theme);
+  const media = mediaProperties(wedding, theme.motionDuration);
   const base = '/wedding/' + encodeURIComponent(wedding.slug);
   const items = visiblePages(wedding).map((target) => ({
     page: target,
@@ -218,7 +218,9 @@ export function InvitationLayoutShell({
         lang={wedding.locale}
         {...themeDataAttributes(theme)}
         style={media.style}>
-        <InvitationMotionProvider preset={theme.motion}>
+        <InvitationMotionProvider
+          duration={theme.motionDuration}
+          preset={theme.motion}>
           <div className="tw-portal-root" />
           <LiveNavigation locale={wedding.locale} items={items}>
             <Logo wedding={wedding} slot="nav" />
@@ -313,7 +315,7 @@ export function InvitationShell({
 }) {
   const text = copy[wedding.locale];
   const theme = resolveThemeConfig(wedding.theme);
-  const media = mediaProperties(wedding, page);
+  const media = mediaProperties(wedding, theme.motionDuration, page);
   return (
     <>
       {stylesheet && <Styles stylesheet={stylesheet} wedding={wedding} />}
@@ -323,6 +325,7 @@ export function InvitationShell({
         {...themeDataAttributes(theme)}
         style={nonce ? undefined : media.style}>
         <InvitationMotionProvider
+          duration={theme.motionDuration}
           preset={theme.motion}
           inert={Boolean(nonce) && !stylesheet}>
           {nonce && (
