@@ -2,7 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 import { LazyMotion, MotionConfig, domAnimation, m } from 'motion/react';
-import type { ThemeConfig } from '@/lib/designs/theme-config';
+import { presetDurations, type ThemeConfig } from '@/lib/designs/theme-config';
 import type { Page } from '@/lib/invitation/model';
 
 type MotionPreset = ThemeConfig['motion'];
@@ -22,27 +22,23 @@ const PRESET_CURVES: Record<
   Exclude<MotionPreset, 'none'>,
   {
     y: number;
-    duration: number;
     stagger: number;
     ease: [number, number, number, number];
   }
 > = {
   subtle: {
     y: 12,
-    duration: 0.36,
     stagger: 0.05,
     ease: [0.22, 1, 0.36, 1],
   },
   editorial: {
     y: 20,
-    duration: 0.54,
     stagger: 0.08,
     ease: [0.16, 1, 0.3, 1],
   },
-  dramatic: { y: 50, duration: 0.8, stagger: 0.13, ease: [0.2, 1, 0.24, 1] },
+  dramatic: { y: 50, stagger: 0.13, ease: [0.2, 1, 0.24, 1] },
   expressive: {
     y: 30,
-    duration: 0.72,
     stagger: 0.1,
     ease: [0.12, 0.9, 0.2, 1],
   },
@@ -122,7 +118,7 @@ export function MotionReveal({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.15 }}
       transition={{
-        duration: duration ? duration / 1000 : curve.duration,
+        duration: (duration ?? presetDurations[preset]) / 1000,
         delay: Math.min(delayIndex, 4) * curve.stagger,
         ease: curve.ease,
       }}>

@@ -174,8 +174,11 @@ function PartnersForm({
   media: Media;
 }) {
   const listId = useId();
-  const [saved, setSaved] = useMediaDraft(initial, prunePortraits);
-  const [rows, setRows] = useMediaDraft(initial, prunePortraits);
+  const [saved, setSaved] = useMediaDraft(
+    () => initial.map((item, i) => ({ ...item, draftId: listId + '-' + i })),
+    prunePortraits,
+  );
+  const [rows, setRows] = useMediaDraft(saved, prunePortraits);
   const [errors, setErrors] = useState<ErrorMap>({});
   const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>({
     kind: 'ok',
@@ -234,7 +237,8 @@ function PartnersForm({
     start(async () => {
       setStatus({ kind: 'ok', text: '' });
       try {
-        const message = await saveContent(media.weddingId, { partners: rows });
+        const partners = partnersSchema.element.strip().array().parse(rows);
+        const message = await saveContent(media.weddingId, { partners });
         if (message) {
           setStatus({ kind: 'error', text: message });
           return;
@@ -267,7 +271,7 @@ function PartnersForm({
       <div className="grid gap-6 lg:grid-cols-2">
         {rows.map((item, index) => (
           <PartnerCard
-            key={index}
+            key={item.draftId}
             index={index}
             item={item}
             labels={labels[index]}

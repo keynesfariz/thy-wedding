@@ -545,7 +545,7 @@ it('keeps a saved safe stylesheet live when the loaded source fails validation',
         id: 'old',
         rawCss: '#tw-hero{',
         sanitizedCss:
-          '.tw-invitation-root{--tw-radius:12px}.tw-invitation-root #tw-hero{padding:37px}',
+          '.tw-invitation-root{--tw-radius:12px}.tw-invitation-root #tw-hero{padding:37px}.tw-invitation-root .tw-section-header{text-align:right!important}',
         tokens: {},
         googleFonts: [],
       }}
@@ -557,8 +557,38 @@ it('keeps a saved safe stylesheet live when the loaded source fails validation',
   const css = preview.mock.lastCall?.[0].sanitizedCss;
   expect(css).toContain('--tw-radius:23px');
   expect(css).toContain('padding:37px');
+  fireEvent.click(screen.getByRole('radio', { name: 'Editorial Left' }));
+  expect(preview.mock.lastCall?.[0].sanitizedCss).not.toContain(
+    'text-align:right',
+  );
   expect(screen.getByRole('button', { name: 'Save Version' })).toHaveProperty(
     'disabled',
     true,
+  );
+});
+
+it('persists the same edited styles it previews while preserving unrelated overrides', async () => {
+  const preview = edit(
+    {},
+    starterCss +
+      '.tw-section-rule{width:27px!important}.tw-couple-names,.tw-footer-names{font-family:serif!important}.tw-section-header{text-align:right!important;color:red!important}.tw-section-header[data-page="home page"]{text-align:left!important}.tw-section-title:not(.tw-section-header){text-align:right!important}',
+  );
+  fireEvent.click(screen.getByRole('radio', { name: 'Editorial Left' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Centered' }));
+  await chooseFont('Fraunces');
+  fireEvent.click(screen.getByRole('button', { name: 'Save Version' }));
+  await waitFor(() => expect(saveManualVersionMock).toHaveBeenCalledOnce());
+  const saved = saveManualVersionMock.mock.calls[0][0];
+  const css = preview.mock.calls.at(-1)?.[0].sanitizedCss;
+  expect(css).toContain('.tw-section-rule{width:27px!important}');
+  expect(css).toContain('.tw-footer-names{font-family:serif!important}');
+  expect(css).toContain('color:red!important');
+  expect(css).toContain(
+    '.tw-section-title:not(.tw-section-header){text-align:right!important}',
+  );
+  expect(css).not.toContain('.tw-section-header{text-align:right');
+  expect(saved.cssOverrides).not.toContain('text-align:left');
+  expect(saved.cssOverrides).not.toMatch(
+    /couple-names[^{]*\{font-family:serif/,
   );
 });

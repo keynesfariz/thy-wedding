@@ -1,6 +1,7 @@
 'use server';
 import { refresh } from 'next/cache';
 import { z } from 'zod';
+import { redactPrompt } from '@/lib/designs/privacy';
 import { authorizeDesign } from '@/lib/designs/access';
 import { validateManualStyle } from '@/lib/designs/manual';
 import {
@@ -8,6 +9,13 @@ import {
   partialThemeConfigSchema,
 } from '@/lib/designs/theme-config';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+
+export async function preparePrompt(designId: string, raw: string) {
+  if (typeof raw !== 'string' || raw.length > 500) return null;
+  const access = await authorizeDesign(designId);
+  if (access instanceof Response) return null;
+  return redactPrompt(raw, access.weddingId, access.client);
+}
 
 const manual = z.strictObject({
   designId: z.uuid(),

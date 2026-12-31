@@ -28,6 +28,7 @@ import {
   type GenerationStage,
 } from './error-detail';
 import {
+  defaultMotionDuration,
   themeAxesSchema,
   resolveThemeConfig,
   type ThemeConfig,
@@ -205,7 +206,11 @@ function verifyDirection(
       ([axis]) => !changes.has(axis),
     );
     Object.assign(art.themeConfig, Object.fromEntries(axes));
-  } else art.themeConfig.motion = 'expressive';
+  } else
+    Object.assign(art.themeConfig, {
+      motion: 'expressive',
+      motionDuration: defaultMotionDuration,
+    });
   const palette = repairPalette(proposed, art.themeConfig.cards);
   const compiled = palette && compileTokens(palette, art.googleFonts, []);
   if (!compiled)

@@ -184,6 +184,10 @@ describe('PartnersSection', () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
+    screen.getByLabelText('Groom role').focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Swap order' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Groom role'));
+
     // Changing Groom to Bride disambiguates both groups by nickname.
     fireEvent.change(screen.getByLabelText('Groom role'), {
       target: { value: 'Bride' },

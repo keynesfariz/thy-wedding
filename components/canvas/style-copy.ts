@@ -2,6 +2,9 @@ const en = {
   section: 'External CSS',
   copy: 'Copy prompt',
   copied: 'Prompt copied',
+  preparing: 'Preparing prompt…',
+  unavailable:
+    'Could not remove private details. Reopen External CSS to retry.',
   clipboard: 'Clipboard unavailable. Allow clipboard access to copy.',
   css: 'Advanced CSS',
   fallback: 'Preview and copied prompt use the last valid CSS.',
@@ -20,6 +23,9 @@ const id: typeof en = {
   section: 'CSS eksternal',
   copy: 'Salin prompt',
   copied: 'Prompt disalin',
+  preparing: 'Menyiapkan prompt…',
+  unavailable:
+    'Gagal menghapus data pribadi. Buka kembali CSS eksternal untuk mencoba lagi.',
   clipboard: 'Izinkan akses papan klip untuk menyalin prompt.',
   css: 'CSS lanjutan',
   fallback: 'Pratinjau dan prompt yang disalin memakai CSS valid terakhir.',

@@ -34,6 +34,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/components/canvas/save', () => ({
   saveManualVersion: mocks.saveManualVersion,
+  preparePrompt: async (_id: string, raw: string) => raw,
 }));
 vi.mock('@/components/canvas/actions', () => ({
   switchVersion: mocks.switchVersion,
@@ -71,6 +72,7 @@ vi.mock('@/components/canvas/frame', () => ({
   },
 }));
 
+import { Activity } from 'react';
 import { Studio } from '@/components/canvas/studio';
 import { demoWedding } from '@/lib/designs/demo';
 import { defaultThemeConfig } from '@/lib/designs/theme-config';
@@ -665,7 +667,7 @@ it('names the private reference and external import controls and diagnoses inval
   );
 });
 
-it('copies the creative brief, palette and private reference count without IDs', async () => {
+it('copies the creative brief, palette and selected reference ordinals without IDs', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
   Object.defineProperty(navigator, 'clipboard', {
@@ -673,7 +675,13 @@ it('copies the creative brief, palette and private reference count without IDs',
     configurable: true,
   });
   try {
-    render(<Studio studio={makeStudio({ references: ['private-file-id'] })} />);
+    render(
+      <Studio
+        studio={makeStudio({
+          references: ['private-file-id', 'private-file-id-2'],
+        })}
+      />,
+    );
     const click = (name: string) =>
       fireEvent.click(screen.getByRole('button', { name }));
     fireEvent.change(screen.getByLabelText('Creative prompt'), {
@@ -681,7 +689,7 @@ it('copies the creative brief, palette and private reference count without IDs',
     });
     click('editorial');
 
-    click('Select reference 1');
+    click('Select reference 2');
     fireEvent.click(screen.getByLabelText('Let AI decide'));
     const color = screen.getByRole('textbox', { name: 'Color 1' });
     fireEvent.change(color, { target: { value: '#987654' } });
@@ -691,10 +699,18 @@ it('copies the creative brief, palette and private reference count without IDs',
       target: { value: '17px' },
     });
     tab('External CSS');
-    const summary = screen.getByRole('region', {
-      name: 'Prompt Context Summary',
-    }).textContent;
-    for (const value of ['Candlelit courtyard', 'editorial', '#987654', '17px'])
+    const summary = (
+      await screen.findByRole('region', {
+        name: 'Prompt Context Summary',
+      })
+    ).textContent;
+    for (const value of [
+      'Candlelit courtyard',
+      'editorial',
+      '#987654',
+      '17px',
+      'Reference 2',
+    ])
       expect(summary).toContain(value);
     expect(summary).not.toContain('private-file-id');
     fireEvent.input(screen.getByLabelText('Advanced CSS'), {
@@ -707,7 +723,7 @@ it('copies the creative brief, palette and private reference count without IDs',
     expect(prompt).toContain('Candlelit courtyard');
     expect(prompt).toContain('"vibes":["editorial"]');
     expect(prompt).toContain('#987654');
-    expect(prompt).toContain('"images":1');
+    expect(prompt).toContain('"images":["Reference 2"]');
     expect(prompt).not.toMatch(/private-file-id|invalid!/);
   } finally {
     if (before) Object.defineProperty(navigator, 'clipboard', before);
@@ -728,4 +744,37 @@ it('reveals Save only when the Design name changes and opens a separate full pre
       .getByRole('link', { name: /Open Full Preview/ })
       .getAttribute('target'),
   ).toBe('_blank');
+});
+
+it('closes the palette popover when the canvas is hidden', async () => {
+  const studio = makeStudio();
+  const canvas = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <Studio studio={studio} />
+    </Activity>
+  );
+  const { rerender } = render(canvas('visible'));
+  fireEvent.click(screen.getByLabelText('Let AI decide'));
+  const pick = screen.getByRole('button', { name: 'Pick Color 1' });
+  fireEvent.click(pick);
+  await waitFor(() => expect(pick.getAttribute('aria-expanded')).toBe('true'));
+  rerender(canvas('hidden'));
+  rerender(canvas('visible'));
+  expect(
+    screen
+      .getByRole('button', { name: 'Pick Color 1' })
+      .getAttribute('aria-expanded'),
+  ).toBe('false');
+});
+
+it('shows legacy expressive timing until a manual duration is set', () => {
+  const studio = makeStudio();
+  studio.working.themeConfig = { ...defaultThemeConfig, motion: 'expressive' };
+  render(<Studio studio={studio} />);
+  tab('Customize');
+  expect(screen.getByText(/0.72s/)).toBeDefined();
+  tab('External CSS');
+  expect(
+    screen.getByRole('region', { name: 'Prompt Context Summary' }).textContent,
+  ).toContain('expressive · 720ms');
 });

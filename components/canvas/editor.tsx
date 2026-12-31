@@ -8,7 +8,7 @@ import {
 import { Textarea as TextareaPrimitive } from '@ui-sdk/react/textarea';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import type { PreviewStyle } from './frame';
-import { saveManualVersion } from './save';
+import { saveManualVersion, preparePrompt } from './save';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
@@ -29,10 +29,12 @@ import {
   validateManualStyle,
   validateExternalOutput,
 } from '@/lib/designs/manual';
+import { manualOverrides } from '@/lib/designs/manual-overrides';
 import { sanitizeDesign } from '@/lib/designs/sanitize';
 import { starterCss } from '@/lib/designs/starter';
 import { buildExternalPrompt, promptBrief } from '@/lib/designs/prompt';
 import {
+  motionTiming,
   resolveThemeConfig,
   type ThemeConfig,
 } from '@/lib/designs/theme-config';
@@ -190,7 +192,9 @@ function PromptContext({
   const rows = {
     Prompt: brief.prompt || 'No prompt',
     Vibes: brief.vibes.join(', ') || 'No vibes selected',
-    References: brief.images + ' (attach separately)',
+    References: brief.images.length
+      ? brief.images.join(', ') + ' (attach separately)'
+      : 'None',
     Palette: Array.isArray(brief.palette)
       ? brief.palette.join(', ')
       : brief.palette,
@@ -203,7 +207,7 @@ function PromptContext({
     Typography: slots.map((slot) => tokens['--tw-font-' + slot]).join(' · '),
     Motion:
       theme.motion +
-      (theme.motionDuration ? ' · ' + theme.motionDuration + 'ms' : ''),
+      (theme.motion !== 'none' ? ' · ' + motionTiming(theme) + 'ms' : ''),
   };
   return (
     <section
@@ -223,25 +227,58 @@ function PromptContext({
     </section>
   );
 }
+function useSafePrompt(designId: string, raw: string) {
+  const [safe, setSafe] = useState<{
+    designId: string;
+    raw: string;
+    prompt: string | null;
+  }>();
+  useEffect(() => {
+    if (!raw) return;
+    let active = true;
+    preparePrompt(designId, raw)
+      .catch(() => null)
+      .then((prompt) => {
+        if (active) setSafe({ designId, raw, prompt });
+      });
+    return () => {
+      active = false;
+    };
+  }, [designId, raw]);
+  if (!raw) return '';
+  if (safe?.designId === designId && safe.raw === raw) return safe.prompt;
+}
+
 function AdvancedCssControls({
+  designId,
   draft,
   structure,
-  composer,
+  composer: input,
 }: {
+  designId: string;
   composer?: Props['composer'];
   draft: EditorDraft;
   structure: Props['structure'];
 }) {
+  const prompt = useSafePrompt(designId, input?.prompt ?? '');
+  const composer = input && { ...input, prompt: prompt ?? '' };
   const copy = styleCopy(structure.locale);
   const { raw, changeCss, result } = draft;
   const invalid = result?.ok === false;
   return (
     <div className="flex flex-col gap-3">
-      {composer && <PromptContext composer={composer} draft={draft} />}
+      {prompt == null ? (
+        <p role="status">
+          {prompt === null ? copy.unavailable : copy.preparing}
+        </p>
+      ) : (
+        composer && <PromptContext composer={composer} draft={draft} />
+      )}
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
           variant="outline"
+          disabled={prompt == null}
           onClick={() => copyPrompt(structure, draft.current, composer)}>
           {copy.copy}
         </Button>
@@ -291,7 +328,7 @@ export function EditorPanel({
         <TabsList
           aria-label="Design controls"
           variant="default"
-          className="**:aria-selected:bg-background **:aria-selected:text-foreground w-full **:aria-selected:shadow-xs">
+          className="w-full">
           {generate && <TabsTrigger value="ai">AI Generate</TabsTrigger>}
           <TabsTrigger value="manual">Customize</TabsTrigger>
           <TabsTrigger value="css">
@@ -336,6 +373,7 @@ export function EditorPanel({
       </TabsContent>
       <TabsContent value="css" className="min-h-0 overflow-y-auto p-6">
         <AdvancedCssControls
+          designId={designId}
           draft={draft}
           structure={structure}
           composer={composer}
@@ -434,7 +472,8 @@ function editableTokens({ tokens, googleFonts }: EditableVersion) {
 }
 
 function editableCss({ rawCss, sanitizedCss }: EditableVersion) {
-  if (!rawCss && !sanitizedCss) return starterCss;
+  if (!rawCss && !sanitizedCss)
+    return { cssOverrides: starterCss, validSource: true };
   const cssOverrides =
     rawCss ||
     sanitizedCss
@@ -445,8 +484,14 @@ function editableCss({ rawCss, sanitizedCss }: EditableVersion) {
   // Legacy snapshots may include obsolete token declarations or rules dropped
   // by the current policy. Start those drafts from their effective overrides.
   const legacy = sanitizeDesign({ cssOverrides });
-  if (!legacy.ok || !legacy.warnings.length) return cssOverrides;
-  return legacy.sanitizedCss.slice(legacy.sanitizedCss.indexOf('}') + 1);
+  if (!legacy.ok || !legacy.warnings.length)
+    return { cssOverrides, validSource: legacy.ok };
+  return {
+    cssOverrides: legacy.sanitizedCss.slice(
+      legacy.sanitizedCss.indexOf('}') + 1,
+    ),
+    validSource: true,
+  };
 }
 
 function initialDraft(version: EditableVersion) {
@@ -454,30 +499,27 @@ function initialDraft(version: EditableVersion) {
     id: version.id,
     tokens: editableTokens(version),
     themeConfig: resolveThemeConfig(version.themeConfig),
-    cssOverrides: editableCss(version),
+    ...editableCss(version),
     edited: false,
-    manualFonts: false,
-    manualVariants: false,
+    edits: new Set<string>(),
   };
 }
 
 export function useDraft(version: EditableVersion, preview: Props['preview']) {
   const [draft, setDraft] = useState(() => initialDraft(version));
-  const {
-    tokens,
-    themeConfig,
-    cssOverrides,
-    edited,
-    manualFonts,
-    manualVariants,
-  } = draft;
+  const { tokens, themeConfig, cssOverrides, edited, edits } = draft;
   const [raw, changeCss] = useState(cssOverrides);
   const [checked, setChecked] = useDebouncedCss(raw);
   const [saving, startSaving] = useTransition();
 
+  const effective = useMemo(
+    () =>
+      draft.validSource ? manualOverrides(cssOverrides, edits) : cssOverrides,
+    [cssOverrides, edits, draft.validSource],
+  );
   const active = useMemo(
-    () => validateManualStyle({ tokens, cssOverrides }),
-    [tokens, cssOverrides],
+    () => validateManualStyle({ tokens, cssOverrides: effective }),
+    [tokens, effective],
   );
   const candidate = useMemo(
     () =>
@@ -500,6 +542,7 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
       tokens: candidate.tokens,
       themeConfig: candidate.themeConfig,
       cssOverrides: candidate.cssOverrides,
+      validSource: true,
     });
     changeCss(candidate.cssOverrides);
     setChecked(candidate.cssOverrides);
@@ -513,12 +556,12 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
       tokens: compiled.tokens,
       googleFonts: compiled.googleFonts,
       themeConfig,
-      sanitizedCss: version.sanitizedCss + compiled.css,
+      sanitizedCss: manualOverrides(version.sanitizedCss, edits) + compiled.css,
     };
-  }, [active, themeConfig, tokens, version]);
+  }, [active, themeConfig, tokens, version, edits]);
   useEffect(() => {
-    if (edited) preview({ ...current, manualFonts, manualVariants });
-  }, [edited, current, preview, manualFonts, manualVariants]);
+    if (edited) preview(current);
+  }, [edited, current, preview]);
 
   return {
     current,
@@ -529,7 +572,9 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
       setDraft((d) => ({
         ...d,
         edited: true,
-        manualFonts: d.manualFonts || key.startsWith('--tw-font-'),
+        edits: key.startsWith('--tw-font-')
+          ? new Set(d.edits).add(key)
+          : d.edits,
         tokens: { ...d.tokens, [key]: value },
       }));
     },
@@ -538,7 +583,7 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
       setDraft((d) => ({
         ...d,
         edited: true,
-        manualVariants: d.manualVariants || !axis.startsWith('motion'),
+        edits: axis.startsWith('motion') ? d.edits : new Set(d.edits).add(axis),
         themeConfig: { ...d.themeConfig, [axis]: value },
       }));
     },
@@ -548,7 +593,7 @@ export function useDraft(version: EditableVersion, preview: Props['preview']) {
       tokens,
       googleFonts: slots.map((slot) => tokens['--tw-font-' + slot]),
       themeConfig,
-      cssOverrides,
+      cssOverrides: effective,
     },
     result,
     dirty: edited || raw !== cssOverrides,

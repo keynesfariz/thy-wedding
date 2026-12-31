@@ -200,14 +200,26 @@ async function chooseFont(page: Page) {
   await page.getByRole('combobox', { name: 'Display font' }).click();
   await page.getByRole('option', { name: 'Fraunces' }).click();
 }
-async function customize(page: Page, mobile: boolean) {
+async function customize(page: Page, mobile: boolean, token: string) {
+  await tab(page, 'AI Generate');
+  await page
+    .getByLabel('Creative prompt')
+    .fill('Rose and Sage palette for Ari, Lee and Ada ' + token);
   await tab(page, 'External CSS');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await button(page, 'Copy prompt').click();
+  await dismissNotice(page, 'Prompt copied');
+  const brief = await page.evaluate(() => navigator.clipboard.readText());
+  expect(brief).toContain('Rose and Sage palette');
+  expect(brief).not.toMatch(/\b(Ari|Lee|Ada)\b/);
+  expect(brief).not.toContain(token);
+  await expect(stage(page)).toHaveCSS('--tw-motion-duration', '800ms');
   const field = page.getByRole('textbox', { name: 'Advanced CSS' });
   const clean = await field.inputValue();
-  await field.fill(
+  const conflicts =
     clean +
-      '.tw-section-rule{height:30px!important}.tw-couple-names{font-family:serif!important}.tw-section-header{text-align:right!important}',
-  );
+    '.tw-section-rule{height:30px!important}.tw-couple-names,.tw-footer-names{font-family:serif!important}.tw-section-header{text-align:right!important}';
+  await field.fill(conflicts);
   const names = frame(page).locator('.tw-couple-names').first();
   await expect(names).toHaveCSS('font-family', 'serif');
   await field.fill('#tw-hero{');
@@ -257,11 +269,20 @@ async function customize(page: Page, mobile: boolean) {
     'left',
   );
   await expect(button(page, 'Save Version')).toBeDisabled();
+  await page.getByRole('radio', { name: 'Centered', exact: true }).click();
+  await expect(frame(page).locator('.tw-section-header').first()).toHaveCSS(
+    'text-align',
+    'center',
+  );
+  await expect(frame(page).locator('.tw-footer-names').first()).toHaveCSS(
+    'font-family',
+    'serif',
+  );
   await tab(page, 'External CSS');
   await expect(
     page.getByRole('region', { name: 'Prompt Context Summary' }),
   ).toContainText('Fraunces');
-  await field.fill(clean);
+  await field.fill(conflicts);
   if (mobile) await button(page, 'Close controls').click();
   await expect(
     page.getByRole('link', { name: 'Open Full Preview (v2 · saved)' }),
@@ -302,7 +323,31 @@ async function customize(page: Page, mobile: boolean) {
   });
 
   await dismissNotice(page, 'Saved as a new Design Version');
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await expect(names).toHaveCSS('font-family', /Fraunces/);
+  await page.reload();
+  await expect(names).toHaveCSS('font-family', /Fraunces/);
+  const full = await page.context().newPage();
+  await stubExternalNetwork(full);
+  await full.goto(
+    (await page
+      .getByRole('link', { name: 'Open Full Preview (v3)' })
+      .getAttribute('href'))!,
+  );
+  await expect(full.locator('.tw-couple-names').first()).toHaveCSS(
+    'font-family',
+    /Fraunces/,
+  );
+  await expect(full.locator('.tw-section-header').first()).toHaveCSS(
+    'text-align',
+    'center',
+  );
+  await expect(full.locator('.tw-section-rule').first()).toHaveCSS(
+    'height',
+    '6px',
+  );
+  await full.close();
+  if (mobile) await button(page, 'Edit Design').click();
+  await tab(page, 'External CSS');
   await button(page, 'Copy prompt').click();
   await dismissNotice(page, 'Prompt copied');
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
@@ -628,7 +673,7 @@ for (const width of [1280, 390]) {
         await expect(button(page, '1 AI Credit')).toBeVisible();
         await previewMatrix(page);
         if (mobile) await button(page, 'Edit Design').click();
-        await customize(page, mobile);
+        await customize(page, mobile, wedding.inviteToken);
         await expect(button(page, '1 AI Credit')).toBeVisible();
         const { data } = await db
           .from('ai_credit_transactions')

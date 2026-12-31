@@ -21,6 +21,7 @@ type ComposerState = {
   vibes: string[];
   palette: string[];
   images: string[];
+  referenceNumbers: number[];
   mediaBusy: boolean;
   setMediaBusy: (busy: boolean) => void;
   setPrompt: (value: string) => void;
@@ -45,7 +46,9 @@ export function useComposerState(references: string[]): ComposerState {
       ),
     );
   }
+  const library = [...new Set([...references, ...images])];
   return {
+    referenceNumbers: images.map((id) => library.indexOf(id) + 1),
     prompt,
     vibes,
     palette,
@@ -74,7 +77,7 @@ type Props = {
     'message' | 'busy' | 'generate'
   >;
   blocked?: boolean;
-  state?: ComposerState;
+  state: ComposerState;
 };
 
 const samples = ['#545f43', '#faf7f1', '#292820', '#d9d4c7'];
@@ -189,10 +192,8 @@ export function Composer({
   full,
   generation,
   blocked = false,
-  state: externalState,
+  state,
 }: Props) {
-  const internalState = useComposerState(references);
-  const state = externalState ?? internalState;
   const submit = () =>
     generation.generate({
       parentVersionId: parent,

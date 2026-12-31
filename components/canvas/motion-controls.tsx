@@ -2,7 +2,11 @@ import { Radio, RadioGroup } from '@ui-sdk/react/radio';
 import { Flame, Layers, Sparkles, Wind } from 'lucide-react';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import type { ThemeConfig } from '@/lib/designs/theme-config';
+import {
+  motionTiming,
+  defaultMotionDuration,
+  type ThemeConfig,
+} from '@/lib/designs/theme-config';
 
 const presets = [
   ['subtle', 'Subtle', Wind],
@@ -18,7 +22,7 @@ export function MotionControls({
   theme: ThemeConfig;
   onChange: (motion: ThemeConfig['motion'], duration: number) => void;
 }) {
-  const duration = theme.motionDuration ?? 800;
+  const duration = motionTiming(theme);
   return (
     <>
       <RadioGroup
@@ -27,7 +31,8 @@ export function MotionControls({
         value={theme.motion === 'none' ? null : theme.motion}
         onValueChange={(next) => {
           const preset = presets.find(([value]) => value === next);
-          if (preset) onChange(preset[0], duration);
+          if (preset)
+            onChange(preset[0], theme.motionDuration ?? defaultMotionDuration);
         }}>
         {presets.map(([value, label, Icon]) => (
           <Radio

@@ -57,18 +57,23 @@ type ComposerBrief = {
   prompt: string;
   vibes: string[];
   palette: string[];
-  images: string[];
+  referenceNumbers: number[];
 };
-export function promptBrief({ prompt, vibes, palette, images }: ComposerBrief) {
+export function promptBrief({
+  prompt,
+  vibes,
+  palette,
+  referenceNumbers,
+}: ComposerBrief) {
   return {
     prompt: withoutContacts(prompt),
     vibes,
     palette: palette.length ? palette : 'Let AI decide',
-    images: images.length,
+    images: referenceNumbers.map((n) => 'Reference ' + n),
   };
 }
 function creativeBrief(composer: ComposerBrief) {
-  const guidance = composer.images.length
+  const guidance = composer.referenceNumbers.length
     ? ' Reference images must be attached separately.'
     : '';
   return (

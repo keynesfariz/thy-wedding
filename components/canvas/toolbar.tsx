@@ -29,7 +29,7 @@ function Rename({ studio }: { studio: StudioModel }) {
         });
       }}>
       <Input
-        className="hover:border-input focus-visible:bg-background bg-transparent dark:bg-transparent"
+        className="hover:border-input focus-visible:bg-background bg-transparent"
         required
         maxLength={100}
         name="name"

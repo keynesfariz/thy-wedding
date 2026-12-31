@@ -47,6 +47,17 @@ export const themeAxesSchema = z.strictObject({
   motion: z.enum(MOTION_VARIANTS),
 });
 
+export const defaultMotionDuration = 800;
+export const presetDurations = {
+  none: defaultMotionDuration,
+  subtle: 360,
+  editorial: 540,
+  expressive: 720,
+  dramatic: defaultMotionDuration,
+};
+export function motionTiming(theme: ThemeConfig) {
+  return theme.motionDuration ?? presetDurations[theme.motion];
+}
 const duration = z.number().int().min(200).max(800).multipleOf(50);
 export const themeConfigSchema = themeAxesSchema.extend({
   motionDuration: duration.optional(),

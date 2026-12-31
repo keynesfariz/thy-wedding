@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useLayoutEffect, useState } from 'react';
 import {
   ColorPicker,
   ColorPickerSwatch,
@@ -27,6 +27,8 @@ export function Swatch({
   change: (next: string) => void;
 }) {
   const id = useId();
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => () => setOpen(false), []);
   return (
     <Field className="min-w-0 gap-1">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
@@ -34,7 +36,7 @@ export function Swatch({
         aria-label={label + ' color'}
         value={value}
         onValueChange={change}>
-        <Popover>
+        <Popover open={open} onOpenChange={setOpen}>
           <div className="flex items-center gap-2">
             <PopoverTrigger
               aria-label={'Pick ' + label}

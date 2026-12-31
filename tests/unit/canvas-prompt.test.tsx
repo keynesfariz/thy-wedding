@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, it, expect, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent } from '@testing-library/react';
-import { Composer } from '@/components/canvas/composer';
+import {
+  Composer as Panel,
+  useComposerState,
+} from '@/components/canvas/composer';
+
+function Composer(props: Omit<React.ComponentProps<typeof Panel>, 'state'>) {
+  return <Panel {...props} state={useComposerState(props.references)} />;
+}
 
 afterEach(cleanup);
 
