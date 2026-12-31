@@ -213,6 +213,7 @@ export function BillingWorkspace({
 
         <TabsContent value="history">
           <OrderHistorySection
+            key={navKey}
             weddingId={weddingId}
             summary={historySummary}
             isOwner={isOwner}

@@ -8,6 +8,11 @@ export type CheckoutCopy = {
   unpaidBadge: string;
   paidBadge: string;
   paidItemsTrigger: (count: number, formattedTotal: string) => string;
+  billingSummary: string;
+  totalPaid: string;
+  paidItems: string;
+  balanceDue: string;
+  orderHistory: string;
   noBalanceTitle: string;
   noBalanceDescription: string;
   zeroPriceNote: string;
@@ -33,6 +38,8 @@ export type CheckoutCopy = {
   noteLabel: string;
   notePlaceholder: string;
   confirmPayment: string;
+  submit: string;
+  cancel: string;
   submittingPayment: string;
   verificationExplanation: string;
   whatsappHelp: string;
@@ -40,6 +47,7 @@ export type CheckoutCopy = {
   ownerOnly: string;
   submitSuccess: (formattedAmount: string) => string;
   submitUnexpectedError: string;
+  verificationSupport: string;
   awaitingTitle: string;
   awaitingDescription: string;
   submittedAmountLabel: string;
@@ -50,6 +58,12 @@ export type CheckoutCopy = {
 
 const CHECKOUT_COPY: Record<BillingLocale, CheckoutCopy> = {
   en: {
+    verificationSupport: 'Verification & Support',
+    billingSummary: 'Billing Summary',
+    totalPaid: 'Total paid',
+    paidItems: 'Paid items',
+    balanceDue: 'Balance due',
+    orderHistory: 'Order History',
     amountDueLabel: 'Amount due',
     initialPurchaseHeading: 'Initial purchase',
     upgradeHeading: 'Upgrade',
@@ -88,7 +102,9 @@ const CHECKOUT_COPY: Record<BillingLocale, CheckoutCopy> = {
     referencePlaceholder: 'e.g. BCA-20261221-8891',
     noteLabel: 'Note (optional)',
     notePlaceholder: 'Sender name or transfer time',
-    confirmPayment: 'Confirm payment',
+    confirmPayment: 'Confirm Payment',
+    submit: 'Submit',
+    cancel: 'Cancel',
     submittingPayment: 'Submitting…',
     verificationExplanation:
       'Confirming submits a payment claim for manual review. Only verification marks your order Paid.',
@@ -108,6 +124,12 @@ const CHECKOUT_COPY: Record<BillingLocale, CheckoutCopy> = {
     viewOrderInHistory: 'View order in History',
   },
   id: {
+    verificationSupport: 'Verifikasi & bantuan',
+    billingSummary: 'Ringkasan tagihan',
+    totalPaid: 'Total dibayar',
+    paidItems: 'Item lunas',
+    balanceDue: 'Sisa tagihan',
+    orderHistory: 'Riwayat pesanan',
     amountDueLabel: 'Jumlah yang harus dibayar',
     initialPurchaseHeading: 'Pembelian awal',
     upgradeHeading: 'Upgrade',
@@ -147,6 +169,8 @@ const CHECKOUT_COPY: Record<BillingLocale, CheckoutCopy> = {
     noteLabel: 'Catatan (opsional)',
     notePlaceholder: 'Nama pengirim atau waktu transfer',
     confirmPayment: 'Konfirmasi pembayaran',
+    submit: 'Kirim',
+    cancel: 'Batal',
     submittingPayment: 'Mengirim…',
     verificationExplanation:
       'Konfirmasi mengirim klaim pembayaran untuk ditinjau secara manual. Hanya verifikasi yang menandai pesanan Lunas.',

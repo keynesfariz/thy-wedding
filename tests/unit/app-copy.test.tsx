@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CreditTopupSection } from '@/app/(saas)/(dashboard)/dashboard/account/credit-topup-section';
+import {
+  CreditTopupSection,
+  TopupOrderHistoryCard,
+} from '@/app/(saas)/(dashboard)/dashboard/account/credit-topup-section';
 import { Team } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/settings/team';
 import { PaymentsQueue } from '@/app/(saas)/(admin)/admin/payments/payments-queue';
 import { PricingCatalogManager } from '@/app/(saas)/(admin)/admin/pricing/pricing-manager';
@@ -339,31 +342,35 @@ describe('Localized invitation copy (en & id) and contextual accessible names', 
 
 describe('Account credit top-up payment copy', () => {
   it('uses Confirm payment distinct from Paid and adds context to repeated Cancel controls', () => {
+    const orders = [
+      {
+        id: 'ord-1',
+        status: 'pending_verification',
+        totalIdr: 49000,
+        transferReference: 'REF-1',
+        coupleNote: null,
+        submittedAt: '2026-10-01T00:00:00Z',
+        createdAt: '2026-10-01T00:00:00Z',
+        packLabel: 'Starter Pack',
+        creditsGranted: 10,
+      },
+    ];
     render(
-      <CreditTopupSection
-        packs={[
-          {
-            code: 'credits_10',
-            label: 'Starter Pack',
-            description: '10 credits',
-            priceIdr: 49000,
-            creditsGranted: 10,
-          },
-        ]}
-        orders={[
-          {
-            id: 'ord-1',
-            status: 'pending_verification',
-            totalIdr: 49000,
-            transferReference: 'REF-1',
-            coupleNote: null,
-            submittedAt: '2026-10-01T00:00:00Z',
-            createdAt: '2026-10-01T00:00:00Z',
-            packLabel: 'Starter Pack',
-            creditsGranted: 10,
-          },
-        ]}
-      />,
+      <>
+        <CreditTopupSection
+          packs={[
+            {
+              code: 'credits_10',
+              label: 'Starter Pack',
+              description: '10 credits',
+              priceIdr: 49000,
+              creditsGranted: 10,
+            },
+          ]}
+          orders={orders}
+        />
+        <TopupOrderHistoryCard orders={orders} />
+      </>,
     );
 
     expect(

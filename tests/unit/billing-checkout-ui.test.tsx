@@ -8,7 +8,7 @@ import {
 } from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { expectNamedControls } from './agent-controls';
+import { verifyAgentControls, expectNamedControls } from './agent-controls';
 
 const submitWeddingOrderActionMock = vi.fn();
 
@@ -50,7 +50,9 @@ const STANDARD_CATALOG = [
   },
 ];
 
-HTMLElement.prototype.showPopover = function () {};
+HTMLElement.prototype.showPopover = function () {
+  this.style.display = 'block';
+};
 HTMLElement.prototype.hidePopover = function () {};
 Element.prototype.getAnimations = () => [];
 Element.prototype.scrollIntoView = function () {};
@@ -75,9 +77,7 @@ describe('PaymentInstructionsCard', () => {
       value: { writeText: writeTextMock },
     });
 
-    const { container } = render(
-      <PaymentInstructionsCard showWhatsApp={false} />,
-    );
+    const { container } = render(<PaymentInstructionsCard />);
 
     // Defaults to Bank transfer expanded, QRIS hidden
     expect(screen.getByText('Bank Central Asia (BCA)')).toBeDefined();
@@ -104,7 +104,7 @@ describe('PaymentInstructionsCard', () => {
     );
 
     // Switch to QRIS: Bank transfer collapses, QRIS expands
-    fireEvent.click(screen.getByRole('radio', { name: /QRIS/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /QRIS/i }));
     expect(screen.queryByText('8420-5193-02')).toBeNull();
     expect(screen.getByText(/NMID ID1026000048291/)).toBeDefined();
     expect(screen.getByText(/No scannable QR image/i)).toBeDefined();
@@ -176,13 +176,16 @@ describe('CheckoutPanel', () => {
     const whatsappLink = screen.getByRole('link', { name: /WhatsApp help/i });
     expect(whatsappLink.getAttribute('target')).toBe('_blank');
 
-    // Fill optional Reference and Note; failure retains both inputs
+    expect(screen.queryByLabelText('Reference (optional)')).toBeNull();
+    await verifyAgentControls(createAgent(), [['Confirm Payment']]);
+    await screen.findByRole('dialog', { name: 'Confirm Payment' });
     const refInput = screen.getByLabelText('Reference (optional)');
     const noteInput = screen.getByLabelText('Note (optional)');
-    fireEvent.change(refInput, { target: { value: 'BCA-RETRY-1' } });
     fireEvent.change(noteInput, { target: { value: 'Sent from Maya' } });
-
-    fireEvent.click(screen.getByRole('button', { name: /Confirm payment/i }));
+    await verifyAgentControls(createAgent(), [
+      ['Reference (optional)', 'BCA-RETRY-1'],
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
     await waitFor(() =>
       expect(screen.getByText('Temporary server error. Retry.')).toBeDefined(),
@@ -191,9 +194,7 @@ describe('CheckoutPanel', () => {
     expect((noteInput as HTMLTextAreaElement).value).toBe('Sent from Maya');
 
     // Retry succeeds -> replaces form with awaiting verification + direct link to order
-    fireEvent.click(
-      await screen.findByRole('button', { name: /Confirm payment/i }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit' }));
 
     await waitFor(() =>
       expect(
@@ -238,7 +239,8 @@ describe('CheckoutPanel', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Confirm payment/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Payment' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit' }));
 
     await waitFor(() =>
       expect(submitWeddingOrderActionMock).toHaveBeenCalledWith({
@@ -289,6 +291,11 @@ describe('CheckoutPanel', () => {
     );
 
     expect(screen.getByText('Awaiting verification')).toBeDefined();
+    expect(
+      screen.getByRole('heading', { name: 'Verification & Support' }),
+    ).toBeDefined();
+    expect(screen.getByText('8420-5193-02')).toBeDefined();
+    expect(screen.getByRole('link', { name: /WhatsApp help/ })).toBeDefined();
     expect(screen.getByText('Pending verification')).toBeDefined();
     // Uses stored order total (Rp 25.000), not recalculated catalog price (Rp 29.000)
     expect(screen.getByText(/Rp\s+25\.000/)).toBeDefined();
@@ -321,7 +328,17 @@ describe('CheckoutPanel', () => {
         isOwner={true}
       />,
     );
+    expect(
+      screen.getByRole('heading', { name: 'Billing Summary' }),
+    ).toBeDefined();
     expect(screen.getByText('No balance due')).toBeDefined();
+    expect(screen.getByText(/Rp\s+99\.000/, { selector: 'dd' })).toBeDefined();
+    expect(screen.getByText('1', { selector: 'dd' })).toBeDefined();
+    expect(screen.getByText(/Rp\s+0/, { selector: 'dd' })).toBeDefined();
+    expect(
+      screen.getByRole('link', { name: 'Order History' }).getAttribute('href'),
+    ).toBe(`/dashboard/weddings/${WEDDING_ID}/billing?tab=history`);
+    expect(screen.getByRole('link', { name: /WhatsApp help/ })).toBeDefined();
     expect(screen.queryByText('Payment instructions')).toBeNull();
     expect(
       screen.queryByRole('button', { name: /Confirm payment/i }),

@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
 import { seedJourney2Wedding, seedUserSession } from './journey2-fixture';
 import { test } from './runtime';
+import { dismissNotice } from './toast';
 import { seedOwnerSession, seedSlice5Wedding } from './slice5-fixture';
 import { createWedding, seedSession } from './setup';
 
@@ -388,6 +389,44 @@ test('event editor and map fit the dashboard', async ({ page, baseURL }) => {
   await checkLayout(page);
 });
 
+async function checkCheckoutLayout(page: Page) {
+  const checkout = page.getByRole('tab', { name: /^Checkout/ });
+  await checkout.click();
+  await expect(
+    page.getByRole('heading', { name: 'Billing Summary' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: /Paid items/ }).click();
+  await checkLayout(page);
+
+  await page.getByRole('tab', { name: 'Features' }).click();
+  await page.getByRole('switch', { name: /Toggle Wedding Wishes/ }).click();
+  await dismissNotice(page, /Wedding Wishes.*enabled\./);
+  await expect(checkout).toContainText(/29\.000/);
+  await checkout.click();
+  await expect(
+    page.getByRole('button', { name: 'Copy account number' }),
+  ).toBeVisible();
+  await checkLayout(page);
+  await page.getByRole('tab', { name: 'QRIS' }).click();
+  await checkLayout(page);
+
+  const confirm = page.getByRole('button', { name: 'Confirm Payment' });
+  await confirm.press('Enter');
+  const sheet = page.getByRole('dialog', { name: 'Confirm Payment' });
+  await expect(sheet).toBeVisible();
+  await checkLayout(page);
+  await page.keyboard.press('Escape');
+  await expect(confirm).toBeFocused();
+  await confirm.click();
+  await sheet.getByLabel('Reference (optional)').fill('Mobile checkout');
+  await sheet.getByRole('button', { name: 'Submit' }).click();
+  await dismissNotice(page, /Payment claim submitted for verification/);
+  await expect(
+    page.getByRole('heading', { name: 'Verification & Support' }),
+  ).toBeVisible();
+  await checkLayout(page);
+}
+
 test('billing, account top-up, and SaaS Admin pages fit the viewport', async ({
   browser,
   page,
@@ -399,7 +438,10 @@ test('billing, account top-up, and SaaS Admin pages fit the viewport', async ({
     isSaasAdmin: true,
     viewport: page.viewportSize(),
   });
-  const wedding = await seedJourney2Wedding(admin.userId, { prefix: 'resp7' });
+  const wedding = await seedJourney2Wedding(admin.userId, {
+    prefix: 'resp7',
+    published: true,
+  });
 
   try {
     await admin.page.goto(`/dashboard/weddings/${wedding.weddingId}/billing`);
@@ -408,9 +450,23 @@ test('billing, account top-up, and SaaS Admin pages fit the viewport', async ({
       'line',
     );
     await checkLayout(admin.page);
+    await checkCheckoutLayout(admin.page);
 
+    await admin.page.goto('/dashboard/account');
+    const account = admin.page.getByRole('tablist', {
+      name: 'Account & AI Wallet',
+    });
+    for (const name of [
+      'Wallet Credits',
+      'Top-Up Packs',
+      'Order History',
+      'Profile',
+    ]) {
+      await account.getByRole('tab', { name }).click();
+      await expect(admin.page.getByRole('tabpanel', { name })).toBeVisible();
+      await checkLayout(admin.page);
+    }
     const routes = [
-      '/dashboard/account',
       '/admin',
       '/admin/payments',
       '/admin/pricing',
@@ -600,4 +656,58 @@ test('Love Story timeline fits the dashboard and returns focus after editing', a
   ).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(edit).toBeFocused();
+});
+
+test('billing history ledger, order sheet and cancellation fit the viewport', async ({
+  browser,
+  baseURL,
+  page,
+}) => {
+  const owner = await seedUserSession(browser, baseURL!, {
+    prefix: 'resp-history',
+    displayName: 'History Owner',
+    viewport: page.viewportSize(),
+  });
+  const wedding = await seedJourney2Wedding(owner.userId, {
+    prefix: 'resp-history',
+  });
+  const db = createSupabaseAdminClient();
+  try {
+    await db
+      .from('billing_orders')
+      .insert({
+        wedding_id: wedding.weddingId,
+        buyer_user_id: owner.userId,
+        order_kind: 'initial_publish',
+        status: 'pending_verification',
+        total_idr: 99000,
+        submitted_at: new Date().toISOString(),
+        transfer_reference: 'BCA'.repeat(25),
+      })
+      .throwOnError();
+    await owner.page.goto(
+      `/dashboard/weddings/${wedding.weddingId}/billing?tab=history`,
+    );
+    await owner.page
+      .getByRole('button', { name: 'Pending', exact: true })
+      .click();
+    const row = owner.page.getByRole('button', { name: /Initial publish/ });
+    await expect(row.locator('time')).toHaveAttribute('title', /.+/);
+    await checkLayout(owner.page);
+    await row.press('Enter');
+    const detail = owner.page.getByRole('dialog', { name: /Initial publish/ });
+    await expect(
+      detail.getByRole('link', { name: 'Direct link' }),
+    ).toBeVisible();
+    await checkLayout(owner.page);
+    await detail.getByRole('button', { name: 'Cancel pending order' }).click();
+    const confirm = owner.page.getByRole('alertdialog');
+    await expect(confirm).toBeVisible();
+    await checkLayout(owner.page);
+    await confirm.getByRole('button', { name: 'Keep order' }).click();
+    await expect(detail).toBeVisible();
+  } finally {
+    await wedding.cleanup();
+    await owner.cleanup();
+  }
 });

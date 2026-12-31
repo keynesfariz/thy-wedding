@@ -19,6 +19,21 @@ export type BillingCopy = {
   paidFeaturesHeading: string;
   statusPaid: string;
   statusUnpaid: string;
+  filterStatus: string;
+  filterAll: string;
+  filterPending: string;
+  filterOther: string;
+  searchLabel: string;
+  noResults: string;
+  copyLink: string;
+  linkCopied: string;
+  copyError: string;
+  transferHeading: string;
+  orderDescription: string;
+  cancelPrompt: string;
+  cancelExplanation: string;
+  keepOrder: string;
+  confirmCancel: string;
   historyHeading: string;
   historyEmptyTitle: string;
   historyEmptyDescription: string;
@@ -72,12 +87,29 @@ const COPY: Record<BillingLocale, BillingCopy> = {
     paidFeaturesHeading: 'Paid Features',
     statusPaid: 'Paid',
     statusUnpaid: 'Unpaid',
+    filterStatus: 'Filter by status',
+    filterAll: 'All',
+    filterPending: 'Pending',
+    filterOther: 'Other',
+    searchLabel: 'Search orders or references',
+    noResults: 'No matching transactions',
+    copyLink: 'Copy link',
+    linkCopied: 'Order link copied',
+    copyError: 'Could not copy the link. Use the direct link instead.',
+    transferHeading: 'Transfer details',
+    orderDescription:
+      'Order breakdown, transfer details and recorded receipts.',
+    cancelPrompt: 'Cancel this pending order?',
+    cancelExplanation:
+      'This order will no longer be reviewed. You can submit a new order from Checkout.',
+    keepOrder: 'Keep order',
+    confirmCancel: 'Confirm cancellation',
     historyHeading: 'Transaction History',
     historyEmptyTitle: 'No transactions yet',
     historyEmptyDescription:
       'Orders and verified payment records for this Wedding will appear here.',
-    accountCreditsNote: 'Account AI Credit purchases are tracked separately.',
-    accountCreditsLink: 'View Account',
+    accountCreditsNote: 'Personal AI Credit top-ups appear in your account.',
+    accountCreditsLink: 'Account & AI Wallet',
     netVerifiedLabel: 'Net verified',
     pendingTotalLabel: 'Pending verification',
     orderNotFoundTitle: 'Order not found',
@@ -142,12 +174,28 @@ const COPY: Record<BillingLocale, BillingCopy> = {
     paidFeaturesHeading: 'Fitur Berbayar',
     statusPaid: 'Lunas',
     statusUnpaid: 'Belum dibayar',
+    filterStatus: 'Filter status',
+    filterAll: 'Semua',
+    filterPending: 'Tertunda',
+    filterOther: 'Lainnya',
+    searchLabel: 'Cari pesanan atau referensi',
+    noResults: 'Tidak ada transaksi yang cocok',
+    copyLink: 'Salin tautan',
+    linkCopied: 'Tautan pesanan disalin',
+    copyError: 'Gagal menyalin tautan. Gunakan tautan langsung.',
+    transferHeading: 'Detail transfer',
+    orderDescription: 'Rincian pesanan, detail transfer, dan bukti pembayaran.',
+    cancelPrompt: 'Batalkan pesanan tertunda ini?',
+    cancelExplanation:
+      'Pesanan ini tidak akan diperiksa lagi. Anda dapat membuat pesanan baru dari Pembayaran.',
+    keepOrder: 'Pertahankan pesanan',
+    confirmCancel: 'Konfirmasi pembatalan',
     historyHeading: 'Riwayat Transaksi',
     historyEmptyTitle: 'Belum ada transaksi',
     historyEmptyDescription:
       'Pesanan dan catatan pembayaran terverifikasi untuk Pernikahan ini akan muncul di sini.',
     accountCreditsNote: 'Pembelian Kredit AI akun dicatat terpisah.',
-    accountCreditsLink: 'Buka Akun',
+    accountCreditsLink: 'Akun & Dompet AI',
     netVerifiedLabel: 'Total terverifikasi',
     pendingTotalLabel: 'Menunggu verifikasi',
     orderNotFoundTitle: 'Pesanan tidak ditemukan',

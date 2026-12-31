@@ -37,7 +37,7 @@ async function verifyEditorReadOnlyGating(editorPage: Page, weddingId: string) {
   ).toBeDisabled();
   await editorPage.getByRole('tab', { name: /^Checkout/ }).click();
   await expect(
-    editorPage.getByRole('button', { name: /Confirm payment/ }),
+    editorPage.getByRole('button', { name: /Confirm Payment/ }),
   ).toBeDisabled();
 
   await editorPage.goto(`/dashboard/weddings/${weddingId}`);
@@ -86,17 +86,21 @@ async function verifyInitialCheckoutAndPublish(params: {
   await expect(ownerPage.getByText('Payment instructions')).toBeVisible();
   await expect(ownerPage.getByText('8420-5193-02')).toBeVisible();
   await expect(ownerPage.getByText(/NMID ID1026000048291/)).toHaveCount(0);
-  await ownerPage.getByRole('radio', { name: 'QRIS' }).click();
+  await ownerPage.getByRole('tab', { name: 'QRIS' }).click();
   await expect(ownerPage.getByText('8420-5193-02')).toHaveCount(0);
   await expect(ownerPage.getByText(/NMID ID1026000048291/)).toBeVisible();
-  await ownerPage.getByRole('radio', { name: 'Bank transfer' }).click();
+  await ownerPage.getByRole('tab', { name: 'Bank transfer' }).click();
   await expect(ownerPage.getByText('8420-5193-02')).toBeVisible();
 
+  await ownerPage.getByRole('button', { name: 'Confirm Payment' }).click();
+  await expect(
+    ownerPage.getByRole('dialog', { name: 'Confirm Payment' }),
+  ).toBeVisible();
   await ownerPage.getByLabel('Reference (optional)').fill(initialRef);
   await ownerPage
     .getByLabel('Note (optional)')
     .fill('Initial publish transfer');
-  await ownerPage.getByRole('button', { name: /Confirm payment/ }).click();
+  await ownerPage.getByRole('button', { name: 'Submit' }).click();
   await expect(
     toastTitle(ownerPage, /Payment claim submitted for verification/),
   ).toBeVisible();
@@ -107,7 +111,7 @@ async function verifyInitialCheckoutAndPublish(params: {
     ownerPage.getByRole('link', { name: /View order in History/ }),
   ).toBeVisible();
   await expect(
-    ownerPage.getByRole('button', { name: /Confirm payment/ }),
+    ownerPage.getByRole('button', { name: /Confirm Payment/ }),
   ).toHaveCount(0);
 
   await adminPage.goto('/admin');
@@ -202,8 +206,12 @@ async function verifyNonRefundableDisableAndDeltaCheckout(params: {
   await expect(
     ownerPage.getByRole('button', { name: /Paid items/ }),
   ).toBeVisible();
+  await ownerPage.getByRole('button', { name: 'Confirm Payment' }).click();
+  await expect(
+    ownerPage.getByRole('dialog', { name: 'Confirm Payment' }),
+  ).toBeVisible();
   await ownerPage.getByLabel('Reference (optional)').fill(deltaRef);
-  await ownerPage.getByRole('button', { name: /Confirm payment/ }).click();
+  await ownerPage.getByRole('button', { name: 'Submit' }).click();
   await expect(
     toastTitle(ownerPage, /Payment claim submitted for verification/),
   ).toBeVisible();
@@ -247,7 +255,7 @@ async function verifyPricingImmutability(params: {
   await ownerPage.getByRole('tab', { name: /^Checkout/ }).click();
   await expect(ownerPage.getByText(/Rp\s+35\.000/).first()).toBeVisible();
   await expect(
-    ownerPage.getByRole('button', { name: /Confirm payment/ }),
+    ownerPage.getByRole('button', { name: /Confirm Payment/ }),
   ).toBeVisible();
 }
 
@@ -474,6 +482,7 @@ test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
       await expect(
         user.page.getByRole('heading', { name: '0 wallet credits' }),
       ).toBeVisible();
+      await user.page.getByRole('tab', { name: 'Top-Up Packs' }).click();
       await user.page.getByLabel('Reference (optional)').fill(topupRef);
       await user.page
         .getByRole('button', { name: /Confirm payment \(Rp\s+49\.000\)/ })
@@ -481,6 +490,7 @@ test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
       await expect(
         toastTitle(user.page, /Payment claim submitted for verification/),
       ).toBeVisible();
+      await user.page.getByRole('tab', { name: 'Order History' }).click();
       await expect(user.page.getByText(topupRef)).toBeVisible();
 
       await approvePendingOrder(admin.page, topupRef);
@@ -488,6 +498,9 @@ test.describe('Journey 2: Billing, SaaS Admin Approval & Publish Gate', () => {
       await user.page.reload();
       await expect(
         user.page.getByRole('heading', { name: '10 wallet credits' }),
+      ).toBeVisible();
+      await expect(
+        user.page.getByText('10 AI Credits', { exact: true }),
       ).toBeVisible();
       await expect(user.page.getByText('topup purchase')).toBeVisible();
       await expect(user.page.getByText('+10').first()).toBeVisible();
@@ -755,21 +768,46 @@ test.describe('Transaction History reconciliation', () => {
       .throwOnError();
 
     try {
-      // 1. Direct order link opens History tab and expands target order with reconciled receipts
+      // 1. Direct order link opens History tab and shows target order with reconciled receipts
       await owner.page.goto(
         `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
       );
+      const detail = owner.page.getByRole('dialog');
+      await expect(detail).toHaveAccessibleName(/Smart RSVP/);
       await expect(
-        owner.page.getByRole('heading', { name: 'Transaction History' }),
+        detail.getByRole('link', { name: 'Direct link' }),
+      ).toHaveAttribute(
+        'href',
+        `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
+      );
+      await expect(
+        detail.getByRole('button', { name: 'Copy link' }),
       ).toBeVisible();
-      await expect(owner.page.getByText(/Rp\s+168\.000/)).toBeVisible();
       await expect(owner.page.getByText(multiReceiptRef)).toBeVisible();
       await expect(owner.page.getByText(secretReceiptRef)).toBeVisible();
       await expect(owner.page.getByText(refundReceiptRef)).toBeVisible();
       await expect(owner.page.getByText(/-Rp\s+29\.000/)).toBeVisible();
       await expect(owner.page.getByText(topupRef)).toHaveCount(0);
 
-      // 2. Keyboard expansion for standalone adjustment and missing-receipt order
+      await owner.page.keyboard.press('Escape');
+      await expect(detail).toBeHidden();
+      await expect(owner.page.getByText(/Rp\s+168\.000/)).toBeVisible();
+      await owner.page
+        .getByRole('button', { name: 'Other', exact: true })
+        .click();
+      const search = owner.page.getByRole('searchbox', {
+        name: /Search orders/,
+      });
+      await search.fill(multiReceiptRef);
+      await expect(
+        owner.page.getByRole('button', { name: /Smart RSVP/ }),
+      ).toBeVisible();
+      await expect(
+        owner.page.getByRole('button', { name: /Adjustment/ }),
+      ).toHaveCount(0);
+      await search.clear();
+
+      // 2. Keyboard access for standalone adjustment and missing-receipt order
       const standaloneTrigger = owner.page.getByRole('button', {
         name: new RegExp(standaloneNote),
       });
@@ -777,6 +815,10 @@ test.describe('Transaction History reconciliation', () => {
       await owner.page.keyboard.press('Enter');
       await expect(owner.page.getByText('ADJ-STANDALONE')).toBeVisible();
 
+      await detail.getByRole('button', { name: 'Close' }).click();
+      await owner.page
+        .getByRole('button', { name: 'Paid', exact: true })
+        .click();
       const missingReceiptTrigger = owner.page.getByRole('button', {
         name: /Initial publish/,
       });
@@ -830,6 +872,10 @@ test.describe('Transaction History reconciliation', () => {
         `/dashboard/weddings/${wedding.weddingId}/billing?tab=history&order=${multiOrder.id}`,
       );
       await expect(
+        detail.getByText('Couple note preserved verbatim'),
+      ).toBeVisible();
+      await owner.page.keyboard.press('Escape');
+      await expect(
         owner.page.getByRole('tab', { name: /^Fitur$/ }),
       ).toBeVisible();
       await expect(
@@ -840,9 +886,6 @@ test.describe('Transaction History reconciliation', () => {
       ).toBeVisible();
       await expect(
         owner.page.getByRole('heading', { name: 'Riwayat Transaksi' }),
-      ).toBeVisible();
-      await expect(
-        owner.page.getByText('Couple note preserved verbatim'),
       ).toBeVisible();
     } finally {
       await db
@@ -880,9 +923,12 @@ test.describe('Checkout guidance and awaiting verification', () => {
         `/dashboard/weddings/${wedding.weddingId}/billing?tab=checkout`,
       );
       await expect(owner.page.getByText('No balance due')).toBeVisible();
+      await expect(
+        owner.page.getByRole('heading', { name: 'Billing Summary' }),
+      ).toBeVisible();
       await expect(owner.page.getByText('Payment instructions')).toHaveCount(0);
       await expect(
-        owner.page.getByRole('button', { name: /Confirm payment/ }),
+        owner.page.getByRole('button', { name: /Confirm Payment/ }),
       ).toHaveCount(0);
 
       // 2. Enable a paid feature -> submit optional-ref order -> replaced by awaiting verification
@@ -899,11 +945,15 @@ test.describe('Checkout guidance and awaiting verification', () => {
       await expect(
         owner.page.getByRole('button', { name: /Paid items/ }),
       ).toBeVisible();
-      await owner.page.getByRole('radio', { name: 'QRIS' }).click();
+      await owner.page.getByRole('tab', { name: 'QRIS' }).click();
       await expect(owner.page.getByText(/NMID ID1026000048291/)).toBeVisible();
       await expect(owner.page.getByText('8420-5193-02')).toHaveCount(0);
 
-      await owner.page.getByRole('button', { name: /Confirm payment/ }).click();
+      await owner.page.getByRole('button', { name: 'Confirm Payment' }).click();
+      await owner.page.getByRole('button', { name: 'Submit' }).click();
+      await expect(
+        owner.page.getByRole('heading', { name: 'Verification & Support' }),
+      ).toBeVisible();
       await expect(
         toastTitle(owner.page, /Payment claim submitted for verification/),
       ).toBeVisible();
@@ -914,12 +964,15 @@ test.describe('Checkout guidance and awaiting verification', () => {
       });
       await expect(historyLink).toBeVisible();
       await historyLink.click();
-      await expect(
-        owner.page.getByRole('heading', { name: 'Transaction History' }),
-      ).toBeVisible();
       await owner.page
+        .getByRole('dialog')
         .getByRole('button', { name: /Cancel pending order/ })
         .click();
+      await owner.page
+        .getByRole('alertdialog')
+        .getByRole('button', { name: 'Confirm cancellation' })
+        .click();
+      await expect(owner.page.getByRole('dialog')).toBeHidden();
       await expect(
         toastTitle(owner.page, 'Pending order cancelled.'),
       ).toBeVisible();
@@ -927,7 +980,7 @@ test.describe('Checkout guidance and awaiting verification', () => {
       // 4. Checkout form returns after cancellation
       await owner.page.getByRole('tab', { name: /^Checkout/ }).click();
       await expect(
-        owner.page.getByRole('button', { name: /Confirm payment/ }),
+        owner.page.getByRole('button', { name: /Confirm Payment/ }),
       ).toBeVisible();
     } finally {
       await wedding.cleanup();

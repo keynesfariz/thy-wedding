@@ -77,7 +77,9 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
       .filter({ hasText: 'wedding starter grant' })
       .filter({ hasText: '+5' }),
   ).toHaveCount(2);
-  const display = page.getByRole('textbox', { name: 'Display name' });
+  const profile = page.getByRole('tab', { name: 'Profile' });
+  await profile.click();
+  const display = page.getByRole('textbox', { name: 'Your Name' });
   await display.fill('   ');
   const save = page.getByRole('button', { name: 'Save name' });
   await save.click();
@@ -86,6 +88,7 @@ test('Magic Link preserves onboarding choices and allows sign out', async ({
   await save.click();
   await expect(toastTitle(page, 'Name saved')).toBeVisible();
   await page.reload();
+  await profile.click();
   await expect(display).toHaveValue('Sam Lee');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/login$/);

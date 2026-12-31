@@ -180,6 +180,47 @@ describe('calculateWeddingCheckout', () => {
     expect(summary.pendingItems.map((i) => i.featureKey)).toEqual(['wishes']);
   });
 
+  it('retains paid items after deactivation removes them from the active catalog', () => {
+    const summary = calculateWeddingCheckout({
+      isPaid: true,
+      catalog: [],
+      features: [
+        {
+          featureKey: 'wishes',
+          isPaidFeature: true,
+          enabled: false,
+          billingStatus: 'paid',
+        },
+      ],
+      designs: [],
+      storedOrders: [
+        {
+          status: 'paid',
+          items: [
+            {
+              itemType: 'base_wedding',
+              labelSnapshot: 'Invitation',
+              unitPriceIdr: 89000,
+            },
+            {
+              itemType: 'feature',
+              featureKey: 'wishes',
+              labelSnapshot: 'Wedding Wishes',
+              unitPriceIdr: 25000,
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(summary.paidItems.map((item) => item.label)).toEqual([
+      'Invitation',
+      'Wedding Wishes',
+    ]);
+    expect(summary.totalPaidIdr).toBe(114000);
+    expect(summary.missingCatalogCodes).toEqual([]);
+  });
+
   it('reports missing or inactive catalog codes and deduplicates repeated paid studio ancestors', () => {
     const sharedStudio = {
       id: '01900000-0000-7000-8000-000000000002',

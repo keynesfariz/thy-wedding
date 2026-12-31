@@ -76,6 +76,7 @@ function PackOptionList({
     <FieldSet>
       <FieldLegend>Choose a Credit Pack</FieldLegend>
       <RadioGroup
+        aria-label="Choose a Credit Pack"
         value={selectedPack}
         onValueChange={(value) => {
           if (value) onSelect(value);
@@ -174,8 +175,8 @@ function TopupCheckoutCard({
           <Alert>
             <AlertTitle>Top-up awaiting verification</AlertTitle>
             <AlertDescription>
-              You have a pending top-up order. Cancel it below to pick a
-              different pack.
+              You have a pending top-up order. Cancel it in Order History to
+              pick a different pack.
             </AlertDescription>
           </Alert>
         )}
@@ -242,7 +243,11 @@ function TopupCheckoutCard({
   );
 }
 
-function TopupOrderHistoryCard({ orders }: { orders: CreditTopupOrderView[] }) {
+export function TopupOrderHistoryCard({
+  orders,
+}: {
+  orders: CreditTopupOrderView[];
+}) {
   const [pending, startTransition] = useTransition();
 
   function handleCancel(orderId: string) {
@@ -339,12 +344,9 @@ export function CreditTopupSection({
   const hasPending = orders.some((o) => o.status === 'pending_verification');
 
   return (
-    <section className="flex flex-col gap-6">
-      <div className="grid gap-6 lg:grid-cols-2">
-        <TopupCheckoutCard packs={packs} hasPending={hasPending} />
-        <PaymentInstructionsCard />
-      </div>
-      <TopupOrderHistoryCard orders={orders} />
-    </section>
+    <div className="grid gap-6 lg:grid-cols-2">
+      <TopupCheckoutCard packs={packs} hasPending={hasPending} />
+      <PaymentInstructionsCard />
+    </div>
   );
 }

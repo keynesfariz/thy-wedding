@@ -1,13 +1,13 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import Link from 'next/link';
 import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
   Clock,
-  ExternalLink,
+  ReceiptText,
+  Send,
 } from 'lucide-react';
 import { cn } from 'cn';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -35,10 +35,22 @@ import {
 } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
-import { PaymentInstructionsCard } from '@/components/billing/payment-instructions-card';
+import {
+  WhatsAppHelp,
+  PaymentInstructionsCard,
+} from '@/components/billing/payment-instructions-card';
 import type { calculateWeddingCheckout } from '@/lib/billing/checkout';
 import {
   getCheckoutCopy,
@@ -86,7 +98,7 @@ function CollapsedPaidItems({
             type="button"
             variant="outline"
             size="sm"
-            className="text-muted-foreground hover:text-foreground w-full justify-between rounded-xl px-3.5 text-xs font-medium"
+            className="text-muted-foreground hover:text-foreground h-auto w-full justify-between rounded-xl px-3.5 py-2 text-xs font-medium whitespace-normal"
           />
         }>
         <span>
@@ -122,36 +134,35 @@ function CollapsedPaidItems({
   );
 }
 
-function UnpaidItemsList({
-  items,
-  copy,
-}: {
-  items: CheckoutSummary['unpaidItems'];
-  copy: CheckoutCopy;
-}) {
-  if (!items.length) return null;
-
+function VerificationSupport({ copy }: { copy: CheckoutCopy }) {
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
-          {copy.unpaidItemsLabel}
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h3>{copy.verificationSupport}</h3>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <p className="text-muted-foreground text-xs/relaxed">
+          {copy.verificationExplanation}
         </p>
-        <Badge variant="outline">{copy.unpaidBadge}</Badge>
-      </div>
-      <ul className="flex flex-col gap-2 text-sm">
-        {items.map((item) => (
-          <li
-            key={`${item.itemType}-${item.catalogCode ?? item.designId ?? item.label}`}
-            className="flex items-center justify-between gap-3">
-            <span className="wrap-anywhere">{item.label}</span>
-            <span className="shrink-0 font-mono tabular-nums">
-              {formatIdr(item.unitPriceIdr)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
+        <dl className="flex flex-col gap-2 border-t pt-3 text-xs">
+          <div className="flex flex-wrap justify-between gap-2">
+            <dt className="text-muted-foreground">{copy.bankLabel}</dt>
+            <dd>{MANUAL_PAYMENT_INSTRUCTIONS.bankName}</dd>
+          </div>
+          <div className="flex flex-wrap justify-between gap-2">
+            <dt className="text-muted-foreground">{copy.accountNumberLabel}</dt>
+            <dd className="font-mono tabular-nums">
+              {MANUAL_PAYMENT_INSTRUCTIONS.accountNumber}
+            </dd>
+          </div>
+        </dl>
+      </CardContent>
+      <CardFooter className="border-t">
+        <WhatsAppHelp copy={copy} />
+      </CardFooter>
+    </Card>
   );
 }
 
@@ -159,18 +170,16 @@ function AwaitingVerificationCard({
   weddingId,
   showLiveNotice,
   pendingOrder,
-  fallbackPendingIdr,
   checkout,
   copy,
 }: {
   weddingId: string;
   showLiveNotice: boolean;
   pendingOrder: PendingOrderSummary | null;
-  fallbackPendingIdr: number;
   checkout: CheckoutSummary;
   copy: CheckoutCopy;
 }) {
-  const storedAmountIdr = pendingOrder?.totalIdr ?? fallbackPendingIdr;
+  const storedAmountIdr = pendingOrder?.totalIdr ?? checkout.pendingIdr;
   const orderHref = pendingOrder
     ? buildBillingOrderHref(weddingId, pendingOrder.id)
     : `/dashboard/weddings/${weddingId}/billing?tab=history`;
@@ -213,27 +222,16 @@ function AwaitingVerificationCard({
         />
       </CardContent>
       <CardFooter className="flex flex-wrap items-center gap-3">
-        <Link
-          href={orderHref}
-          className={buttonVariants({ variant: 'default' })}>
+        <a href={orderHref} className={buttonVariants({ variant: 'default' })}>
           {copy.viewOrderInHistory}
           <ArrowRight data-icon="inline-end" aria-hidden="true" />
-        </Link>
-        <a
-          href={MANUAL_PAYMENT_INSTRUCTIONS.whatsappHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={buttonVariants({ variant: 'outline' })}>
-          {copy.whatsappHelp}
-          <ExternalLink data-icon="inline-end" aria-hidden="true" />
-          <span className="sr-only"> ({copy.whatsappOpensNewTab})</span>
         </a>
       </CardFooter>
     </Card>
   );
 }
 
-function CheckoutConfirmationForm({
+function CheckoutConfirmationSheet({
   weddingId,
   orderKind,
   dueNowIdr,
@@ -252,9 +250,6 @@ function CheckoutConfirmationForm({
   const [coupleNote, setCoupleNote] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-
-  const fieldDisabled = !isOwner || pending;
-  const fieldDataDisabled = isOwner ? undefined : true;
 
   async function submitOrder() {
     setSubmitError(null);
@@ -289,83 +284,99 @@ function CheckoutConfirmationForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-4">
-      {submitError && (
-        <Alert variant="destructive">
-          <AlertDescription>{submitError}</AlertDescription>
-        </Alert>
-      )}
-      <FieldGroup>
-        <Field data-disabled={fieldDataDisabled}>
-          <FieldLabel htmlFor="wedding-transfer-ref">
-            {copy.referenceLabel}
-          </FieldLabel>
-          <Input
-            id="wedding-transfer-ref"
-            name="transferReference"
-            placeholder={copy.referencePlaceholder}
-            value={transferReference}
-            onChange={(e) => setTransferReference(e.target.value)}
-            disabled={fieldDisabled}
-            maxLength={120}
-          />
-        </Field>
-        <Field data-disabled={fieldDataDisabled}>
-          <FieldLabel htmlFor="wedding-couple-note">
-            {copy.noteLabel}
-          </FieldLabel>
-          <Textarea
-            id="wedding-couple-note"
-            name="coupleNote"
-            placeholder={copy.notePlaceholder}
-            value={coupleNote}
-            onChange={(e) => setCoupleNote(e.target.value)}
-            disabled={fieldDisabled}
-            maxLength={500}
-          />
-        </Field>
-      </FieldGroup>
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="submit"
-            className="h-auto max-w-full py-2.5 text-center whitespace-normal"
-            disabled={!isOwner || pending}>
-            {pending ? copy.submittingPayment : copy.confirmPayment}
-          </Button>
-          <a
-            href={MANUAL_PAYMENT_INSTRUCTIONS.whatsappHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonVariants({ variant: 'outline' })}>
-            {copy.whatsappHelp}
-            <ExternalLink data-icon="inline-end" aria-hidden="true" />
-            <span className="sr-only"> ({copy.whatsappOpensNewTab})</span>
-          </a>
-          {!isOwner && (
-            <span className="text-muted-foreground text-sm">
-              {copy.ownerOnly}
-            </span>
-          )}
-        </div>
-        <p className="text-muted-foreground text-xs">
-          {copy.verificationExplanation}
-        </p>
-      </div>
-    </form>
+    <Sheet
+      onOpenChange={(open, details) => {
+        if (!open && pending) details.cancel();
+      }}>
+      <SheetTrigger
+        disabled={!isOwner}
+        render={<Button type="button" disabled={!isOwner} />}>
+        <ReceiptText data-icon="inline-start" aria-hidden="true" />
+        {copy.confirmPayment}
+      </SheetTrigger>
+      <SheetContent
+        side="right"
+        className="data-[side=right]:w-full data-[side=right]:sm:max-w-md">
+        <SheetHeader className="border-b py-4 pr-14">
+          <SheetTitle>{copy.confirmPayment}</SheetTitle>
+          <SheetDescription>
+            {copy.amountDueLabel}{' '}
+            <strong className="font-mono tabular-nums">
+              {formatIdr(dueNowIdr)}
+            </strong>
+          </SheetDescription>
+        </SheetHeader>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
+            {submitError && (
+              <Alert variant="destructive">
+                <AlertDescription>{submitError}</AlertDescription>
+              </Alert>
+            )}
+            <FieldGroup>
+              <Field data-disabled={pending || undefined}>
+                <FieldLabel htmlFor="wedding-transfer-ref">
+                  {copy.referenceLabel}
+                </FieldLabel>
+                <Input
+                  id="wedding-transfer-ref"
+                  name="transferReference"
+                  placeholder={copy.referencePlaceholder}
+                  value={transferReference}
+                  onChange={(e) => setTransferReference(e.target.value)}
+                  disabled={pending}
+                  maxLength={120}
+                />
+              </Field>
+              <Field data-disabled={pending || undefined}>
+                <FieldLabel htmlFor="wedding-couple-note">
+                  {copy.noteLabel}
+                </FieldLabel>
+                <Textarea
+                  id="wedding-couple-note"
+                  name="coupleNote"
+                  placeholder={copy.notePlaceholder}
+                  value={coupleNote}
+                  onChange={(e) => setCoupleNote(e.target.value)}
+                  disabled={pending}
+                  maxLength={500}
+                />
+              </Field>
+            </FieldGroup>
+            <p className="text-muted-foreground text-xs">
+              {copy.verificationExplanation}
+            </p>
+          </div>
+          <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-4">
+            <SheetClose
+              render={
+                <Button type="button" variant="outline" disabled={pending} />
+              }>
+              {copy.cancel}
+            </SheetClose>
+            <Button type="submit" disabled={pending}>
+              <Send data-icon="inline-start" aria-hidden="true" />
+              {pending ? copy.submittingPayment : copy.submit}
+            </Button>
+          </SheetFooter>
+        </form>
+      </SheetContent>
+    </Sheet>
   );
 }
 
-function CheckoutStatusBody({
+function InvoiceItems({
+  pricingAvailable,
   checkout,
   copy,
 }: {
   checkout: CheckoutSummary;
+  pricingAvailable: boolean;
   copy: CheckoutCopy;
 }) {
-  if (checkout.missingCatalogCodes.length > 0) {
-    return (
-      <>
+  return (
+    <>
+      {!pricingAvailable && (
         <Alert variant="destructive">
           <AlertTitle>{copy.pricingUnavailableTitle}</AlertTitle>
           <AlertDescription>
@@ -374,29 +385,30 @@ function CheckoutStatusBody({
             )}
           </AlertDescription>
         </Alert>
-        <UnpaidItemsList items={checkout.unpaidItems} copy={copy} />
-      </>
-    );
-  }
-
-  if (!checkout.unpaidItems.length) {
-    return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <CheckCircle2 aria-hidden="true" />
-          </EmptyMedia>
-          <EmptyTitle>{copy.noBalanceTitle}</EmptyTitle>
-          <EmptyDescription>{copy.noBalanceDescription}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    );
-  }
-
-  return (
-    <>
-      <UnpaidItemsList items={checkout.unpaidItems} copy={copy} />
-      {checkout.dueNowIdr === 0 && (
+      )}
+      <ul aria-label={copy.unpaidItemsLabel} className="divide-y border-y">
+        {checkout.unpaidItems.map((item) => (
+          <li
+            key={item.designId ?? item.catalogCode}
+            className="flex items-center justify-between gap-3 py-3">
+            <span className="wrap-anywhere">{item.label}</span>
+            <span className="shrink-0 font-mono tabular-nums">
+              {formatIdr(item.unitPriceIdr)}
+            </span>
+          </li>
+        ))}
+        <li className="flex flex-wrap items-baseline justify-between gap-3 py-3.5">
+          <span className="font-heading text-base font-medium">
+            {copy.amountDueLabel}
+          </span>
+          <span className="font-mono text-xl font-semibold tabular-nums">
+            {!pricingAvailable
+              ? copy.pricingUnavailableAmount
+              : formatIdr(checkout.dueNowIdr)}
+          </span>
+        </li>
+      </ul>
+      {pricingAvailable && checkout.dueNowIdr === 0 && (
         <p className="text-muted-foreground text-xs">{copy.zeroPriceNote}</p>
       )}
     </>
@@ -404,6 +416,7 @@ function CheckoutStatusBody({
 }
 
 function ActiveCheckoutCard({
+  pricingAvailable,
   weddingId,
   checkout,
   showLiveNotice,
@@ -411,6 +424,7 @@ function ActiveCheckoutCard({
   copy,
   onSubmitted,
 }: {
+  pricingAvailable: boolean;
   weddingId: string;
   checkout: CheckoutSummary;
   showLiveNotice: boolean;
@@ -418,8 +432,7 @@ function ActiveCheckoutCard({
   copy: CheckoutCopy;
   onSubmitted: (order: PendingOrderSummary) => void;
 }) {
-  const hasMissingPricing = checkout.missingCatalogCodes.length > 0;
-  const canConfirm = !hasMissingPricing && checkout.unpaidItems.length > 0;
+  const canConfirm = pricingAvailable && checkout.unpaidItems.length > 0;
   const heading =
     checkout.orderKind === 'delta_upgrade'
       ? copy.upgradeHeading
@@ -427,25 +440,19 @@ function ActiveCheckoutCard({
 
   return (
     <Card>
-      <CardHeader>
-        <p className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
-          {heading}
-        </p>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <CardTitle>
-            <h2 className="font-heading text-xl">{copy.amountDueLabel}</h2>
-          </CardTitle>
-          <span className="font-mono text-2xl font-semibold tabular-nums">
-            {hasMissingPricing
-              ? copy.pricingUnavailableAmount
-              : formatIdr(checkout.dueNowIdr)}
-          </span>
-        </div>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+        <CardTitle>
+          <h2>{heading}</h2>
+        </CardTitle>
+        <Badge variant="outline">{copy.unpaidBadge}</Badge>
       </CardHeader>
-
       <CardContent className="flex flex-col gap-4">
         {showLiveNotice && <LiveWeddingNotice copy={copy} />}
-        <CheckoutStatusBody checkout={checkout} copy={copy} />
+        <InvoiceItems
+          pricingAvailable={pricingAvailable}
+          checkout={checkout}
+          copy={copy}
+        />
         <CollapsedPaidItems
           items={checkout.paidItems}
           totalPaidIdr={checkout.totalPaidIdr}
@@ -454,21 +461,110 @@ function ActiveCheckoutCard({
       </CardContent>
 
       {canConfirm && (
-        <>
-          <Separator />
-          <CardFooter className="pt-4">
-            <CheckoutConfirmationForm
-              weddingId={weddingId}
-              orderKind={checkout.orderKind}
-              dueNowIdr={checkout.dueNowIdr}
-              isOwner={isOwner}
-              copy={copy}
-              onSubmitted={onSubmitted}
-            />
-          </CardFooter>
-        </>
+        <CardFooter className="flex-wrap justify-between gap-3 border-t">
+          <p className="text-muted-foreground text-xs">
+            {isOwner ? copy.verificationExplanation : copy.ownerOnly}
+          </p>
+          <CheckoutConfirmationSheet
+            weddingId={weddingId}
+            orderKind={checkout.orderKind}
+            dueNowIdr={checkout.dueNowIdr}
+            isOwner={isOwner}
+            copy={copy}
+            onSubmitted={onSubmitted}
+          />
+        </CardFooter>
       )}
     </Card>
+  );
+}
+
+function CheckoutLayout({
+  children,
+  rail,
+}: {
+  children: React.ReactNode;
+  rail: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+      <div className="min-w-0 flex-1">{children}</div>
+      {rail && (
+        <aside className="w-full shrink-0 lg:sticky lg:top-6 lg:w-80">
+          {rail}
+        </aside>
+      )}
+    </div>
+  );
+}
+
+function AllPaidCheckout({
+  weddingId,
+  checkout,
+  copy,
+}: {
+  weddingId: string;
+  checkout: CheckoutSummary;
+  copy: CheckoutCopy;
+}) {
+  const summary = [
+    [copy.totalPaid, formatIdr(checkout.totalPaidIdr)],
+    [copy.paidItems, checkout.paidItems.length],
+    [copy.balanceDue, formatIdr(checkout.dueNowIdr)],
+  ] as const;
+  return (
+    <CheckoutLayout
+      rail={
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h3>{copy.billingSummary}</h3>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="flex flex-col gap-3">
+              {summary.map(([label, value]) => (
+                <div
+                  key={label}
+                  className="flex flex-wrap items-baseline justify-between gap-2">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="font-mono font-medium tabular-nums">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+          <CardFooter className="flex-col gap-3 border-t">
+            <a
+              href={`/dashboard/weddings/${weddingId}/billing?tab=history`}
+              className={cn(buttonVariants({ variant: 'outline' }), 'w-full')}>
+              {copy.orderHistory}
+              <ArrowRight data-icon="inline-end" aria-hidden="true" />
+            </a>
+            <WhatsAppHelp copy={copy} />
+          </CardFooter>
+        </Card>
+      }>
+      <Card>
+        <CardContent className="flex flex-col gap-4">
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <CheckCircle2 aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>{copy.noBalanceTitle}</EmptyTitle>
+              <EmptyDescription>{copy.noBalanceDescription}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+          <CollapsedPaidItems
+            items={checkout.paidItems}
+            totalPaidIdr={checkout.totalPaidIdr}
+            copy={copy}
+          />
+        </CardContent>
+      </Card>
+    </CheckoutLayout>
   );
 }
 
@@ -495,35 +591,36 @@ export function CheckoutPanel({
 
   const showLiveNotice =
     checkout.orderKind === 'delta_upgrade' && weddingStatus === 'published';
-  const activePendingOrder: PendingOrderSummary | null = pendingOrder
-    ? { id: pendingOrder.id, totalIdr: pendingOrder.totalIdr }
-    : submittedOrder;
+  const activePendingOrder = pendingOrder ?? submittedOrder;
 
   if (hasPendingOrder || activePendingOrder) {
     return (
-      <AwaitingVerificationCard
-        weddingId={weddingId}
-        showLiveNotice={showLiveNotice}
-        pendingOrder={activePendingOrder}
-        fallbackPendingIdr={checkout.pendingIdr}
-        checkout={checkout}
-        copy={copy}
-      />
+      <CheckoutLayout rail={<VerificationSupport copy={copy} />}>
+        <AwaitingVerificationCard
+          weddingId={weddingId}
+          showLiveNotice={showLiveNotice}
+          pendingOrder={activePendingOrder}
+          checkout={checkout}
+          copy={copy}
+        />
+      </CheckoutLayout>
     );
   }
 
-  const showTransferInstructions =
-    checkout.missingCatalogCodes.length === 0 &&
-    checkout.unpaidItems.length > 0 &&
-    checkout.dueNowIdr > 0;
-
+  const pricingAvailable = checkout.missingCatalogCodes.length === 0;
+  if (pricingAvailable && !checkout.unpaidItems.length) {
+    return (
+      <AllPaidCheckout weddingId={weddingId} checkout={checkout} copy={copy} />
+    );
+  }
   return (
-    <div
-      className={cn(
-        'grid gap-6',
-        showTransferInstructions && 'lg:grid-cols-2',
-      )}>
+    <CheckoutLayout
+      rail={
+        pricingAvailable &&
+        checkout.dueNowIdr > 0 && <PaymentInstructionsCard locale={locale} />
+      }>
       <ActiveCheckoutCard
+        pricingAvailable={pricingAvailable}
         weddingId={weddingId}
         checkout={checkout}
         showLiveNotice={showLiveNotice}
@@ -531,9 +628,6 @@ export function CheckoutPanel({
         copy={copy}
         onSubmitted={setSubmittedOrder}
       />
-      {showTransferInstructions && (
-        <PaymentInstructionsCard locale={locale} showWhatsApp={false} />
-      )}
-    </div>
+    </CheckoutLayout>
   );
 }

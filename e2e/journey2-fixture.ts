@@ -233,6 +233,12 @@ export async function seedJourney2Wedding(
     designId,
     versionId,
     cleanup: async () => {
+      // Deleting the wedding first would leave detached orders in the Admin queue.
+      await db
+        .from('billing_orders')
+        .delete()
+        .eq('wedding_id', weddingId)
+        .throwOnError();
       await db.from('weddings').delete().eq('id', weddingId);
     },
   };

@@ -124,6 +124,8 @@ const DELTA_CHECKOUT = calculateWeddingCheckout({
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  Reflect.deleteProperty(navigator, 'clipboard');
 });
 
 beforeEach(() => {
@@ -188,18 +190,18 @@ describe('BillingWorkspace UI', () => {
     );
   });
 
-  it('renders transparent read-only Owner only gating for Editors', () => {
+  function renderPending(isOwner: boolean) {
     render(
       <BillingWorkspace
         weddingId={WEDDING_ID}
         weddingStatus="draft"
         isPaid={false}
-        isOwner={false}
+        isOwner={isOwner}
         baseLabel="Base Wedding Invitation"
         basePriceIdr={99000}
         paidFeatures={BASE_FEATURES}
         checkout={DELTA_CHECKOUT}
-        hasPendingOrder={false}
+        hasPendingOrder
         orders={[
           {
             id: 'ord-1',
@@ -217,7 +219,29 @@ describe('BillingWorkspace UI', () => {
         paymentHistories={[]}
       />,
     );
-
+  }
+  it('cancels a pending order only after the owner confirms', async () => {
+    renderPending(true);
+    fireEvent.click(screen.getByRole('tab', { name: /^History/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pending' }));
+    fireEvent.click(screen.getByRole('button', { name: /Initial publish/ }));
+    const cancel = screen.getByRole('button', { name: 'Cancel pending order' });
+    fireEvent.click(cancel);
+    expect(screen.getByRole('alertdialog')).toBeDefined();
+    expectNamedControls(createAgent());
+    fireEvent.click(screen.getByRole('button', { name: 'Keep order' }));
+    expect(cancelPendingWeddingOrderActionMock).not.toHaveBeenCalled();
+    fireEvent.click(cancel);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Confirm cancellation' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(cancelPendingWeddingOrderActionMock).toHaveBeenCalledExactlyOnceWith(
+      { weddingId: WEDDING_ID, orderId: 'ord-1' },
+    );
+  });
+  it('shows pending totals and keeps non-owner Collaborators read-only', () => {
+    renderPending(false);
     expect(screen.getAllByText(/Owner only/i).length).toBeGreaterThan(0);
     expect(screen.getByRole('tablist').getAttribute('data-variant')).toBe(
       'line',
@@ -232,7 +256,13 @@ describe('BillingWorkspace UI', () => {
     expect(
       screen.getByRole('heading', { name: 'Transaction History' }),
     ).toBeDefined();
-    // Expand the pending order row to verify owner-only gating inside details.
+    expect(
+      screen.getByText('Pending verification', { selector: 'dt' }).parentElement
+        ?.textContent,
+    ).toMatch(/Rp\s99\.000/);
+    expect(
+      screen.getByText('Net verified').parentElement?.textContent,
+    ).toContain('Owner only');
     fireEvent.click(screen.getByRole('button', { name: /Initial publish/i }));
     const cancelBtn = screen.getByRole('button', {
       name: /Cancel pending order/i,
@@ -245,7 +275,12 @@ describe('BillingWorkspace UI', () => {
     ).toBeDefined();
   });
 
-  it('reconciles orders, multiple receipts, missing receipts, refunds, and standalone records in newest-first expandable Transaction History', () => {
+  it('reconciles orders, multiple receipts, missing receipts, refunds, and standalone records in newest-first Transaction History sheets', async () => {
+    vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
+    const local = new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
     render(
       <BillingWorkspace
         weddingId={WEDDING_ID}
@@ -348,19 +383,62 @@ describe('BillingWorkspace UI', () => {
     // Reconciled total: 99,000 (missing receipt) + (108,000 - 29,000) + (-10,000) = 168,000
     expect(screen.getByText(/Rp\s+168\.000/)).toBeDefined();
 
-    // Expand the multi-receipt refunded order
+    expect(
+      screen
+        .getByRole('link', { name: /Account & AI Wallet/ })
+        .getAttribute('href'),
+    ).toBe('/dashboard/account');
+    fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
+    expect(screen.queryByRole('button', { name: /Upgrade/i })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /Initial publish/ }),
+    ).toBeDefined();
+    const search = screen.getByRole('searchbox', { name: /Search orders/ });
+    fireEvent.change(search, { target: { value: ' qris-multi ' } });
+    expect(screen.getByText(/No matching transactions/)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /^Other/ }));
+    expect(screen.queryByRole('button', { name: /Adjustment/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Upgrade/ })).toBeDefined();
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /^All/ }));
+    expectNamedControls(createAgent());
+
+    const stamp = screen.getByText('2 hours ago');
+    expect(stamp.title).toBe(local.format(new Date('2026-12-20T10:00:00Z')));
+    expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Upgrade/i }));
+    const sheet = screen.getByRole('dialog', { name: /Upgrade/ });
+    expect(sheet.textContent).toContain(
+      local.format(new Date('2026-12-20T11:00:00Z')),
+    );
+    expect(sheet.textContent).toContain(
+      local.format(new Date('2026-12-21T09:00:00Z')),
+    );
+    expect(sheet.textContent).toMatch(/Net recorded.*Rp\s+79\.000/);
+    const link = screen.getByRole('link', { name: 'Direct link' });
+    expect(link.getAttribute('href')).toBe(
+      `/dashboard/weddings/${WEDDING_ID}/billing?tab=history&order=ord-multi`,
+    );
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith((link as HTMLAnchorElement).href),
+    );
     expect(screen.getByText(/QRIS-MULTI-2/)).toBeDefined();
     expect(screen.getByText(/QRIS-VERIFIED-1/)).toBeDefined();
     expect(screen.getByText(/REFUND-29K/)).toBeDefined();
     expect(screen.getByText(/-Rp\s+29\.000/)).toBeDefined();
 
-    // Expand the standalone adjustment
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByRole('button', { name: /Adjustment/i }));
-    expect(screen.getByText(/Notes: Goodwill credit/)).toBeDefined();
+    expect(screen.getByText(/^Goodwill credit$/)).toBeDefined();
     expect(screen.getAllByText(/-Rp\s+10\.000/).length).toBeGreaterThan(0);
 
-    // Expand the order without receipts
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getByRole('button', { name: /Initial publish/i }));
     expect(screen.getByText(/No payment receipt recorded/i)).toBeDefined();
 
@@ -368,7 +446,7 @@ describe('BillingWorkspace UI', () => {
     expectNamedControls(agent);
   });
 
-  it('opens History tab and expands the target order when selectedOrderId is provided, and localizes copy in Indonesian', () => {
+  it('opens History tab and the target order sheet when selectedOrderId is provided, and localizes copy in Indonesian', () => {
     render(
       <BillingWorkspace
         weddingId={WEDDING_ID}
@@ -415,7 +493,9 @@ describe('BillingWorkspace UI', () => {
     expect(
       screen.getByRole('heading', { name: 'Riwayat Transaksi' }),
     ).toBeDefined();
-    // Target order is already expanded without clicking, preserving raw user/snapshot data
+    expect(
+      screen.getByRole('dialog', { name: /Wedding Wishes/ }),
+    ).toBeDefined();
     expect(screen.getByText(/BCA-KEEP-RAW/)).toBeDefined();
     expect(screen.getByText(/Catatan asli mempelai/)).toBeDefined();
   });
