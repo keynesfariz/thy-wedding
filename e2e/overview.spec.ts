@@ -303,7 +303,9 @@ test('Wedding Overview: offline blockers, published link & clipboard fallback, d
     await expect(page).toHaveURL(
       new RegExp(`${overviewUrl}/wishes\\?queue=pending$`),
     );
-    await expect(page.getByText('Sari')).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Wish details' }).getByText('Sari'),
+    ).toBeVisible();
 
     // 4. Mobile width wrapping with zero horizontal overflow
     await page.setViewportSize({ width: 390, height: 844 });

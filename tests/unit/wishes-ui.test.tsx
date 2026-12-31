@@ -23,6 +23,7 @@ const actionMocks = vi.hoisted(() => ({
   saveCoupleReply: vi.fn(),
 }));
 
+vi.mock('@/lib/content/actions', () => ({ saveContent: vi.fn() }));
 vi.mock('@/lib/wishes/actions', () => actionMocks);
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn() }),
@@ -108,6 +109,23 @@ function renderWorkspace(
   return render(
     <WishesWorkspace
       weddingId={WEDDING_ID}
+      feature={{
+        id: 'wishes',
+        wedding_id: WEDDING_ID,
+        feature_key: 'wishes',
+        is_paid_feature: true,
+        enabled: true,
+        billing_status: 'paid',
+        sort_order: 1,
+        display_title: null,
+        subtitle: null,
+        nav_label: null,
+        banner_media_id: null,
+        show_banner: false,
+        updated_at: '2026-01-01T00:00:00Z',
+      }}
+      media={{ weddingId: WEDDING_ID, urls: {} }}
+      owner
       timezone="Asia/Jakarta"
       smartRsvpEnabled={options.smartRsvpEnabled ?? true}
       initialSettings={{
@@ -159,10 +177,10 @@ describe('WishesWorkspace UI', () => {
         .getByRole('tab', { name: /pending approval/i })
         .getAttribute('aria-selected'),
     ).toBe('true');
-    expect(screen.getByText('Budi Santoso')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Budi Santoso/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: /hidden/i }));
-    expect(screen.getByText('Hidden Guest')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Hidden Guest/ })).toBeTruthy();
     await waitFor(() => {
       const event = onUrlUpdate.mock.calls.at(-1)?.[0] as
         UrlUpdateEvent | undefined;
@@ -177,7 +195,25 @@ describe('WishesWorkspace UI', () => {
         .getByRole('tab', { name: /published/i })
         .getAttribute('aria-selected'),
     ).toBe('true');
-    expect(screen.getByText('Ayu Pratama')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Ayu Pratama/ })).toBeTruthy();
+  });
+
+  it('steps through matching wishes and resets the detail when the selected wish is filtered out', () => {
+    const [first, second] = sampleWishes();
+    renderWorkspace({
+      wishes: [first!, { ...second!, moderation_status: 'approved' }],
+    });
+    const detail = screen.getByRole('region', { name: 'Wish details' });
+    expect(within(detail).getByText('Ayu Pratama')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next wish' }));
+    expect(within(detail).getByText('Budi Santoso')).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search queue' });
+    fireEvent.change(search, { target: { value: 'LIFETIME' } });
+    expect(within(detail).getByText('Ayu Pratama')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Budi Santoso/ })).toBeNull();
+    fireEvent.change(search, { target: { value: 'missing' } });
+    expect(screen.queryByRole('region', { name: 'Wish details' })).toBeNull();
+    expect(screen.getByText('No wishes match your search.')).toBeTruthy();
   });
 
   it('shows the burst-quarantine alert banner when pre-moderation is off and pending wishes exist, and hides it after approving', async () => {
@@ -188,7 +224,7 @@ describe('WishesWorkspace UI', () => {
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /review pending/i }));
-    expect(screen.getByText('Budi Santoso')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Budi Santoso/ })).toBeTruthy();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /^approve$/i }));
@@ -220,10 +256,13 @@ describe('WishesWorkspace UI', () => {
       wishesTokenOnly: false,
     });
 
-    const settingsButton = screen.getByRole('button', { name: /^settings$/i });
+    const settingsButton = screen.getByRole('button', {
+      name: /^display & page settings$/i,
+    });
     fireEvent.click(settingsButton);
 
-    const dialog = screen.getByRole('dialog', { name: /moderation settings/i });
+    const dialog = screen.getByRole('dialog', { name: /wishes settings/i });
+    expect(within(dialog).getByLabelText('Wishes display title')).toBeTruthy();
     expect(dialog.getAttribute('data-side')).toBe('right');
     expect(dialog.className).toContain('data-[side=right]:w-full');
     expect(dialog.className).toContain('motion-reduce:transition-none');
@@ -244,14 +283,14 @@ describe('WishesWorkspace UI', () => {
     });
 
     expect(
-      screen.queryByRole('dialog', { name: /moderation settings/i }),
+      screen.queryByRole('dialog', { name: /wishes settings/i }),
     ).toBeNull();
     expect(
       screen
         .getByRole('tab', { name: /pending approval/i })
         .getAttribute('aria-selected'),
     ).toBe('true');
-    expect(screen.getByText('Budi Santoso')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Budi Santoso/ })).toBeTruthy();
     expect(document.activeElement).toBe(settingsButton);
     expect(scrollToSpy).toHaveBeenCalledWith(0, 340);
 
@@ -265,8 +304,10 @@ describe('WishesWorkspace UI', () => {
       wishesTokenOnly: true,
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
-    const dialog = screen.getByRole('dialog', { name: /moderation settings/i });
+    fireEvent.click(
+      screen.getByRole('button', { name: /^display & page settings$/i }),
+    );
+    const dialog = screen.getByRole('dialog', { name: /wishes settings/i });
     const personalLinkSwitch = within(dialog).getByRole('switch', {
       name: /personal invitation link/i,
     });
@@ -301,10 +342,12 @@ describe('WishesWorkspace UI', () => {
       wishesTokenOnly: false,
     });
 
-    const settingsButton = screen.getByRole('button', { name: /^settings$/i });
+    const settingsButton = screen.getByRole('button', {
+      name: /^display & page settings$/i,
+    });
     fireEvent.click(settingsButton);
 
-    const dialog = screen.getByRole('dialog', { name: /moderation settings/i });
+    const dialog = screen.getByRole('dialog', { name: /wishes settings/i });
     const approvalSwitch = within(dialog).getByRole('switch', {
       name: /require approval before publishing/i,
     });
@@ -326,7 +369,7 @@ describe('WishesWorkspace UI', () => {
 
     // Sheet stays open, changed inputs are retained, and error is shown
     expect(
-      screen.getByRole('dialog', { name: /moderation settings/i }),
+      screen.getByRole('dialog', { name: /wishes settings/i }),
     ).toBeTruthy();
     expect(approvalSwitch.getAttribute('aria-checked')).toBe('true');
     expect(personalLinkSwitch.getAttribute('aria-checked')).toBe('true');
@@ -349,7 +392,7 @@ describe('WishesWorkspace UI', () => {
       },
     );
     expect(
-      screen.queryByRole('dialog', { name: /moderation settings/i }),
+      screen.queryByRole('dialog', { name: /wishes settings/i }),
     ).toBeNull();
     expect(
       screen
@@ -359,11 +402,17 @@ describe('WishesWorkspace UI', () => {
     expect(document.activeElement).toBe(settingsButton);
   });
 
-  it('supports inline couple reply composer and delete confirmation dialog', async () => {
+  it('supports couple reply dialog and delete confirmation dialog', async () => {
     renderWorkspace({ wishesRequireApproval: true });
 
     fireEvent.click(screen.getByRole('button', { name: /reply/i }));
-    const textarea = screen.getByLabelText(/couple reply/i);
+    const composer = screen.getByRole('dialog', {
+      name: /reply to ayu pratama/i,
+    });
+    expectNamedControls(createAgent());
+    const textarea = within(composer).getByRole('textbox', {
+      name: /couple reply/i,
+    });
     fireEvent.change(textarea, { target: { value: 'Thank you so much!' } });
 
     await act(async () => {
@@ -376,11 +425,15 @@ describe('WishesWorkspace UI', () => {
     });
     expect(screen.getByText('Thank you so much!')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^delete wish$/i }));
     expect(screen.getByRole('alertdialog')).toBeTruthy();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /delete wish/i }));
+      fireEvent.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', {
+          name: /delete wish/i,
+        }),
+      );
     });
 
     expect(actionMocks.deleteWish).toHaveBeenCalledWith(WEDDING_ID, {
@@ -389,11 +442,35 @@ describe('WishesWorkspace UI', () => {
     expect(screen.queryByText('Ayu Pratama')).toBeNull();
   });
 
+  it('keeps the reply draft and allows retry after a connection error', async () => {
+    actionMocks.saveCoupleReply.mockRejectedValueOnce(
+      new Error('Disconnected'),
+    );
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
+    const composer = within(
+      screen.getByRole('dialog', { name: 'Reply to Ayu Pratama' }),
+    );
+    const reply = composer.getByRole('textbox', { name: 'Couple reply' });
+    fireEvent.change(reply, { target: { value: 'Thank you so much!' } });
+    await act(async () => {
+      fireEvent.click(composer.getByRole('button', { name: 'Save reply' }));
+    });
+    expect(composer.getByRole('alert').textContent).toMatch(/try again/i);
+    expect(reply).toHaveProperty('value', 'Thank you so much!');
+    await act(async () => {
+      fireEvent.click(composer.getByRole('button', { name: 'Save reply' }));
+    });
+    expect(screen.getByRole('note').textContent).toContain(
+      'Thank you so much!',
+    );
+  });
+
   it('hides a published wish and enables approval queue from burst banner', async () => {
     renderWorkspace();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /^hide$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^hide wish$/i }));
     });
     expect(actionMocks.moderateWish).toHaveBeenCalledWith(WEDDING_ID, {
       wishId: '019c0000-0000-7000-8000-000000000101',
@@ -419,7 +496,9 @@ describe('WishesWorkspace UI', () => {
     const agent = createAgent();
     expectNamedControls(agent);
 
-    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /^display & page settings$/i }),
+    );
     expectNamedControls(agent);
   });
 });
