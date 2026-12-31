@@ -345,6 +345,10 @@ async function customize(page: Page, mobile: boolean, token: string) {
     'height',
     '6px',
   );
+  const reveal = full.locator('[data-tw-reveal="true"]').first();
+  await expect(reveal).toHaveAttribute('data-tw-ready', 'true');
+  await reveal.scrollIntoViewIfNeeded();
+  await expect(reveal).toHaveCSS('opacity', '1');
   await full.close();
   if (mobile) await button(page, 'Edit Design').click();
   await tab(page, 'External CSS');

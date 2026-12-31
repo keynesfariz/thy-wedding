@@ -22,7 +22,8 @@ test('edits Partners by role, disambiguates identical roles, validates required 
   const weddingId = weddingUrl.split('/').at(-1)!;
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
-  const field = (name: string) => page.getByLabel(name);
+  const field = (name: string) =>
+    page.getByLabel(name).filter({ visible: true });
 
   // Upload two images into Media Library first.
   await page.goto(weddingUrl + '/media');
@@ -63,10 +64,10 @@ test('edits Partners by role, disambiguates identical roles, validates required 
     .throwOnError();
 
   await page.goto(weddingUrl + '/partners');
-  await expect(page.getByText(/marked with/i)).toBeVisible();
+  await expect(page.getByRole('main').getByText(/marked with/i)).toBeVisible();
 
   const cards = page
-    .locator('[data-slot=card]')
+    .locator('[data-slot=card]:visible')
     .filter({ has: page.getByLabel(/full name/i) });
   const names = cards.getByRole('heading', { level: 2 });
   await expect(names).toHaveText(['Sam', 'Alex']);

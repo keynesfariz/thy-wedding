@@ -63,8 +63,11 @@ async function upload(page: Page, id = false) {
 }
 async function generate(page: Page, prompt: string, ids: string[]) {
   await page.getByLabel('Creative prompt').fill(prompt);
+  const submit = button(page, 'Generate Design');
+  // A refunded credit reaches the controls on the server refresh after the stream ends.
+  await expect(submit).toBeEnabled();
   const pending = page.waitForResponse('**/generate');
-  await page.getByRole('button', { name: 'Generate Design' }).press('Enter');
+  await submit.press('Enter');
   const response = await pending;
   expect(response.status()).toBe(200);
   expect(response.request().postDataJSON().referenceIds).toEqual(ids);

@@ -11,6 +11,7 @@ type MotionContextValue = {
   preset: MotionPreset;
   duration?: number;
   inert: boolean;
+  standalone?: boolean;
 };
 
 const MotionContext = createContext<MotionContextValue>({
@@ -65,14 +66,16 @@ export function InvitationMotionProvider({
   preset,
   duration,
   inert = false,
+  standalone = false,
   children,
 }: {
   preset: MotionPreset;
   duration?: number;
   inert?: boolean;
+  standalone?: boolean;
   children: ReactNode;
 }) {
-  const value = { preset, duration, inert };
+  const value = { preset, duration, inert, standalone };
   if (inert || preset === 'none') {
     return (
       <MotionContext.Provider value={value}>{children}</MotionContext.Provider>
@@ -89,6 +92,10 @@ export function InvitationMotionProvider({
   );
 }
 
+function markRevealReady(node: HTMLDivElement | null) {
+  if (node) node.dataset.twReady = 'true';
+}
+
 export function MotionReveal({
   children,
   className,
@@ -98,7 +105,7 @@ export function MotionReveal({
   className?: string;
   delayIndex?: number;
 }) {
-  const { preset, duration, inert } = useContext(MotionContext);
+  const { preset, duration, inert, standalone } = useContext(MotionContext);
   if (preset === 'none') {
     return <div className={className}>{children}</div>;
   }
@@ -114,8 +121,11 @@ export function MotionReveal({
     <m.div
       className={className}
       data-tw-reveal="true"
-      initial={{ opacity: 0, y: curve.y }}
-      whileInView={{ opacity: 1, y: 0 }}
+      ref={standalone ? markRevealReady : undefined}
+      initial={standalone ? undefined : { opacity: 0, y: curve.y }}
+      whileInView={
+        standalone ? { opacity: [0, 1], y: [curve.y, 0] } : { opacity: 1, y: 0 }
+      }
       viewport={{ once: true, amount: 0.15 }}
       transition={{
         duration: (duration ?? presetDurations[preset]) / 1000,

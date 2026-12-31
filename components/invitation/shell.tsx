@@ -327,6 +327,7 @@ export function InvitationShell({
         <InvitationMotionProvider
           duration={theme.motionDuration}
           preset={theme.motion}
+          standalone={Boolean(nonce && stylesheet)}
           inert={Boolean(nonce) && !stylesheet}>
           {nonce && (
             <PreviewStyle

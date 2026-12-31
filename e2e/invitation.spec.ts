@@ -588,6 +588,14 @@ async function trackNavigationAnimations(page: Page, targetPath: string) {
 
   await page.locator(`#tw-nav a[href$="${targetPath}"]`).first().click();
   await page.waitForURL(`**${targetPath}**`);
+  const destination = targetPath.endsWith('/events')
+    ? '#tw-occasions [data-tw-reveal]'
+    : '#tw-rsvp .tw-page-hero-copy';
+  await expect(
+    page.locator(destination).filter({ visible: true }).first(),
+  ).toBeVisible();
+  // Keep observing for a full animation cycle after the destination mounts
+  // so a delayed stream cannot hide duplicate starts.
   await page.waitForTimeout(800);
 
   return page.evaluate(() => {
