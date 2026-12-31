@@ -65,10 +65,28 @@ test('edits Partners by role, disambiguates identical roles, validates required 
   await page.goto(weddingUrl + '/partners');
   await expect(page.getByText(/marked with/i)).toBeVisible();
 
+  const cards = page
+    .locator('[data-slot=card]')
+    .filter({ has: page.getByLabel(/full name/i) });
+  const names = cards.getByRole('heading', { level: 2 });
+  await expect(names).toHaveText(['Sam', 'Alex']);
+  await expect(cards.locator('[data-slot=card]')).toHaveCount(0);
+  const headers = cards.locator('[data-slot=card-header]');
+  await expect(
+    headers.locator('[data-slot=badge][data-variant=default]'),
+  ).toHaveText(['Bride', 'Groom']);
+  await expect(
+    headers.getByRole('button', { name: /Choose or upload/ }),
+  ).toHaveCount(2);
+
+  const social = await field('Bride social handle').boundingBox();
+  const parents = await field('Bride parent attribution').boundingBox();
+  expect(social!.y).toEqual(parents!.y);
+
   // Required validation focuses first invalid field and preserves other input.
   await field('Bride full name').fill('');
   await field('Groom full name').fill('Alexander Maximilian Pendragon-Smythe');
-  await button('Save Partners').click();
+  await button('Save Couple').click();
   await expect(field('Bride full name')).toBeFocused();
   await expect(field('Bride full name')).toHaveAttribute(
     'aria-invalid',
@@ -97,8 +115,16 @@ test('edits Partners by role, disambiguates identical roles, validates required 
   await brideDialog.getByRole('button', { name: 'Use image' }).click();
   await expect(button('Replace Bride portrait')).toBeVisible();
 
-  await button('Save Partners').click();
-  await expect(page.getByText('Partners saved', { exact: true })).toBeVisible();
+  await expect(
+    headers.getByText('Choose or upload Bride portrait'),
+  ).toHaveCount(0);
+  await button('Swap order').click();
+  await expect(names).toHaveText(['Alex', 'Sam']);
+  await expect(
+    cards.last().getByRole('img', { name: 'Bride portrait' }),
+  ).toBeVisible();
+  await button('Save Couple').click();
+  await expect(page.getByText('Couple saved', { exact: true })).toBeVisible();
 
   // Replace portrait and edit text, then Cancel — restores saved values.
   await button('Replace Bride portrait').click();
@@ -106,13 +132,21 @@ test('edits Partners by role, disambiguates identical roles, validates required 
   await replaceDialog.getByRole('button', { name: /gallery 2/i }).click();
   await replaceDialog.getByRole('button', { name: 'Use image' }).click();
   await field('Bride full name').fill('Unsaved Draft Name');
+  await button('Swap order').click();
   await button('Cancel').click();
+  await expect(names).toHaveText(['Alex', 'Sam']);
   await expect(field('Bride full name')).toHaveValue(
     'Samantha Elizabeth Montgomery-Clark',
   );
 
   // Reopen after reload and verify persisted roles, long names, and portrait.
   await page.reload();
+  await expect(names).toHaveText(['Alex', 'Sam']);
+  await button('Remove Bride portrait').click();
+  await expect(
+    headers.getByText('Choose or upload Bride portrait'),
+  ).toBeVisible();
+  await button('Cancel').click();
   await expect(field('Bride full name')).toHaveValue(
     'Samantha Elizabeth Montgomery-Clark',
   );

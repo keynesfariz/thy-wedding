@@ -241,7 +241,7 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     expect(
       screen.getByRole('heading', { name: 'Couple', level: 1 }),
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save Partners' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save Couple' })).toBeTruthy();
   });
 
   it('renders Entourage on /entourage', async () => {
