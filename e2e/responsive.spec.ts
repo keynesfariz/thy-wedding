@@ -210,6 +210,17 @@ test('content controls fit and reorder by keyboard', async ({
   await checkLayout(page);
   await page.keyboard.press('Escape');
   await expect(picker).toBeFocused();
+  await page.getByRole('tab', { name: 'Sections & Copy' }).press('Enter');
+  const edit = page.getByRole('button', { name: 'Edit Countdown' });
+  await expect(edit).toBeVisible();
+  await checkLayout(page);
+  await edit.press('Enter');
+  const copy = page.getByRole('dialog', { name: 'Edit Countdown' });
+  await expect(copy.getByLabel('Display title')).toBeVisible();
+  await expect(copy.getByLabel('Home navigation label')).toHaveCount(0);
+  await checkLayout(page);
+  await copy.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(edit).toBeFocused();
   await page.goto(wedding + '/gifts');
   for (const name of ['Add gift', 'Add account']) {
     await page.getByRole('button', { name, exact: true }).press('Enter');

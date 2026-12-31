@@ -3,19 +3,13 @@ import { getWedding } from '@/lib/auth/session';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { cacheTags, invalidateImmediate } from '@/lib/cache/tags';
 import { settings } from '@/lib/wedding/settings';
-import { verifyMedia } from '@/lib/content/server';
 
 export async function saveSettings(id: string, input: unknown) {
   const { wedding } = await getWedding(id);
-  const db = await createSupabaseServerClient();
-  const result = await settings(wedding)
-    .refine(
-      (fields) => verifyMedia(db, id, 'og_image', [fields.og_image_media_id]),
-      'Choose a sharing image for this wedding.',
-    )
-    .safeParseAsync(input);
+  const result = settings(wedding).safeParse(input);
   if (!result.success) return result.error.issues[0].message;
   const { initial, ...changes } = result.data;
+  const db = await createSupabaseServerClient();
   const { data, error } = await db
     .from('weddings')
     .update(changes)

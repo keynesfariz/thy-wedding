@@ -215,7 +215,7 @@ export function FeatureVisibilitySwitch({
   item,
   owner,
   label,
-  showStatusBadge = false,
+  hideLabel = false,
   onEnabledChange,
   onResult,
 }: {
@@ -223,7 +223,7 @@ export function FeatureVisibilitySwitch({
   item: FeatureRow;
   owner: boolean;
   label?: string;
-  showStatusBadge?: boolean;
+  hideLabel?: boolean;
   onEnabledChange?: (enabled: boolean) => void;
   onResult?: (result: FeatureVisibilityResult) => void;
 }) {
@@ -237,8 +237,6 @@ export function FeatureVisibilitySwitch({
     <div className="flex flex-col items-start gap-1.5 sm:items-end">
       <div className="flex flex-wrap items-center gap-2">
         <FeatureLockBadges
-          billingStatus={item.billing_status}
-          showStatusBadge={showStatusBadge}
           lockedByOwner={visibility.lockedByOwner}
           lockedByPending={visibility.lockedByPending}
         />
@@ -251,7 +249,10 @@ export function FeatureVisibilitySwitch({
           />
           <label
             htmlFor={id}
-            className="text-sm leading-none font-medium select-none">
+            className={cn(
+              'text-sm leading-none font-medium select-none',
+              hideLabel && 'sr-only',
+            )}>
             {visibility.switchLabel}
           </label>
         </div>
@@ -434,17 +435,13 @@ function SecondaryActionsControl({
 }
 
 function HeaderVisibilityControl({
-  item,
   visibility,
 }: {
-  item: FeatureRow;
   visibility: FeatureVisibilityState;
 }) {
   return (
     <div className="flex items-center gap-2">
       <FeatureLockBadges
-        billingStatus={item.billing_status}
-        showStatusBadge={false}
         lockedByOwner={visibility.lockedByOwner}
         lockedByPending={visibility.lockedByPending}
       />
@@ -537,7 +534,7 @@ function FeatureHeaderWithFeature({
                 <TooltipContent>Display &amp; page settings</TooltipContent>
               </Tooltip>
             )}
-            <HeaderVisibilityControl item={feature} visibility={visibility} />
+            <HeaderVisibilityControl visibility={visibility} />
           </>
         }
       />

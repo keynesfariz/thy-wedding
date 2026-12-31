@@ -7,8 +7,6 @@ const draft = {
   default_timezone: 'Asia/Tokyo',
   default_max_pax: 20,
   rsvp_deadline: '2030-02-03T15:00',
-  opening_cover_enabled: false,
-  og_image_media_id: null,
 };
 it('stores a wedding-local deadline as an instant and clears it explicitly', () => {
   expect(schema.parse(draft).rsvp_deadline).toBe('2030-02-03T06:00:00Z');
@@ -24,6 +22,8 @@ it('rejects ambiguous local times, invalid defaults and protected fields', () =>
     { default_max_pax: 1.5 },
     { locale: 'fr' },
     { is_paid: true },
+    { opening_cover_enabled: false },
+    { og_image_media_id: null },
     { slug: 'ab' },
     { slug: 'a'.repeat(81) },
     { slug: 'double--dash' },

@@ -1,3 +1,4 @@
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/saas-page-header';
 import { HeroBrandingSection } from '@/components/content/stories';
 import { HeroPresentationCard } from '@/components/content/features';
@@ -30,8 +31,18 @@ export default async function HeroBrandingPage({
         title="Hero & Branding"
         description="Manage hero and sharing images, wedding logo, quote, opening cover, countdown presentation, and footer."
       />
-      <HeroBrandingSection data={data} media={media} />
-      <HeroPresentationCard items={items} media={media} owner={owner} />
+      <Tabs defaultValue="branding">
+        <TabsList variant="line" aria-label="Hero & Branding">
+          <TabsTrigger value="branding">Branding &amp; Quote</TabsTrigger>
+          <TabsTrigger value="sections">Sections &amp; Copy</TabsTrigger>
+        </TabsList>
+        <TabsContent value="branding" keepMounted>
+          <HeroBrandingSection data={data} media={media} />
+        </TabsContent>
+        <TabsContent value="sections">
+          <HeroPresentationCard items={items} media={media} owner={owner} />
+        </TabsContent>
+      </Tabs>
     </section>
   );
 }

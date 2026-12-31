@@ -152,7 +152,7 @@ it('trims video URLs on save and persists Clear video immediately', async () => 
 it('clears the settings deadline', async () => {
   render(
     <Preferences
-      media={media}
+      weddingId={media.weddingId}
       locked
       zones={['UTC']}
       initial={{
@@ -160,8 +160,6 @@ it('clears the settings deadline', async () => {
         slug: 'test',
         locale: 'en',
         rsvp_deadline: '2030-01-02T10:10',
-        opening_cover_enabled: false,
-        og_image_media_id: null,
         default_max_pax: 1,
       }}
     />,

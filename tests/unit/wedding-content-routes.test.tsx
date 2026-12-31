@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { createAgent } from '@ui-sdk/react/agent';
+import { expectNamedControls } from './agent-controls';
 import type { Tables } from '@/lib/supabase/database.types';
 
 const { mockGetWedding, mockStorage, mockFrom } = vi.hoisted(() => ({
@@ -193,7 +195,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Dedicated Wedding content destinations (#112)', () => {
-  it('renders Hero & Branding with inline presentation exception and no display settings drawer trigger', async () => {
+  it('renders Hero & Branding with separate branding and section tabs', async () => {
     render(await HeroPage(pageArgs()));
     expect(
       screen.getByRole('heading', { name: 'Hero & Branding', level: 1 }),
@@ -201,12 +203,16 @@ describe('Dedicated Wedding content destinations (#112)', () => {
     expect(
       screen.getByRole('button', { name: 'Save Cover & quote' }),
     ).toBeTruthy();
+    expect(screen.getByRole('tablist').getAttribute('data-variant')).toBe(
+      'line',
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Sections & Copy' }));
     expect(
       screen.getByRole('switch', { name: 'Show Opening cover' }),
     ).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Show Countdown' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Show Footer' })).toBeTruthy();
-    // Explicit Hero exception: inline presentation editors remain inline, no top-right drawer button
+    expectNamedControls(createAgent());
     expect(
       screen.getByRole('button', { name: 'Edit Opening cover' }),
     ).toBeTruthy();

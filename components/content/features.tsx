@@ -2,20 +2,8 @@
 
 import type { Tables } from '@/lib/supabase/database.types';
 import { FEATURE_NAMES } from '@/lib/content/feature-meta';
-import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
-import { FeatureDisplayForm } from './feature-display-settings';
+import { Card, CardContent } from '@/components/ui/card';
+import { FeatureCopyDialog } from './feature-display-settings';
 import { FeatureVisibilitySwitch } from './feature-header';
 import { type Media } from './fields';
 import { HomeOrder } from './home-order';
@@ -41,48 +29,30 @@ export function HeroPresentationCard({
   if (!ordered.length) return null;
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Opening cover, countdown &amp; footer</CardTitle>
-        <CardDescription>
-          Control visibility and display copy for the opening cover, hero,
-          countdown presentation, and footer.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {ordered.map((item) => {
-          const name = FEATURE_NAMES[item.feature_key] ?? item.feature_key;
-          return (
-            <div
-              className="flex flex-col gap-3 border p-3"
-              key={item.feature_key}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong>{name}</strong>
-                <FeatureVisibilitySwitch
-                  weddingId={media.weddingId}
-                  item={item}
-                  owner={owner}
-                  showStatusBadge
-                />
+      <CardContent>
+        <ul className="divide-y">
+          {ordered.map((item) => (
+            <li
+              key={item.feature_key}
+              className="flex min-h-17 items-center gap-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{FEATURE_NAMES[item.feature_key]}</p>
+                {item.display_title?.trim() && (
+                  <p className="text-muted-foreground truncate">
+                    {item.display_title}
+                  </p>
+                )}
               </div>
-              <Collapsible>
-                <CollapsibleTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-auto min-h-9 max-w-full whitespace-normal"
-                    />
-                  }>
-                  Edit {name}
-                </CollapsibleTrigger>
-                <CollapsibleContent className="mt-4">
-                  <FeatureDisplayForm item={item} media={media} />
-                </CollapsibleContent>
-              </Collapsible>
-            </div>
-          );
-        })}
+              <FeatureCopyDialog item={item} media={media} />
+              <FeatureVisibilitySwitch
+                weddingId={media.weddingId}
+                item={item}
+                owner={owner}
+                hideLabel
+              />
+            </li>
+          ))}
+        </ul>
       </CardContent>
     </Card>
   );

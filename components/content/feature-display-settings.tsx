@@ -7,6 +7,16 @@ import {
   useTransition,
   type FormEvent,
 } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  Dialog,
+  DialogTrigger,
+  DialogTitle,
+  DialogHeader,
+  DialogContent,
+  DialogFooter,
+  DialogClose,
+} from '@/components/ui/dialog';
 import { usePhoto } from '@/components/media-upload';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,7 +37,7 @@ import {
   hasSubpageBanner,
 } from '@/lib/content/feature-meta';
 import type { Tables } from '@/lib/supabase/database.types';
-import { Photo, Save, TextField, Toggle, type Media } from './fields';
+import { Photo, TextField, Toggle, type Media } from './fields';
 
 type Feature = Tables<'wedding_features'>;
 
@@ -111,22 +121,24 @@ function useFeatureDisplayDraft(item: Feature, media: Media) {
 }
 
 function FeatureDisplayFields({
+  compact = false,
   draft,
   media,
 }: {
+  compact?: boolean;
   draft: ReturnType<typeof useFeatureDisplayDraft>;
   media: Media;
 }) {
   return (
     <FieldGroup className="gap-4">
       <TextField
-        label={`${draft.name} display title`}
+        label={compact ? 'Display title' : `${draft.name} display title`}
         value={draft.title}
         onChange={draft.setTitle}
         maxLength={120}
       />
       <TextField
-        label={`${draft.name} subtitle`}
+        label={compact ? 'Subtitle' : `${draft.name} subtitle`}
         value={draft.subtitle}
         onChange={draft.setSubtitle}
         maxLength={280}
@@ -160,21 +172,14 @@ function FeatureDisplayFields({
 }
 
 export function FeatureLockBadges({
-  billingStatus,
-  showStatusBadge = false,
   lockedByOwner,
   lockedByPending,
 }: {
-  billingStatus?: string;
-  showStatusBadge?: boolean;
   lockedByOwner: boolean;
   lockedByPending: boolean;
 }) {
   return (
     <>
-      {showStatusBadge && billingStatus && (
-        <Badge variant="secondary">{billingStatus}</Badge>
-      )}
       {lockedByOwner && <Badge variant="outline">Owner only</Badge>}
       {lockedByPending && (
         <Badge variant="secondary">Pending verification</Badge>
@@ -234,20 +239,111 @@ function DrawerVisibilitySection({
   );
 }
 
-export function FeatureDisplayForm({
+export function FeatureCopyDialog({
   item,
   media,
 }: {
   item: Feature;
   media: Media;
 }) {
-  const draft = useFeatureDisplayDraft(item, media);
+  const [open, setOpen] = useState(false);
+  const name = FEATURE_NAMES[item.feature_key];
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState('');
+  useLayoutEffect(() => () => setOpen(false), []);
+  function submit(save: () => Promise<string | null>) {
+    startTransition(async () => {
+      setError('');
+      try {
+        const message = await save();
+        if (message) return setError(message);
+        router.refresh();
+        setOpen(false);
+      } catch {
+        setError('Something went wrong. Refresh to check your changes.');
+      }
+    });
+  }
 
   return (
-    <div className="flex flex-col gap-4">
-      <FeatureDisplayFields draft={draft} media={media} />
-      <Save label={draft.name} submit={draft.save} />
-    </div>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (pending) return;
+        setError('');
+        setOpen(next);
+      }}>
+      <DialogTrigger
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label={`Edit ${name}`}
+          />
+        }>
+        Edit
+      </DialogTrigger>
+      <DialogContent
+        className="max-h-[90dvh] overflow-y-auto"
+        showCloseButton={!pending}>
+        <DialogHeader>
+          <DialogTitle>Edit {name}</DialogTitle>
+        </DialogHeader>
+        {open && (
+          <CopyForm
+            item={item}
+            media={media}
+            pending={pending}
+            error={error}
+            submit={submit}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CopyForm({
+  item,
+  media,
+  pending,
+  error,
+  submit,
+}: {
+  item: Feature;
+  media: Media;
+  pending: boolean;
+  error: string;
+  submit: (save: () => Promise<string | null>) => void;
+}) {
+  const draft = useFeatureDisplayDraft(item, media);
+  return (
+    <form
+      className="flex flex-col gap-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit(draft.save);
+      }}>
+      <FeatureDisplayFields compact draft={draft} media={media} />
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <DialogClose
+          render={
+            <Button type="button" variant="outline" disabled={pending} />
+          }>
+          Cancel
+        </DialogClose>
+        <Button type="submit" disabled={pending}>
+          {pending ? 'Saving…' : 'Save'}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 

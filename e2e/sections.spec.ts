@@ -295,3 +295,66 @@ test('gallery shows file progress and stops when the first confirmation fills st
   ).toContainText('50.0 / 50 MB');
   expect(reservations).toBe(1);
 });
+
+test('Hero & Branding separates visual assets from section visibility', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/hero');
+  await expect(
+    page.getByRole('tab', { name: 'Branding & Quote', selected: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Choose or upload social preview' }),
+  ).toBeVisible();
+  const sections = page.getByRole('tab', { name: 'Sections & Copy' });
+  await sections.click();
+  await expect(
+    page.getByRole('button', { name: 'Save Cover & quote' }),
+  ).toBeHidden();
+  const panel = page.getByRole('tabpanel', { name: 'Sections & Copy' });
+  await expect(panel.getByRole('switch')).toHaveCount(4);
+  await expect(panel.getByText('free', { exact: true })).toHaveCount(0);
+  const cover = panel.getByRole('switch', { name: 'Show Opening cover' });
+  await expect(cover).toBeChecked();
+  await cover.press('Space');
+  await expect(cover).not.toBeChecked();
+  await expect(cover).toBeEnabled();
+  await page.reload();
+  await sections.click();
+  await expect(cover).not.toBeChecked();
+});
+
+test('Hero copy saves independently and Cancel discards edits', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/hero');
+  const sections = page.getByRole('tab', { name: 'Sections & Copy' });
+  await sections.click();
+  const edit = page.getByRole('button', { name: 'Edit Hero' });
+  await edit.click();
+  const dialog = page.getByRole('dialog', { name: 'Edit Hero' });
+  await dialog.getByLabel('Display title').fill('Our story');
+  await dialog.getByLabel('Subtitle').fill('Together');
+  await dialog.getByLabel('Home navigation label').fill('Welcome');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Our story', { exact: true })).toBeVisible();
+  await page.reload();
+  await sections.click();
+  await edit.click();
+  await expect(dialog.getByLabel('Subtitle')).toHaveValue('Together');
+  await expect(dialog.getByLabel('Home navigation label')).toHaveValue(
+    'Welcome',
+  );
+  await dialog.getByLabel('Display title').fill('Discard');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await expect(dialog.getByLabel('Display title')).toHaveValue('Our story');
+});
