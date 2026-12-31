@@ -40,6 +40,7 @@ vi.mock('@/lib/content/collection-actions', () => ({
   reorderLoveStoryItems: (...args: unknown[]) => mockReorderLoveStory(...args),
 }));
 
+vi.mock('@/lib/content/actions', () => ({ saveContent: vi.fn() }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mockRefresh }),
 }));
@@ -131,6 +132,15 @@ describe('Entourage and Love Story sheet and picker (#119)', () => {
       </StorageProvider>,
     );
 
+    const strip = screen.getByRole('list', { name: 'Display order' });
+    expect(
+      within(strip)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Open Alex Rivera, position 1', 'Open Jordan Lee, position 2']);
+    expect(
+      screen.getByRole('button', { name: 'Reorder Alex Rivera' }),
+    ).toBeTruthy();
     expect(screen.getByText('Alex Rivera')).toBeTruthy();
     expect(screen.getByText('Best Man')).toBeTruthy();
     expect(screen.getByText('Jordan Lee')).toBeTruthy();
@@ -146,7 +156,7 @@ describe('Entourage and Love Story sheet and picker (#119)', () => {
     ).toBeNull();
   });
 
-  it('swaps sheet contents inline to MediaPickerPanel and Back restores draft and focus without saving', async () => {
+  it('cancels portrait replacement without losing the draft or focus', async () => {
     render(
       <StorageProvider full={false} images={[PHOTO_1, PHOTO_2]}>
         <EntourageSection
@@ -179,17 +189,19 @@ describe('Entourage and Love Story sheet and picker (#119)', () => {
     replaceBtn.focus();
     fireEvent.click(replaceBtn);
 
-    // Inline swap: still one dialog, now showing MediaPickerPanel
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(within(sheet).getByText('Select member photo')).toBeTruthy();
+    const picker = screen.getByRole('dialog', { name: 'Select member photo' });
     expect(
-      within(sheet).getByRole('tab', { name: /Saved Images/i }),
+      within(picker).getByRole('tab', { name: /Saved Images/i }),
     ).toBeTruthy();
-
-    // Select another photo then click Back (cancel) — must restore draft without saving or changing photo
-    fireEvent.click(within(sheet).getByRole('button', { name: /Cafe photo/i }));
-    fireEvent.click(within(sheet).getAllByRole('button', { name: 'Back' })[0]);
-
+    fireEvent.click(
+      within(picker).getByRole('button', { name: /Cafe photo/i }),
+    );
+    fireEvent.click(within(picker).getByRole('button', { name: 'Cancel' }));
+    expect(
+      within(sheet)
+        .getByRole('img', { name: 'member photo' })
+        .getAttribute('src'),
+    ).toBe(PHOTO_1.url);
     expect(mockSaveEntourage).not.toHaveBeenCalled();
     expect(within(sheet).getByText('Edit member')).toBeTruthy();
     expect(
@@ -259,6 +271,29 @@ describe('Entourage and Love Story sheet and picker (#119)', () => {
         screen.getByRole('button', { name: 'Add member' }),
       );
     });
+  });
+
+  it('keeps focus on a reorder handle reached immediately after closing the sheet', async () => {
+    const member = {
+      id: MEMBER_1_ID,
+      name: 'Sam Taylor',
+      role: 'Groomsman',
+      photo_media_id: null,
+    };
+    render(
+      <StorageProvider full={false} images={[]}>
+        <EntourageSection media={media} entourage={[member]} />
+      </StorageProvider>,
+    );
+    const button = (name: string) => screen.getByRole('button', { name });
+    const handle = button('Reorder Sam Taylor');
+    const add = button('Add member');
+    add.focus();
+    fireEvent.click(add);
+    fireEvent.click(button('Cancel'));
+    handle.focus();
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(handle);
   });
 
   it('confirms discard of modified input and closes immediately when unmodified', () => {
@@ -332,15 +367,11 @@ describe('Entourage and Love Story persistence and recovery (#119)', () => {
 
     render(
       <StorageProvider full={false} images={[PHOTO_2]}>
-        <LoveStorySection
-          media={media}
-          title="Love Story · Unpaid draft"
-          items={[original]}
-        />
+        <LoveStorySection media={media} items={[original]} />
       </StorageProvider>,
     );
 
-    expect(screen.getByText('Love Story · Unpaid draft')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Love Story' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Edit First Coffee' }));
 
     const sheet = screen.getByRole('dialog');
@@ -447,15 +478,35 @@ describe('Entourage and Love Story persistence and recovery (#119)', () => {
       target: { value: 'Bridesmaid' },
     });
 
-    // Choose photo via inline MediaPickerPanel -> does NOT save yet
     fireEvent.click(
-      within(sheet).getByRole('button', { name: 'Choose member photo' }),
+      within(sheet).getByRole('button', {
+        name: 'Choose or upload member photo',
+      }),
     );
     fireEvent.click(
       within(sheet).getByRole('button', { name: /Alex portrait/i }),
     );
     fireEvent.click(within(sheet).getByRole('button', { name: 'Use image' }));
     expect(mockSaveEntourage).not.toHaveBeenCalled();
+
+    expect(
+      within(sheet)
+        .getByRole('img', { name: 'member photo' })
+        .getAttribute('src'),
+    ).toBe(PHOTO_1.url);
+    fireEvent.click(
+      within(sheet).getByRole('button', { name: 'Remove member photo' }),
+    );
+    expect(within(sheet).queryByRole('img')).toBeNull();
+    fireEvent.click(
+      within(sheet).getByRole('button', {
+        name: 'Choose or upload member photo',
+      }),
+    );
+    fireEvent.click(
+      within(sheet).getByRole('button', { name: /Alex portrait/i }),
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Use image' }));
 
     // First save fails -> keeps sheet open with draft intact
     fireEvent.click(
@@ -512,7 +563,24 @@ describe('Entourage and Love Story persistence and recovery (#119)', () => {
       </StorageProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Move Jordan Lee up' }));
+    const button = (name: string) => screen.getByRole('button', { name });
+    const move = button('Move Jordan Lee up');
+    move.focus();
+    fireEvent.click(move);
+    expect(button('Move Jordan Lee down').getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    expect(button('Reorder Jordan Lee').getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    expect(button('Edit Jordan Lee')).toHaveProperty('disabled', true);
+    expect(button('Remove Jordan Lee')).toHaveProperty('disabled', true);
+    fireEvent.click(button('Move Jordan Lee down'));
+    for (const key of [' ', 'ArrowDown', ' ']) {
+      fireEvent.keyDown(button('Reorder Jordan Lee'), { key });
+    }
+    expect(screen.getByText('New order: Jordan Lee, Alex Rivera')).toBeTruthy();
+    expect(document.activeElement).toBe(move);
     expect(
       await screen.findByText(/Unable to save order right now/i),
     ).toBeTruthy();
@@ -547,7 +615,55 @@ describe('Entourage and Love Story persistence and recovery (#119)', () => {
     const agent = createAgent();
     const names = expectNamedControls(agent);
     expect(names).toContain('Add member');
+    expect(names).toContain('Open Alex Rivera, position 1');
     expect(names).toContain('Edit Alex Rivera');
     expect(names).toContain('Remove Alex Rivera');
   });
+});
+
+it('renumbers the Love Story timeline with its photos and named controls after moving a milestone', async () => {
+  const coffee = {
+    id: STORY_1_ID,
+    date_label: 'May 2021',
+    title: 'Coffee',
+    story: 'Met in Bali.',
+    photo_media_id: PHOTO_2.id,
+  };
+  const walk = {
+    id: '66666666-6666-4666-8666-666666666666',
+    date_label: 'June',
+    title: 'Walk',
+    story: 'Under the stars.',
+    photo_media_id: null,
+  };
+  mockReorderLoveStory.mockResolvedValueOnce({
+    ok: true,
+    items: [coffee, walk],
+  });
+  render(
+    <StorageProvider full={false} images={[PHOTO_2]}>
+      <LoveStorySection media={media} items={[walk, coffee]} />
+    </StorageProvider>,
+  );
+  const list = within(
+    screen.getByRole('list', { name: 'Love story milestones' }),
+  );
+  expect(list.getByText('02').closest('li')?.textContent).toContain('Coffee');
+  const names = expectNamedControls(createAgent());
+  expect(names).toEqual(
+    expect.arrayContaining(['Add milestone', 'Edit Coffee', 'Delete Coffee']),
+  );
+  fireEvent.click(list.getByRole('button', { name: 'Move Coffee up' }));
+  await screen.findByText('Order saved');
+  expect(mockReorderLoveStory).toHaveBeenCalledWith(WEDDING_ID, [
+    coffee.id,
+    walk.id,
+  ]);
+  const first = within(list.getAllByRole('listitem')[0]);
+  expect(first.getByText('01')).toBeTruthy();
+  expect(first.getByText('May 2021')).toBeTruthy();
+  expect(first.getByText('Met in Bali.')).toBeTruthy();
+  expect(first.getByRole('img', { name: 'Coffee' }).getAttribute('src')).toBe(
+    PHOTO_2.url,
+  );
 });

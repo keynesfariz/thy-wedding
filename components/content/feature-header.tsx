@@ -2,6 +2,8 @@
 
 import {
   useId,
+  useRef,
+  useCallback,
   useLayoutEffect,
   useState,
   useTransition,
@@ -55,6 +57,7 @@ import {
   DisplaySettingsDrawer,
   FeatureLockBadges,
   type DrawerVisibilityControl,
+  type ExtraSettings,
 } from './feature-display-settings';
 import type { Media } from './fields';
 
@@ -467,6 +470,8 @@ function HeaderVisibilityControl({
 }
 
 type FeatureHeaderProps = {
+  drawerTitle?: string;
+  extraSettings?: ExtraSettings;
   weddingId: string;
   title: string;
   description?: string;
@@ -480,6 +485,8 @@ type FeatureHeaderProps = {
 };
 
 function FeatureHeaderWithFeature({
+  drawerTitle,
+  extraSettings,
   weddingId,
   title,
   description,
@@ -494,6 +501,22 @@ function FeatureHeaderWithFeature({
   feature: Tables<'wedding_features'>;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const scrollY = useRef<number | null>(null);
+  const changeDrawer = useCallback((open: boolean) => {
+    setDrawerOpen(open);
+    if (open) {
+      scrollY.current = window.scrollY;
+      return;
+    }
+    const previous = scrollY.current;
+    scrollY.current = null;
+    queueMicrotask(() => {
+      if (!trigger.current || previous === null) return;
+      trigger.current.focus({ preventScroll: true });
+      if (window.scrollY !== previous) window.scrollTo(0, previous);
+    });
+  }, []);
   const visibility = useFeatureVisibility(
     weddingId,
     feature,
@@ -526,7 +549,8 @@ function FeatureHeaderWithFeature({
                       variant="outline"
                       size="icon-sm"
                       aria-label="Display & page settings"
-                      onClick={() => setDrawerOpen(true)}
+                      ref={trigger}
+                      onClick={() => changeDrawer(true)}
                     />
                   }>
                   <SlidersHorizontal aria-hidden="true" />
@@ -548,8 +572,10 @@ function FeatureHeaderWithFeature({
       )}
       {media && (
         <DisplaySettingsDrawer
+          title={drawerTitle}
           open={drawerOpen}
-          onOpenChange={setDrawerOpen}
+          onOpenChange={changeDrawer}
+          extraSettings={extraSettings}
           item={feature}
           media={media}
           visibility={visibility}

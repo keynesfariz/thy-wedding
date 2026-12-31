@@ -145,17 +145,17 @@ function WishlistPhotoField({
     <div className="flex flex-col gap-2">
       <span className="text-sm font-medium">Gift photo</span>
       {photoId ? (
-        <div className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-3">
+        <div className="flex flex-wrap items-center gap-4">
           {photoUrl ? (
-            <picture className="bg-muted block size-16 shrink-0 overflow-hidden rounded-lg border">
+            <picture className="bg-muted block h-16 w-20 shrink-0 overflow-hidden rounded-lg">
               <img
                 src={photoUrl}
                 alt="gift photo"
-                className="size-full object-contain"
+                className="size-full object-cover"
               />
             </picture>
           ) : (
-            <div className="bg-muted text-muted-foreground flex size-16 shrink-0 items-center justify-center rounded-lg border text-xs">
+            <div className="bg-muted text-muted-foreground flex h-16 w-20 shrink-0 items-center justify-center rounded-lg text-xs">
               Selected
             </div>
           )}
@@ -223,6 +223,13 @@ export function WishlistFormFields({
       <p className="text-muted-foreground text-xs">
         Fields marked with * are required.
       </p>
+      <WishlistPhotoField
+        photoId={draft.photo_media_id}
+        photoUrl={photoUrl}
+        triggerRef={photoButtonRef}
+        onOpenPicker={onOpenPicker}
+        onRemove={() => onChange({ photo_media_id: null })}
+      />
       <ValidatedField
         label="Gift category"
         fieldName="category"
@@ -257,13 +264,6 @@ export function WishlistFormFields({
         label="Note (optional)"
         value={draft.note}
         onChange={(note) => onChange({ note })}
-      />
-      <WishlistPhotoField
-        photoId={draft.photo_media_id}
-        photoUrl={photoUrl}
-        triggerRef={photoButtonRef}
-        onOpenPicker={onOpenPicker}
-        onRemove={() => onChange({ photo_media_id: null })}
       />
     </FieldGroup>
   );
@@ -407,11 +407,11 @@ export function QrisSection({
   });
 
   return (
-    <Card>
+    <Card className="w-full min-w-0 shrink-0 lg:sticky lg:top-20 lg:w-76">
       <CardHeader>
         <CardTitle>QRIS</CardTitle>
         <CardDescription>
-          Saved independently from bank accounts and gift items.
+          Guests can scan this code to send a cash gift.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -496,11 +496,11 @@ export function ShippingSection({
   }
 
   return (
-    <Card>
+    <Card className="w-full min-w-0 shrink-0 lg:sticky lg:top-20 lg:w-80">
       <CardHeader>
         <CardTitle>Shipping address</CardTitle>
         <CardDescription>
-          Saved independently from bank accounts and gift items.
+          Give guests a delivery address for registry gifts.
         </CardDescription>
       </CardHeader>
       <CardContent ref={formRef} className="flex flex-col gap-4">

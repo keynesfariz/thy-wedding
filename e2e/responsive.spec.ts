@@ -7,7 +7,7 @@ import { createWedding, seedSession } from './setup';
 
 async function checkLayout(page: Page) {
   const surface = page.locator(
-    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible,ol[aria-label="Home sections"]:visible,[role=tabpanel]:visible',
+    '[data-slot=card]:visible,[data-slot=empty]:visible,[data-slot=preview-viewport]:visible,article:visible,ol[aria-label="Home sections"]:visible,ol[aria-label="Entourage members"]:visible,ol[aria-label="Love story milestones"]:visible,[data-slot=faq-topics]:visible,[role=tabpanel]:visible',
   );
   await expect(surface.first()).toBeVisible();
   await expect.soft
@@ -227,6 +227,23 @@ test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
   ).toBeVisible();
   await checkLayout(page);
   await checkCouple(page, url);
+  await page.goto(url + '/gallery');
+  await page
+    .getByRole('button', { name: 'Choose or upload gallery photos' })
+    .press('Enter');
+  const gallery = page.getByRole('dialog', { name: 'Select gallery photos' });
+  await gallery.getByRole('button', { name: /gallery 1/i }).press('Enter');
+  await gallery.getByRole('button', { name: 'Use image' }).press('Enter');
+  await page.getByLabel('Caption', { exact: true }).fill('First dance');
+  await checkLayout(page);
+  const preview = page.getByRole('button', { name: 'Open full-size preview' });
+  await preview.press('Enter');
+  await expect(
+    page.getByRole('dialog', { name: 'Photo 1 preview' }),
+  ).toBeVisible();
+  await checkLayout(page);
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeFocused();
 });
 
 test('content controls fit and reorder by keyboard', async ({
@@ -258,7 +275,13 @@ test('content controls fit and reorder by keyboard', async ({
   await copy.getByRole('button', { name: 'Cancel' }).press('Enter');
   await expect(edit).toBeFocused();
   await page.goto(wedding + '/gifts');
-  for (const name of ['Add gift', 'Add account']) {
+  for (const [tab, name] of [
+    ['Cash Fund', 'Add account'],
+    ['Gift Registry', 'Add gift'],
+  ] as const) {
+    await page.getByRole('tab', { name: tab }).press('Enter');
+    await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible();
+    await checkLayout(page);
     await page.getByRole('button', { name, exact: true }).press('Enter');
     await expect(page.getByRole('dialog')).toBeVisible();
     await checkLayout(page);
@@ -266,6 +289,18 @@ test('content controls fit and reorder by keyboard', async ({
     await expect(page.getByRole('dialog')).toBeHidden();
   }
   await page.goto(wedding + '/faqs');
+  const search = page.getByRole('searchbox', { name: 'Filter questions' });
+  await expect(search).toBeVisible();
+  const searchBox = (await search.boundingBox())!;
+  for (const name of ['Undo', 'Redo']) {
+    const control = page.getByRole('button', { name, exact: true });
+    await expect(control).toBeVisible();
+    const box = (await control.boundingBox())!;
+    expect(
+      Math.abs(box.y + box.height / 2 - searchBox.y - searchBox.height / 2),
+    ).toBeLessThan(2);
+  }
+  await checkLayout(page);
   await page
     .getByRole('button', { name: 'Display & page settings', exact: true })
     .press('Enter');
@@ -281,6 +316,33 @@ test('content controls fit and reorder by keyboard', async ({
     .press('Enter');
   await expect(page.getByLabel('Audience', { exact: true })).toBeVisible();
   await checkLayout(page);
+  await page
+    .getByLabel('Question', { exact: true })
+    .fill('How do I get there?');
+  await page
+    .getByLabel('Answer', { exact: true })
+    .fill('Take the shuttle from the hotel.');
+  await page
+    .getByLabel('Category', { exact: true })
+    .fill('Transportation'.repeat(5));
+  // The row renders before WebKit finishes reading the streamed action response.
+  const saved = page.waitForEvent(
+    'requestfinished',
+    (request) =>
+      request.method() === 'POST' && request.url() === wedding + '/faqs',
+  );
+  await page
+    .getByRole('button', { name: 'Save changes', exact: true })
+    .press('Enter');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'FAQ added.' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Reorder How do I get there?' }),
+  ).toBeVisible();
+  await checkLayout(page);
+  await saved;
   await page.goto(wedding + '/gallery');
   await expect(
     page.getByRole('button', { name: 'Choose or upload gallery photos' }),
@@ -407,6 +469,7 @@ test('guest filters fit the dashboard and keep the linked occasion', async ({
   const fixture = await seedSlice5Wedding({
     ownerUserId,
     smartRsvpEnabled: true,
+    seedWishesCount: 3,
   });
   try {
     await page.goto(
@@ -445,6 +508,20 @@ test('guest filters fit the dashboard and keep the linked occasion', async ({
       name: 'Wish moderation queues',
     });
     await expect(wishesTablist).toHaveAttribute('data-variant', 'line');
+    const detail = page.getByRole('region', { name: 'Wish details' });
+    await expect(detail).toContainText('Well Wisher 3');
+    await detail.getByRole('button', { name: 'Next wish' }).click();
+    await expect(detail).toContainText('Well Wisher 2');
+    await expect(detail).toContainText(
+      /[A-Z][a-z]+ \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M/,
+    );
+    await checkLayout(page);
+    await detail.getByRole('button', { name: 'Reply' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Reply to Well Wisher 2' }),
+    ).toBeVisible();
+    await checkLayout(page);
+    await page.keyboard.press('Escape');
     await wishesTablist.getByRole('tab', { name: /^Published/ }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(
@@ -454,4 +531,73 @@ test('guest filters fit the dashboard and keep the linked occasion', async ({
   } finally {
     await fixture.cleanup();
   }
+});
+
+test('Entourage portraits, keyboard order and editing fit the dashboard', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/entourage');
+  for (const name of ['Alex Rivera', 'Jordan Lee']) {
+    await page.getByRole('button', { name: 'Add member' }).press('Enter');
+    const sheet = page.getByRole('dialog', { name: 'Add member' });
+    await sheet.getByLabel(/Name/).fill(name);
+    await sheet.getByLabel(/Role/).fill('Wedding party');
+    await checkLayout(page);
+    await sheet.getByRole('button', { name: 'Save changes' }).press('Enter');
+    await expect(sheet).toBeHidden();
+  }
+  const handle = page.getByRole('button', { name: 'Reorder Jordan Lee' });
+  await handle.press('Space');
+  await handle.press('ArrowUp');
+  await handle.press('Space');
+  await expect(page.getByText('Order saved')).toBeVisible();
+  await checkLayout(page);
+  const portrait = page.getByRole('button', {
+    name: 'Open Jordan Lee, position 1',
+  });
+  await portrait.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Edit member' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(portrait).toBeFocused();
+});
+
+test('Love Story timeline fits the dashboard and returns focus after editing', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  await page.goto(page.url() + '/love-story');
+  for (const title of ['The proposal', 'Our first coffee']) {
+    await page.getByRole('button', { name: 'Add milestone' }).press('Enter');
+    const sheet = page.getByRole('dialog', { name: 'Add milestone' });
+    await sheet.getByLabel(/Date label/).fill('Autumn');
+    await sheet.getByLabel(/Title/).fill(title);
+    await sheet
+      .getByLabel(/Story/)
+      .fill('Our favorite story. ' + 'a'.repeat(120));
+    await checkLayout(page);
+    await sheet.getByRole('button', { name: 'Save changes' }).press('Enter');
+    await expect(sheet).toBeHidden();
+  }
+  const handle = page.getByRole('button', { name: 'Reorder Our first coffee' });
+  await handle.press('Space');
+  await handle.press('ArrowUp');
+  await handle.press('Space');
+  await expect(page.getByText('Order saved')).toBeVisible();
+  const first = page
+    .getByRole('list', { name: 'Love story milestones' })
+    .getByRole('listitem')
+    .first();
+  const edit = first.getByRole('button', { name: 'Edit Our first coffee' });
+  await checkLayout(page);
+  await edit.press('Enter');
+  await expect(
+    page.getByRole('dialog', { name: 'Edit milestone' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(edit).toBeFocused();
 });

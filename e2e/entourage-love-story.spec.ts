@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { test } from './runtime';
 import { createWedding, seedSession } from './setup';
 
-test('saves Entourage and Love Story entries individually with inline photo picker and reorder', async ({
+test('saves Entourage and Love Story entries individually with portrait picker and reorder', async ({
   page,
   baseURL,
 }) => {
@@ -10,17 +10,25 @@ test('saves Entourage and Love Story entries individually with inline photo pick
   await createWedding(page, 0, true);
   const wedding = page.url();
 
-  // Entourage: add two members individually, cancel inline photo picker with Back keeping draft intact
+  // Cancel portrait selection and keep the unsaved member.
   await page.goto(`${wedding}/entourage`);
+  await page.getByRole('button', { name: 'Display & page settings' }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'Display & page settings' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Add member' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByText('Add member')).toBeVisible();
 
   await sheet.getByLabel(/Name/).fill('Alex Rivera');
   await sheet.getByLabel(/Role/).fill('Best Man');
-  await sheet.getByRole('button', { name: 'Choose member photo' }).click();
-  await expect(sheet.getByText('Select member photo')).toBeVisible();
-  await sheet.getByRole('button', { name: 'Back' }).first().click();
+  await sheet
+    .getByRole('button', { name: 'Choose or upload member photo' })
+    .click();
+  const picker = page.getByRole('dialog', { name: 'Select member photo' });
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(picker).toBeHidden();
 
   await expect(sheet.getByLabel(/Name/)).toHaveValue('Alex Rivera');
   await sheet.getByRole('button', { name: 'Save changes' }).click();
@@ -34,10 +42,20 @@ test('saves Entourage and Love Story entries individually with inline photo pick
   await secondSheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
 
-  // Reorder and verify persisted order after reload
+  const strip = page.getByRole('list', { name: 'Display order' });
+  const firstPortrait = strip.getByRole('button').first();
+  await expect(firstPortrait).toHaveAccessibleName(
+    'Open Alex Rivera, position 1',
+  );
   await page.getByRole('button', { name: 'Move Jordan Lee up' }).click();
   await expect(page.getByText('Order saved')).toBeVisible();
+  await expect(firstPortrait).toHaveAccessibleName(
+    'Open Jordan Lee, position 1',
+  );
   await page.reload();
+  await expect(firstPortrait).toHaveAccessibleName(
+    'Open Jordan Lee, position 1',
+  );
   await expect(
     page.getByRole('button', { name: 'Move Jordan Lee up' }),
   ).toHaveAttribute('aria-disabled', 'true');
@@ -54,21 +72,51 @@ test('saves Entourage and Love Story entries individually with inline photo pick
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByText('Alex Rivera')).toBeVisible();
 
-  // Love Story: respects unpaid draft indicator when enabled and saves single milestone
   await page.goto(`${wedding}/love-story`);
-  const showLoveStory = page.getByRole('switch', { name: 'Show Love Story' });
-  await showLoveStory.click();
-  await expect(showLoveStory).toBeChecked();
-  await expect(page.getByText('Love Story · Unpaid draft')).toBeVisible();
-  await page.getByRole('button', { name: 'Add milestone' }).click();
-  const storySheet = page.getByRole('dialog');
-  await storySheet.getByLabel(/Date label/).fill('May 2021');
-  await storySheet.getByLabel(/Title/).fill('First Coffee');
-  await storySheet.getByLabel(/Story/).fill('Met at our favorite cafe.');
-  await storySheet.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('button', { name: 'Display & page settings' }).click();
+  const settings = page.getByRole('dialog', {
+    name: 'Love Story display settings',
+  });
+  await settings.getByRole('switch', { name: 'Show on invitation' }).click();
+  await settings.getByLabel('Display title').fill('Our milestones');
+  await settings.getByRole('button', { name: 'Save Love Story' }).click();
+  await expect(settings.getByText('Love Story saved')).toBeVisible();
+  await settings.getByRole('button', { name: 'Cancel' }).click();
+  await expect(settings).toBeHidden();
+  await expect(page.getByText('Unpaid draft', { exact: true })).toBeVisible();
+  for (const [title, date, story] of [
+    ['The proposal', 'May 2025', 'By the sea.'],
+    ['First Coffee', 'May 2021', 'Met at our favorite cafe.'],
+  ]) {
+    await page.getByRole('button', { name: 'Add milestone' }).click();
+    const storySheet = page.getByRole('dialog', { name: 'Add milestone' });
+    await storySheet.getByLabel(/Date label/).fill(date);
+    await storySheet.getByLabel(/Title/).fill(title);
+    await storySheet.getByLabel(/Story/).fill(story);
+    await storySheet.getByRole('button', { name: 'Save changes' }).click();
+    await expect(storySheet).toBeHidden();
+  }
+  const timeline = page.getByRole('list', { name: 'Love story milestones' });
+  await timeline.getByRole('button', { name: 'Move First Coffee up' }).click();
+  await expect(page.getByText('Order saved')).toBeVisible();
   await page.reload();
-  await expect(page.getByText('First Coffee')).toBeVisible();
+  const first = timeline.getByRole('listitem').first();
+  await expect(first.getByText('01')).toBeVisible();
+  await expect(first.getByRole('heading')).toHaveText('First Coffee');
+  await page.getByRole('button', { name: 'Display & page settings' }).click();
+  await expect(settings.getByLabel('Display title')).toHaveValue(
+    'Our milestones',
+  );
+  await expect(
+    settings.getByRole('switch', { name: 'Show on invitation' }),
+  ).toBeChecked();
+  await settings.getByRole('button', { name: 'Cancel' }).click();
+  await timeline.getByRole('button', { name: 'Delete The proposal' }).click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Remove' })
+    .click();
+  await expect(timeline.getByRole('listitem')).toHaveCount(1);
 });
 
 test('detects concurrent stale edits on Entourage without losing the draft', async ({

@@ -1,4 +1,3 @@
-import { FeatureHeader } from '@/components/content/feature-header';
 import { LoveStorySection } from '@/components/content/love-story';
 import { loadFeatureContext } from '../content-loader';
 
@@ -18,25 +17,13 @@ export default async function LoveStoryPage({
     .eq('id', weddingId)
     .single()
     .throwOnError();
-  const storyTitle =
-    feature?.enabled && feature.billing_status === 'unpaid'
-      ? 'Love Story · Unpaid draft'
-      : 'Love Story';
-
   return (
     <section className="flex min-w-0 flex-col gap-5">
-      <FeatureHeader
-        weddingId={weddingId}
-        title="Love Story"
-        description="Share milestones from your story with dates and photos."
-        feature={feature}
-        media={media}
-        owner={owner}
-      />
       <LoveStorySection
         items={data.love_story_items}
         media={media}
-        title={storyTitle}
+        feature={feature}
+        owner={owner}
       />
     </section>
   );

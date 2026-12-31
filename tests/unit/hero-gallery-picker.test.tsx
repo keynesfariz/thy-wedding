@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Activity } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   cleanup,
@@ -184,6 +185,40 @@ it('lets Hero and social sharing reuse photo-compatible images, defers save, and
   );
 });
 
+function confirmRemoval() {
+  fireEvent.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', {
+      name: 'Remove',
+    }),
+  );
+}
+
+it.each([
+  ['Open full-size preview', 'dialog'],
+  ['Remove photo 1', 'alertdialog'],
+])('closes %s when navigation hides the gallery', (name, role) => {
+  const galleryItems = [
+    { id: crypto.randomUUID(), media_id: jpgPhoto.id, caption: 'Initial' },
+  ];
+  const view = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <StorageProvider full images={allImages}>
+        <PhotoGallerySection
+          media={{ weddingId, urls: { [jpgPhoto.id]: jpgPhoto.url } }}
+          galleryItems={galleryItems}
+        />
+      </StorageProvider>
+    </Activity>
+  );
+  const { rerender } = render(view('visible'));
+  fireEvent.click(screen.getByRole('button', { name }));
+  expect(screen.getByRole(role)).toBeTruthy();
+  rerender(view('hidden'));
+  rerender(view('visible'));
+  expect(screen.queryByRole(role)).toBeNull();
+  expect(screen.getByLabelText('Caption')).toHaveProperty('value', 'Initial');
+});
+
 it('supports Photo Gallery multi-select, excludes duplicates, preserves order and pending captions, and frees slots on Remove', async () => {
   mockSaveContent.mockResolvedValue(null);
   const firstItemId = crypto.randomUUID();
@@ -245,15 +280,27 @@ it('supports Photo Gallery multi-select, excludes duplicates, preserves order an
 
   // Must NOT auto-save; order and pending caption are preserved.
   expect(mockSaveContent).not.toHaveBeenCalled();
-  const captions = screen.getAllByLabelText('Caption') as HTMLInputElement[];
-  expect(captions).toHaveLength(3);
-  expect(captions[0].value).toBe('Pending sunset');
+  expect(screen.getByLabelText('Caption')).toHaveProperty(
+    'value',
+    'Pending sunset',
+  );
+  expect(screen.getByLabelText('Caption')).toHaveProperty('rows', 3);
+  expect(expectNamedControls(createAgent())).toContain('Move photo later');
+  fireEvent.click(screen.getByRole('button', { name: 'Next photo' }));
+  expect(screen.getByLabelText('Caption')).toHaveProperty('value', '');
 
   // Remove photo 2 detaches only that placement without calling deleteMedia and frees a slot.
   const del = vi.spyOn(client, 'deleteMedia');
   fireEvent.click(screen.getByRole('button', { name: 'Remove photo 2' }));
+  fireEvent.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', {
+      name: 'Cancel',
+    }),
+  );
+  expect(screen.getByText('3 of 20 photos')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove photo 2' }));
+  confirmRemoval();
   expect(del).not.toHaveBeenCalled();
-  expect(screen.getAllByLabelText('Caption')).toHaveLength(2);
   expect(screen.getByText(`2 of ${maxGalleryPhotos} photos`)).toBeTruthy();
 
   // Save Gallery submits remaining items in order with pending caption intact.
@@ -288,6 +335,7 @@ it('enforces Photo Gallery capacity limit and frees a slot when a photo is remov
 
   // Removing one photo frees 1 slot.
   fireEvent.click(screen.getByRole('button', { name: 'Remove photo 1' }));
+  confirmRemoval();
   expect(addButton.hasAttribute('disabled')).toBe(false);
 
   fireEvent.click(addButton);

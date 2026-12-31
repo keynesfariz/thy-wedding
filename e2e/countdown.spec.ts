@@ -1,3 +1,4 @@
+import { toastTitle } from './toast';
 import { existsSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { createSupabaseAdminClient } from '../lib/supabase/admin';
@@ -29,7 +30,7 @@ test('General Settings Show Countdown toggle hides pin actions and retains futur
   await page.getByLabel(/^Start date/).fill('2031-06-15');
   await page.getByLabel(/^Start time/).fill('18:00');
   await click('Create event');
-  await expect(page.getByText('Reception created.')).toBeVisible();
+  await expect(toastTitle(page, 'Reception created.')).toBeVisible();
   await backToEvents();
 
   const row = page.getByRole('listitem').filter({
@@ -45,7 +46,9 @@ test('General Settings Show Countdown toggle hides pin actions and retains futur
   const toggle = page.getByRole('switch', { name: 'Show Countdown' });
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await toggle.click();
-  await expect(page.getByText('Countdown hidden for everyone.')).toBeVisible();
+  await expect(
+    toastTitle(page, 'Countdown hidden for everyone.'),
+  ).toBeVisible();
 
   await backToEvents();
   await expect(
@@ -56,7 +59,7 @@ test('General Settings Show Countdown toggle hides pin actions and retains futur
   await page.getByRole('tab', { name: 'Countdown' }).click();
   await page.getByRole('switch', { name: 'Show Countdown' }).click();
   await expect(
-    page.getByText('Countdown shown on your wedding.'),
+    toastTitle(page, 'Countdown shown on your wedding.'),
   ).toBeVisible();
 
   await backToEvents();

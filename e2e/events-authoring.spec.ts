@@ -1,3 +1,4 @@
+import { toastTitle } from './toast';
 import { expect } from '@playwright/test';
 import { test } from './runtime';
 import { createWedding, seedSession } from './setup';
@@ -36,7 +37,7 @@ test('author a private occasion and place its venue pin explicitly', async ({
   await expect(page.getByLabel('Coordinates')).toHaveValue('-6.2, 106.8');
   expect(searches).toBe(1);
   await click('Create event');
-  await expect(page.getByText('After party created.')).toBeVisible();
+  await expect(toastTitle(page, 'After party created.')).toBeVisible();
   await expect(
     page.getByRole('tab', { name: 'Details & Venue' }),
   ).toHaveAttribute('aria-selected', 'true');
@@ -68,7 +69,7 @@ test('author a private occasion and place its venue pin explicitly', async ({
   await expect(page.getByLabel('Coordinates')).not.toHaveValue(placed);
   await click('Clear pin');
   await click('Save details');
-  await expect(page.getByText('After party saved.')).toBeVisible();
+  await expect(toastTitle(page, 'After party saved.')).toBeVisible();
 
   await backToEvents();
   page.once('dialog', (dialog) => dialog.accept());

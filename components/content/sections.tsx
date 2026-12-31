@@ -14,6 +14,7 @@ import { Section } from './stories';
 import { TextField, type Media } from './fields';
 import { Gallery } from './gallery';
 import { Gifts } from './gifts';
+import { FeatureHeader } from './feature-header';
 import { FAQ, type FaqItem, type FaqOccasion } from './faqs';
 import type { Tables } from '@/lib/supabase/database.types';
 
@@ -129,11 +130,15 @@ export function PhotoGallerySection({
   galleryItems: Tables<'weddings'>['gallery_items'];
   media: Media;
 }) {
-  return (
-    <Section title="Photo Gallery" result={gallery.safeParse(galleryItems)}>
-      {(initial) => <Gallery media={media} initial={initial} />}
-    </Section>
-  );
+  const result = gallery.safeParse(galleryItems);
+  if (!result.success) {
+    return (
+      <p role="alert">
+        Could not load this section. Your existing data is unchanged.
+      </p>
+    );
+  }
+  return <Gallery media={media} initial={result.data} />;
 }
 
 export function VideoEmbedSection({
@@ -159,25 +164,46 @@ export function GiftsSection({
   giftsConfig: Tables<'weddings'>['gifts_config'];
   media: Media;
 }) {
-  return (
-    <Section
-      title="Cash Fund & Gift Registry"
-      result={gifts.safeParse(giftsConfig)}>
-      {(initial) => <Gifts media={media} initial={initial} />}
-    </Section>
-  );
+  const result = gifts.safeParse(giftsConfig);
+  if (!result.success)
+    return (
+      <p role="alert">
+        Could not load Cash Fund &amp; Registry. Your existing data is
+        unchanged.
+      </p>
+    );
+  return <Gifts media={media} initial={result.data} />;
 }
 
 export function FaqSection({
   weddingId,
   questions,
   occasions,
-}: Scope & { weddingId: string }) {
+  feature = null,
+  media,
+  owner = false,
+}: Scope & {
+  weddingId: string;
+  feature?: Tables<'wedding_features'> | null;
+  media?: Media;
+  owner?: boolean;
+}) {
   return (
-    <Section title="FAQ" result={{ success: true, data: questions }}>
-      {(initial) => (
-        <FAQ weddingId={weddingId} questions={initial} occasions={occasions} />
+    <FAQ
+      weddingId={weddingId}
+      questions={questions}
+      occasions={occasions}
+      renderHeader={(primaryAction) => (
+        <FeatureHeader
+          weddingId={weddingId}
+          title="FAQ"
+          description="Answer common guest questions for everyone or for specific events."
+          feature={feature}
+          media={media}
+          owner={owner}
+          primaryAction={primaryAction}
+        />
       )}
-    </Section>
+    />
   );
 }

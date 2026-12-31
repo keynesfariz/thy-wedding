@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import styles from './compact-reorder.module.css';
 
 type Options = {
+  locked?: boolean;
   value: string[];
   onValueChange: (value: string[]) => void;
   getLabel?: (key: string) => string;
@@ -29,6 +30,7 @@ const compactReorder = definePrimitive({
   name: 'compact-reorder',
   options: {
     value: 'list',
+    locked: 'value',
     onValueChange: 'callback',
     getLabel: 'callback',
   },
@@ -46,6 +48,7 @@ const compactReorder = definePrimitive({
         key: 'value',
         draft: 'draft',
         preview: true,
+        disabled: () => Boolean(context.options().locked),
         createAutoScroll: { edge: 72, speed: 10 },
         label: (key) => context.options().getLabel?.(key) ?? key,
         set: (order, details) => change('value', order, details),
@@ -100,11 +103,13 @@ const {
 
 export function CompactReorderHandle({
   value,
+  disabled,
   name,
   describedBy,
   className,
 }: {
   value: string;
+  disabled?: boolean;
   name: string;
   describedBy?: string;
   className?: string;
@@ -119,6 +124,8 @@ export function CompactReorderHandle({
           type="button"
           variant="ghost"
           size="icon-lg"
+          disabled={disabled}
+          focusableWhenDisabled
           className={cn(
             'cursor-grab! touch-none select-none active:cursor-grabbing!',
             className,
@@ -132,12 +139,14 @@ export function CompactReorderHandle({
 
 export function CompactReorderArrows({
   value,
+  disabled,
   name,
   index,
   total,
   className,
 }: {
   value: string;
+  disabled?: boolean;
   name: string;
   index: number;
   total: number;
@@ -161,7 +170,7 @@ export function CompactReorderArrows({
                 type="button"
                 variant="ghost"
                 size="icon"
-                disabled={up ? index <= 0 : index >= total - 1}
+                disabled={disabled || (up ? index <= 0 : index >= total - 1)}
                 focusableWhenDisabled
                 className="aria-disabled:opacity-25"
               />
@@ -201,6 +210,7 @@ type CompactReorderProps<T extends { id: string }> = {
   items: readonly T[];
   label: (item: T) => string;
   draggable?: boolean;
+  disabled?: boolean;
   onChange?: (items: T[]) => void;
   listClassName?: string;
   itemClassName?: DynamicClassName;
@@ -254,6 +264,7 @@ function DraggableReorderList<T extends { id: string }>({
   items,
   label,
   onChange,
+  disabled,
   listClassName,
   itemClassName,
   contentClassName,
@@ -276,6 +287,7 @@ function DraggableReorderList<T extends { id: string }>({
     <MotionConfig reducedMotion="user">
       <CompactReorderHelp id={helpId} />
       <CompactReorderRoot
+        locked={disabled}
         aria-label={title}
         value={items.map((item) => item.id)}
         onValueChange={handleOrderChange}
@@ -314,6 +326,7 @@ function DraggableReorderList<T extends { id: string }>({
                       draggable: true,
                       handle: (
                         <CompactReorderHandle
+                          disabled={disabled}
                           value={id}
                           name={name}
                           describedBy={helpId}
@@ -321,6 +334,7 @@ function DraggableReorderList<T extends { id: string }>({
                       ),
                       arrows: (
                         <CompactReorderArrows
+                          disabled={disabled}
                           value={id}
                           name={name}
                           index={index}

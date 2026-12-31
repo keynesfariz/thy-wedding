@@ -84,25 +84,43 @@ test('Dashboard Wishes: burst quarantine banner, moderation, reply & immediate l
       hasText: 'Burst Guest 21',
     });
     await publishedCard.getByRole('button', { name: 'Reply' }).click();
-    await publishedCard
+    const composer = page.getByRole('dialog', {
+      name: 'Reply to Burst Guest 21',
+    });
+    await composer
       .getByLabel('Couple reply')
       .fill('Thank you so much for celebrating with us!');
-    await publishedCard.getByRole('button', { name: 'Save reply' }).click();
+    await composer.getByRole('button', { name: 'Save reply' }).click();
+    await expect(composer).toBeHidden();
+    await expect(publishedCard.getByRole('note')).toContainText(
+      'Thank you so much for celebrating with us!',
+    );
     await expect(
       page.locator('[data-slot="toast-title"]', {
         hasText: 'Couple reply saved.',
       }),
     ).toBeVisible();
 
+    await publishedCard.getByRole('button', { name: 'Edit reply' }).click();
+    await expect(composer.getByLabel('Couple reply')).toHaveValue(
+      'Thank you so much for celebrating with us!',
+    );
+    await composer
+      .getByLabel('Couple reply')
+      .fill('So grateful you could join us!');
+    await composer.getByRole('button', { name: 'Save reply' }).click();
+    await expect(publishedCard.getByRole('note')).toContainText(
+      'So grateful you could join us!',
+    );
     await page.goto(fixture.home);
     await expect(
       page
         .locator('.tw-wishes:visible')
-        .getByText('Thank you so much for celebrating with us!'),
+        .getByText('So grateful you could join us!'),
     ).toBeVisible();
 
     await page.goto(wishesUrl);
-    await publishedCard.getByRole('button', { name: 'Hide' }).click();
+    await publishedCard.getByRole('button', { name: 'Hide wish' }).click();
     await expect(
       page.locator('[data-slot="toast-title"]', { hasText: 'Wish hidden.' }),
     ).toBeVisible();
@@ -118,9 +136,12 @@ test('Dashboard Wishes: burst quarantine banner, moderation, reply & immediate l
     const hiddenCard = page.locator('[data-slot="card"]', {
       hasText: 'Burst Guest 21',
     });
-    await hiddenCard.getByRole('button', { name: 'Delete' }).click();
+    await hiddenCard.getByRole('button', { name: 'Delete wish' }).click();
     await expect(page.getByRole('alertdialog')).toBeVisible();
-    await page.getByRole('button', { name: 'Delete Wish' }).click();
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Delete Wish' })
+      .click();
     await expect(
       page.locator('[data-slot="toast-title"]', { hasText: 'Wish deleted.' }),
     ).toBeVisible();
@@ -157,15 +178,34 @@ test('Dashboard Wishes: moderation settings sheet, deep-linked queue, focus/scro
     await page.goto(wishesUrl);
     await expect(page.getByRole('tab')).toHaveCount(3);
 
+    const search = page.getByRole('searchbox', { name: 'Search queue' });
+    await search.fill('number 1');
+    const detail = page.getByRole('region', { name: 'Wish details' });
+    await expect(detail).toContainText('Well Wisher 16');
+    await detail.getByRole('button', { name: 'Next wish' }).click();
+    await expect(detail).toContainText('Well Wisher 15');
+    await detail.getByRole('button', { name: 'Previous wish' }).click();
+    await expect(detail).toContainText('Well Wisher 16');
+    const row = page.getByRole('button', { name: /Well Wisher 12/ });
+    await row.click();
+    await expect(row).toHaveAttribute('aria-pressed', 'true');
+    await expect(detail).toContainText('Well Wisher 12');
+    await search.clear();
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await expect(
+      detail.getByRole('button', { name: 'Previous wish' }),
+    ).toBeInViewport({ ratio: 1 });
+    expect((await detail.boundingBox())!.y).toBeGreaterThanOrEqual(56);
     const settingsTrigger = page.getByRole('button', {
-      name: 'Settings',
+      name: 'Display & page settings',
       exact: true,
     });
     await settingsTrigger.click();
 
-    const sheet = page.getByRole('dialog', { name: 'Moderation Settings' });
+    const sheet = page.getByRole('dialog', { name: 'Wishes settings' });
     await expect(sheet).toBeVisible();
 
+    await expect(sheet.getByLabel('Wishes display title')).toBeVisible();
     const viewportWidth = page.viewportSize()?.width ?? 1280;
     if (viewportWidth < 640) {
       const box = await sheet.boundingBox();

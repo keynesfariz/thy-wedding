@@ -1,11 +1,12 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, useTransition } from 'react';
+import { type ComponentProps, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryState } from 'nuqs';
-import { MessageSquareHeartIcon, SettingsIcon } from 'lucide-react';
+import { MessageSquareHeartIcon, SearchIcon } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { FeatureHeader } from '@/components/content/feature-header';
 import {
   Empty,
   EmptyDescription,
@@ -32,9 +33,12 @@ import { wishQueueParser, wishQueueValues } from '@/lib/wishes/queue';
 import { BurstQuarantineBanner } from './burst-quarantine-banner';
 import { DeleteWishDialog } from './delete-wish-dialog';
 import { WishCard } from './wish-card';
-import { WishSettingsSheet } from './wish-settings-sheet';
+import { WishSettingsFields, buildSettingsPatch } from './wish-settings-fields';
 
-type Props = {
+type Props = Pick<
+  ComponentProps<typeof FeatureHeader>,
+  'feature' | 'media' | 'owner'
+> & {
   weddingId: string;
   timezone: string;
   smartRsvpEnabled: boolean;
@@ -70,6 +74,9 @@ function isWishQueue(value: string | null): value is WishModerationStatus {
 
 export function WishesWorkspace({
   weddingId,
+  feature,
+  media,
+  owner,
   timezone,
   smartRsvpEnabled,
   initialSettings,
@@ -79,65 +86,31 @@ export function WishesWorkspace({
   const [settings, setSettings] = useState(initialSettings);
   const [wishes, setWishes] = useState(initialWishes);
   const [activeQueue, setActiveQueue] = useQueryState('queue', wishQueueParser);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsSaving, setSettingsSaving] = useState(false);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<DashboardWish | null>(null);
   const [isPending, startTransition] = useTransition();
-  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
-  const savedScrollYRef = useRef<number | null>(null);
-
-  useLayoutEffect(() => () => setSettingsOpen(false), []);
-
   const grouped = groupWishesByStatus(wishes);
+  const search = query.trim().toLowerCase();
+  const matches = grouped[activeQueue].filter(
+    (wish) =>
+      wish.author_name.toLowerCase().includes(search) ||
+      wish.message.toLowerCase().includes(search),
+  );
   const showBurstBanner = shouldShowBurstQuarantineBanner(
     settings,
     grouped.pending.length,
   );
 
-  function openSettings() {
-    savedScrollYRef.current = window.scrollY;
-    setSettingsError(null);
-    setSettingsOpen(true);
-  }
-
-  function closeSettings() {
-    setSettingsOpen(false);
-    setSettingsError(null);
-    const targetScrollY = savedScrollYRef.current;
-    savedScrollYRef.current = null;
-    queueMicrotask(() => {
-      settingsTriggerRef.current?.focus({ preventScroll: true });
-      if (targetScrollY !== null && window.scrollY !== targetScrollY) {
-        window.scrollTo(0, targetScrollY);
-      }
-    });
-  }
-
-  async function handleSaveSettings(
-    patch: Partial<WishModerationSettings>,
-  ): Promise<boolean> {
-    setSettingsSaving(true);
-    setSettingsError(null);
-    try {
+  async function saveSettings(form: FormData) {
+    const patch = buildSettingsPatch(settings, form);
+    if (Object.keys(patch).length) {
       const result = await updateWishSettings(weddingId, patch);
-      if (!result.ok) {
-        setSettingsError(result.error);
-        return false;
-      }
+      if (!result.ok) return result.error;
       setSettings((current) => ({ ...current, ...patch }));
-      toast({ type: 'success', title: 'Wishes settings updated.' });
-      closeSettings();
-      router.refresh();
-      return true;
-    } catch {
-      setSettingsError(
-        'Could not save settings. Check your connection and try again.',
-      );
-      return false;
-    } finally {
-      setSettingsSaving(false);
     }
+    toast({ type: 'success', title: 'Wishes settings updated.' });
+    router.refresh();
+    return null;
   }
 
   function handleQuickSettings(patch: Partial<WishModerationSettings>) {
@@ -178,12 +151,9 @@ export function WishesWorkspace({
   async function handleSaveReply(
     wishId: string,
     reply: string,
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     const result = await saveCoupleReply(weddingId, { wishId, reply });
-    if (!result.ok) {
-      toast({ type: 'error', title: result.error });
-      return false;
-    }
+    if (!result.ok) return result.error;
     setWishes((current) =>
       current.map((item) =>
         item.id === wishId
@@ -202,7 +172,7 @@ export function WishesWorkspace({
         : 'Couple reply cleared.',
     });
     router.refresh();
-    return true;
+    return null;
   }
 
   function handleConfirmDelete() {
@@ -223,13 +193,31 @@ export function WishesWorkspace({
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
+      <FeatureHeader
+        weddingId={weddingId}
+        title="Wishes"
+        description="Review Wishes, reply to Guests, and manage moderation."
+        feature={feature}
+        media={media}
+        owner={owner}
+        extraSettings={{
+          fields: (
+            <WishSettingsFields
+              settings={settings}
+              smartRsvpEnabled={smartRsvpEnabled}
+            />
+          ),
+          save: saveSettings,
+        }}
+      />
       {showBurstBanner && (
         <BurstQuarantineBanner
           pendingCount={grouped.pending.length}
           smartRsvpEnabled={smartRsvpEnabled}
           tokenOnlyEnabled={settings.wishes_token_only}
-          busy={isPending || settingsSaving}
+          busy={isPending}
           onReviewPending={() => {
+            setQuery('');
             void setActiveQueue('pending');
           }}
           onEnableApproval={() =>
@@ -248,11 +236,11 @@ export function WishesWorkspace({
             void setActiveQueue(value);
           }
         }}>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList
             variant="line"
             aria-label="Wish moderation queues"
-            className="w-auto min-w-0 flex-1">
+            className="min-w-0 lg:w-auto lg:flex-1">
             <TabsTrigger value="approved">
               Published
               <Badge variant="secondary" className="tabular-nums">
@@ -276,67 +264,56 @@ export function WishesWorkspace({
               </Badge>
             </TabsTrigger>
           </TabsList>
-
-          <Button
-            ref={settingsTriggerRef}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="shrink-0"
-            onClick={openSettings}>
-            <SettingsIcon data-icon="inline-start" aria-hidden="true" />
-            Settings
-          </Button>
+          <div className="relative w-full lg:w-64">
+            <Input
+              className="pl-8"
+              type="search"
+              aria-label="Search queue"
+              placeholder="Search queue…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <SearchIcon
+              className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2"
+              aria-hidden="true"
+            />
+          </div>
         </div>
 
         {wishQueueValues.map((status) => (
           <TabsContent key={status} value={status}>
-            {grouped[status].length === 0 ? (
-              <Empty className="border">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <MessageSquareHeartIcon aria-hidden="true" />
-                  </EmptyMedia>
-                  <EmptyTitle>{EMPTY_COPY[status].title}</EmptyTitle>
-                  <EmptyDescription>
-                    {EMPTY_COPY[status].description}
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {grouped[status].map((wish) => (
-                  <WishCard
-                    key={wish.id}
-                    wish={wish}
-                    timezone={timezone}
-                    busy={isPending}
-                    onModerate={handleModerate}
-                    onRequestDelete={setDeleteTarget}
-                    onSaveReply={handleSaveReply}
-                  />
-                ))}
-              </div>
-            )}
+            {status === activeQueue &&
+              (matches.length === 0 ? (
+                <Empty className="border">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <MessageSquareHeartIcon aria-hidden="true" />
+                    </EmptyMedia>
+                    <EmptyTitle>
+                      {search
+                        ? 'No wishes match your search.'
+                        : EMPTY_COPY[status].title}
+                    </EmptyTitle>
+                    <EmptyDescription>
+                      {search
+                        ? 'Try a different name or message.'
+                        : EMPTY_COPY[status].description}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                <WishCard
+                  wishes={matches}
+                  timezone={timezone}
+                  busy={isPending}
+                  onModerate={handleModerate}
+                  onRequestDelete={setDeleteTarget}
+                  onSaveReply={handleSaveReply}
+                />
+              ))}
           </TabsContent>
         ))}
       </Tabs>
-
-      <WishSettingsSheet
-        open={settingsOpen}
-        settings={settings}
-        smartRsvpEnabled={smartRsvpEnabled}
-        pending={settingsSaving}
-        error={settingsError}
-        onOpenChange={(nextOpen) => {
-          if (nextOpen) {
-            openSettings();
-          } else {
-            closeSettings();
-          }
-        }}
-        onSave={handleSaveSettings}
-      />
 
       <DeleteWishDialog
         wish={deleteTarget}

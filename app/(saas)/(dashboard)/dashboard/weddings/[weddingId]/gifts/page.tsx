@@ -24,7 +24,7 @@ export default async function GiftsPage({
       <FeatureHeader
         weddingId={weddingId}
         title="Cash Fund & Registry"
-        description="Manage bank or e-wallet accounts, QRIS, shipping address, and gift registry items."
+        description="Guests use their own bank, wallet or store to send gifts. Each change saves independently."
         feature={feature}
         media={media}
         owner={owner}

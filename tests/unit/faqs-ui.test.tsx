@@ -107,6 +107,65 @@ describe('FAQ authoring UI', () => {
     expect(screen.queryByRole('button', { name: 'Save FAQ' })).toBeNull();
   });
 
+  it('indexes topics alphabetically, filters answers and prefills a topic for additions', async () => {
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
+      'Attire',
+      'Logistics',
+    ]);
+    const agent = createAgent();
+    await verifyAgentControls(agent, [['Filter questions', 'VALET']]);
+    expect(screen.queryByText('Attire')).toBeNull();
+    await verifyAgentControls(agent, [['Add to Logistics']]);
+    expect(screen.getByLabelText('Category')).toHaveProperty(
+      'value',
+      'Logistics',
+    );
+  });
+
+  it('keeps a named General topic separate from uncategorized questions when adding or moving', async () => {
+    const parking = { ...initialQuestions[0], category: null };
+    const general = { ...initialQuestions[1], category: 'General' };
+    mockSaveFaqItem.mockResolvedValueOnce({
+      ok: true,
+      item: { ...parking, category: 'General' },
+    });
+    mockReorderFaqItems.mockResolvedValueOnce({ ok: true });
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={[parking, general]}
+        occasions={occasions}
+      />,
+    );
+    expect(
+      screen.getByRole('list', { name: 'General' }).textContent,
+    ).not.toContain(parking.question);
+    fireEvent.click(screen.getByRole('button', { name: 'Add to General' }));
+    expect(screen.getByLabelText('Category')).toHaveProperty(
+      'value',
+      'General',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const handle = () =>
+      screen.getByRole('button', { name: 'Reorder Is parking available?' });
+    handle().focus();
+    for (const key of [' ', 'ArrowLeft', 'End', ' '])
+      fireEvent.keyDown(handle(), { key });
+    await waitFor(() =>
+      expect(mockSaveFaqItem).toHaveBeenCalledWith(
+        weddingId,
+        expect.objectContaining({ category: 'General' }),
+      ),
+    );
+  });
+
   it('validates required fields, focuses first invalid field, saves one item, closes sheet, and focuses saved row', async () => {
     const created: FaqItem = {
       id: '33333333-3333-4333-8333-333333333339',
@@ -178,6 +237,54 @@ describe('FAQ authoring UI', () => {
     });
   });
 
+  it('undoes and redoes an edit with the latest saved version, retaining history on failure', async () => {
+    const original = initialQuestions[0]!;
+    const updated = {
+      ...original,
+      answer: 'Metered parking',
+      updated_at: 'v2',
+    };
+    mockSaveFaqItem
+      .mockResolvedValueOnce({ ok: true, item: updated })
+      .mockResolvedValueOnce({ ok: false, message: 'Could not undo.' })
+      .mockResolvedValueOnce({
+        ok: true,
+        item: { ...original, updated_at: 'v3' },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        item: { ...updated, updated_at: 'v4' },
+      });
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole('button', { name }));
+    click('Edit Is parking available?');
+    fireEvent.change(screen.getByLabelText('Answer'), {
+      target: { value: updated.answer },
+    });
+    click('Save changes');
+    await screen.findByText(updated.answer);
+    click('Undo');
+    await screen.findByText('Could not undo.');
+    expect(screen.getByText(updated.answer)).toBeTruthy();
+    click('Undo');
+    await screen.findByText(original.answer);
+    click('Redo');
+    await screen.findByText(updated.answer);
+    expect(mockSaveFaqItem).toHaveBeenLastCalledWith(
+      weddingId,
+      expect.objectContaining({
+        expectedUpdatedAt: 'v3',
+        answer: updated.answer,
+      }),
+    );
+  });
   it('prevents duplicate submissions while a save is in flight', async () => {
     const deferred = Promise.withResolvers<{
       ok: true;
@@ -331,7 +438,9 @@ describe('FAQ authoring UI', () => {
     });
     expect(screen.getByText('What is the reception dress code?')).toBeTruthy();
   });
+});
 
+describe('FAQ reordering and recovery', () => {
   it('persists reorder via reorderFaqItems and restores previous order on failure', async () => {
     mockReorderFaqItems.mockResolvedValue({
       ok: false,
@@ -342,7 +451,10 @@ describe('FAQ authoring UI', () => {
     render(
       <FAQ
         weddingId={weddingId}
-        questions={initialQuestions}
+        questions={initialQuestions.map((item) => ({
+          ...item,
+          category: 'Logistics',
+        }))}
         occasions={occasions}
       />,
     );
@@ -367,6 +479,151 @@ describe('FAQ authoring UI', () => {
     const listItems = screen.getAllByRole('listitem');
     expect(listItems[0].textContent).toContain('Is parking available?');
   });
+
+  it('blocks edits and history until refresh when a restored question cannot be rolled back', async () => {
+    const parking = initialQuestions[0];
+    mockDeleteFaqItem
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({
+        ok: false,
+        code: 'conflict',
+        message: 'Changed elsewhere.',
+      });
+    mockSaveFaqItem.mockResolvedValueOnce({
+      ok: true,
+      item: { ...parking, updated_at: 'v2' },
+    });
+    mockReorderFaqItems.mockResolvedValueOnce({
+      ok: false,
+      code: 'conflict',
+      message: 'Order changed.',
+    });
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+    const button = (name: string) => screen.getByRole('button', { name });
+    fireEvent.click(button('Delete Is parking available?'));
+    fireEvent.click(button('Delete question'));
+    await screen.findByText('FAQ deleted.');
+    fireEvent.click(button('Undo'));
+    await screen.findByText('Changed elsewhere.');
+    expect(button('Add question')).toHaveProperty('disabled', true);
+    expect(button('Undo').getAttribute('aria-disabled')).toBe('true');
+    expect(button('Edit What is the reception dress code?')).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(button('Refresh FAQ')).toBeTruthy();
+  });
+
+  it('restores a deleted question in place, then allows redo with its new revision', async () => {
+    const parking = initialQuestions[0]!;
+    mockDeleteFaqItem.mockResolvedValue({ ok: true });
+    mockSaveFaqItem.mockResolvedValue({
+      ok: true,
+      item: { ...parking, updated_at: 'v2', sort_order: 2 },
+    });
+    mockReorderFaqItems.mockResolvedValue({ ok: true });
+    render(
+      <FAQ
+        weddingId={weddingId}
+        questions={initialQuestions}
+        occasions={occasions}
+      />,
+    );
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole('button', { name }));
+    click('Delete Is parking available?');
+    click('Delete question');
+    await waitFor(() =>
+      expect(screen.queryByText(parking.question)).toBeNull(),
+    );
+    click('Undo');
+    await screen.findByText(parking.question);
+    expect(mockSaveFaqItem).toHaveBeenCalledWith(
+      weddingId,
+      expect.objectContaining({ id: parking.id, expectedUpdatedAt: null }),
+    );
+    expect(mockReorderFaqItems).toHaveBeenCalledWith(weddingId, [
+      parking.id,
+      initialQuestions[1]!.id,
+    ]);
+    click('Redo');
+    await waitFor(() =>
+      expect(screen.queryByText(parking.question)).toBeNull(),
+    );
+    expect(mockDeleteFaqItem).toHaveBeenLastCalledWith(weddingId, {
+      id: parking.id,
+      expectedUpdatedAt: 'v2',
+    });
+  });
+
+  it.each([
+    'Order changed.',
+    'Unable to confirm the new order. Refresh to check your FAQ.',
+  ])(
+    'moves across topics by keyboard and restores the category on order failure: %s',
+    async (message) => {
+      const parking = initialQuestions[0]!;
+      mockSaveFaqItem
+        .mockResolvedValueOnce({
+          ok: true,
+          item: { ...parking, category: 'Attire', updated_at: 'v2' },
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          item: { ...parking, updated_at: 'v3' },
+        });
+      if (message === 'Order changed.')
+        mockReorderFaqItems.mockResolvedValueOnce({ ok: false, message });
+      else
+        mockReorderFaqItems.mockRejectedValueOnce(new Error('Network failure'));
+      render(
+        <FAQ
+          weddingId={weddingId}
+          questions={initialQuestions}
+          occasions={occasions}
+        />,
+      );
+      const handle = () =>
+        screen.getByRole('button', { name: 'Reorder Is parking available?' });
+      handle().focus();
+      for (const key of [' ', 'ArrowLeft', 'End', ' '])
+        fireEvent.keyDown(handle(), { key });
+      await screen.findByText(message);
+      if (message.includes('Unable to confirm')) {
+        expect(
+          screen.getByRole('button', { name: 'Refresh FAQ' }),
+        ).toBeTruthy();
+        expect(
+          screen.getByRole('button', { name: 'Add question' }),
+        ).toHaveProperty('disabled', true);
+      }
+      expect(mockSaveFaqItem).toHaveBeenNthCalledWith(
+        1,
+        weddingId,
+        expect.objectContaining({
+          category: 'Attire',
+          expectedUpdatedAt: parking.updated_at,
+        }),
+      );
+      expect(mockSaveFaqItem).toHaveBeenNthCalledWith(
+        2,
+        weddingId,
+        expect.objectContaining({
+          category: 'Logistics',
+          expectedUpdatedAt: 'v2',
+        }),
+      );
+      expect(
+        screen.getByRole('list', { name: 'Logistics' }).textContent,
+      ).toContain(parking.question);
+    },
+  );
 
   it('exposes named controls for agent interaction', async () => {
     render(
