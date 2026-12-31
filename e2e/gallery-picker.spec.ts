@@ -121,23 +121,55 @@ test('chooses Hero, sharing, and multi-select Photo Gallery images with cancel s
   await multiDialog.getByRole('button', { name: 'Use 2 images' }).click();
 
   // Pending caption and order preserved without premature save.
-  await expect(captions).toHaveCount(3);
-  await expect(captions.first()).toHaveValue('First look');
+  await expect(captions).toHaveValue('First look');
+  const grid = page.getByRole('region', { name: 'Gallery photos' });
+  const inspector = page.getByRole('region', { name: 'Photo inspector' });
+  await expect(inspector).toHaveCSS('position', 'sticky');
+  await expect(inspector).toHaveCSS('width', '304px');
+  await expect(grid).toHaveCSS('grid-template-columns', /^(\S+px ){3}\S+px$/);
+  const first = grid.getByRole('button', { name: 'Select photo 1' });
+  const third = grid.getByRole('button', { name: 'Select photo 3' });
+  await expect(first).toHaveCSS('aspect-ratio', '1 / 1');
+  await expect(first.getByTitle('First look')).toBeVisible();
+  const preview = inspector.getByRole('button', {
+    name: 'Open full-size preview',
+  });
+  await expect(preview).toHaveCSS('aspect-ratio', '4 / 3');
+  await preview.click();
+  const lightbox = page.getByRole('dialog', { name: 'Photo 1 preview' });
+  await expect(lightbox.getByRole('img', { name: 'First look' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeFocused();
 
-  // Remove photo 2 frees a slot without deleting the underlying media file.
-  await page.getByRole('button', { name: 'Remove photo 2' }).click();
-  await expect(captions).toHaveCount(2);
+  await first.dragTo(third);
+  await expect(third).toHaveAttribute('aria-pressed', 'true');
+  await expect(captions).toHaveValue('First look');
+  await inspector.getByRole('button', { name: 'Previous photo' }).click();
+  await inspector.getByRole('button', { name: 'Remove photo 2' }).click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Remove' })
+    .click();
   await expect(page.getByText('2 of 20 photos')).toBeVisible();
   await expect(page.getByText('18 slots remaining')).toBeVisible();
 
   await page.getByRole('button', { name: 'Save Gallery' }).click();
   await expect(page.getByText('Gallery saved')).toBeVisible();
   await page.reload();
-  await expect(captions).toHaveCount(2);
-  await expect(captions.first()).toHaveValue('First look');
+  await expect(page.getByText('2 of 20 photos')).toBeVisible();
+  await expect(captions).toHaveValue('');
+  await inspector.getByRole('button', { name: 'Next photo' }).click();
+  await expect(captions).toHaveValue('First look');
 
   // Check zero horizontal overflow on narrow mobile viewport.
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(inspector).toHaveCSS('position', 'static');
+  await first.press('Enter');
+  await expect(captions).toHaveValue('');
+  await inspector
+    .getByRole('button', { name: 'Move photo later' })
+    .press('Enter');
+  await expect(first.getByTitle('First look')).toBeVisible();
   const overflow = await page.evaluate(
     () =>
       document.documentElement.scrollWidth >

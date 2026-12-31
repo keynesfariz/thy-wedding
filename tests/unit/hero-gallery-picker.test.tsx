@@ -184,6 +184,14 @@ it('lets Hero and social sharing reuse photo-compatible images, defers save, and
   );
 });
 
+function confirmRemoval() {
+  fireEvent.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', {
+      name: 'Remove',
+    }),
+  );
+}
+
 it('supports Photo Gallery multi-select, excludes duplicates, preserves order and pending captions, and frees slots on Remove', async () => {
   mockSaveContent.mockResolvedValue(null);
   const firstItemId = crypto.randomUUID();
@@ -245,15 +253,27 @@ it('supports Photo Gallery multi-select, excludes duplicates, preserves order an
 
   // Must NOT auto-save; order and pending caption are preserved.
   expect(mockSaveContent).not.toHaveBeenCalled();
-  const captions = screen.getAllByLabelText('Caption') as HTMLInputElement[];
-  expect(captions).toHaveLength(3);
-  expect(captions[0].value).toBe('Pending sunset');
+  expect(screen.getByLabelText('Caption')).toHaveProperty(
+    'value',
+    'Pending sunset',
+  );
+  expect(screen.getByLabelText('Caption')).toHaveProperty('rows', 3);
+  expect(expectNamedControls(createAgent())).toContain('Move photo later');
+  fireEvent.click(screen.getByRole('button', { name: 'Next photo' }));
+  expect(screen.getByLabelText('Caption')).toHaveProperty('value', '');
 
   // Remove photo 2 detaches only that placement without calling deleteMedia and frees a slot.
   const del = vi.spyOn(client, 'deleteMedia');
   fireEvent.click(screen.getByRole('button', { name: 'Remove photo 2' }));
+  fireEvent.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', {
+      name: 'Cancel',
+    }),
+  );
+  expect(screen.getByText('3 of 20 photos')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove photo 2' }));
+  confirmRemoval();
   expect(del).not.toHaveBeenCalled();
-  expect(screen.getAllByLabelText('Caption')).toHaveLength(2);
   expect(screen.getByText(`2 of ${maxGalleryPhotos} photos`)).toBeTruthy();
 
   // Save Gallery submits remaining items in order with pending caption intact.
@@ -288,6 +308,7 @@ it('enforces Photo Gallery capacity limit and frees a slot when a photo is remov
 
   // Removing one photo frees 1 slot.
   fireEvent.click(screen.getByRole('button', { name: 'Remove photo 1' }));
+  confirmRemoval();
   expect(addButton.hasAttribute('disabled')).toBe(false);
 
   fireEvent.click(addButton);
