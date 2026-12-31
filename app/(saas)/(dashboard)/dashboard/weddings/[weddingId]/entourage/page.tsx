@@ -1,5 +1,4 @@
 import { EntourageSection } from '@/components/content/entourage';
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { FeatureHeader } from '@/components/content/feature-header';
 import { loadFeatureContext } from '../content-loader';
 
@@ -27,10 +26,10 @@ export default async function EntouragePage({
         title="Entourage"
         description="Manage wedding party members, roles, and portraits."
         feature={feature}
+        media={media}
         owner={owner}
       />
       <EntourageSection entourage={data.entourage} media={media} />
-      <FeatureDisplaySettings item={feature} media={media} />
     </section>
   );
 }

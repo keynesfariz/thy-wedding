@@ -1,19 +1,15 @@
 import { Suspense } from 'react';
 import { Rsvp } from '@/components/invitation/rsvp';
-import type {
-  GuestPersonalizationContext as Guest,
-  WeddingInvitationViewModel as Wedding,
-} from '@/lib/invitation/model';
+import type { InvitationView } from '@/lib/invitation/model';
 import { Invitation } from '../invitation';
 
 async function PersonalizedRsvp({
-  wedding,
-  getGuest,
+  getView,
 }: {
-  wedding: Wedding;
-  getGuest: () => Promise<Guest | null>;
+  getView: () => Promise<InvitationView>;
 }) {
-  return <Rsvp wedding={wedding} guest={await getGuest()} />;
+  const view = await getView();
+  return <Rsvp wedding={view.wedding} guest={view.guest} />;
 }
 
 export default function PublicWeddingRsvpPage(
@@ -21,9 +17,9 @@ export default function PublicWeddingRsvpPage(
 ) {
   return (
     <Invitation {...props} page="rsvp">
-      {({ wedding, getGuest }) => (
+      {({ wedding, getView }) => (
         <Suspense fallback={<Rsvp wedding={wedding} guest={null} />}>
-          <PersonalizedRsvp wedding={wedding} getGuest={getGuest} />
+          <PersonalizedRsvp getView={getView} />
         </Suspense>
       )}
     </Invitation>

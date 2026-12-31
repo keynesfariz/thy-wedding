@@ -65,9 +65,100 @@ export async function login(member: boolean, isAdmin = false) {
   if (signed.error) throw signed.error;
   return id;
 }
+function hardenedReply(payload: string, flash: boolean) {
+  if (flash) {
+    return payload.includes('valid corner radius in px')
+      ? artDirection
+      : {
+          ...artDirection,
+          changes: ['--tw-radius'],
+          tokens: { ...artDirection.tokens, '--tw-radius': '9999px' },
+        };
+  }
+  const hasFullFeedback = [
+    '.tw-textarea',
+    'background: #111',
+    '.tw-input',
+    'border: #000',
+    '.tw-couple-names',
+    'font-size: 4cqi',
+  ].every((part) => payload.includes(part));
+  if (hasFullFeedback) {
+    return {
+      cssOverrides:
+        generatedCss +
+        '.tw-couple-names{font-size:clamp(1.25rem, 4cqi, 3rem)}' +
+        '.tw-story-card{z-index:80;made-up-property:value;padding:1rem}',
+    };
+  }
+  return {
+    cssOverrides:
+      generatedCss +
+      '.tw-textarea{background:#111}' +
+      '.tw-input{border:#000}' +
+      '.tw-couple-names{font-size:4cqi}',
+  };
+}
+
+type MockOutput = Awaited<ReturnType<Parameters<typeof mockGemini>[0]>>;
+
+const failureCases = new Map<string, (flash: boolean) => MockOutput>([
+  [
+    'fail-schema-validation',
+    (flash) =>
+      flash
+        ? { ...artDirection, googleFonts: [] }
+        : { cssOverrides: generatedCss },
+  ],
+  [
+    'fail-unsafe-css',
+    (flash) =>
+      flash
+        ? artDirection
+        : {
+            cssOverrides:
+              generatedCss +
+              '.tw-input{position:fixed;background:url(https://invalid.example/hostile)}',
+          },
+  ],
+  [
+    'fail-missing-styles',
+    (flash) => (flash ? artDirection : { cssOverrides: starterCss }),
+  ],
+  [
+    'fail-invalid-contrast',
+    (flash) =>
+      flash
+        ? artDirection
+        : {
+            cssOverrides:
+              generatedCss +
+              '.tw-textarea{background:#111}' +
+              '.tw-input{border:#000}' +
+              '.tw-Alice{content:"alice@example.org"}',
+          },
+  ],
+  [
+    'fail-css-parse-error',
+    (flash) =>
+      flash ? artDirection : { cssOverrides: '\n#tw-hero{color Alice;}' },
+  ],
+]);
+
+function failureReply(payload: string, flash: boolean) {
+  for (const [marker, reply] of failureCases) {
+    if (payload.includes(marker)) return reply(flash);
+  }
+  return null;
+}
+
 export const calls: string[] = [];
 const mock = mockGemini((payload, flash) => {
   calls.push(payload);
+  const failed = failureReply(payload, flash);
+  if (failed) return failed;
+  if (payload.includes('hardened pipeline recovery'))
+    return hardenedReply(payload, flash);
   if (flash)
     return payload.includes('change motif to batik')
       ? { ...artDirection, changes: ['motif'] }

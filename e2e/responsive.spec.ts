@@ -102,7 +102,9 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
       ).toBeVisible();
       await switcher.press('Space');
       await expect(switcher).toHaveAttribute('aria-expanded', 'false');
-      await sheet.getByRole('link', { name: 'Settings & Team' }).press('Enter');
+      await sheet
+        .getByRole('link', { name: 'Settings & Collaborators' })
+        .press('Enter');
       await expect(sheet).toBeHidden();
     } else {
       const switcher = page.getByRole('button', { name: 'Wedding Switcher' });
@@ -114,7 +116,9 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
       await checkLayout(page);
       await switcher.press('Space');
       await expect(switcher).toHaveAttribute('aria-expanded', 'false');
-      await page.getByRole('link', { name: 'Settings & Team' }).press('Enter');
+      await page
+        .getByRole('link', { name: 'Settings & Collaborators' })
+        .press('Enter');
     }
     await expect(
       page.getByRole('textbox', { name: 'Wedding URL' }),
@@ -122,7 +126,7 @@ test('setup, navigate and dismiss ownership transfer by keyboard', async ({
     await page.getByLabel('Maximum guests per invitation').fill('8');
     await page.getByRole('button', { name: 'Save settings' }).press('Enter');
     await expect(page.getByText('settings saved')).toBeVisible();
-    await page.getByRole('tab', { name: 'Team' }).press('Enter');
+    await page.getByRole('tab', { name: 'Collaborators' }).press('Enter');
     const transfer = page.getByRole('button', { name: 'Transfer Ownership' });
     await expect(transfer).toBeEnabled();
     await checkLayout(page);
@@ -146,7 +150,15 @@ test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
   await createWedding(page, 0, true);
   const url = page.url();
   await page.goto(url + '/media');
-  await page.getByRole('tab', { name: 'Upload Media' }).press('Enter');
+  const mediaTablist = page.getByRole('tablist', {
+    name: 'Media library sections',
+  });
+  await expect(mediaTablist).toHaveAttribute('data-variant', 'line');
+  await mediaTablist.getByRole('tab', { name: /^Saved Images/ }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(
+    mediaTablist.getByRole('tab', { name: 'Upload Media' }),
+  ).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('button', { name: 'Upload logo' })).toBeEnabled();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Upload images' }).press('Enter');
@@ -167,6 +179,9 @@ test('media upload controls fit the dashboard', async ({ page, baseURL }) => {
     .getByRole('button', { name: 'Choose or upload hero photo' })
     .press('Enter');
   const heroDialog = page.getByRole('dialog', { name: 'Select hero photo' });
+  await expect(
+    heroDialog.getByRole('tablist', { name: 'Image source' }),
+  ).toHaveAttribute('data-variant', 'default');
   const choice = heroDialog.getByRole('button', { name: /gallery 1/i });
   await expect(choice).toBeVisible();
   await checkLayout(page);
@@ -205,6 +220,16 @@ test('content controls fit and reorder by keyboard', async ({
   }
   await page.goto(wedding + '/faqs');
   await page
+    .getByRole('button', { name: 'Display & page settings', exact: true })
+    .press('Enter');
+  const displayDrawer = page.getByRole('dialog', {
+    name: 'Display & page settings',
+  });
+  await expect(displayDrawer).toBeVisible();
+  await checkLayout(page);
+  await page.keyboard.press('Escape');
+  await expect(displayDrawer).toBeHidden();
+  await page
     .getByRole('button', { name: 'Add question', exact: true })
     .press('Enter');
   await expect(page.getByLabel('Audience', { exact: true })).toBeVisible();
@@ -242,6 +267,10 @@ test('event editor and map fit the dashboard', async ({ page, baseURL }) => {
   await createWedding(page, 0, true);
   await page.goto(page.url() + '/events');
   await page.getByText('Edit', { exact: true }).first().click();
+  await expect(page.getByRole('tablist')).toHaveAttribute(
+    'data-variant',
+    'line',
+  );
   await expect(page.getByLabel('Coordinates')).toBeVisible();
   await checkLayout(page);
   await page.getByRole('tab', { name: 'Dress Code' }).click();
@@ -264,8 +293,14 @@ test('billing, account top-up, and SaaS Admin pages fit the viewport', async ({
   const wedding = await seedJourney2Wedding(admin.userId, { prefix: 'resp7' });
 
   try {
+    await admin.page.goto(`/dashboard/weddings/${wedding.weddingId}/billing`);
+    await expect(admin.page.getByRole('tablist')).toHaveAttribute(
+      'data-variant',
+      'line',
+    );
+    await checkLayout(admin.page);
+
     const routes = [
-      `/dashboard/weddings/${wedding.weddingId}/billing`,
       '/dashboard/account',
       '/admin',
       '/admin/payments',
@@ -353,6 +388,21 @@ test('guest filters fit the dashboard and keep the linked occasion', async ({
         url.searchParams.get('sent') === 'unsent' &&
         url.searchParams.get('occasionId') === fixture.ceremonyId,
     );
+    await expect(
+      page.getByRole('tablist', { name: 'Guest workspace sections' }),
+    ).toHaveAttribute('data-variant', 'line');
+    await checkLayout(page);
+
+    await page.goto('/dashboard/weddings/' + fixture.weddingId + '/wishes');
+    const wishesTablist = page.getByRole('tablist', {
+      name: 'Wish moderation queues',
+    });
+    await expect(wishesTablist).toHaveAttribute('data-variant', 'line');
+    await wishesTablist.getByRole('tab', { name: /^Published/ }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(
+      wishesTablist.getByRole('tab', { name: /^Pending Approval/ }),
+    ).toHaveAttribute('aria-selected', 'true');
     await checkLayout(page);
   } finally {
     await fixture.cleanup();

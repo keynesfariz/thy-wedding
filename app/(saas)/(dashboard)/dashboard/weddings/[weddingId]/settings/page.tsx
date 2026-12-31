@@ -47,15 +47,15 @@ export default async function Settings({
         .toString({ smallestUnit: 'minute' })
     : '';
   return (
-    <section className="flex flex-col gap-5">
+    <section className="flex min-w-0 flex-col gap-5">
       <PageHeader
-        title="Settings & Team"
+        title="Settings & Collaborators"
         description="Manage wedding preferences, collaborator access, and publishing controls."
       />
       <Tabs defaultValue="general">
-        <TabsList aria-label="Settings sections">
+        <TabsList variant="line" aria-label="Settings sections">
           <TabsTrigger value="general">General</TabsTrigger>
-          <TabsTrigger value="team">Team</TabsTrigger>
+          <TabsTrigger value="team">Collaborators</TabsTrigger>
           <TabsTrigger value="danger">Danger Zone</TabsTrigger>
         </TabsList>
         <TabsContent value="general">

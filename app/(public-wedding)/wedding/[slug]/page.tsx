@@ -1,12 +1,12 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
 import type {
-  GuestPersonalizationContext as Guest,
+  InvitationView,
   WeddingInvitationViewModel as Wedding,
   Wish,
 } from '@/lib/invitation/model';
 import { FeaturedOccasion } from '@/components/invitation/venue';
-import { Home } from '@/components/invitation/home';
+import { Home, HomeCountdown } from '@/components/invitation/home';
 import { WishesSection } from '@/components/invitation/wishes';
 import { getApprovedWishes } from '@/lib/invitation/public';
 import { Invitation } from './invitation';
@@ -16,34 +16,45 @@ async function requestTime() {
   return Date.now();
 }
 async function CurrentOccasion({
-  wedding,
-  getGuest,
+  getView,
 }: {
-  wedding: Wedding;
-  getGuest: () => Promise<Guest | null>;
+  getView: () => Promise<InvitationView>;
 }) {
-  const [guest, now] = await Promise.all([getGuest(), requestTime()]);
+  const [view, now] = await Promise.all([getView(), requestTime()]);
   return (
-    <FeaturedOccasion wedding={wedding} query={guest?.query ?? ''} now={now} />
+    <FeaturedOccasion
+      wedding={view.wedding}
+      query={view.guest?.query ?? ''}
+      now={now}
+    />
   );
+}
+async function PersonalizedCountdown({
+  getView,
+}: {
+  getView: () => Promise<InvitationView>;
+}) {
+  const { wedding } = await getView();
+  return <HomeCountdown wedding={wedding} />;
 }
 async function PersonalizedWishes({
   wedding,
-  getGuest,
+  getView,
   wishes,
   wishesNextCursor,
 }: {
   wedding: Wedding;
-  getGuest: () => Promise<Guest | null>;
+  getView: () => Promise<InvitationView>;
   wishes: Wish[];
   wishesNextCursor: string | null;
 }) {
+  const { guest } = await getView();
   return (
     <WishesSection
       slug={wedding.slug}
       locale={wedding.locale}
       wishesTokenOnly={Boolean(wedding.wishes_token_only)}
-      guest={await getGuest()}
+      guest={guest}
       initialWishes={wishes}
       initialNextCursor={wishesNextCursor}
     />
@@ -54,15 +65,20 @@ export default function PublicWeddingHomePage(
 ) {
   return (
     <Invitation {...props} page="home">
-      {async ({ wedding, getGuest, guestNameNode }) => {
+      {async ({ wedding, getView, guestNameNode }) => {
         const wishesPage = wedding.features.wishes
           ? await getApprovedWishes(wedding.id)
           : { items: [], nextCursor: null };
         const featured = wedding.occasions.length ? (
           <Suspense fallback={null}>
-            <CurrentOccasion wedding={wedding} getGuest={getGuest} />
+            <CurrentOccasion getView={getView} />
           </Suspense>
         ) : null;
+        const countdownSection = (
+          <Suspense fallback={<HomeCountdown wedding={wedding} />}>
+            <PersonalizedCountdown getView={getView} />
+          </Suspense>
+        );
         const wishesSection = (
           <Suspense
             fallback={
@@ -77,7 +93,7 @@ export default function PublicWeddingHomePage(
             }>
             <PersonalizedWishes
               wedding={wedding}
-              getGuest={getGuest}
+              getView={getView}
               wishes={wishesPage.items}
               wishesNextCursor={wishesPage.nextCursor}
             />
@@ -86,6 +102,7 @@ export default function PublicWeddingHomePage(
         return (
           <Home
             featuredOccasion={featured}
+            countdownSection={countdownSection}
             guestNameNode={guestNameNode}
             wishesSection={wishesSection}
             wedding={wedding}

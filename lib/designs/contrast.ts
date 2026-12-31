@@ -10,7 +10,11 @@ import { parseColor, formatColor } from '@ui-sdk/core/color';
 import type { ThemeConfig } from './theme-config';
 import { aiVariables, resolvedValue } from './css-values';
 import { parseCssColor, contrastRatio, compositeOver } from './eval-checks';
-import { hookSelectors, slots } from './hooks';
+import {
+  directSelectors,
+  KEYFRAMES_SELECTOR,
+  UNSUPPORTED_SELECTOR,
+} from './hooks';
 
 type Palette = Record<string, string>;
 type Context = {
@@ -20,10 +24,6 @@ type Context = {
   large: Set<string>;
   fullBleed: boolean;
 };
-const direct = new Set([
-  ...hookSelectors,
-  ...slots.map((slot) => '[data-slot="' + slot + '"]'),
-]);
 const headings = new Set([
   '.tw-section-title',
   '.tw-story-heading',
@@ -112,7 +112,7 @@ const protectedPaint =
 const heroOverlay =
   /^\.tw-(?:hero-(?:content|grid|scrim|quote)|couple-names|ampersand|partner-name|wedding-date|wedding-meta)$/;
 const paintable = new Set(
-  [...direct].filter((target) => !protectedPaint.test(target)),
+  [...directSelectors].filter((target) => !protectedPaint.test(target)),
 );
 function paint(target: string, item: Declaration, context: Context) {
   const { property } = item;
@@ -134,14 +134,40 @@ const decoration =
 const paints =
   /^(?:color|background(?:-color)?|border(?:-(?:inline|block|top|bottom|left|right))?(?:-color)?|outline(?:-color)?)$/;
 
-function fontSize(value: string) {
-  const match = /^(?:clamp\()?([\d.]+)(px|rem|em)(?:,[^,]+,[^,]+\))?$/.exec(
-    value,
-  );
-  if (!match) return false;
-  const rem = Number(match[1]) / (match[2] === 'px' ? 16 : 1);
-  return rem >= 0.7 && rem <= 8;
+function fontSizeRem(value: string) {
+  const match = /^(\d+(?:\.\d+)?|\.\d+)(px|rem|em)$/i.exec(value.trim());
+  if (!match) return null;
+  const rem = Number(match[1]) / (match[2].toLowerCase() === 'px' ? 16 : 1);
+  return rem >= 0.7 && rem <= 8 ? rem : null;
 }
+
+function fontSize(value: string) {
+  if (!value.startsWith('clamp(')) return fontSizeRem(value) !== null;
+  if (!value.endsWith(')')) return false;
+  const parts = value.slice(6, -1).split(',');
+  if (parts.length !== 3) return false;
+  const min = fontSizeRem(parts[0]);
+  const max = fontSizeRem(parts[2]);
+  return min !== null && max !== null && min <= max;
+}
+function safeZIndex(value: string) {
+  return /^auto$/i.test(value) || (/^\d+$/.test(value) && Number(value) <= 40);
+}
+
+const heroMediaProperties = new Set(['object-fit', 'max-height', 'width']);
+
+function structuralOverride(
+  property: string,
+  target: string,
+  value: string,
+): boolean | null {
+  if (property === 'font-size')
+    return directSelectors.has(target) && fontSize(value);
+  if (property === 'line-height') return Number(value) >= 1;
+  if (property === 'z-index') return safeZIndex(value);
+  return null;
+}
+
 export function validOverride(
   item: Declaration,
   target: string,
@@ -149,27 +175,71 @@ export function validOverride(
 ) {
   const { property } = item;
   if (property.startsWith('--tw-ai-')) return target === '.tw-invitation-root';
-  if (decoration.test(property)) return true;
   if (
-    target === '.tw-hero-img' &&
-    ['object-fit', 'max-height', 'width'].includes(property)
+    decoration.test(property) ||
+    (target === '.tw-hero-img' && heroMediaProperties.has(property))
   )
     return true;
-  const value = context.resolve(item.value);
-  if (property === 'font-size') return direct.has(target) && fontSize(value);
-  if (property === 'line-height') return Number(value) >= 1;
+  const structural = structuralOverride(
+    property,
+    target,
+    context.resolve(item.value),
+  );
+  if (structural !== null) return structural;
   if (!paints.test(property) || !paintable.has(target)) return false;
   return paint(target, item, context);
 }
 
-function readable(rule: Rule, targets: string[], context: Context) {
-  if (!targets.length) return false;
+export type ContrastViolation = {
+  selector: string;
+  property?: string;
+  value?: string;
+  reason?: 'motion' | 'conditional_variable' | 'unsupported_selector';
+};
+
+function declarationViolations(
+  item: Declaration,
+  targets: string[],
+  conditional: boolean,
+  context: Context,
+): ContrastViolation[] {
+  const value = generate(item.value);
+  if (conditional && item.property.startsWith('--tw-ai-')) {
+    return targets.map((selector) => ({
+      selector,
+      property: item.property,
+      value,
+      reason: 'conditional_variable',
+    }));
+  }
+  return targets
+    .filter((target) => !validOverride(item, target, context))
+    .map((selector) => ({
+      selector,
+      property: item.property,
+      value,
+    }));
+}
+
+function ruleViolations(
+  rule: Rule,
+  atruleName: string | undefined,
+  context: Context,
+): ContrastViolation[] {
+  if (atruleName === 'keyframes') {
+    return [{ selector: KEYFRAMES_SELECTOR, reason: 'motion' }];
+  }
+  const targets = targetsOf(rule);
+  if (!targets.length) {
+    return [{ selector: UNSUPPORTED_SELECTOR, reason: 'unsupported_selector' }];
+  }
+  const conditional = Boolean(atruleName);
   return rule.block.children
     .toArray()
-    .every(
-      (item) =>
-        item.type === 'Declaration' &&
-        targets.every((target) => validOverride(item, target, context)),
+    .flatMap((item) =>
+      item.type === 'Declaration'
+        ? declarationViolations(item, targets, conditional, context)
+        : [{ selector: targets[0], reason: 'unsupported_selector' as const }],
     );
 }
 
@@ -198,27 +268,55 @@ export function contrastContext(
   }
   return context;
 }
-export function unreadableTarget(ast: CssNode, context: Context) {
-  let failure = '';
+
+export function contrastViolations(
+  ast: CssNode,
+  context: Context,
+): ContrastViolation[] {
+  const seen = new Set<string>();
+  const violations: ContrastViolation[] = [];
   walk(ast, {
     visit: 'Rule',
     enter(rule) {
-      const targets = targetsOf(rule);
-      if (this.atrule?.name === 'keyframes') failure = 'motion';
-      if (
-        this.atrule &&
-        rule.block.children.some(
-          (item) =>
-            item.type === 'Declaration' && item.property.startsWith('--tw-ai-'),
-        )
-      )
-        failure = 'conditional variable';
-      if (!readable(rule, targets, context))
-        failure =
-          targets.find((target) => direct.has(target)) ??
-          'unsupported selector';
-      if (failure) return walk.break;
+      for (const violation of ruleViolations(
+        rule,
+        this.atrule?.name,
+        context,
+      )) {
+        const key = [
+          violation.selector,
+          violation.property ?? '',
+          violation.value ?? '',
+          violation.reason ?? '',
+        ].join('\0');
+        if (!seen.has(key)) {
+          seen.add(key);
+          violations.push(violation);
+        }
+      }
     },
   });
-  return failure;
+  return violations;
+}
+
+function violationDetail(violation: ContrastViolation) {
+  const decl =
+    violation.property && violation.value
+      ? `${violation.property}: ${violation.value}`
+      : '';
+  const reason = violation.reason?.replace('_', ' ') ?? '';
+  if (decl && reason) return `${decl} (${reason})`;
+  return decl || reason || 'invalid rule';
+}
+
+export function formatContrastViolations(violations: ContrastViolation[]) {
+  const bySelector = new Map<string, string[]>();
+  for (const violation of violations) {
+    const details = bySelector.get(violation.selector) ?? [];
+    details.push(violationDetail(violation));
+    bySelector.set(violation.selector, details);
+  }
+  return [...bySelector.entries()]
+    .map(([selector, details]) => `${selector} (${details.join('; ')})`)
+    .join(', ');
 }

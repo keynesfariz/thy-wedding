@@ -145,11 +145,75 @@ it('repairs schema failures just once, requesting one refund on the reserved run
   );
   expect(run.complete).not.toHaveBeenCalled();
   expect(run.refund).toHaveBeenCalledExactlyOnceWith(
-    'invalid_output',
+    'schema_validation',
     expect.objectContaining({
       input_tokens: 200,
       repair_retry_triggered: true,
     }),
+    { stage: 'director', fields: ['googleFonts'] },
+  );
+});
+
+it('gives Stage 1 and Stage 2 independent 1-retry repair budgets so a Director retry does not starve the Stylist', async () => {
+  const director = new MockLanguageModelV4({
+    modelId: 'gemini-2.5-flash',
+    doGenerate: [
+      reply({ ...artDirection, googleFonts: 32 }),
+      reply(artDirection),
+    ],
+  });
+  const stylist = new MockLanguageModelV4({
+    modelId: 'gemini-2.5-pro',
+    doGenerate: [reply({ ...valid, cssOverrides: 'body{}' }), reply(valid)],
+  });
+  const run = lifecycle();
+  await generateDesign(brief, { director, stylist }, run);
+  expect(director.doGenerateCalls).toHaveLength(2);
+  expect(stylist.doGenerateCalls).toHaveLength(2);
+  expect(JSON.stringify(director.doGenerateCalls[1].prompt)).toContain(
+    'googleFonts',
+  );
+  expect(JSON.stringify(stylist.doGenerateCalls[1].prompt)).toContain(
+    'Include at least ten valid style rules.',
+  );
+  expect(run.phase.mock.calls).toEqual([['generating'], ['sanitizing']]);
+  expect(run.complete).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ summary: 'Editorial' }),
+    expect.objectContaining({
+      input_tokens: 400,
+      output_tokens: 2000,
+      model_used: 'gemini-2.5-pro',
+      repair_retry_triggered: true,
+      fallback_triggered: false,
+    }),
+  );
+  expect(run.refund).not.toHaveBeenCalled();
+});
+
+it('still caps Stage 2 at one repair retry after Stage 1 recovers on retry', async () => {
+  const director = new MockLanguageModelV4({
+    modelId: 'gemini-2.5-flash',
+    doGenerate: [
+      reply({ ...artDirection, googleFonts: 32 }),
+      reply(artDirection),
+    ],
+  });
+  const bad = reply({ ...valid, cssOverrides: 'body{}' });
+  const stylist = new MockLanguageModelV4({
+    modelId: 'gemini-2.5-pro',
+    doGenerate: [bad, bad],
+  });
+  const run = lifecycle();
+  await generateDesign(brief, { director, stylist }, run);
+  expect(director.doGenerateCalls).toHaveLength(2);
+  expect(stylist.doGenerateCalls).toHaveLength(2);
+  expect(run.complete).not.toHaveBeenCalled();
+  expect(run.refund).toHaveBeenCalledExactlyOnceWith(
+    'insufficient_rules',
+    expect.objectContaining({
+      repair_retry_triggered: true,
+    }),
+    { stage: 'stylist', reason: 'insufficient_rules' },
   );
 });
 
@@ -166,7 +230,11 @@ it('refunds on a safety refusal without trying to bypass it on another model', a
   await generateDesign(brief, { director: primary, stylist: fallback }, run);
   expect(primary.doGenerateCalls).toHaveLength(1);
   expect(fallback.doGenerateCalls).toHaveLength(0);
-  expect(run.refund).toHaveBeenCalledOnce();
+  expect(run.refund).toHaveBeenCalledExactlyOnceWith(
+    'generation_failed',
+    expect.objectContaining({ input_tokens: 100 }),
+    { stage: 'director', reason: 'content_filter' },
+  );
   expect(run.complete).not.toHaveBeenCalled();
 });
 
@@ -181,6 +249,7 @@ it('requests settlement of the same reservation when writing the version fails',
     expect.objectContaining({
       estimated_cost_usd: expect.closeTo(0.006405, 6),
     }),
+    { stage: 'settlement', reason: 'completion_failed' },
   );
 });
 
@@ -232,7 +301,14 @@ it('requests the missing pages when a hero and ten rules survive but the subpage
   expect(JSON.stringify(primary.doGenerateCalls[1].prompt)).toContain(
     'Missing styles for Events, RSVP, Gifts, FAQ',
   );
-  expect(run.refund).toHaveBeenCalledOnce();
+  expect(run.refund).toHaveBeenCalledExactlyOnceWith(
+    'missing_styles',
+    expect.objectContaining({ repair_retry_triggered: true }),
+    {
+      stage: 'stylist',
+      missingGroups: ['Events', 'RSVP', 'Gifts', 'FAQ', 'States'],
+    },
+  );
 });
 
 it('sends both stages complete scoped typography, ornaments, responsive CSS and only style-safe context', async () => {
@@ -333,6 +409,69 @@ it.each([
     }
   },
 );
+
+it('sends all failing selectors and offending properties/values in a single Stage 2 repair prompt', async () => {
+  const stylist = new MockLanguageModelV4({
+    modelId: 'gemini-2.5-pro',
+    doGenerate: [
+      reply({
+        ...valid,
+        cssOverrides:
+          generatedCss +
+          '.tw-textarea{background:#111}' +
+          '.tw-input{border:#000}' +
+          '.tw-couple-names{font-size:4cqi}',
+      }),
+      reply(valid),
+    ],
+  });
+  const run = lifecycle();
+  await generateDesign(brief, { director: flash(), stylist }, run);
+  expect(stylist.doGenerateCalls).toHaveLength(2);
+  const retryPrompt = JSON.stringify(stylist.doGenerateCalls[1].prompt);
+  for (const part of [
+    '.tw-textarea',
+    'background: #111',
+    '.tw-input',
+    'border: #000',
+    '.tw-couple-names',
+    'font-size: 4cqi',
+  ]) {
+    expect(retryPrompt).toContain(part);
+  }
+  expect(run.complete).toHaveBeenCalledOnce();
+  expect(run.refund).not.toHaveBeenCalled();
+});
+
+it('completes without retry when benign sanitizer adjustments and drops leave valid contrast and hook coverage', async () => {
+  const stylist = new MockLanguageModelV4({
+    modelId: 'gemini-2.5-pro',
+    doGenerate: reply({
+      ...valid,
+      cssOverrides:
+        generatedCss +
+        '.tw-story-card{z-index:99;made-up-property:value;padding:1rem}',
+    }),
+  });
+  const run = lifecycle();
+  await generateDesign(brief, { director: flash(), stylist }, run);
+  expect(stylist.doGenerateCalls).toHaveLength(1);
+  expect(run.refund).not.toHaveBeenCalled();
+  expect(run.complete).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      sanitized_css: expect.stringContaining(
+        '.tw-story-card{z-index:40;padding:1rem}',
+      ),
+    }),
+    expect.objectContaining({
+      repair_retry_triggered: false,
+      sanitizer_warnings_count: 2,
+    }),
+  );
+  expect(run.complete.mock.calls[0][0].sanitized_css).not.toContain(
+    'made-up-property',
+  );
+});
 
 it('keeps deliberate CSS except for explicitly requested properties, including responsive detail', async () => {
   const director = new MockLanguageModelV4({
@@ -445,6 +584,128 @@ it.each([
     );
     expect(saved.indexOf('padding-left:11px')).toBeGreaterThan(
       saved.lastIndexOf('letter-spacing:3px'),
+    );
+  },
+);
+
+it.each([
+  {
+    name: 'director invalid_palette',
+    director: reply({
+      ...artDirection,
+      tokens: { ...artDirection.tokens, '--tw-radius': '9999px' },
+    }),
+    stylist: reply(valid),
+    code: 'invalid_palette',
+    detail: { stage: 'director', reason: 'invalid_palette' },
+  },
+  {
+    name: 'stylist schema_validation',
+    director: reply(artDirection),
+    stylist: reply({ summary: '', cssOverrides: generatedCss }),
+    code: 'schema_validation',
+    detail: { stage: 'stylist', fields: ['summary'] },
+  },
+  {
+    name: 'stylist css_parse_error without quoting raw identifiers',
+    director: reply(artDirection),
+    stylist: reply({ ...valid, cssOverrides: '\n#tw-hero{color Alice;}' }),
+    code: 'css_parse_error',
+    detail: {
+      stage: 'stylist',
+      location: 'Colon is expected at line 2, column 16',
+    },
+  },
+  {
+    name: 'stylist budget_exceeded',
+    director: reply(artDirection),
+    stylist: reply({
+      ...valid,
+      cssOverrides: generatedCss + ' '.repeat(132 * 1024),
+    }),
+    code: 'budget_exceeded',
+    detail: { stage: 'stylist', reason: 'budget_exceeded' },
+  },
+  {
+    name: 'stylist missing_hero_rule',
+    director: reply(artDirection),
+    stylist: reply({
+      ...valid,
+      cssOverrides: Array.from(
+        { length: 10 },
+        (_, i) => `.tw-story-card{padding:${i + 1}px}`,
+      ).join(''),
+    }),
+    code: 'missing_hero_rule',
+    detail: { stage: 'stylist', reason: 'missing_hero_rule' },
+  },
+  {
+    name: 'stylist unsafe_css without leaking hostile URLs',
+    director: reply(artDirection),
+    stylist: reply({
+      ...valid,
+      cssOverrides:
+        generatedCss +
+        '.tw-input{position:fixed;background:url(https://evil.example/secret)}',
+    }),
+    code: 'unsafe_css',
+    detail: { stage: 'stylist', warningCodes: ['removed_declaration'] },
+  },
+  {
+    name: 'stylist invalid_font',
+    director: reply(artDirection),
+    stylist: reply({
+      ...valid,
+      cssOverrides: generatedCss + '.tw-couple-names{font-family:Arial}',
+    }),
+    code: 'invalid_font',
+    detail: { stage: 'stylist', reason: 'invalid_font' },
+  },
+  {
+    name: 'stylist invalid_contrast with sanitized structured violations',
+    director: reply(artDirection),
+    stylist: reply({
+      ...valid,
+      cssOverrides:
+        generatedCss +
+        '.tw-input{border:#000}.tw-Alice{content:"alice@example.org"}',
+    }),
+    code: 'invalid_contrast',
+    detail: {
+      stage: 'stylist',
+      violations: [
+        { selector: '.tw-input', property: 'border', value: '#000' },
+        { selector: 'custom_selector', property: 'content' },
+      ],
+    },
+  },
+])(
+  'persists granular sub-code and PII-free detail for $name',
+  async ({ director, stylist, code, detail }) => {
+    const run = lifecycle();
+    await generateDesign(
+      brief,
+      {
+        director: new MockLanguageModelV4({
+          modelId: 'gemini-2.5-flash',
+          doGenerate: director,
+        }),
+        stylist: new MockLanguageModelV4({
+          modelId: 'gemini-2.5-pro',
+          doGenerate: stylist,
+        }),
+      },
+      run,
+    );
+    expect(run.complete).not.toHaveBeenCalled();
+    expect(run.refund).toHaveBeenCalledExactlyOnceWith(
+      code,
+      expect.objectContaining({ repair_retry_triggered: true }),
+      detail,
+    );
+    const serialized = JSON.stringify(run.refund.mock.calls[0][2]);
+    expect(serialized).not.toMatch(
+      /Alice|alice@example\.org|evil\.example|secret/,
     );
   },
 );

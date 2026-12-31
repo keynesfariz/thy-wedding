@@ -56,6 +56,22 @@ const priorities = new Map<boolean | string, string>([
   [false, ''],
   ['important', '!important'],
 ]);
+const unsafeProperties = /^(?:behavior|-moz-binding|--)/;
+
+function declarationWarning(property: string, safe: boolean): Warning {
+  const unsafe =
+    !safe || unsafeProperties.test(property) || allowedValues.has(property);
+  return unsafe
+    ? {
+        code: 'removed_declaration',
+        message: 'Removed an invalid or unsafe declaration.',
+      }
+    : {
+        code: 'unsupported_declaration',
+        message: 'Removed an unsupported declaration.',
+      };
+}
+
 export function declaration(
   node: Declaration,
   warnings: Warning[],
@@ -66,12 +82,22 @@ export function declaration(
       ? node.important.toLowerCase()
       : node.important,
   );
-  if (priority === undefined) return '';
   const property = node.property.toLowerCase();
-  if (!safeTree(node.value) || !typedDeclaration(property, node.value, values))
+  if (priority === undefined) {
+    warnings.push(declarationWarning(property, false));
     return '';
+  }
+  const safe = safeTree(node.value);
+  if (!safe || !typedDeclaration(property, node.value, values)) {
+    warnings.push(declarationWarning(property, safe));
+    return '';
+  }
   let value = generate(node.value);
-  if (allowedValues.get(property)?.test(value) === false) return '';
+  const allowed = allowedValues.get(property);
+  if (allowed && !allowed.test(value)) {
+    warnings.push(declarationWarning(property, false));
+    return '';
+  }
   if (property === 'z-index' && Number(value) > 40) {
     warnings.push({
       code: 'z_index_clamped',
@@ -83,8 +109,16 @@ export function declaration(
 }
 export function declarationPolicy(ast: CssNode, warnings: Warning[]) {
   const variables = aiVariables(ast);
-  return (child: CssNode) =>
-    child.type === 'Declaration' && declaration(child, warnings, variables);
+  return (child: CssNode) => {
+    if (child.type !== 'Declaration') {
+      warnings.push({
+        code: 'removed_declaration',
+        message: 'Removed an invalid or unsafe declaration.',
+      });
+      return '';
+    }
+    return declaration(child, warnings, variables);
+  };
 }
 const root = '.tw-invitation-root';
 export function scopeSelector(selector: Selector) {

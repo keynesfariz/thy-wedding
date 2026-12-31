@@ -19,6 +19,15 @@ import { repairPalette } from './palette';
 import { fontTokens, defaultTokens, compileTokens } from './tokens';
 import { sanitizeGeneratedDesign } from './quality';
 import {
+  ContentFilterError,
+  detailFromQuality,
+  failureOutcome,
+  type GenerationErrorCode,
+  type GenerationErrorDetail,
+  type GenerationFailureOutcome,
+  type GenerationStage,
+} from './error-detail';
+import {
   partialThemeConfigSchema,
   resolveThemeConfig,
   type ThemeConfig,
@@ -153,7 +162,20 @@ function record(stats: Stats, usage: LanguageModelUsage) {
   stats.estimated_cost_usd +=
     (input * promptRate + output * answerRate) / 1_000_000;
 }
-class Repair extends Error {}
+class Repair extends Error implements GenerationFailureOutcome {
+  readonly code: GenerationErrorCode;
+  readonly detail: GenerationErrorDetail;
+
+  constructor(
+    message: string,
+    code: GenerationErrorCode,
+    detail: GenerationErrorDetail,
+  ) {
+    super(message);
+    this.code = code;
+    this.detail = detail;
+  }
+}
 type Direction = z.infer<typeof directionSchema>;
 function preservedTokens(tokens: Record<string, string>, changes: Set<string>) {
   const preserved: Record<string, string> = {};
@@ -187,7 +209,11 @@ function verifyDirection(
   const palette = repairPalette(proposed, art.themeConfig.cards);
   const compiled = palette && compileTokens(palette, art.googleFonts, []);
   if (!compiled)
-    throw new Repair('Use RGB hex colors and a valid corner radius in px.');
+    throw new Repair(
+      'Use RGB hex colors and a valid corner radius in px.',
+      'invalid_palette',
+      { stage: 'director', reason: 'invalid_palette' },
+    );
   return { ...art, tokens: compiled.tokens, googleFonts: compiled.googleFonts };
 }
 function version(
@@ -212,7 +238,8 @@ function version(
     }
   }
   stats.sanitizer_warnings_count = safe.warnings.length;
-  if (!safe.ok) throw new Repair(safe.message);
+  if (!safe.ok)
+    throw new Repair(safe.message, safe.code, detailFromQuality(safe));
   return {
     summary: output.summary,
     prompt_summary: summarize(
@@ -233,26 +260,42 @@ function version(
 type Lifecycle = {
   phase: (phase: 'generating' | 'sanitizing') => Promise<void>;
   complete: (result: ReturnType<typeof version>, stats: Stats) => Promise<void>;
-  refund: (code: string, stats: Stats) => Promise<void>;
+  refund: (
+    code: GenerationErrorCode,
+    stats: Stats,
+    detail?: GenerationErrorDetail,
+  ) => Promise<void>;
 };
 
 type Models = { director: Model; stylist: Model };
 
-function schemaFailure(error: NoObjectGeneratedError, stats: Stats) {
+function schemaFailure(
+  stage: 'director' | 'stylist',
+  error: NoObjectGeneratedError,
+  stats: Stats,
+) {
   if (error.usage) record(stats, error.usage);
-  if (error.finishReason === 'content-filter') return error;
+  if (error.finishReason === 'content-filter') return new ContentFilterError();
   const cause = error.cause;
   const issues = TypeValidationError.isInstance(cause) ? cause.cause : cause;
   const fields =
     issues instanceof z.ZodError
-      ? issues.issues.map((issue) => issue.path.join('.')).join(', ')
-      : '';
+      ? [
+          ...new Set(
+            issues.issues.map((issue) => issue.path.join('.')).filter(Boolean),
+          ),
+        ]
+      : [];
   return new Repair(
-    'Return valid JSON matching the required schema. Check fields: ' + fields,
+    'Return valid JSON matching the required schema. Check fields: ' +
+      fields.join(', '),
+    'schema_validation',
+    fields.length ? { stage, fields } : { stage, reason: 'schema_validation' },
   );
 }
 function upstream(stats: Stats, signal: AbortSignal) {
   return async function request<T>(
+    stage: 'director' | 'stylist',
     model: Model,
     schema: z.ZodType<T>,
     system: string,
@@ -273,23 +316,25 @@ function upstream(stats: Stats, signal: AbortSignal) {
         abortSignal: signal,
       });
       record(stats, result.usage);
+      if (result.finishReason === 'content-filter')
+        throw new ContentFilterError();
       return result.output;
     } catch (error) {
       if (NoObjectGeneratedError.isInstance(error))
-        throw schemaFailure(error, stats);
+        throw schemaFailure(stage, error, stats);
       throw error;
     }
   };
 }
 async function withRepair<T>(
-  stats: Stats,
   attempt: (feedback: string) => Promise<T>,
+  onRetry: () => void,
 ) {
   try {
     return await attempt('');
   } catch (error) {
-    if (!(error instanceof Repair) || stats.repair_retry_triggered) throw error;
-    stats.repair_retry_triggered = true;
+    if (!(error instanceof Repair)) throw error;
+    onRetry();
     return attempt('\nCorrect this validation error: ' + error.message);
   }
 }
@@ -302,27 +347,36 @@ export async function generateDesign(
   const stats = telemetry(models.director);
   const signal = AbortSignal.timeout(120000);
   const request = upstream(stats, signal);
+  const markRetry = () => {
+    stats.repair_retry_triggered = true;
+  };
+  let stage: GenerationStage = 'director';
   try {
     const context = requestData(brief);
-    const art = await withRepair(stats, async (feedback) =>
-      verifyDirection(
-        await request(
-          models.director,
-          directionSchema,
-          extract,
-          JSON.stringify(context) + feedback,
-          brief.images,
+    const art = await withRepair(
+      async (feedback) =>
+        verifyDirection(
+          await request(
+            'director',
+            models.director,
+            directionSchema,
+            extract,
+            JSON.stringify(context) + feedback,
+            brief.images,
+          ),
+          context,
         ),
-        context,
-      ),
+      markRetry,
     );
     await run.phase('generating');
+    stage = 'stylist';
     const data = JSON.stringify({
       ...context,
       art,
     });
-    const design = await withRepair(stats, async (feedback) => {
+    const design = await withRepair(async (feedback) => {
       const output = await request(
+        'stylist',
         models.stylist,
         schema,
         system,
@@ -339,15 +393,22 @@ export async function generateDesign(
           ? (context.preview ?? context.parent)?.sanitizedCss
           : undefined,
       );
-    });
+    }, markRetry);
     stats.latency_ms = Date.now() - start;
     signal.throwIfAborted();
+    stage = 'settlement';
     await run.complete(design, stats);
   } catch (error) {
     stats.latency_ms = Date.now() - start;
-    const code =
-      error instanceof Repair ? 'invalid_output' : 'generation_failed';
-    await run.refund(signal.aborted ? 'timeout' : code, stats);
+    const outcome = failureOutcome(
+      stage,
+      error,
+      signal.aborted,
+      error instanceof Repair
+        ? { code: error.code, detail: error.detail }
+        : null,
+    );
+    await run.refund(outcome.code, stats, outcome.detail);
   }
 }
 

@@ -1,5 +1,5 @@
 import { ContentRouteLoading } from '@/components/content/route-loading';
 
 export default function Loading() {
-  return <ContentRouteLoading label="Loading Partners…" />;
+  return <ContentRouteLoading label="Loading Couple…" />;
 }

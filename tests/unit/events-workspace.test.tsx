@@ -46,21 +46,36 @@ vi.mock('@/components/ui/toast', () => ({
   }),
 }));
 
-vi.mock('@/components/content/feature-display-settings', () => ({
-  FeatureDisplaySettings: () => <div data-testid="feature-display-settings" />,
-}));
-
 vi.mock('@/components/content/feature-header', () => ({
   FeatureHeader: ({
     title,
-    actions,
+    primaryAction,
+    secondaryActions,
   }: {
     title: string;
-    actions?: React.ReactNode;
+    primaryAction?: React.ReactNode;
+    secondaryActions?: Array<{
+      id?: string;
+      label: string;
+      onSelect: () => void;
+      disabled?: boolean;
+    }>;
   }) => (
     <header>
       <h1>{title}</h1>
-      <div>{actions}</div>
+      <div>
+        {primaryAction}
+        {secondaryActions?.map((action) => (
+          <button
+            key={action.label}
+            id={action.id}
+            type="button"
+            disabled={action.disabled}
+            onClick={action.onSelect}>
+            {action.label}
+          </button>
+        ))}
+      </div>
     </header>
   ),
   FeatureVisibilitySwitch: ({ label }: { label?: string }) => (
@@ -189,6 +204,8 @@ describe('Events full-width tabbed editor & General Settings (#123)', () => {
     ).toBeTruthy();
 
     const tablist = screen.getByRole('tablist');
+    expect(tablist.getAttribute('data-variant')).toBe('line');
+    expect(tablist.className).toContain('border-b');
     expect(tablist.className).toContain('overflow-x-auto');
     expect(tablist.className).toContain('overflow-y-hidden');
     expect(tablist.className).toContain('flex-nowrap');

@@ -146,8 +146,30 @@ it('streams repair, stores an immutable result and refunds terminal failure befo
   const failure = (
     await events(await generate({ parentVersionId: versionId }))
   ).at(-1);
-  expect(failure).toMatchObject({ phase: 'failed', refunded: true });
+  expect(failure).toMatchObject({
+    phase: 'failed',
+    refunded: true,
+    errorCode: 'unsafe_css',
+  });
+  expect(Object.keys(failure).sort()).toEqual([
+    'errorCode',
+    'phase',
+    'refunded',
+    'runId',
+  ]);
   expect(await (await reconnect(failure.runId)).json()).toEqual(failure);
+  const { data: failedRun } = await admin
+    .from('generation_runs')
+    .select('status,error_code,error_detail,repair_retry_triggered')
+    .eq('id', failure.runId)
+    .single()
+    .throwOnError();
+  expect(failedRun).toEqual({
+    status: 'failed',
+    error_code: 'unsafe_css',
+    error_detail: { stage: 'stylist', warningCodes: ['removed_declaration'] },
+    repair_retry_triggered: true,
+  });
   expect(
     (
       await admin
@@ -186,6 +208,70 @@ it('streams repair, stores an immutable result and refunds terminal failure befo
     .order('delta')
     .throwOnError();
   expect(ledger).toEqual([{ delta: -1 }, { delta: 1 }]);
+});
+
+it('recovers independently across Stage 1 and Stage 2 with full-list feedback, clamp() cqi, and benign sanitizer drops', async () => {
+  await login(true);
+  const parent = await seedVersion();
+  const stream = await events(
+    await generate({
+      parentVersionId: parent.id,
+      prompt: 'hardened pipeline recovery',
+    }),
+  );
+  expect(stream.map((e) => e.phase)).toEqual([
+    'reserving_credit',
+    'generating',
+    'sanitizing',
+    'completed',
+  ]);
+  expect(calls).toHaveLength(4);
+  expect(calls[1]).toContain('valid corner radius in px');
+  for (const part of [
+    '.tw-textarea',
+    'background: #111',
+    '.tw-input',
+    'border: #000',
+    '.tw-couple-names',
+    'font-size: 4cqi',
+  ]) {
+    expect(calls[3]).toContain(part);
+  }
+  const { runId, versionId } = stream.at(-1);
+  const { data: version } = await admin
+    .from('design_versions')
+    .select('sanitized_css')
+    .eq('id', versionId)
+    .single()
+    .throwOnError();
+  expect(version.sanitized_css).toContain(
+    '.tw-couple-names{font-size:clamp(1.25rem,4cqi,3rem)}',
+  );
+  expect(version.sanitized_css).toContain(
+    '.tw-story-card{z-index:40;padding:1rem}',
+  );
+  expect(version.sanitized_css).not.toContain('made-up-property');
+  const { data: run } = await admin
+    .from('generation_runs')
+    .select(
+      'status,repair_retry_triggered,sanitizer_warnings_count,input_tokens,output_tokens',
+    )
+    .eq('id', runId)
+    .single()
+    .throwOnError();
+  expect(run).toEqual({
+    status: 'succeeded',
+    repair_retry_triggered: true,
+    sanitizer_warnings_count: 2,
+    input_tokens: 400,
+    output_tokens: 2000,
+  });
+  const { data: ledger } = await admin
+    .from('ai_credit_transactions')
+    .select('delta')
+    .eq('generation_run_id', runId)
+    .throwOnError();
+  expect(ledger).toEqual([{ delta: -1 }]);
 });
 
 it('commits stale Collaborator wallet recovery even if the next actor cannot afford a reservation', async () => {
@@ -466,5 +552,130 @@ it.each(['gemini-2.5-flash', 'gemini-2.5-pro', '/rpc/complete_generation'])(
       { generation_run_id: request.runId, delta: 1 },
       { generation_run_id: success.runId, delta: -1 },
     ]);
+  },
+);
+
+it.each([
+  {
+    prompt: 'fail-schema-validation',
+    errorCode: 'schema_validation',
+    errorDetail: { stage: 'director', fields: ['googleFonts'] },
+  },
+  {
+    prompt: 'fail-unsafe-css',
+    errorCode: 'unsafe_css',
+    errorDetail: { stage: 'stylist', warningCodes: ['removed_declaration'] },
+  },
+  {
+    prompt: 'fail-missing-styles',
+    errorCode: 'missing_styles',
+    errorDetail: {
+      stage: 'stylist',
+      missingGroups: ['Events', 'RSVP', 'Gifts', 'FAQ', 'States'],
+    },
+  },
+  {
+    prompt: 'fail-invalid-contrast',
+    errorCode: 'invalid_contrast',
+    errorDetail: {
+      stage: 'stylist',
+      violations: [
+        { selector: '.tw-textarea', property: 'background', value: '#111' },
+        { selector: '.tw-input', property: 'border', value: '#000' },
+        { selector: 'custom_selector', property: 'content' },
+      ],
+    },
+  },
+  {
+    prompt: 'fail-css-parse-error',
+    errorCode: 'css_parse_error',
+    errorDetail: {
+      stage: 'stylist',
+      location: 'Colon is expected at line 2, column 16',
+    },
+  },
+])(
+  'persists granular $errorCode and PII-free error_detail, emits structured log, refunds credit, and omits error_detail from client events',
+  async ({ prompt, errorCode, errorDetail }) => {
+    await login(true);
+    const parent = await seedVersion();
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const stream = await events(
+        await generate({ parentVersionId: parent.id, prompt }),
+      );
+      const last = stream.at(-1);
+      expect(last).toEqual({
+        runId: last.runId,
+        phase: 'failed',
+        refunded: true,
+        errorCode,
+      });
+      const polled = await (await reconnect(last.runId)).json();
+      expect(polled).toEqual(last);
+      expect(polled).not.toHaveProperty('errorDetail');
+      expect(polled).not.toHaveProperty('error_detail');
+
+      const { data: run } = await admin
+        .from('generation_runs')
+        .select(
+          'status,error_code,error_detail,repair_retry_triggered,credit_refunded_at',
+        )
+        .eq('id', last.runId)
+        .single()
+        .throwOnError();
+      expect(run).toEqual({
+        status: 'failed',
+        error_code: errorCode,
+        error_detail: errorDetail,
+        repair_retry_triggered: true,
+        credit_refunded_at: expect.any(String),
+      });
+
+      const serializedDetail = JSON.stringify(run.error_detail);
+      expect(serializedDetail).not.toMatch(
+        /CanaryPartner|Alice|alice@example\.org|invalid\.example|hostile/,
+      );
+
+      const { data: wedding } = await admin
+        .from('weddings')
+        .select('starter_credits_remaining')
+        .eq('id', weddingId)
+        .single()
+        .throwOnError();
+      expect(wedding.starter_credits_remaining).toBe(1);
+
+      const { data: ledger } = await admin
+        .from('ai_credit_transactions')
+        .select('delta')
+        .eq('generation_run_id', last.runId)
+        .order('delta')
+        .throwOnError();
+      expect(ledger).toEqual([{ delta: -1 }, { delta: 1 }]);
+
+      const loggedEntries = errorLog.mock.calls
+        .map(([entry]) => {
+          try {
+            return JSON.parse(String(entry));
+          } catch {
+            return null;
+          }
+        })
+        .filter((entry) => entry?.event === 'generation_failed');
+      expect(loggedEntries).toHaveLength(1);
+      expect(loggedEntries[0]).toMatchObject({
+        event: 'generation_failed',
+        runId: last.runId,
+        designId,
+        errorCode,
+        errorDetail,
+        repairRetry: true,
+      });
+      expect(JSON.stringify(loggedEntries[0])).not.toMatch(
+        /CanaryPartner|Alice|alice@example\.org|invalid\.example|hostile/,
+      );
+    } finally {
+      errorLog.mockRestore();
+    }
   },
 );

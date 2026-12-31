@@ -1,4 +1,3 @@
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { FeatureHeader } from '@/components/content/feature-header';
 import { FaqSection } from '@/components/content/sections';
 import { loadFeatureContext } from '../content-loader';
@@ -35,9 +34,10 @@ export default async function FaqsPage({
     <section className="flex min-w-0 flex-col gap-5">
       <FeatureHeader
         weddingId={weddingId}
-        title="FAQs"
+        title="FAQ"
         description="Answer common guest questions for everyone or for specific events."
         feature={feature}
+        media={media}
         owner={owner}
       />
       <FaqSection
@@ -45,7 +45,6 @@ export default async function FaqsPage({
         questions={questions}
         occasions={occasions}
       />
-      <FeatureDisplaySettings item={feature} media={media} />
     </section>
   );
 }

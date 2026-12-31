@@ -20,6 +20,15 @@ const mocks = vi.hoisted(() => ({
   mockGetProfile: vi.fn(),
   mockStorage: vi.fn(),
   mockLoadWeddingBanner: vi.fn(),
+  mockWeddingFeatures: vi.fn<
+    () => {
+      feature_key: string;
+      enabled: boolean;
+      billing_status: string;
+      is_paid_feature: boolean;
+    }[]
+  >(() => []),
+  mockFeaturesEqCalls: [] as [string, unknown][],
 }));
 
 vi.mock('next/navigation', () => ({
@@ -71,22 +80,23 @@ vi.mock('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => ({
     from: (table: string) => {
       if (table === 'wedding_features') {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                throwOnError: async () => ({ data: [] }),
-              }),
-              in: () => ({
-                throwOnError: async () => ({
-                  data: [
-                    { feature_key: 'smart_rsvp', enabled: true },
-                    { feature_key: 'wishes', enabled: false },
-                  ],
-                }),
-              }),
+        const chain = {
+          eq: (column: string, value: unknown) => {
+            mocks.mockFeaturesEqCalls.push([column, value]);
+            return chain;
+          },
+          in: () => ({
+            throwOnError: async () => ({
+              data: [
+                { feature_key: 'smart_rsvp', enabled: true },
+                { feature_key: 'wishes', enabled: false },
+              ],
             }),
           }),
+          throwOnError: async () => ({ data: mocks.mockWeddingFeatures() }),
+        };
+        return {
+          select: () => chain,
         };
       }
       if (table === 'occasions') {
@@ -141,6 +151,8 @@ function clearSidebarCookie() {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.mockSegment.mockReturnValue('hero');
+  mocks.mockWeddingFeatures.mockReturnValue([]);
+  mocks.mockFeaturesEqCalls.length = 0;
   clearSidebarCookie();
 });
 
@@ -264,7 +276,7 @@ describe('SaasShell persistent desktop rail & keyboard shortcut (#113)', () => {
     const flyout = screen.getByRole('dialog', { name: 'Couple & People' });
     expect(
       within(flyout)
-        .getByRole('link', { name: 'Partners' })
+        .getByRole('link', { name: 'Couple' })
         .getAttribute('aria-current'),
     ).toBe('page');
     expect(
@@ -397,14 +409,13 @@ describe('SidebarResources AI Credits & Storage rows and 80% warning dot (#113)'
   });
 });
 
-describe('WeddingLayout, Overview deduplication, and lightweight topbar shell (#113)', () => {
-  it('renders a single WeddingStatusBadge beside Preview and reads sidebar cookie on the server', async () => {
-    mocks.mockCookiesGet.mockReturnValue({ value: '1' });
+describe('WeddingLayout, Overview deduplication, and lightweight topbar shell (#113, #176)', () => {
+  function seedLayoutMocks(status: string, banner: string | null = null) {
     mocks.mockGetWedding.mockResolvedValue({
       wedding: {
         id: 'w-123',
         slug: 'ada-grace',
-        status: 'draft',
+        status,
         starter_credits_remaining: 15,
       },
       role: 'owner',
@@ -423,9 +434,81 @@ describe('WeddingLayout, Overview deduplication, and lightweight topbar shell (#
       label: '41.2 / 50 MB',
       categories: {},
     });
-    mocks.mockLoadWeddingBanner.mockResolvedValue(
-      'Payment required before publishing',
-    );
+    mocks.mockLoadWeddingBanner.mockResolvedValue(banner);
+  }
+
+  it('renders Preview Draft for unpublished weddings (draft, unpublished, archived) and loads all free & paid feature states', async () => {
+    mocks.mockCookiesGet.mockReturnValue({ value: '1' });
+    mocks.mockWeddingFeatures.mockReturnValue([
+      {
+        feature_key: 'occasions',
+        enabled: false,
+        billing_status: 'free',
+        is_paid_feature: false,
+      },
+      {
+        feature_key: 'wishes',
+        enabled: true,
+        billing_status: 'unpaid',
+        is_paid_feature: true,
+      },
+    ]);
+
+    for (const status of ['draft', 'unpublished', 'archived']) {
+      cleanup();
+      mocks.mockFeaturesEqCalls.length = 0;
+      seedLayoutMocks(
+        status,
+        status === 'draft' ? 'Payment required before publishing' : null,
+      );
+
+      const element = await WeddingLayout({
+        params: Promise.resolve({ weddingId: 'w-123' }),
+        children: <div>Child page</div>,
+      });
+      render(element);
+
+      // Queries all wedding_features without filtering to paid-only features
+      expect(mocks.mockFeaturesEqCalls).toEqual([['wedding_id', 'w-123']]);
+
+      const aside = screen.getByRole('complementary');
+      expect(aside.getAttribute('data-sidebar-state')).toBe('collapsed');
+      expect(within(aside).queryByText(status)).toBeNull();
+
+      // Free disabled feature (Events) gets EyeOff cue in sidebar
+      const eventsLink = within(aside).getByRole('link', { name: 'Events' });
+      expect(eventsLink.getAttribute('data-feature-state')).toBe('disabled');
+      expect(
+        eventsLink.querySelector('[data-feature-cue="disabled"]'),
+      ).toBeTruthy();
+
+      const header = screen.getByRole('banner');
+      if (status === 'draft') {
+        const badgeLink = within(header).getByRole('link', {
+          name: /draft: Payment required before publishing/i,
+        });
+        expect(badgeLink.getAttribute('href')).toBe(`${BASE}/billing`);
+      }
+
+      const previewLink = within(header).getByRole('link', {
+        name: 'Preview Draft',
+      });
+      expect(previewLink.getAttribute('href')).toBe(
+        '/preview/canvas?weddingId=w-123&mode=full',
+      );
+      expect(previewLink.getAttribute('target')).toBe('_blank');
+      expect(
+        within(header).queryByRole('link', { name: '/wedding/ada-grace' }),
+      ).toBeNull();
+    }
+
+    const agent = createAgent();
+    expectNamedControls(agent);
+  });
+
+  it('renders a direct clickable /wedding/${slug} link in a new tab with no copy icon for published weddings', async () => {
+    mocks.mockCookiesGet.mockReturnValue({ value: '0' });
+    seedLayoutMocks('published');
 
     const element = await WeddingLayout({
       params: Promise.resolve({ weddingId: 'w-123' }),
@@ -433,16 +516,21 @@ describe('WeddingLayout, Overview deduplication, and lightweight topbar shell (#
     });
     render(element);
 
-    const aside = screen.getByRole('complementary');
-    expect(aside.getAttribute('data-sidebar-state')).toBe('collapsed');
-    expect(within(aside).queryByText('draft')).toBeNull();
-
     const header = screen.getByRole('banner');
-    const badgeLink = within(header).getByRole('link', {
-      name: /draft: Payment required before publishing/i,
+    expect(within(header).getByText('Live')).toBeTruthy();
+
+    const liveLink = within(header).getByRole('link', {
+      name: '/wedding/ada-grace',
     });
-    expect(badgeLink.getAttribute('href')).toBe(`${BASE}/billing`);
-    expect(within(header).getByRole('link', { name: 'Preview' })).toBeTruthy();
+    expect(liveLink.getAttribute('href')).toBe('/wedding/ada-grace');
+    expect(liveLink.getAttribute('target')).toBe('_blank');
+    expect(liveLink.getAttribute('rel')).toContain('noopener');
+
+    expect(within(header).queryByRole('link', { name: /Preview/i })).toBeNull();
+    expect(within(header).queryByRole('button', { name: /Copy/i })).toBeNull();
+
+    const agent = createAgent();
+    expectNamedControls(agent);
   });
 
   it('removes duplicate AI Credits and Storage metric cards from Overview', async () => {

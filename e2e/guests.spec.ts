@@ -52,7 +52,8 @@ async function verifyShareAndMarkSent(page: Page, token: string) {
 }
 
 async function importCsv(page: Page) {
-  await page.getByRole('button', { name: 'Import CSV' }).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Import CSV' }).click();
   const csv = [
     'display_name,phone,group_label,Ceremony,Secret dinner',
     'Siti Rahma,081211122233,Office,2,yes',
@@ -78,9 +79,10 @@ async function importCsv(page: Page) {
 }
 
 async function verifyExport(page: Page) {
+  await page.getByRole('button', { name: 'More actions' }).click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Export CSV' }).click(),
+    page.getByRole('menuitem', { name: 'Export CSV' }).click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/-guests-rsvp\.csv$/);
   const path = await download.path();

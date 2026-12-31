@@ -1,22 +1,25 @@
 'use client';
 
-import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import {
+  useId,
+  useLayoutEffect,
+  useState,
+  useTransition,
+  type FormEvent,
+} from 'react';
 import { usePhoto } from '@/components/media-upload';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible';
 import { FieldGroup } from '@/components/ui/field';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import { Switch } from '@/components/ui/switch';
 import { saveContent } from '@/lib/content/actions';
 import {
   FEATURE_NAMES,
@@ -28,13 +31,45 @@ import { Photo, Save, TextField, Toggle, type Media } from './fields';
 
 type Feature = Tables<'wedding_features'>;
 
-export function FeatureDisplayForm({
-  item,
-  media,
-}: {
-  item: Feature;
-  media: Media;
-}) {
+export type DrawerVisibilityControl = {
+  name: string;
+  enabled: boolean;
+  disabled: boolean;
+  lockedByOwner: boolean;
+  lockedByPending: boolean;
+  error: string | null;
+  handleCheckedChange: (nextChecked: boolean) => void;
+};
+
+function getDisplayDescription(page: string | undefined, subpage: boolean) {
+  if (subpage) {
+    return 'Customize visibility, display title, subtitle, navigation label, and subpage banner.';
+  }
+  if (page) {
+    return 'Customize visibility, display title, subtitle, and navigation label.';
+  }
+  return 'Customize visibility, display title, and subtitle shown on your invitation.';
+}
+
+function getVisibilityHelpText(
+  name: string,
+  hasSubpage: boolean,
+  lockedByOwner: boolean,
+  lockedByPending: boolean,
+): string {
+  if (lockedByPending) {
+    return 'Visibility is locked while payment is pending verification.';
+  }
+  if (lockedByOwner) {
+    return 'Only the wedding owner can change visibility for paid features.';
+  }
+  if (hasSubpage) {
+    return `When off, guests cannot see ${name} or its navigation link on your invitation.`;
+  }
+  return `When off, ${name} is hidden from your live wedding invitation.`;
+}
+
+function useFeatureDisplayDraft(item: Feature, media: Media) {
   const feature = item.feature_key;
   const name = FEATURE_NAMES[feature] ?? feature;
   const page = FEATURE_PAGE_NAMES[feature];
@@ -57,99 +92,269 @@ export function FeatureDisplayForm({
     return saveContent(media.weddingId, fields);
   }
 
+  return {
+    name,
+    page,
+    subpage,
+    title,
+    setTitle,
+    subtitle,
+    setSubtitle,
+    nav,
+    setNav,
+    banner,
+    setBanner,
+    show,
+    setShow,
+    save,
+  };
+}
+
+function FeatureDisplayFields({
+  draft,
+  media,
+}: {
+  draft: ReturnType<typeof useFeatureDisplayDraft>;
+  media: Media;
+}) {
   return (
     <FieldGroup className="gap-4">
       <TextField
-        label={`${name} display title`}
-        value={title}
-        onChange={setTitle}
+        label={`${draft.name} display title`}
+        value={draft.title}
+        onChange={draft.setTitle}
         maxLength={120}
       />
       <TextField
-        label={`${name} subtitle`}
-        value={subtitle}
-        onChange={setSubtitle}
+        label={`${draft.name} subtitle`}
+        value={draft.subtitle}
+        onChange={draft.setSubtitle}
         maxLength={280}
       />
-      {page && (
+      {draft.page && (
         <TextField
-          label={`${page} navigation label`}
-          value={nav}
-          onChange={setNav}
+          label={`${draft.page} navigation label`}
+          value={draft.nav}
+          onChange={draft.setNav}
           maxLength={40}
         />
       )}
-      {subpage && (
+      {draft.subpage && (
         <>
           <Toggle
-            label={`Show ${page} banner`}
-            checked={show}
-            onChange={setShow}
+            label={`Show ${draft.page} banner`}
+            checked={draft.show}
+            onChange={draft.setShow}
           />
           <Photo
             media={media}
             category="page_banner"
-            label={`${page} banner`}
-            id={banner}
-            onChange={setBanner}
+            label={`${draft.page} banner`}
+            id={draft.banner}
+            onChange={draft.setBanner}
           />
         </>
       )}
-      <Save label={name} submit={save} />
     </FieldGroup>
   );
 }
 
-export function FeatureDisplaySettings({
-  item,
-  media,
-  title = 'Display & page settings',
+export function FeatureLockBadges({
+  billingStatus,
+  showStatusBadge = false,
+  lockedByOwner,
+  lockedByPending,
 }: {
-  item: Feature | null;
-  media: Media;
-  title?: string;
+  billingStatus?: string;
+  showStatusBadge?: boolean;
+  lockedByOwner: boolean;
+  lockedByPending: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  if (!item) return null;
+  return (
+    <>
+      {showStatusBadge && billingStatus && (
+        <Badge variant="secondary">{billingStatus}</Badge>
+      )}
+      {lockedByOwner && <Badge variant="outline">Owner only</Badge>}
+      {lockedByPending && (
+        <Badge variant="secondary">Pending verification</Badge>
+      )}
+    </>
+  );
+}
 
-  const subpage = hasSubpageBanner(item.feature_key);
-  const page = FEATURE_PAGE_NAMES[item.feature_key];
-  const description = subpage
-    ? 'Customize display title, subtitle, navigation label, and subpage banner.'
-    : page
-      ? 'Customize display title, subtitle, and navigation label.'
-      : 'Customize the display title and subtitle shown on your invitation.';
+function DrawerVisibilitySection({
+  visibility,
+  hasSubpage,
+}: {
+  visibility: DrawerVisibilityControl;
+  hasSubpage: boolean;
+}) {
+  const switchId = useId();
+  const helpText = getVisibilityHelpText(
+    visibility.name,
+    hasSubpage,
+    visibility.lockedByOwner,
+    visibility.lockedByPending,
+  );
+  const showLockBadges = visibility.lockedByOwner || visibility.lockedByPending;
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <Card className="gap-0 py-0">
-        <CardHeader className="flex flex-row items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <CardTitle className="text-sm font-medium">{title}</CardTitle>
-            <CardDescription className="text-xs">{description}</CardDescription>
-          </div>
-          <CollapsibleTrigger
-            render={
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="shrink-0 gap-1.5"
-              />
-            }>
-            <span>{title}</span>
-            <ChevronDown
-              className="size-3.5 transition-transform in-data-open:rotate-180 motion-reduce:transition-none"
-              aria-hidden="true"
-            />
-          </CollapsibleTrigger>
-        </CardHeader>
-        <CollapsibleContent>
-          <CardContent className="border-t p-4">
-            <FeatureDisplayForm item={item} media={media} />
-          </CardContent>
-        </CollapsibleContent>
-      </Card>
-    </Collapsible>
+    <div className="bg-muted/35 flex flex-col gap-2 rounded-xl border p-4">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <label
+            htmlFor={switchId}
+            className="text-sm leading-none font-medium select-none">
+            Show on invitation
+          </label>
+          <p className="text-muted-foreground text-xs">{helpText}</p>
+        </div>
+        <Switch
+          id={switchId}
+          checked={visibility.enabled}
+          disabled={visibility.disabled}
+          onCheckedChange={visibility.handleCheckedChange}
+        />
+      </div>
+      {showLockBadges && (
+        <div className="flex flex-wrap items-center gap-2">
+          <FeatureLockBadges
+            lockedByOwner={visibility.lockedByOwner}
+            lockedByPending={visibility.lockedByPending}
+          />
+        </div>
+      )}
+      {visibility.error && (
+        <span role="alert" className="text-destructive text-xs">
+          {visibility.error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function FeatureDisplayForm({
+  item,
+  media,
+}: {
+  item: Feature;
+  media: Media;
+}) {
+  const draft = useFeatureDisplayDraft(item, media);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <FeatureDisplayFields draft={draft} media={media} />
+      <Save label={draft.name} submit={draft.save} />
+    </div>
+  );
+}
+
+function DisplaySettingsDrawerForm({
+  item,
+  media,
+  visibility,
+  onClose,
+}: {
+  item: Feature;
+  media: Media;
+  visibility: DrawerVisibilityControl;
+  onClose: () => void;
+}) {
+  const draft = useFeatureDisplayDraft(item, media);
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState('');
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    startTransition(async () => {
+      setMessage('');
+      try {
+        setMessage((await draft.save()) ?? `${draft.name} saved`);
+      } catch {
+        setMessage('Something went wrong. Refresh to check your changes.');
+      }
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
+        <DrawerVisibilitySection
+          visibility={visibility}
+          hasSubpage={draft.subpage}
+        />
+        <FeatureDisplayFields draft={draft} media={media} />
+      </div>
+      {message && (
+        <p
+          role="status"
+          className="text-muted-foreground border-t px-6 py-2 text-xs">
+          {message}
+        </p>
+      )}
+      <SheetFooter className="flex-row justify-end gap-2 border-t px-6 py-4">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? 'Saving…' : `Save ${draft.name}`}
+        </Button>
+      </SheetFooter>
+    </form>
+  );
+}
+
+export function DisplaySettingsDrawer({
+  open,
+  onOpenChange,
+  item,
+  media,
+  visibility,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  item: Feature;
+  media: Media;
+  visibility: DrawerVisibilityControl;
+}) {
+  const [wasOpen, setWasOpen] = useState(open);
+  const [session, setSession] = useState(0);
+
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setSession((count) => count + 1);
+  }
+
+  useLayoutEffect(() => () => onOpenChange(false), [onOpenChange]);
+
+  const page = FEATURE_PAGE_NAMES[item.feature_key];
+  const subpage = hasSubpageBanner(item.feature_key);
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        className="p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
+        <SheetHeader className="border-b px-6 py-4 pr-14">
+          <SheetTitle>Display &amp; page settings</SheetTitle>
+          <SheetDescription>
+            {getDisplayDescription(page, subpage)}
+          </SheetDescription>
+        </SheetHeader>
+        <DisplaySettingsDrawerForm
+          key={session}
+          item={item}
+          media={media}
+          visibility={visibility}
+          onClose={() => onOpenChange(false)}
+        />
+      </SheetContent>
+    </Sheet>
   );
 }

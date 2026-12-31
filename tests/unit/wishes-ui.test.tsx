@@ -142,7 +142,11 @@ describe('WishesWorkspace UI', () => {
       onUrlUpdate,
     });
 
-    const tabs = screen.getAllByRole('tab');
+    const tablist = screen.getByRole('tablist', {
+      name: 'Wish moderation queues',
+    });
+    expect(tablist.getAttribute('data-variant')).toBe('line');
+    const tabs = within(tablist).getAllByRole('tab');
     expect(tabs).toHaveLength(3);
     expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
       'Published1',

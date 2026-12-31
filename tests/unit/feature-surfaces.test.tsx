@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { createAgent } from '@ui-sdk/react/agent';
 import { expectNamedControls } from './agent-controls';
@@ -54,7 +55,18 @@ import { FeatureToggleCard } from '@/app/(saas)/(dashboard)/dashboard/weddings/[
 import { OnboardingFeatures } from '@/components/wedding/wedding-options';
 import { Features as LayoutFeatures } from '@/components/content/features';
 import { Events } from '@/app/(saas)/(dashboard)/dashboard/weddings/[weddingId]/events/events';
+import { SaasShellFrame } from '@/components/saas-shell-frame';
 import type { Tables } from '@/lib/supabase/database.types';
+
+HTMLElement.prototype.showPopover = function () {};
+HTMLElement.prototype.hidePopover = function () {};
+Element.prototype.getAnimations = () => [];
+document.head.append(
+  Object.assign(document.createElement('style'), {
+    textContent:
+      '[popover]:not([hidden]) { display: block !important } [hidden] { display: none !important }',
+  }),
+);
 
 const WEDDING_ID = '00000000-0000-4000-8000-000000000001';
 const BASE = `/dashboard/weddings/${WEDDING_ID}`;
@@ -67,80 +79,228 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('Navigation feature states (#114)', () => {
-  it('keeps all six paid features openable with disabled, unpaid, paid, and pending styling', () => {
-    render(
-      <Navigation
-        base={BASE}
-        features={[
-          {
-            feature_key: 'love_story',
-            enabled: false,
-            billing_status: 'unpaid',
-            is_paid_feature: true,
-          },
-          {
-            feature_key: 'photo_gallery',
-            enabled: true,
-            billing_status: 'unpaid',
-            is_paid_feature: true,
-          },
-          {
-            feature_key: 'video_embed',
-            enabled: true,
-            billing_status: 'paid',
-            is_paid_feature: true,
-          },
-          {
-            feature_key: 'cash_fund_registry',
-            enabled: true,
-            billing_status: 'pending_verification',
-            is_paid_feature: true,
-          },
-          {
-            feature_key: 'smart_rsvp',
-            enabled: false,
-            billing_status: 'paid',
-            is_paid_feature: true,
-          },
-          {
-            feature_key: 'wishes',
-            enabled: true,
-            billing_status: 'unpaid',
-            is_paid_feature: true,
-          },
-        ]}
-      />,
-    );
+describe('Navigation feature states (#114, #176)', () => {
+  const MIXED_FEATURES = [
+    {
+      feature_key: 'couple_intro',
+      enabled: false,
+      billing_status: 'free',
+      is_paid_feature: false,
+    },
+    {
+      feature_key: 'entourage',
+      enabled: true,
+      billing_status: 'free',
+      is_paid_feature: false,
+    },
+    {
+      feature_key: 'occasions',
+      enabled: false,
+      billing_status: 'free',
+      is_paid_feature: false,
+    },
+    {
+      feature_key: 'faq',
+      enabled: false,
+      billing_status: 'free',
+      is_paid_feature: false,
+    },
+    {
+      feature_key: 'love_story',
+      enabled: false,
+      billing_status: 'unpaid',
+      is_paid_feature: true,
+    },
+    {
+      feature_key: 'photo_gallery',
+      enabled: true,
+      billing_status: 'unpaid',
+      is_paid_feature: true,
+    },
+    {
+      feature_key: 'video_embed',
+      enabled: true,
+      billing_status: 'paid',
+      is_paid_feature: true,
+    },
+    {
+      feature_key: 'cash_fund_registry',
+      enabled: true,
+      billing_status: 'pending_verification',
+      is_paid_feature: true,
+    },
+    {
+      feature_key: 'smart_rsvp',
+      enabled: false,
+      billing_status: 'paid',
+      is_paid_feature: true,
+    },
+    {
+      feature_key: 'wishes',
+      enabled: true,
+      billing_status: 'unpaid',
+      is_paid_feature: true,
+    },
+  ];
+
+  it('shows EyeOff with tooltip for all disabled features (free, paid, unpaid) and red dot only for enabled unpaid paid features in expanded mode', async () => {
+    render(<Navigation base={BASE} features={MIXED_FEATURES} />);
 
     // Expand nested groups
     fireEvent.click(screen.getByRole('button', { name: 'Couple & People' }));
     fireEvent.click(screen.getByRole('button', { name: 'Gallery & Media' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Gifts & FAQs' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cash Fund & FAQ' }));
 
-    const loveStory = screen.getByRole('link', { name: 'Love Story' });
-    expect(loveStory.getAttribute('href')).toBe(`${BASE}/love-story`);
-    expect(loveStory.getAttribute('data-feature-state')).toBe('disabled');
+    for (const [name, path] of [
+      ['Couple', 'partners'],
+      ['Events', 'events'],
+      ['FAQ', 'faqs'],
+      ['Love Story', 'love-story'],
+      ['Guests & RSVP', 'guests'],
+    ] as const) {
+      const link = screen.getByRole('link', { name });
+      expect(link.getAttribute('href')).toBe(`${BASE}/${path}`);
+      expect(link.getAttribute('data-feature-state')).toBe('disabled');
+      expect(link.querySelector('[data-feature-cue="disabled"]')).toBeTruthy();
+      expect(link.querySelector('[data-feature-cue="unpaid"]')).toBeNull();
+      const tooltipId = link.getAttribute('aria-describedby');
+      expect(tooltipId).toBeTruthy();
+      const tooltip = document.getElementById(tooltipId!);
+      expect(tooltip?.getAttribute('role')).toBe('tooltip');
+      expect(tooltip?.textContent).toBe(
+        'Disabled — open to turn on or review draft',
+      );
+    }
 
-    const gallery = screen.getByRole('link', { name: 'Photo Gallery' });
-    expect(gallery.getAttribute('href')).toBe(`${BASE}/gallery`);
-    expect(gallery.getAttribute('data-feature-state')).toBe('unpaid');
+    // Hover a disabled free feature (Events) to verify its tooltip opens
+    const eventsLink = screen.getByRole('link', { name: 'Events' });
+    const eventsTooltip = document.getElementById(
+      eventsLink.getAttribute('aria-describedby')!,
+    )!;
+    fireEvent.pointerEnter(eventsLink, { pointerType: 'mouse' });
+    await waitFor(() => {
+      expect(eventsTooltip.hasAttribute('hidden')).toBe(false);
+    });
+    fireEvent.pointerLeave(eventsLink, { pointerType: 'mouse' });
 
-    const video = screen.getByRole('link', { name: 'Video Embed' });
-    expect(video.getAttribute('href')).toBe(`${BASE}/video`);
-    expect(video.getAttribute('data-feature-state')).toBe('normal');
+    for (const [name, path] of [
+      ['Photo Gallery', 'gallery'],
+      ['Wishes', 'wishes'],
+    ] as const) {
+      const link = screen.getByRole('link', { name });
+      expect(link.getAttribute('href')).toBe(`${BASE}/${path}`);
+      expect(link.getAttribute('data-feature-state')).toBe('unpaid');
+      expect(link.querySelector('[data-feature-cue="unpaid"]')).toBeTruthy();
+      expect(link.querySelector('[data-feature-cue="disabled"]')).toBeNull();
+      const tooltipId = link.getAttribute('aria-describedby');
+      expect(tooltipId).toBeTruthy();
+      const tooltip = document.getElementById(tooltipId!);
+      expect(tooltip?.getAttribute('role')).toBe('tooltip');
+      expect(tooltip?.textContent).toBe('Unpaid draft — pay before publishing');
+    }
 
-    const gifts = screen.getByRole('link', { name: 'Cash Fund & Registry' });
-    expect(gifts.getAttribute('href')).toBe(`${BASE}/gifts`);
-    expect(gifts.getAttribute('data-feature-state')).toBe('normal');
+    for (const [name, path] of [
+      ['Entourage', 'entourage'],
+      ['Video Embed', 'video'],
+      ['Cash Fund & Registry', 'gifts'],
+    ] as const) {
+      const link = screen.getByRole('link', { name });
+      expect(link.getAttribute('href')).toBe(`${BASE}/${path}`);
+      expect(link.getAttribute('data-feature-state')).toBe('normal');
+      expect(link.querySelector('[data-feature-cue]')).toBeNull();
+      expect(link.getAttribute('aria-describedby')).toBeNull();
+    }
 
-    const rsvp = screen.getByRole('link', { name: 'Guests & RSVP' });
-    expect(rsvp.getAttribute('href')).toBe(`${BASE}/guests`);
-    expect(rsvp.getAttribute('data-feature-state')).toBe('disabled');
+    const agent = createAgent();
+    expectNamedControls(agent);
+  });
 
-    const wishes = screen.getByRole('link', { name: 'Wishes' });
-    expect(wishes.getAttribute('href')).toBe(`${BASE}/wishes`);
-    expect(wishes.getAttribute('data-feature-state')).toBe('unpaid');
+  it('shows EyeOff vs red-dot cues and explanatory tooltips in collapsed rail mode and rail flyouts', async () => {
+    render(
+      <SaasShellFrame
+        collapsible
+        initialCollapsed
+        sidebarHeader={<span>ThyWedding</span>}
+        sidebarNav={<Navigation base={BASE} features={MIXED_FEATURES} />}
+        headerLeft={<span>Breadcrumb</span>}
+        signOutAction={vi.fn()}>
+        <div>Page body</div>
+      </SaasShellFrame>,
+    );
+
+    const aside = screen.getByRole('complementary');
+    const eventsRail = within(aside).getByRole('link', { name: 'Events' });
+    expect(eventsRail.getAttribute('data-feature-state')).toBe('disabled');
+    expect(
+      eventsRail.querySelector('[data-feature-cue="disabled"]'),
+    ).toBeTruthy();
+    expect(eventsRail.querySelector('[data-feature-cue="unpaid"]')).toBeNull();
+
+    const rsvpRail = within(aside).getByRole('link', {
+      name: 'Guests & RSVP',
+    });
+    expect(rsvpRail.getAttribute('data-feature-state')).toBe('disabled');
+    expect(
+      rsvpRail.querySelector('[data-feature-cue="disabled"]'),
+    ).toBeTruthy();
+
+    const wishesRail = within(aside).getByRole('link', { name: 'Wishes' });
+    expect(wishesRail.getAttribute('data-feature-state')).toBe('unpaid');
+    expect(
+      wishesRail.querySelector('[data-feature-cue="unpaid"]'),
+    ).toBeTruthy();
+    expect(
+      wishesRail.querySelector('[data-feature-cue="disabled"]'),
+    ).toBeNull();
+
+    // Hover disabled rail icon and confirm its tooltip opens with disabled explanation
+    const eventsTooltip = document.getElementById(
+      eventsRail.getAttribute('aria-describedby')!,
+    )!;
+    expect(eventsTooltip.textContent).toContain('Events');
+    expect(eventsTooltip.textContent).toContain(
+      'Disabled — open to turn on or review draft',
+    );
+    fireEvent.pointerEnter(eventsRail, { pointerType: 'mouse' });
+    await waitFor(() => {
+      expect(eventsTooltip.hasAttribute('hidden')).toBe(false);
+    });
+    fireEvent.pointerLeave(eventsRail, { pointerType: 'mouse' });
+
+    // Hover unpaid rail icon and confirm its tooltip opens with unpaid explanation
+    const wishesTooltip = document.getElementById(
+      wishesRail.getAttribute('aria-describedby')!,
+    )!;
+    expect(wishesTooltip.textContent).toContain('Wishes');
+    expect(wishesTooltip.textContent).toContain(
+      'Unpaid draft — pay before publishing',
+    );
+    fireEvent.pointerEnter(wishesRail, { pointerType: 'mouse' });
+    await waitFor(() => {
+      expect(wishesTooltip.hasAttribute('hidden')).toBe(false);
+    });
+    fireEvent.pointerLeave(wishesRail, { pointerType: 'mouse' });
+
+    // Open Couple & People flyout and verify disabled free & disabled paid+unpaid items carry EyeOff + tooltip
+    fireEvent.click(
+      within(aside).getByRole('button', { name: 'Couple & People' }),
+    );
+    const flyout = screen.getByRole('dialog', { name: 'Couple & People' });
+    for (const name of ['Couple', 'Love Story']) {
+      const link = within(flyout).getByRole('link', { name });
+      expect(link.getAttribute('data-feature-state')).toBe('disabled');
+      expect(link.querySelector('[data-feature-cue="disabled"]')).toBeTruthy();
+      expect(link.querySelector('[data-feature-cue="unpaid"]')).toBeNull();
+      const tooltip = document.getElementById(
+        link.getAttribute('aria-describedby')!,
+      );
+      expect(tooltip?.textContent).toBe(
+        'Disabled — open to turn on or review draft',
+      );
+    }
+
+    const agent = createAgent();
+    expectNamedControls(agent);
   });
 });
 
@@ -297,12 +457,34 @@ describe('Billing FeatureToggleCard & Onboarding feature rows (#114)', () => {
       />,
     );
 
-    expect(screen.getByRole('switch', { name: 'Show Events' })).toBeTruthy();
+    const addButton = screen.getByRole('button', { name: 'Add event' });
+    const generalSettingsButton = screen.getByRole('button', {
+      name: 'General Settings',
+    });
+    const displaySettingsButton = screen.getByRole('button', {
+      name: 'Display & page settings',
+    });
+    const showEventsSwitch = screen.getByRole('switch', {
+      name: 'Show Events',
+    });
+
+    expect(generalSettingsButton.id).toBe('general-settings-btn');
+    expect(displaySettingsButton.closest('header')).toBeTruthy();
+    expect(displaySettingsButton.closest('[data-slot="card"]')).toBeNull();
     expect(
-      screen.getByRole('button', { name: /Display & page settings/i }),
+      addButton.compareDocumentPosition(generalSettingsButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      generalSettingsButton.compareDocumentPosition(displaySettingsButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      displaySettingsButton.compareDocumentPosition(showEventsSwitch) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'General Settings' }));
+    fireEvent.click(generalSettingsButton);
     fireEvent.click(screen.getByRole('tab', { name: 'Countdown' }));
     const countdownSwitch = screen.getByRole('switch', {
       name: 'Show Countdown',

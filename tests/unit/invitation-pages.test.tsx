@@ -9,6 +9,7 @@ import { Gifts } from '@/components/invitation/gifts';
 import { vi } from 'vitest';
 import { Invitation } from '@/app/(public-wedding)/wedding/[slug]/invitation';
 import { getPublishedWeddingBySlug } from '@/lib/invitation/public';
+import { personalize } from '@/lib/invitation/guest';
 
 const wedding = {
   locale: 'en',
@@ -128,6 +129,9 @@ it('offers categories in the registry without reserving an All category name', (
   ])
     expect(html).toContain(label);
 });
+vi.mock('next/cache', () => ({ io: vi.fn() }));
+vi.mock('next/headers', () => ({ headers: vi.fn(async () => new Headers()) }));
+vi.mock('@/lib/invitation/guest', () => ({ personalize: vi.fn() }));
 vi.mock('@/lib/invitation/public', () => ({
   getPublishedWeddingBySlug: vi.fn(),
 }));
@@ -151,3 +155,46 @@ it.each(['faq', 'rsvp', 'gifts'] as const)(
     ).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
   },
 );
+
+it('propagates personalized wedding occasions and faqs through getView without discarding view.wedding', async () => {
+  const publicWedding = {
+    ...wedding,
+    published_design_version_id: 'version',
+    features: { occasions: {}, faq: {}, smart_rsvp: {} },
+  } as unknown as Wedding & { published_design_version_id: string };
+  const personalizedWedding = {
+    ...publicWedding,
+    occasions: [...publicWedding.occasions, { id: 'two', title: 'Secret' }],
+    primary_countdown_occasion_id: 'two',
+  } as unknown as Wedding;
+  const guest = {
+    name: 'Ana',
+    query: '?invite=abcd1234efgh',
+    invalid: false,
+    rsvps: [],
+  };
+  vi.mocked(getPublishedWeddingBySlug).mockResolvedValueOnce(publicWedding);
+  vi.mocked(personalize).mockResolvedValueOnce({
+    wedding: personalizedWedding,
+    guest,
+  });
+
+  let capturedGetView:
+    (() => Promise<import('@/lib/invitation/model').InvitationView>) | null =
+    null;
+  await Invitation({
+    page: 'events',
+    params: Promise.resolve({ slug: 'tea' }),
+    searchParams: Promise.resolve({ invite: 'abcd1234efgh' }),
+    children: ({ getView }) => {
+      capturedGetView = getView;
+      return null;
+    },
+  });
+
+  expect(capturedGetView).not.toBeNull();
+  const view = await capturedGetView!();
+  expect(view.guest).toEqual(guest);
+  expect(view.wedding.occasions.map((o) => o.title)).toEqual(['Tea', 'Secret']);
+  expect(view.wedding.primary_countdown_occasion_id).toBe('two');
+});

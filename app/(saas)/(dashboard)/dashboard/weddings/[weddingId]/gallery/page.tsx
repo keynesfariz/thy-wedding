@@ -1,4 +1,3 @@
-import { FeatureDisplaySettings } from '@/components/content/feature-display-settings';
 import { FeatureHeader } from '@/components/content/feature-header';
 import { PhotoGallerySection } from '@/components/content/sections';
 import { loadFeatureContext } from '../content-loader';
@@ -27,10 +26,10 @@ export default async function PhotoGalleryPage({
         title="Photo Gallery"
         description="Upload, caption, and reorder photos shown on your invitation."
         feature={feature}
+        media={media}
         owner={owner}
       />
       <PhotoGallerySection galleryItems={data.gallery_items} media={media} />
-      <FeatureDisplaySettings item={feature} media={media} />
     </section>
   );
 }

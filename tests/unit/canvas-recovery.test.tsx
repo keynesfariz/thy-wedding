@@ -2,6 +2,7 @@
 import { afterEach, it, expect, vi } from 'vitest';
 import { act, renderHook, waitFor, cleanup } from '@testing-library/react';
 import { useGeneration } from '@/components/canvas/generate';
+import { toast } from '@/components/ui/toast';
 import type { StudioModel } from '@/lib/designs/studio';
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
@@ -21,6 +22,7 @@ const brief = {
 };
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 it('reconciles a dropped POST before the first byte using its original ID and waits for the saved version', async () => {
@@ -129,3 +131,85 @@ it('replays the original reservation key and draft if the POST never arrived', a
     vi.useRealTimers();
   }
 });
+
+it.each([
+  [
+    'en',
+    'invalid_contrast',
+    'Generation failed. Select Generate to retry. 1 AI Credit refunded.',
+  ],
+  [
+    'en',
+    'unsafe_css',
+    'Generation failed. Select Generate to retry. 1 AI Credit refunded.',
+  ],
+  [
+    'en',
+    'missing_styles',
+    'Generation failed. Select Generate to retry. 1 AI Credit refunded.',
+  ],
+  [
+    'en',
+    'schema_validation',
+    'Generation failed. Select Generate to retry. 1 AI Credit refunded.',
+  ],
+  [
+    'en',
+    'css_parse_error',
+    'Generation failed. Select Generate to retry. 1 AI Credit refunded.',
+  ],
+  [
+    'en',
+    'invalid_palette',
+    'Generation failed. Select Generate to retry. 1 AI Credit refunded.',
+  ],
+  [
+    'id',
+    'invalid_contrast',
+    'Pembuatan desain gagal. Pilih Generate untuk mencoba lagi. 1 Kredit AI dikembalikan.',
+  ],
+  [
+    'id',
+    'unsafe_css',
+    'Pembuatan desain gagal. Pilih Generate untuk mencoba lagi. 1 Kredit AI dikembalikan.',
+  ],
+  [
+    'id',
+    'schema_validation',
+    'Pembuatan desain gagal. Pilih Generate untuk mencoba lagi. 1 Kredit AI dikembalikan.',
+  ],
+] as const)(
+  'shows a plain refund message in %s for %s without leaking sub-codes or technical internals',
+  async (locale, errorCode, expectedMessage) => {
+    const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    const http = vi.fn().mockImplementation(async (_url, init) => {
+      const { runId } = JSON.parse(String(init?.body ?? '{}'));
+      const lines = [
+        { runId, phase: 'reserving_credit' },
+        { runId, phase: 'generating' },
+        { runId, phase: 'sanitizing' },
+        { runId, phase: 'failed', refunded: true, errorCode },
+      ];
+      return new Response(
+        lines.map((line) => JSON.stringify(line)).join('\n') + '\n',
+        { headers: { 'Content-Type': 'application/x-ndjson' } },
+      );
+    });
+    vi.stubGlobal('fetch', http);
+    const { result } = renderHook(() =>
+      useGeneration({
+        ...studio,
+        structure: { ...studio.structure, locale },
+      }),
+    );
+    await act(() => result.current.generate(brief));
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    expect(result.current.progress).toBeNull();
+    expect(result.current.message).toBe(expectedMessage);
+    expect(result.current.message).not.toContain(errorCode);
+    expect(result.current.message).not.toMatch(
+      /css|selector|zod|schema|\.tw-/i,
+    );
+    expect(toastError).toHaveBeenCalledExactlyOnceWith(expectedMessage);
+  },
+);
