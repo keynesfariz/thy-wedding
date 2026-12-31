@@ -1,4 +1,3 @@
-'use client';
 import {
   useCallback,
   useId,
@@ -14,12 +13,10 @@ import {
   PencilIcon,
   PlusIcon,
   Trash2Icon,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
-import {
-  deleteFaqItem,
-  reorderFaqItems,
-  saveFaqItem,
-} from '@/lib/content/faq-actions';
+import { deleteFaqItem, saveFaqItem } from '@/lib/content/faq-actions';
 import {
   faqItemInputSchema,
   type FaqFieldErrors,
@@ -66,7 +63,8 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import { ReorderList } from '@/components/reorder-list';
+import { useFaqHistory } from './faq-history';
+import { FaqTopics } from './faq-topics';
 
 export type FaqItem = {
   id: string;
@@ -256,9 +254,7 @@ function FaqDeleteDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete question?</AlertDialogTitle>
           <AlertDialogDescription>
-            {item
-              ? `Remove “${item.question}” from your wedding FAQs. This cannot be undone.`
-              : ''}
+            {item ? `Remove “${item.question}” from your wedding FAQs.` : ''}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -278,6 +274,8 @@ function FaqDeleteDialog({
 }
 
 function FaqRowSummary({
+  pending,
+  arrows,
   item,
   audience,
   onEdit,
@@ -286,19 +284,22 @@ function FaqRowSummary({
 }: {
   item: FaqItem;
   audience: AudienceSummary;
+  arrows: React.ReactNode;
+  pending: boolean;
   onEdit: (trigger: HTMLElement) => void;
   onDelete: (trigger: HTMLElement) => void;
   registerEditButton: (id: string, node: HTMLButtonElement | null) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <p className="text-muted-foreground line-clamp-2 text-xs">
-          {item.answer}
-        </p>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {item.category && <Badge variant="outline">{item.category}</Badge>}
-          <Badge variant={audience.badgeVariant}>
+    <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-start">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm/snug font-medium wrap-anywhere">
+            {item.question}
+          </p>
+          <Badge
+            variant={audience.badgeVariant}
+            className="h-auto max-w-full wrap-anywhere whitespace-normal">
             {audience.isInviteOnly ? (
               <LockIcon data-icon="inline-start" aria-hidden="true" />
             ) : (
@@ -307,26 +308,30 @@ function FaqRowSummary({
             {audience.badgeLabel}
           </Badge>
         </div>
+        <p className="text-muted-foreground line-clamp-2 text-xs/relaxed wrap-anywhere">
+          {item.answer}
+        </p>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center self-end sm:self-start">
+        {arrows}
         <Button
           ref={(node) => registerEditButton(item.id, node)}
           type="button"
-          variant="outline"
-          size="sm"
+          variant="ghost"
+          size="icon-sm"
+          disabled={pending}
           aria-label={`Edit ${item.question}`}
           onClick={(event) => onEdit(event.currentTarget)}>
           <PencilIcon data-icon="inline-start" aria-hidden="true" />
-          Edit
         </Button>
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="icon-sm"
+          disabled={pending}
           aria-label={`Delete ${item.question}`}
           onClick={(event) => onDelete(event.currentTarget)}>
           <Trash2Icon data-icon="inline-start" aria-hidden="true" />
-          Delete
         </Button>
       </div>
     </div>
@@ -684,17 +689,29 @@ export function FAQ({
   weddingId,
   questions,
   occasions,
+  renderHeader = (button) => button,
 }: {
   weddingId: string;
   questions: FaqItem[];
+  renderHeader?: (button: React.ReactNode) => React.ReactNode;
   occasions: FaqOccasion[];
 }) {
-  const [rows, setRows] = useState<FaqItem[]>(questions);
+  const [query, setQuery] = useState('');
+  const {
+    rows,
+    pending,
+    listError,
+    setListError,
+    statusMessage,
+    setStatusMessage,
+    record,
+    reorder,
+    undo,
+    redo,
+  } = useFaqHistory(weddingId, questions);
   const [editorDraft, setEditorDraft] = useState<FaqDraft | null>(null);
   const [deletingItem, setDeletingItem] = useState<FaqItem | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('');
-  const [listError, setListError] = useState<string | null>(null);
 
   const triggerRef = useRef<HTMLElement | null>(null);
   const addButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -739,10 +756,10 @@ export function FAQ({
     });
   }
 
-  function openNew(trigger: HTMLElement) {
+  function openNew(trigger: HTMLElement, category = '') {
     triggerRef.current = trigger;
     setListError(null);
-    setEditorDraft(createDraft());
+    setEditorDraft({ ...createDraft(), category });
   }
 
   function openEdit(item: FaqItem, trigger: HTMLElement) {
@@ -752,11 +769,13 @@ export function FAQ({
   }
 
   function handleSaved(saved: FaqItem, isNew: boolean) {
+    setQuery('');
     pendingFocusIdRef.current = saved.id;
-    setRows((prev) =>
+    record(
       isNew
-        ? [...prev, saved]
-        : prev.map((item) => (item.id === saved.id ? saved : item)),
+        ? [...rows, saved]
+        : rows.map((item) => (item.id === saved.id ? saved : item)),
+      saved.id,
     );
     setEditorDraft(null);
     setListError(null);
@@ -787,7 +806,10 @@ export function FAQ({
         return;
       }
 
-      setRows((prev) => prev.filter((item) => item.id !== target.id));
+      record(
+        rows.filter((item) => item.id !== target.id),
+        target.id,
+      );
       setDeletingItem(null);
       setStatusMessage('FAQ deleted.');
       focusElement(addButtonRef.current);
@@ -799,43 +821,58 @@ export function FAQ({
     }
   }
 
-  async function handleReorder(nextRows: FaqItem[]) {
-    const previousRows = rows;
-    setRows(nextRows);
-    setListError(null);
-
-    try {
-      const result = await reorderFaqItems(
-        weddingId,
-        nextRows.map((item) => item.id),
-      );
-      if (!result.ok) {
-        setRows(previousRows);
-        setListError(result.message);
-        return;
-      }
-      setStatusMessage('FAQ order saved.');
-    } catch {
-      setRows(previousRows);
-      setListError('Unable to save FAQ order. Previous order restored.');
-    }
-  }
-
+  const filter = query.trim().toLowerCase();
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground text-sm">
-          Each question saves independently and keeps its order regardless of
-          Event timing.
-        </p>
+    <section className="flex min-w-0 flex-col gap-5">
+      {renderHeader(
         <Button
           ref={addButtonRef}
+          disabled={pending}
           type="button"
-          variant="outline"
+          size="sm"
           onClick={(event) => openNew(event.currentTarget)}>
           <PlusIcon data-icon="inline-start" aria-hidden="true" />
           Add question
-        </Button>
+        </Button>,
+      )}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2">
+          <Input
+            type="search"
+            className="flex-1 sm:max-w-xs"
+            aria-label="Filter questions"
+            placeholder="Filter questions…"
+            value={query}
+            onValueChange={setQuery}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            aria-label="Undo"
+            title="Undo"
+            focusableWhenDisabled
+            disabled={pending || !undo}
+            onClick={undo}>
+            <Undo2 aria-hidden />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            aria-label="Redo"
+            title="Redo"
+            focusableWhenDisabled
+            disabled={pending || !redo}
+            onClick={redo}>
+            <Redo2 aria-hidden />
+          </Button>
+        </div>
+        <p className="text-muted-foreground text-xs sm:max-w-xs">
+          {filter
+            ? 'Clear search to reorder questions.'
+            : 'Drag questions to reorder within a topic or move to another topic.'}
+        </p>
       </div>
 
       {listError && (
@@ -846,45 +883,62 @@ export function FAQ({
         </Alert>
       )}
 
-      {rows.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>No FAQs yet</EmptyTitle>
-            <EmptyDescription>
-              Add answers for all Guests or scope them to a specific Event.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button
-              type="button"
-              onClick={(event) => openNew(event.currentTarget)}>
-              <PlusIcon data-icon="inline-start" aria-hidden="true" />
-              Add first question
-            </Button>
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <ReorderList
-          title="FAQ entries"
-          items={rows}
-          label={(row) => row.question}
-          onChange={handleReorder}>
-          {(row) => (
-            <FaqRowSummary
-              item={row}
-              audience={describeAudience(row.occasion_id, occasionMap)}
-              onEdit={(trigger) => openEdit(row, trigger)}
-              onDelete={(trigger) => {
-                triggerRef.current = trigger;
-                setListError(null);
-                setDeletingItem(row);
-              }}
-              registerEditButton={registerEditButton}
-            />
-          )}
-        </ReorderList>
-      )}
-
+      <div aria-busy={pending}>
+        {rows.length === 0 ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyTitle>No FAQs yet</EmptyTitle>
+              <EmptyDescription>
+                Add answers for all Guests or scope them to a specific Event.
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button
+                disabled={pending}
+                type="button"
+                onClick={(event) => openNew(event.currentTarget)}>
+                <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                Add first question
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <FaqTopics
+            pending={pending}
+            rows={rows}
+            filter={filter}
+            onAdd={openNew}
+            onReorder={reorder}
+            empty={
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>No matching questions</EmptyTitle>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button variant="link" onClick={() => setQuery('')}>
+                    Clear search
+                  </Button>
+                </EmptyContent>
+              </Empty>
+            }>
+            {(row, arrows) => (
+              <FaqRowSummary
+                pending={pending}
+                arrows={arrows}
+                item={row}
+                audience={describeAudience(row.occasion_id, occasionMap)}
+                onEdit={(trigger) => openEdit(row, trigger)}
+                onDelete={(trigger) => {
+                  triggerRef.current = trigger;
+                  setListError(null);
+                  setDeletingItem(row);
+                }}
+                registerEditButton={registerEditButton}
+              />
+            )}
+          </FaqTopics>
+        )}
+      </div>
       <span role="status" className="sr-only">
         {statusMessage}
       </span>
@@ -910,6 +964,6 @@ export function FAQ({
         }}
         onConfirm={handleConfirmDelete}
       />
-    </div>
+    </section>
   );
 }

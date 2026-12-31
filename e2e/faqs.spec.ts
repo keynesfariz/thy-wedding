@@ -79,7 +79,8 @@ test('edits scoped FAQs one question at a time, handles stale conflicts, and enf
   await expect(page.getByText('All guests')).toBeVisible();
 
   // Create an invite-only FAQ
-  await button('Add question').click();
+  await button('Add to Logistics').click();
+  await expect(field('Category')).toHaveValue('Logistics');
   await field('Question').fill('What is the dinner dress code?');
   await field('Answer').fill('Black tie optional.');
   await field('Audience').selectOption(privateOccasion.id);
@@ -88,9 +89,14 @@ test('edits scoped FAQs one question at a time, handles stale conflicts, and enf
   await expect(page.getByText('Private Dinner · Invite-only')).toBeVisible();
 
   // Reorder: move invite-only FAQ above general FAQ (independent of Occasion chronology)
-  await button('Move What is the dinner dress code? up').click();
+  const moveUp = button('Move What is the dinner dress code? up');
+  await moveUp.press('Enter');
+  await expect(page.getByText('FAQ order saved.')).toBeAttached();
+  await expect(moveUp).toBeFocused();
   await page.reload();
-  const rows = page.getByRole('listitem');
+  const rows = page
+    .getByRole('list', { name: 'Logistics' })
+    .getByRole('listitem');
   await expect(rows.first()).toContainText('What is the dinner dress code?');
 
   // Simulate stale edit conflict: open editor, mutate row in DB, then try saving
@@ -158,4 +164,83 @@ test('edits scoped FAQs one question at a time, handles stale conflicts, and enf
   await expect(
     page.getByRole('main').getByText('Is parking available?'),
   ).toBeVisible();
+});
+
+test('searches topics, drags within and across topics and saves history changes', async ({
+  page,
+  baseURL,
+}) => {
+  await seedSession(page, baseURL!);
+  await createWedding(page, 0, true);
+  const wedding = page.url();
+  const wedding_id = wedding.split('/').at(-1)!;
+  await createSupabaseAdminClient()
+    .from('faqs')
+    .insert([
+      {
+        wedding_id,
+        question: 'Valet?',
+        answer: 'At the gate',
+        category: 'Travel',
+        sort_order: 0,
+      },
+      {
+        wedding_id,
+        question: 'Dinner?',
+        answer: 'Buffet',
+        category: 'Menu',
+        sort_order: 1,
+      },
+      {
+        wedding_id,
+        question: 'Lunch?',
+        answer: 'Picnic',
+        category: 'Menu',
+        sort_order: 2,
+      },
+    ])
+    .throwOnError();
+  await page.goto(wedding + '/faqs');
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  const topic = (name: string) =>
+    page.getByRole('list', { name, exact: true }).getByRole('listitem');
+  await expect(
+    page.getByRole('heading', { level: 2 }).filter({ hasText: /Travel|Menu/ }),
+  ).toHaveText(['Menu', 'Travel']);
+  const search = page.getByRole('searchbox', { name: 'Filter questions' });
+  await search.fill('gate');
+  await expect(topic('Menu')).toHaveCount(0);
+  await expect(topic('Travel')).toHaveCount(1);
+  await search.clear();
+  await button('Reorder Lunch?').dragTo(topic('Menu').first(), {
+    targetPosition: { x: 30, y: 4 },
+  });
+  await expect(topic('Menu').first()).toContainText('Lunch?');
+  await button('Undo').click();
+  await expect(topic('Menu').first()).toContainText('Dinner?');
+  await button('Redo').click();
+  await expect(topic('Menu').first()).toContainText('Lunch?');
+  await button('Reorder Lunch?').dragTo(topic('Travel').first(), {
+    targetPosition: { x: 30, y: 4 },
+  });
+  await expect(topic('Travel')).toHaveCount(2);
+  await button('Undo').click();
+  await expect(topic('Menu').first()).toContainText('Lunch?');
+  await button('Redo').click();
+  await expect(topic('Travel')).toHaveCount(2);
+  await button('Edit Lunch?').click();
+  await expect(page.getByLabel('Category', { exact: true })).toHaveValue(
+    'Travel',
+  );
+  await page.getByLabel('Answer', { exact: true }).fill('On the train');
+  await button('Save changes').click();
+  await expect(page.getByText('On the train')).toBeVisible();
+  await button('Undo').click();
+  await expect(page.getByText('Picnic')).toBeVisible();
+  await button('Redo').click();
+  await expect(page.getByText('On the train')).toBeVisible();
+  await page.reload();
+  await expect(topic('Travel').first()).toContainText('On the train');
+  await expect(topic('Menu')).toHaveCount(1);
 });
