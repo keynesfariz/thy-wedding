@@ -245,7 +245,7 @@ function gallery(wedding: Wedding) {
   );
 }
 
-function Timer({ wedding }: { wedding: Wedding }) {
+export function HomeCountdown({ wedding }: { wedding: Wedding }) {
   const starts = resolveCountdownStarts(
     wedding.occasions,
     wedding.primary_countdown_occasion_id,
@@ -263,6 +263,7 @@ export function Home({
   wishes,
   wishesNextCursor = null,
   featuredOccasion,
+  countdownSection,
   guestNameNode,
   wishesSection,
   staticVideoPreview = false,
@@ -270,6 +271,7 @@ export function Home({
   wishes: Wish[];
   wishesNextCursor?: string | null;
   featuredOccasion?: ReactNode;
+  countdownSection?: ReactNode;
   guestNameNode?: ReactNode;
   wishesSection?: ReactNode;
   staticVideoPreview?: boolean;
@@ -303,7 +305,7 @@ export function Home({
       section('couple_intro', 'couple', portraits(wedding, 'couple_intro')),
     entourage: () =>
       section('entourage', 'entourage', portraits(wedding, 'entourage')),
-    countdown: () => <Timer wedding={wedding} />,
+    countdown: () => countdownSection ?? <HomeCountdown wedding={wedding} />,
     occasions: () => section('occasions', 'occasions', featuredOccasion),
     love_story: () => section('love_story', 'story', story(wedding)),
     photo_gallery: () => section('photo_gallery', 'gallery', gallery(wedding)),

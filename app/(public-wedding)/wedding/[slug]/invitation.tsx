@@ -11,14 +11,14 @@ import { personalize } from '@/lib/invitation/guest';
 import { requireWedding } from './metadata';
 import { pageFeature } from '@/lib/invitation/pages';
 import type {
-  GuestPersonalizationContext as Guest,
+  InvitationView,
   Page,
   WeddingInvitationViewModel,
 } from '@/lib/invitation/model';
 
 type InvitationContext = {
   wedding: WeddingInvitationViewModel;
-  getGuest: () => Promise<Guest | null>;
+  getView: () => Promise<InvitationView>;
   guestNameNode: ReactNode;
 };
 
@@ -27,37 +27,38 @@ type Route = PageProps<'/wedding/[slug]'> & {
   children: (context: InvitationContext) => ReactNode;
 };
 
-const resolveGuest = cache(
+const resolveView = cache(
   async (
     wedding: WeddingInvitationViewModel,
     searchParams: Route['searchParams'],
-  ): Promise<Guest | null> => {
+  ): Promise<InvitationView> => {
     await io();
     const view = await personalize(wedding, await searchParams, headers);
-    return view?.guest ?? null;
+    return view ?? { wedding, guest: null };
   },
 );
 
 async function InviteNotice({
   wedding,
-  getGuest,
+  getView,
 }: {
   wedding: WeddingInvitationViewModel;
-  getGuest: () => Promise<Guest | null>;
+  getView: () => Promise<InvitationView>;
 }) {
-  const guest = await getGuest();
+  const { guest } = await getView();
   if (!guest?.invalid) return null;
   return <InvalidInviteNotice locale={wedding.locale} />;
 }
 
 async function PersonalizedGuestName({
   wedding,
-  getGuest,
+  getView,
 }: {
   wedding: WeddingInvitationViewModel;
-  getGuest: () => Promise<Guest | null>;
+  getView: () => Promise<InvitationView>;
 }) {
-  return guestName(wedding, await getGuest());
+  const { guest } = await getView();
+  return guestName(wedding, guest);
 }
 
 export async function Invitation({
@@ -68,16 +69,16 @@ export async function Invitation({
 }: Route) {
   const wedding = await requireWedding(params);
   if (page !== 'home' && !wedding.features[pageFeature[page]]) notFound();
-  const getGuest = () => resolveGuest(wedding, searchParams);
+  const getView = () => resolveView(wedding, searchParams);
   const guestNameNode = (
     <Suspense fallback={guestName(wedding, null)}>
-      <PersonalizedGuestName wedding={wedding} getGuest={getGuest} />
+      <PersonalizedGuestName wedding={wedding} getView={getView} />
     </Suspense>
   );
   const notice =
     page === 'rsvp' ? null : (
       <Suspense fallback={null}>
-        <InviteNotice wedding={wedding} getGuest={getGuest} />
+        <InviteNotice wedding={wedding} getView={getView} />
       </Suspense>
     );
   return (
@@ -87,7 +88,7 @@ export async function Invitation({
       page={page}
       notice={notice}
       guestNameNode={guestNameNode}>
-      {children({ wedding, getGuest, guestNameNode })}
+      {children({ wedding, getView, guestNameNode })}
     </InvitationPageBody>
   );
 }
